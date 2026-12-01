@@ -21,7 +21,8 @@ vi.mock('@tauri-apps/api/window', () => ({
 
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
-    t: mocks.t
+    t: mocks.t,
+    settings: {}
   })
 }))
 
@@ -36,14 +37,6 @@ vi.mock('@/components/ui/GlobalProgressBar.vue', () => ({
 vi.mock('@/components/ui/PerformanceMeter.vue', () => ({
   default: { template: '<div data-test="performance-meter" />' }
 }))
-
-// Recovery behavior has its own store tests; shell tests do not initialize
-// native draft persistence or Pinia behind an otherwise mocked child shell.
-vi.mock('@/components/tasks/PendingDraftRecovery.vue', () => ({
-  default: { template: '<div data-test="pending-draft-recovery" />' }
-}))
-
-vi.mock('@/components/archive/ZipEditRecoveryNotice.vue', () => ({ default: { template: '<div />' } }))
 
 const routes = [
   { path: '/', redirect: { name: 'Decompress' } },

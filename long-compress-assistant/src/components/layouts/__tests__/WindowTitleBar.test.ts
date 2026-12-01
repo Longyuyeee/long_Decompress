@@ -32,7 +32,7 @@ describe('WindowTitleBar', () => {
 
   it('exposes accessible controls and forwards each native window action', async () => {
     const wrapper = mount(WindowTitleBar, {
-      global: { plugins: [createPinia()] },
+      global: { plugins: [createPinia()], stubs: { EventCenter: true } },
     })
 
     const titlebar = wrapper.get('.window-titlebar')

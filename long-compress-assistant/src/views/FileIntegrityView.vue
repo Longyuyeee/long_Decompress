@@ -6,6 +6,7 @@ import {zpaqReportLines} from '@/types/zpaqBlocks'
 import {prepareZpaqSource,type ZpaqGroup} from '@/utils/zpaqMultipart'
 import type { ZpaqSnapshot } from '@/types/zpaqSnapshot'
 import { useChecksumOperation } from '@/composables/useChecksumOperation'
+import { usePageEvent } from '@/composables/usePageEvent'
 import ChecksumProgressCard from '@/components/integrity/ChecksumProgressCard.vue'
 import type { ChecksumCalculationEntry } from '@/types/checksum'
 import ChecksumVerificationPanel from '@/components/integrity/ChecksumVerificationPanel.vue'
@@ -55,6 +56,7 @@ const selectedAlgorithm = ref<'crc32' | 'md5' | 'sha256'>('sha256')
 const checksumResults = ref<ChecksumCalculationEntry[]>([])
 const isCalculating = ref(false)
 const isExporting = ref(false), exportError = ref(''), exportedManifest = ref(''), exportedCount = ref(0)
+usePageEvent(exportError, 'error', '导出校验清单')
 const sourceLabel = ref(''), expandedCalculation = ref<string[]>([]), showSources = ref(false)
 const verificationPanel = ref<InstanceType<typeof ChecksumVerificationPanel> | null>(null)
 function resetExport() { exportError.value = ''; exportedManifest.value = ''; exportedCount.value = 0 }
@@ -508,6 +510,15 @@ function restoreSingleResult() {
   recoveryOptions.value = {outputPath:row.extractDirectory,extractToSubfolder:row.extractToSubfolder}
 }
 restoreSingleResult()
+watch(() => recoveryWorkspace.restoreRequested, requested => {
+  if (!requested) return
+  recoveryWorkspace.restoreRequested = false
+  if (batchBusy.value || isDiagnosing.value || isRepairing.value) {
+    uiStore.showToast('warning', '请先完成或停止当前检查修复，再恢复上次工作区。')
+    return
+  }
+  resumeRecoveryWorkspace()
+}, { immediate: true })
 watch([archivePassword, archiveZipPasswordEncoding, recoveredPassword], rememberSingleResult, {flush:'post'})
 
 onUnmounted(() => {
@@ -571,11 +582,6 @@ onUnmounted(() => {
           <span>已收到 {{ appStore.pendingChecksumSources.paths.length }} 个结果文件。使用后会替换当前计算列表。</span>
           <button class="integrity-secondary" :disabled="isCalculating || isExporting || isVerifying || isDiagnosing || isRepairing || batchBusy" @click="acceptChecksumSources">使用这组文件</button>
           <button class="integrity-secondary" @click="appStore.pendingChecksumSources = null">保留当前列表</button>
-        </div>
-        <div v-if="recoveryWorkspace.recoveryCount || recoveryWorkspace.saveError" class="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs" data-testid="archive-recovery-resume">
-          <span class="min-w-0 flex-1 text-content">{{ recoveryWorkspace.saveError || `上次还有 ${recoveryWorkspace.recoveryCount} 组检查修复记录` }}</span>
-          <button v-if="recoveryWorkspace.recoveryCount" class="archive-secondary" :disabled="recoveryWorkspace.busy || recoveryWorkspace.preparing || isDiagnosing || isRepairing" data-testid="archive-recovery-restore" @click="resumeRecoveryWorkspace">恢复工作区</button>
-          <button class="archive-secondary" :disabled="recoveryWorkspace.busy || recoveryWorkspace.preparing" data-testid="archive-recovery-discard" @click="recoveryWorkspace.discardPrevious">丢弃上次记录</button>
         </div>
         <!-- 模式切换 -->
 
@@ -650,7 +656,6 @@ onUnmounted(() => {
                 {{ isExporting ? '正在导出…' : `导出已完成项（${successfulChecksums.length}）` }}
               </button>
             </div>
-            <p v-if="exportError" role="alert" class="checksum-export-error" data-testid="checksum-export-error">{{ exportError }}</p>
             <div v-if="exportedManifest" class="checksum-export-receipt" data-testid="checksum-export-receipt">
               <strong><i class="pi pi-check-circle"></i> 已保存 {{ exportedCount }} 项{{ exportedCount < selectedFiles.length ? `，其余 ${selectedFiles.length - exportedCount} 项未写入` : '' }}</strong>
               <code>{{ exportedManifest }}</code>
@@ -859,7 +864,6 @@ onUnmounted(() => {
 .checksum-source-toggle { display:inline-flex; align-items:center; gap:.4rem; padding:.35rem 0; color:var(--dynamic-accent); }
 .checksum-source-paths { max-height:8rem; overflow-y:auto; padding:.5rem .65rem; border:1px solid var(--border-subtle); border-radius:.6rem; background:var(--bg-input); }
 .checksum-source-paths li { overflow-wrap:anywhere; user-select:text; padding:.25rem 0; }
-.checksum-export-error { margin-top:.7rem; padding:.7rem; border:1px solid color-mix(in srgb,#ef4444 35%,var(--border-subtle)); border-radius:.65rem; overflow-wrap:anywhere; font-size:.7rem; line-height:1.7; }
 .checksum-export-receipt { display:flex; min-width:0; flex-direction:column; align-items:flex-start; gap:.5rem; margin-top:.7rem; padding:.8rem; border:1px solid color-mix(in srgb,var(--dynamic-accent) 30%,var(--border-subtle)); border-radius:.75rem; background:color-mix(in srgb,var(--dynamic-accent) 5%,var(--bg-input)); font-size:.7rem; }
 .checksum-export-receipt strong { color:var(--dynamic-accent); }
 .checksum-export-receipt code { max-width:100%; overflow-wrap:anywhere; user-select:text; }

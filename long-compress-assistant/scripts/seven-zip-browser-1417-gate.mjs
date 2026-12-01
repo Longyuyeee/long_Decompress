@@ -1,3 +1,4 @@
+import { openEventMessage, closeEventCenter } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -62,17 +63,16 @@ export async function runSevenZipBrowser1417Gate({ driver, bridge, waitForElemen
         const input = await waitForElement('.browser-toolbar input[type="password"]')
         await input.sendKeys(password)
         await (await waitForElement('.browser-toolbar button[title="重新读取"]')).click()
-        await driver.wait(async () => /可能缺少尾卷/.test(await (await waitForElement('[data-testid="archive-browse-notice"]')).getText()), 15000)
+        const notice = await openEventMessage(driver, /可能缺少尾卷/, 15_000)
         for (const [width, height] of [[1100, 700], [760, 520]]) {
           await driver.manage().window().setRect({ width, height })
-          const notice = await waitForElement('[data-testid="archive-browse-notice"]')
           await driver.executeScript(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }), notice)
           assert.match(await notice.getText(), /可能缺少尾卷/)
           assert.doesNotMatch(await notice.getText(), /密码不正确/)
           await driver.wait(() => driver.executeScript(() => document.getAnimations().every(a => a.playState !== 'running')), 10000)
           const contained = await driver.executeScript(() => {
-            const card = document.querySelector('.browser-empty').getBoundingClientRect()
-            const content = document.querySelector('.browser-empty > div').getBoundingClientRect()
+            const card = document.querySelector('[data-testid="event-center-popover"]').getBoundingClientRect()
+            const content = document.querySelector('[data-testid="event-center-detail"]').getBoundingClientRect()
             return content.top >= card.top && content.bottom <= card.bottom && content.left >= card.left && content.right <= card.right
           })
           assert.equal(contained, true, `failure explanation must remain inside its card at ${width}x${height}`)
@@ -80,6 +80,7 @@ export async function runSevenZipBrowser1417Gate({ driver, bridge, waitForElemen
           writeFileSync(path.join(artifactDirectory, name), Buffer.from(await driver.takeScreenshot(), 'base64'))
           screenshots.push(name)
         }
+        await closeEventCenter(driver)
       }
     } finally { renameSync(tail + '.temporarily-missing', tail) }
     const originalFirst = readFileSync(members[0])
@@ -98,11 +99,12 @@ export async function runSevenZipBrowser1417Gate({ driver, bridge, waitForElemen
         await driver.manage().window().setRect({ width: 1100, height: 700 })
         for (const close of await driver.findElements(By.css('.toast-item button[aria-label="关闭错误提示"]'))) await close.click()
         await (await waitForElement('.browser-toolbar button[title="重新读取"]')).click()
-        await driver.wait(async () => /归档头校验失败/.test(await (await waitForElement('[data-testid="archive-browse-notice"]')).getText()), 15000)
+        await openEventMessage(driver, /归档头校验失败/, 15_000)
         await driver.wait(() => driver.executeScript(() => document.getAnimations().every(a => a.playState !== 'running')), 10000)
         const name = 'seven-zip-browser-1417-damaged-header.png'
         writeFileSync(path.join(artifactDirectory, name), Buffer.from(await driver.takeScreenshot(), 'base64'))
         screenshots.push(name)
+        await closeEventCenter(driver)
       }
     } finally { writeFileSync(members[0], originalFirst) }
     const restored = await invoke(members[0], correct)

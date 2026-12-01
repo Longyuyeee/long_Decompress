@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import ArchiveOpeningSettings from '../ArchiveOpeningSettings.vue'
+import { useUIStore } from '@/stores/ui'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/tauri', () => ({ invoke: mocks.invoke }))
@@ -101,5 +102,5 @@ it('does not offer an empty dialog as a successful inspection', async () => {
   mocks.invoke.mockImplementation((command: string, ...args: unknown[]) => command === 'archive_file_associations' ? Promise.resolve([]) : invoke(command, ...args))
   await open()
   expect(view.find('[role="dialog"]').exists()).toBe(false)
-  expect(view.get('[role="alert"]').text()).toContain('无法读取')
+  expect(useUIStore().notifications[0]?.message).toContain('无法读取')
 })

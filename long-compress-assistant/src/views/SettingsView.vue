@@ -594,9 +594,6 @@ const removeWordlist = (index: number) => {
                   <div class="mt-2 text-xs font-bold text-content">{{ formatUpdateTime(updateStore.lastSuccessAt) }}</div>
                 </div>
               </div>
-              <div v-if="updateStore.status === 'error' && updateStore.errorMessage" class="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-xs leading-5 text-red-500">
-                {{ updateStore.errorMessage }}
-              </div>
               <div class="settings-switch-row"><button type="button" role="switch" :aria-checked="appStore.settings.autoCheckUpdates" class="w-full flex items-center justify-between gap-4 text-left" @click="toggleAutoCheckUpdates">
                 <div>
                   <div class="text-xs font-bold text-content">{{ appStore.t('settings.update.auto') }}</div>

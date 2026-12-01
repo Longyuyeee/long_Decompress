@@ -1,7 +1,8 @@
-import { useMediaBatchSession } from './useMediaBatchSession'
+import { useMediaBatchSession, useMediaHistoryWarning } from './useMediaBatchSession'
 import { useTauriCommands } from '@/composables/useTauriCommands'
 import { useTaskStore, type Task, type TaskLog } from '@/stores/task'
 import { createMeasuredTaskMetricsV1 } from '@/types/taskMetrics'
+import { extractErrorMessage } from '@/utils'
 import type {
   PublishedVideoOutput,
   VideoCompressionPlan,
@@ -67,6 +68,7 @@ export const useVideoCompressionBatch = () => {
   const taskStore = useTaskStore()
   const commands = useTauriCommands()
   const session = useMediaBatchSession('video')
+  const reportHistoryWarning = useMediaHistoryWarning('视频压缩')
 
   const runVideoBatch = async (
     sources: VideoBatchSource[],
@@ -81,7 +83,7 @@ export const useVideoCompressionBatch = () => {
       const batchId = globalThis.crypto?.randomUUID?.() || `video-batch-${Date.now()}`
       const reservedDestinations: string[] = []
       const results: VideoBatchResult[] = []
-      let historyPersistenceFailed = false
+      let historyFailures = 0
 
       for (const [index, source] of sources.entries()) {
         if (session.stopRequested) break
@@ -129,7 +131,8 @@ export const useVideoCompressionBatch = () => {
         } catch (error) {
           const message = String(error)
           const task = taskStore.tasks.find(candidate => candidate.id === taskId)
-          if (task?.status === 'cancelled' || message.includes('CANCELLED')) {
+          const cancelledDuringPlanning = session.stopRequested && session.activeTaskId !== taskId
+          if (task?.status === 'cancelled' || cancelledDuringPlanning || /^(?:VIDEO_[A-Z_]+_)?CANCELLED(?:$|:)/.test(extractErrorMessage(error))) {
             if (task && task.status !== 'cancelled') taskStore.updateTaskStatus(taskId, 'cancelled')
             results.push({ itemId: source.id, taskId, status: 'cancelled', destination, error: message })
           } else {
@@ -143,10 +146,10 @@ export const useVideoCompressionBatch = () => {
         } finally {
           session.activeTaskId = null
           const persisted = await taskStore.waitForHistoryPersistence(taskId)
-          if (!persisted) historyPersistenceFailed = true
+          if (!persisted) historyFailures++
         }
       }
-      if (historyPersistenceFailed) throw new Error('一个或多个视频任务历史未能持久化')
+      reportHistoryWarning(historyFailures)
       return results
     } finally {
       session.activeTaskId = null

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageEvent } from '@/composables/usePageEvent'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { open } from '@tauri-apps/api/dialog'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -16,12 +17,13 @@ import { detectArchiveGroup } from '@/utils/archiveSource'
 const props = defineProps<{ paths: string[] }>()
 const emit = defineEmits<{busy:[value:boolean]; inspect:[row:ArchiveRecoveryRow]; recoveryVolumes:[row:ArchiveRecoveryRow]}>()
 const batch = useArchiveRecoveryBatch()
-const {rows,busy,preparing,selected,repairable,queueable,completed,rootDirectory:root,saveError} = batch
+const {rows,busy,preparing,selected,repairable,queueable,completed,rootDirectory:root} = batch
 const ui = useUIStore()
 const app = useAppStore()
 const sharedEncoding = ref('keep'), applying = ref(false)
 let disposed = false
 const error = ref(''), configuring = ref(false), changePassword = ref(false), sharedPassword = ref(''), changeExtract = ref(false), extractDirectory = ref(''), repairDirectory = ref('')
+usePageEvent(error, 'error', '批量检查修复')
 watch(configuring, visible => { if (!visible) sharedPassword.value = '' })
 const allSelected = computed(() => !!rows.value.length && rows.value.every(row => row.selected))
 const summary = computed(() => ({healthy:rows.value.filter(row => !row.needsRecheck && row.report?.status === 'healthy').length,missing:rows.value.filter(row => !row.needsRecheck && (row.report?.status === 'missing_volume' || !!row.report?.missingVolumes.length)).length,password:rows.value.filter(row => !row.needsRecheck && ['password_required','wrong_password','ambiguous_data'].includes(row.report?.status || '')).length,repairable:repairable.value.length}))
@@ -98,7 +100,6 @@ function updatePassword(row:ArchiveRecoveryRow, event:Event) { batch.update(row,
         <button class="batch-action border border-primary/30 text-primary" :disabled="!queueable.length" data-testid="batch-queue-recovered" @click="queue">加入恢复结果（{{ queueable.length }}）</button>
       </template>
     </div>
-    <p v-if="error || saveError" role="alert" class="mb-3 break-words rounded-xl bg-red-500/10 p-3 text-xs text-red-500">{{ error || saveError }}</p>
     <div v-if="rows.length" class="mb-2 flex items-center gap-2 text-xs text-muted"><label class="flex items-center gap-2"><input type="checkbox" :checked="allSelected" :disabled="busy" aria-label="选择全部压缩包" @change="toggleAll" />已选 {{ selected.length }} 组</label><button type="button" class="ml-auto text-primary" :disabled="busy" @click="rows.forEach(row => row.selected = row.report?.status !== 'healthy' && !row.result)">仅选待处理</button></div>
     <div class="space-y-2">
       <article v-for="row in rows" :key="row.id" class="overflow-hidden rounded-xl border border-subtle" :data-source="row.path" data-testid="archive-batch-row">

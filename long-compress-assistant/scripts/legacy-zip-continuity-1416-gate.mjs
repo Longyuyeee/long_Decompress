@@ -1,3 +1,4 @@
+import { openRecoveryEvent } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync,readFileSync,writeFileSync,existsSync,readdirSync} from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -85,7 +86,7 @@ export async function runLegacyZipContinuity1416Gate({getDriver,restart,bridge,w
   await text('[data-testid="repair-output-encryption"]',/CP932/)
   const savedSingle=await snapshot();assert.equal(savedSingle.rows.length,1);assert.equal(savedSingle.rows[0].zipPasswordEncoding,'cp950');assert.equal(savedSingle.rows[0].resultZipPasswordEncoding,'cp932')
   await restart();driver=getDriver();await click('[data-testid="nav-FileIntegrity"]')
-  await waitForElement('[data-testid="archive-recovery-restore"]');assert.equal((await driver.findElements(By.css('[data-testid="repair-result"]'))).length,0)
+  await openRecoveryEvent(driver, 'archive-recovery-open');assert.equal((await driver.findElements(By.css('[data-testid="repair-result"]'))).length,0)
   await click('[data-testid="archive-recovery-restore"]');await waitForElement('[data-testid="single-repair-result-password"]')
   assert.equal(await (await waitForElement('[data-testid="single-repair-result-password"]')).getAttribute('value'),'')
   assert.equal(await (await waitForElement('.archive-password')).getAttribute('value'),'')
@@ -110,7 +111,7 @@ export async function runLegacyZipContinuity1416Gate({getDriver,restart,bridge,w
   await driver.wait(async()=>(await driver.findElements(By.css('[data-testid="archive-batch-result"]'))).length===3,60000)
   for(const item of damaged){const folder=path.join(batchOut,readdirSync(batchOut).find(name=>name.includes(item.code)));item.repaired=path.join(folder,readdirSync(folder).find(name=>name.endsWith('.zip')));independent(item,item.repaired,item.code+'-independent')}
   const first=await rowFor(single);await select(await first.findElement(By.css('[data-testid="recovery-row-zip-password-encoding"]')),'cp950');await fill(await first.findElement(By.css('[data-testid="archive-batch-password"]')),'changed source')
-  await snapshot();await restart();driver=getDriver();await click('[data-testid="nav-FileIntegrity"]');await click('[data-testid="archive-recovery-restore"]')
+  await snapshot();await restart();driver=getDriver();await openRecoveryEvent(driver, 'archive-recovery-open');await click('[data-testid="archive-recovery-restore"]')
   await driver.wait(async()=>(await driver.findElements(By.css('[data-testid="archive-batch-row"]'))).length===3,15000)
   assert.equal(await (await waitForElement('[data-testid="batch-repair"]')).getAttribute('disabled'),'true')
   await click('[data-testid="batch-queue-recovered"]');assert.equal((await tasks()).filter(t=>t.source.startsWith(batchOut)).length,0)

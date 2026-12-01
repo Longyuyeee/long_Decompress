@@ -9,6 +9,7 @@ import SpecialCompressionView from '../SpecialCompressionView.vue'
 import { useAppStore } from '@/stores/app'
 import { useCompressionStore } from '@/stores/compression'
 import { useTaskStore } from '@/stores/task'
+import { open } from '@tauri-apps/api/dialog'
 
 const mocks = vi.hoisted(() => ({
   compressFiles: vi.fn(),
@@ -1045,6 +1046,22 @@ describe('CompressionView', () => {
     expect(useTaskStore().tasks).toHaveLength(0)
   })
 
+  it('retries a failed PDF analysis on the same draft', async () => {
+    mocks.analyzePdfInput.mockRejectedValueOnce(new Error('暂时无法读取文件'))
+    const wrapper = mountSpecialView()
+    await wrapper.get('[data-testid="compression-mode-pdf"]').trigger('click')
+    wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source('C:/input/form.pdf')])
+    await flushPromises()
+    const card = wrapper.get('[data-testid="pdf-draft-card"]')
+    expect(card.text()).toContain('暂时无法读取文件')
+    await card.get('[data-testid="pdf-retry-analysis"]').trigger('click')
+    await flushPromises()
+    expect(mocks.analyzePdfInput).toHaveBeenCalledTimes(2)
+    expect(card.find('[data-testid="pdf-retry-analysis"]').exists()).toBe(false)
+    expect(card.get('[data-testid="pdf-freeze-configuration"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('keeps signed PDFs analysis-only and unlocks encrypted facts only after password analysis', async () => {
     mocks.analyzePdfInput
       .mockResolvedValueOnce(pdfReport({
@@ -1237,6 +1254,67 @@ describe('CompressionView', () => {
     expect(useTaskStore().tasks).toHaveLength(0)
   })
 
+  it('disables start on an item edit and replans the new settings after switching back immediately', async () => {
+    const wrapper = mountSpecialView()
+    await wrapper.get('[data-testid="compression-mode-video"]').trigger('click')
+    wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source('C:/input/rotated.mp4')])
+    await flushPromises()
+    const workspace = wrapper.get('[data-testid="video-compression-workspace"]')
+    expect(workspace.get('.primary-action').attributes('disabled')).toBeUndefined()
+    await workspace.get('.expand').trigger('click')
+    await workspace.get('.override-toggle input').setValue(true)
+    await workspace.get('[data-testid="video-quality-slider"]').setValue(42)
+    expect(workspace.get('.primary-action').attributes('disabled')).toBeDefined()
+    expect(mocks.compressVideoFile).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="compression-mode-pdf"]').trigger('click')
+    await wrapper.get('[data-testid="compression-mode-video"]').trigger('click')
+    await flushPromises()
+    expect(mocks.planVideoCompression).toHaveBeenLastCalledWith(expect.objectContaining({ quality: 42 }))
+    expect(wrapper.get('[data-testid="video-compression-workspace"] .primary-action').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('does not start encoding under an earlier stream confirmation when the plan changes', async () => {
+    let accept!: (value: boolean) => void
+    mocks.ask.mockImplementationOnce(() => new Promise(resolve => { accept = resolve }))
+    const wrapper = mountSpecialView()
+    await wrapper.get('[data-testid="compression-mode-video"]').trigger('click')
+    wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source('C:/input/rotated.mp4')])
+    await flushPromises()
+    await wrapper.get('[data-testid="video-compression-workspace"] .primary-action').trigger('click')
+    expect(accept).toBeTypeOf('function')
+    useCompressionStore().updateVideoGlobalSettings({ preset: 'small', quality: 42, maxWidth: 480, maxHeight: 270 })
+    await flushPromises()
+    accept(true)
+    await flushPromises()
+    expect(useTaskStore().tasks).toHaveLength(0)
+    expect(mocks.planVideoCompressionDestination).not.toHaveBeenCalled()
+    expect(useAppStore().error).toContain('视频配置已更新')
+    wrapper.unmount()
+  })
+
+  it('refreshes the video planning and confirmation before a single retry if streams changed', async () => {
+    mocks.compressVideoFile.mockRejectedValueOnce('VIDEO_COMPRESSION_STREAM_CHANGES_CONFIRMATION_REQUIRED')
+    const wrapper = mountSpecialView()
+    await wrapper.get('[data-testid="compression-mode-video"]').trigger('click')
+    wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source('C:/input/rotated.mp4')])
+    await flushPromises()
+    await wrapper.get('[data-testid="video-compression-workspace"] .primary-action').trigger('click')
+    await flushPromises()
+    const original = useTaskStore().tasks[0]
+    expect(original.status).toBe('failed')
+
+    await wrapper.get('[data-testid="media-failure-open"]').trigger('click')
+    expect(wrapper.get('[data-testid="media-failure-detail"]').text()).toContain('视频的流变化需要重新确认')
+    await wrapper.get('[data-testid="media-retry-commit"]').trigger('click')
+    await flushPromises()
+    expect(mocks.planVideoCompression).toHaveBeenCalledTimes(2)
+    expect(mocks.ask).toHaveBeenCalledTimes(2)
+    expect(useTaskStore().tasks[1]).toMatchObject({ status: 'completed', retryOfTaskId: original.id })
+    wrapper.unmount()
+  })
+
   it('cancels an active video through the unified task cancellation command', async () => {
     let rejectEncoding!: (error: Error) => void
     mocks.compressVideoFile.mockImplementationOnce(() => new Promise((_, reject) => {
@@ -1344,6 +1422,10 @@ describe('CompressionView', () => {
     expect(workspace.text()).toContain(`节省 ${inputBytes - outputBytes} B`)
     expect(workspace.text()).not.toContain('B-03')
     expect(compressionStore.imageItems[0].resultPreviewUrl).toContain('transparent.compressed.png')
+    await workspace.get('.preview-card.result-ready img').trigger('error')
+    expect(workspace.text()).toContain('暂无预览，可打开结果文件')
+    expect(workspace.find('[data-testid="result-actions"]').exists()).toBe(true)
+    expect(useTaskStore().tasks[0].status).toBe('completed')
   })
 
   it('reports a real image failure as incomplete instead of showing a success summary', async () => {
@@ -1371,5 +1453,41 @@ describe('CompressionView', () => {
     expect(useTaskStore().tasks[0]).toMatchObject({ status: 'failed', error: 'Error: 真实编码失败' })
     expect(useAppStore().error).toContain('1 个失败')
     expect(useAppStore().successMessage).toBeNull()
+  })
+
+  it('retries only the failed image with a new directory and retains the first attempt', async () => {
+    const fixture = resolve(process.cwd(), 'test-results/media-fixture-audit/fixtures/images/transparent.png')
+    const workspace = mountSpecialView()
+    const compression = useCompressionStore()
+    const inputs = compression.addImageCandidates(['failed', 'other'].map(id => ({
+      name: id + '.png', path: 'C:/input/' + id + '.png', size: statSync(fixture).size, isDirectory: false,
+    }))).accepted
+    for (const item of inputs) compression.completeImageInspection(item.id, { width: 256, height: 256, previewUrl: 'asset://localhost/source' })
+    const imageFacts = { format: 'png', encodedBytes: 1000, encodedWidth: 256, encodedHeight: 256,
+      visibleWidth: 256, visibleHeight: 256, orientation: 1, frameCount: 1, hasAlpha: true }
+    const plan = mocks.planImageCompressionDestination
+    plan.mockRejectedValueOnce(new Error('image output directory is missing or is not a directory: D:/offline'))
+    mocks.compressImageFile.mockResolvedValue({ status: 'published', input: imageFacts, output: imageFacts })
+    await nextTick()
+    await workspace.get('[data-testid="image-compression-workspace"] .primary-action').trigger('click')
+    await flushPromises()
+    const tasks = useTaskStore()
+    const original = tasks.tasks.find(task => task.status === 'failed')!
+    expect(tasks.tasks.map(task => task.status)).toEqual(['failed', 'completed'])
+    await workspace.get('[data-testid="media-failure-open"]').trigger('click')
+    expect(workspace.get('[data-testid="media-failure-detail"]').text()).toContain('输出位置暂不可用')
+    vi.mocked(open).mockRejectedValueOnce(new Error('picker unavailable')).mockResolvedValueOnce('E:/retry')
+    await workspace.get('[data-testid="media-retry-directory"]').trigger('click')
+    await flushPromises()
+    expect(workspace.get('[data-testid="media-failure-detail"]').text()).toContain('picker unavailable')
+    await workspace.get('[data-testid="media-retry-directory"]').trigger('click')
+    await flushPromises()
+    await workspace.get('[data-testid="media-retry-commit"]').trigger('click')
+    await flushPromises()
+    expect(plan.mock.lastCall?.[0]).toMatchObject({ source: 'C:/input/failed.png', outputDirectory: 'E:/retry' })
+    expect(plan).toHaveBeenCalledTimes(3)
+    expect(tasks.tasks.map(task => task.status)).toEqual(['failed', 'completed', 'completed'])
+    expect(tasks.tasks.at(-1)?.retryOfTaskId).toBe(original.id)
+    workspace.unmount()
   })
 })

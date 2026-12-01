@@ -1,3 +1,4 @@
+import { restorePendingDrafts } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID,randomBytes} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
@@ -127,7 +128,7 @@ export async function runZpaqSnapshots1530Gate({driver,bridge,waitForElement,art
     await click('[data-testid="zpaq-snapshot-convert"]');await click('[data-testid="conversion-batch-config"]');await choose('[data-testid="conversion-batch-format"]','ZIP');await sizes('batch-snapshots','[data-testid="conversion-batch-fields"]');await click('[data-testid="conversion-batch-apply"]');await closeConversion()
     const saved=await driver.wait(()=>driver.executeScript(()=>{for(const key of Object.keys(localStorage)){try{const v=JSON.parse(localStorage.getItem(key));if(v?.conversion?.items?.length===2)return v}catch{}}return null}),15000)
     assert.deepEqual(saved.conversion.items.map(i=>i.settings.sourceZpaqSnapshot.version).sort(),[1,3]);assert.ok(saved.conversion.items.every(i=>!i.settings.sourcePassword&&!i.settings.password))
-    await driver.navigate().refresh();await waitForElement('[data-testid="pending-draft-recovery"]');await click(await driver.findElement(By.xpath('//*[@data-testid="pending-draft-recovery"]//button[contains(.,"恢复任务")]')));await waitForElement('[data-testid="archive-conversion"]')
+    await driver.navigate().refresh();await restorePendingDrafts(driver);await waitForElement('[data-testid="archive-conversion"]')
     const rows=await driver.findElements(By.css('[data-testid="conversion-item"]'));assert.equal(rows.length,2)
     const versions=[];for(const item of rows){const row=await item.findElement(By.css('[data-testid="conversion-row"]'));if(await row.getAttribute('aria-expanded')!=='true')await click(row);const text=await item.getText();versions.push(Number(text.match(/读取快照 (\d+)/)?.[1]));assert.match(text,/待处理/);assert.equal(await(await item.findElement(By.css('[data-testid="conversion-source-password"]'))).getAttribute('value'),'');await click(row)}
     assert.deepEqual(versions.sort(),[1,3]);await sizes('restored-snapshots','[data-testid="archive-conversion"]');done('ui','bulk-and-draft-snapshots',{versions,noImplicitStart:true,passwordsNotPersisted:true})

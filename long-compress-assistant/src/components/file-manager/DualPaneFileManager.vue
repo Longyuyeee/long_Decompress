@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageEvent } from '@/composables/usePageEvent'
 import HelpHint from '@/components/ui/HelpHint.vue'
 import { computed, markRaw, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -10,6 +11,7 @@ import ArchiveBrowserView from '@/views/ArchiveBrowserView.vue'
 import LocalFilePreview from './LocalFilePreview.vue'
 import FilePaneNavigation from './FilePaneNavigation.vue'
 import FilePaneList from './FilePaneList.vue'
+import { extendFileSelection } from '@/utils/filePaneSelection'
 import { browserBreadcrumbs } from '@/utils/browserPath'
 import { archiveSourceDirectory } from '@/utils/zpaqMultipart'
 import { localPreviewKind } from '@/utils/filePreview'
@@ -33,6 +35,8 @@ interface PaneState {
   locationMenuOpen: boolean
   entries: LocalFileEntry[]
   selected: Set<string>
+  selectionAnchor: string
+  directoryScroll: Map<string, number>
   history: string[]
   historyIndex: number
   selectionMode: boolean
@@ -61,13 +65,20 @@ const paneRequest = { left: 0, right: 0 }
 const activePane = ref<'left' | 'right'>('left')
 const busy = ref(false)
 const notice = ref('')
+usePageEvent(notice, 'info', '文件浏览器')
+usePageEvent(savedLocations.error, 'error', '保存的位置')
 const context = ref<{ pane: PaneState; entry: LocalFileEntry | null; x: number; y: number } | null>(null)
 const properties = ref<any | null>(null)
 const editor = reactive<{ type: '' | 'rename' | 'mkdir' | 'delete'; pane: PaneState | null; entry: LocalFileEntry | null; value: string }>({ type: '', pane: null, entry: null, value: '' })
 
-const createPane = (id: 'left' | 'right'): PaneState => reactive({ id, path: '', pathDraft: '', locationMenuOpen: false, entries: [], selected: new Set<string>(), history: [], historyIndex: -1, selectionMode: false, loading: false, error: '', archive: null, archiveBusy: false, archiveSelected: 0, scrollTop: 0 })
+const createPane = (id: 'left' | 'right'): PaneState => reactive({ id, path: '', pathDraft: '', locationMenuOpen: false, entries: [], selected: new Set<string>(), selectionAnchor: '', directoryScroll: new Map(), history: [], historyIndex: -1, selectionMode: false, loading: false, error: '', archive: null, archiveBusy: false, archiveSelected: 0, scrollTop: 0 })
 const left = createPane('left')
 const right = createPane('right')
+const diskLists = new Map<PaneState['id'], InstanceType<typeof FilePaneList>>()
+function bindDiskList(id: PaneState['id'], component: unknown) {
+  if (component) diskLists.set(id, component as InstanceType<typeof FilePaneList>)
+  else diskLists.delete(id)
+}
 const archiveApis = new Map<string, InstanceType<typeof ArchiveBrowserView>>()
 const bindArchiveApi = (id:string, component:unknown) => { if(component) archiveApis.set(id,component as InstanceType<typeof ArchiveBrowserView>);else archiveApis.delete(id) }
 const canResumeArchive = (pane:PaneState) => !!pane.archiveCache && parentPath(pane.archiveCache.path).replace(/\\/g,'/').toLowerCase()===pane.path.replace(/\\/g,'/').toLowerCase()
@@ -104,17 +115,24 @@ const loadPane = async (pane: PaneState, path: string, pushHistory = true) => {
     const raw = await invoke<any[]>('list_files', { path })
     if (request !== paneRequest[pane.id]) return false
     // Directory reads replace the entire snapshot, so the entries need no deep proxies.
+    const oldPath = pane.path
+    if (oldPath && oldPath !== path) {
+      const oldScroll = diskList(pane)?.scrollTop
+      if (oldScroll !== undefined) pane.directoryScroll.set(oldPath, oldScroll)
+    }
     pane.entries = markRaw(sortEntries(raw.map(normalizeEntry)))
     pane.path = path
     pane.pathDraft = path
     pane.locationMenuOpen = false
     pane.selected = new Set()
+    pane.selectionAnchor = ''
     if (pushHistory && pane.history[pane.historyIndex] !== path) {
       pane.history = pane.history.slice(0, pane.historyIndex + 1)
       pane.history.push(path)
       pane.historyIndex = pane.history.length - 1
     }
     savedLocations.remember(path)
+    if (oldPath !== path) await diskLists.get(pane.id)?.setScrollPosition(pane.directoryScroll.get(path) ?? 0)
     return true
   } catch (error) {
     if (request !== paneRequest[pane.id]) return false
@@ -215,11 +233,7 @@ async function restoreCompressionOrigin({ origin, outputPath }: BrowserReturnReq
   destination.selected = new Set([output.path])
   activePane.value = destination.id
   notice.value = `已定位 ${output.name}`
-  await nextTick()
-  const row = Array.from(diskList(destination)?.querySelectorAll<HTMLElement>('[data-entry-path]') ?? [])
-    .find(element => element.dataset.entryPath === output.path)
-  row?.scrollIntoView?.({ block: 'nearest' })
-  row?.focus({ preventScroll: true })
+  await diskLists.get(destination.id)?.focusPath(output.path)
 }
 
 const breadcrumbs = (path: string) => {
@@ -291,7 +305,24 @@ const requireDiskDestination = (pane: PaneState) => {
   notice.value = '另一栏正在浏览压缩包，请先返回目标文件夹，再放入文件。'
   return false
 }
-const previewLocal = (entry: LocalFileEntry) => { context.value = null; previewEntry.value = entry }
+let previewOrigin: { pane: PaneState['id']; path: string; button: boolean } | undefined
+const previewLocal = (entry: LocalFileEntry) => {
+  previewOrigin = {
+    pane: activePane.value,
+    path: entry.path,
+    button: !!document.activeElement?.matches('.file-preview-trigger'),
+  }
+  context.value = null
+  previewEntry.value = entry
+}
+async function closeLocalPreview() {
+  previewEntry.value = null
+  const origin = previewOrigin
+  previewOrigin = undefined
+  if (!origin) return
+  await nextTick()
+  await diskLists.get(origin.pane)?.focusPath(origin.path, origin.button)
+}
 watch(() => props.archiveRequest, request => { if (request?.path) openInPane(activePane.value === 'left' ? left : right, request.path, request.options) }, { immediate: true })
 
 const activate = (pane: PaneState, entry: LocalFileEntry) => {
@@ -314,19 +345,20 @@ const openInSystemManager = async (entry: LocalFileEntry) => {
   }
 }
 
-const toggle = (pane: PaneState, entry: LocalFileEntry, event: MouseEvent) => {
+const toggle = (pane: PaneState, entry: LocalFileEntry, event: MouseEvent | KeyboardEvent) => {
   activePane.value = pane.id
-  const additive = pane.selectionMode || event.ctrlKey || event.metaKey
-  const next = new Set(additive ? pane.selected : [])
-  if (additive && next.has(entry.path)) next.delete(entry.path)
-  else next.add(entry.path)
-  pane.selected = next
+  const selection = extendFileSelection(pane.entries, pane.selected, pane.selectionAnchor, entry.path, event, pane.selectionMode)
+  pane.selected = selection.paths
+  pane.selectionAnchor = selection.anchor
 }
 
 const toggleSelectionMode = (pane: PaneState) => {
   activePane.value = pane.id
   pane.selectionMode = !pane.selectionMode
-  if (!pane.selectionMode) pane.selected = new Set()
+  if (!pane.selectionMode) {
+    pane.selected = new Set()
+    pane.selectionAnchor = ''
+  }
   context.value = null
 }
 
@@ -527,14 +559,12 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
       <div><div class="flex items-center gap-2"><h1 class="text-2xl font-black tracking-tight text-content">双栏文件浏览器</h1><HelpHint label="双栏操作说明">在一栏选择，在另一栏复制、移动、压缩或解压。双击打开文件夹或压缩包，点击眼睛预览文件。不覆盖同名文件，删除的文件进入回收站。</HelpHint></div></div>
       <div class="manager-actions"><slot name="header-actions"/><button data-testid="file-manager-open-archive" :disabled="activePaneState().archiveBusy" @click="chooseArchive"><i class="pi pi-box"></i><span>打开压缩包</span></button></div>
     </header>
-    <div v-if="notice" class="notice-bar" data-testid="file-manager-notice"><i class="pi pi-info-circle"></i><span>{{ notice }}</span><button @click="notice = ''"><i class="pi pi-times"></i></button></div>
-    <p v-if="savedLocations.error.value" role="alert" class="text-sm text-red-500">{{ savedLocations.error.value }}</p>
     <main class="pane-grid flex-1 min-h-0">
       <section v-for="pane in [left, right]" :key="pane.id" class="file-pane" :data-file-pane="pane.id" :class="{ active: activePane === pane.id }" @pointerdown="activePane = pane.id" @focusin="activePane = pane.id">
         <ArchiveBrowserView v-if="pane.archiveCache" v-show="!!pane.archive" :ref="component=>bindArchiveApi(pane.id,component)" :key="pane.archiveCache.id" embedded :pane-id="pane.id" :locations="locations" :saved-locations="savedLocations" :source="pane.archiveCache" :destination="otherPane(pane).archive ? '' : otherPane(pane).path" :active="activePane===pane.id && !!pane.archive" @leave="leaveArchive(pane)" @navigate-disk="navigateDisk(pane,$event)" @pane-state="state=>{pane.archiveBusy=state.busy;pane.archiveSelected=state.selected}" @extracted="refreshDestination(pane,$event)"/>
         <template v-if="!pane.archive">
         <FilePaneNavigation :pane-id="pane.id" :path="pane.path" :crumbs="browserBreadcrumbs(pane.path)" :folders="listings[pane.id].value.folders" :files="listings[pane.id].value.files" :locations="locations" :saved="savedLocations" :loading="pane.loading" :selection-mode="pane.selectionMode" :can-back="pane.historyIndex>0" :can-forward="pane.historyIndex<pane.history.length-1 || canResumeArchive(pane)" :can-up="parentPath(pane.path)!==pane.path" @back="navigateHistory(pane,-1)" @forward="navigateHistory(pane,1)" @up="loadPane(pane,parentPath(pane.path))" @refresh="loadPane(pane,pane.path,false)" @create="beginEditor('mkdir',pane)" @selection="toggleSelectionMode(pane)" @tools="openBlankContext(pane,$event)" @navigate="path=>{pane.pathDraft=path;submitPath(pane)}" @breadcrumb="index=>loadPane(pane,browserBreadcrumbs(pane.path)[index].path)"/>
-        <FilePaneList :entries="listings[pane.id].value.entries" :selected="pane.selected" :selection-mode="pane.selectionMode" :loading="pane.loading" :error="pane.error" @select="(entry,event)=>toggle(pane,entry,event)" @activate="entry=>activate(pane,entry)" @preview="previewLocal" @context="(entry,event)=>entry ? openContext(pane,entry,event) : openBlankContext(pane,event)">
+        <FilePaneList :ref="component => bindDiskList(pane.id, component)" :entries="listings[pane.id].value.entries" :selected="pane.selected" :selection-mode="pane.selectionMode" :loading="pane.loading" :error="pane.error" @select="(entry,event)=>toggle(pane,entry,event)" @activate="entry=>activate(pane,entry)" @preview="previewLocal" @context="(entry,event)=>entry ? openContext(pane,entry,event) : openBlankContext(pane,event)">
           <template #error><button v-if="savedLocations.isBookmarked(pane.pathDraft)" :data-testid="`remove-unavailable-bookmark-${pane.id}`" @click="savedLocations.toggleBookmark(pane.pathDraft)">移除此位置的书签（不删除文件）</button></template>
         </FilePaneList>
         <footer><span>{{ pane.selected.size ? `已选择 ${pane.selected.size} 项` : pane.selectionMode ? '多选模式 · 单击切换选择 · Esc 退出' : '单击选择 · Ctrl 多选 · 双击打开 · 右键操作' }}</span><button v-if="pane.selectionMode" @click="toggleSelectionMode(pane)">退出多选</button></footer>
@@ -548,7 +578,7 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
       <button title="压缩到另一栏" :disabled="!activeSelectionCount || busy || !!activePaneState().archive || !!otherPane(activePaneState()).archive" @click="compressToOther(activePane === 'left' ? left : right)"><i class="pi pi-box"></i><span>压缩到另一栏</span></button>
     </footer>
 
-    <LocalFilePreview v-if="previewEntry" :entry="previewEntry" @close="previewEntry=null"/>
+    <LocalFilePreview v-if="previewEntry" :entry="previewEntry" @close="closeLocalPreview"/>
     <Teleport to="body">
       <section v-if="context" class="file-context" :style="{ left: `${context.x}px`, top: `${context.y}px` }" @pointerdown.stop @contextmenu.prevent>
         <header><i :class="context.entry ? icon(context.entry) : 'pi pi-folder-open'"></i><strong class="truncate">{{ context.entry?.name || context.pane.path }}</strong></header>
@@ -598,8 +628,6 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
 .status-pill { display:flex; align-items:center; gap:.45rem; padding:.55rem .8rem; border:1px solid var(--border-subtle); border-radius:999px; color:var(--text-muted); background:var(--bg-input); font-size:.66rem; font-weight:800; }
 .status-pill i { color:var(--dynamic-accent); }
 .manager-actions{display:flex;align-items:center;gap:.55rem}.manager-actions>button{height:2.35rem;padding:0 .75rem;display:flex;align-items:center;gap:.4rem;border-radius:.72rem;background:var(--dynamic-accent);color:white;font-size:.68rem;font-weight:850}
-.notice-bar { display:flex; align-items:center; gap:.55rem; padding:.65rem .8rem; border-radius:.8rem; border:1px solid color-mix(in srgb,var(--dynamic-accent) 35%,var(--border-subtle)); background:color-mix(in srgb,var(--dynamic-accent) 8%,var(--bg-card)); color:var(--text-content); font-size:.72rem; font-weight:750; }
-.notice-bar span { flex:1; min-width:0; overflow-wrap:anywhere; }.notice-bar i{color:var(--dynamic-accent)}
 .pane-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.65rem; }
 .file-pane { min-width:0; min-height:0; overflow:hidden; display:flex; flex-direction:column; border:1px solid var(--border-subtle); border-radius:1rem; background:color-mix(in srgb,var(--bg-card) 92%,transparent); box-shadow:0 12px 32px rgb(0 0 0 / .08); }
 .file-pane.active { border-color:color-mix(in srgb,var(--dynamic-accent) 58%,var(--border-subtle)); box-shadow:0 0 0 1px color-mix(in srgb,var(--dynamic-accent) 18%,transparent),0 12px 32px rgb(0 0 0 / .1); }

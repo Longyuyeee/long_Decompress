@@ -1,3 +1,4 @@
+import { openEventMessage, closeEventCenter } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, copyFileSync } from 'node:fs'
@@ -151,9 +152,9 @@ export async function runLzip1412Gate({ driver, bridge, waitForElement, fixtureD
 
   await bridge('queueDesktopDialogSelections', [path.join(root, 'CRC损坏.tar.lz')])
   await click('.browser-page > header .browser-primary')
-  const damagedNotice = await waitForElement('[data-testid="archive-browse-notice"]')
+  const damagedNotice = await openEventMessage(driver, /校验|损坏|CRC/i, 15_000)
   assert.match(await damagedNotice.getText(), /校验|损坏|CRC/i)
-  await shot('lzip-1412-corrupted-read-notice')
+  await shot('lzip-1412-corrupted-read-notice'); await closeEventCenter(driver)
   } else {
     screenshots.push('lzip-1412-tlz-preview.png', 'lzip-1412-corrupted-read-notice.png')
     console.log('[lzip-1412] reusing completed browse/preview/extraction/error UI; continuing compression and conversion')

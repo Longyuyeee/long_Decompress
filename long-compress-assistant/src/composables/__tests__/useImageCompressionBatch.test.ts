@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useImageCompressionBatch } from '../useImageCompressionBatch'
 import { useTaskStore } from '@/stores/task'
+import { useUIStore } from '@/stores/ui'
 import { createDefaultImageSettings, type ImageCompressionFacts } from '@/utils/imageCompressionWorkspace'
 
 const mocks = vi.hoisted(() => ({
@@ -160,5 +161,31 @@ describe('useImageCompressionBatch', () => {
     const second = useImageCompressionBatch()
     expect(second.batchTotal.value).toBe(0)
     expect(second.isRunning.value).toBe(false)
+  })
+
+  it('keeps a published output when its history write cannot be saved', async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'plan_image_compression_destination') return { status: 'ready', destination: 'D:/result.png' }
+      if (command === 'compress_image_file') return { status: 'published', input: facts('png', 200, 16, 16), output: facts('png', 100, 16, 16) }
+      if (command === 'save_task_history') throw new Error('database unavailable')
+    })
+    await expect(useImageCompressionBatch().runImageBatch([{
+      id: 'photo', name: 'photo.png', path: 'C:/photo.png', inputFormat: 'png', settings: createDefaultImageSettings(),
+    }])).resolves.toMatchObject([{ status: 'published', destination: 'D:/result.png' }])
+    expect(useTaskStore().tasks[0]).toMatchObject({ status: 'completed', outputPath: 'D:/result.png', historySaveError: expect.any(String) })
+    expect(useUIStore().notifications[0]).toMatchObject({ type: 'warning', title: '图片压缩' })
+  })
+
+  it('does not mistake an error containing the directory name cancel for cancellation', async () => {
+    const reason = 'verified output could not be published: D:/cancel/result.png'
+    mocks.invoke.mockImplementation(async command => {
+      if (command === 'plan_image_compression_destination') return { status: 'ready', destination: 'D:/cancel/result.png' }
+      if (command === 'compress_image_file') throw new Error(reason)
+    })
+    const results = await useImageCompressionBatch().runImageBatch([{
+      id: 'photo', name: 'photo.png', path: 'C:/photo.png', inputFormat: 'png', settings: createDefaultImageSettings(),
+    }])
+    expect(results[0]).toMatchObject({ status: 'failed', error: expect.stringContaining(reason) })
+    expect(useTaskStore().tasks[0].status).toBe('failed')
   })
 })

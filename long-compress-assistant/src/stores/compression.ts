@@ -6,6 +6,7 @@ import type { BrowserCompressionOrigin, BrowserReturnRequest } from '@/types/fil
 import { supportsNativePassword, supportsFilenameEncryption, supportsArchiveSplit, type CompressionFormatId } from '@/utils/compressionFormat'
 import type { CompressionAnalysisResult } from '@/composables/useTauriCommands'
 import type { VideoCompressionPlan, VideoCompressionSettings } from '@/types/video'
+import { extractErrorMessage } from '@/utils'
 import {
   createDefaultImageSettings,
   inferImageFormat,
@@ -257,6 +258,31 @@ export const useCompressionStore = defineStore('compression', () => {
     item.error = reason
   }
 
+  const retryImageInspection = (id: string) => {
+    const item = imageItems.value.find(candidate => candidate.id === id)
+    if (item?.status !== 'rejected') return
+    item.error = undefined
+    item.status = 'inspecting'
+  }
+
+  const imageInspections = new Set<string>()
+  const inspectImageCandidate = async (
+    id: string,
+    read: (path: string) => Promise<{ width: number; height: number; previewUrl: string }>,
+  ) => {
+    const item = imageItems.value.find(candidate => candidate.id === id)
+    if (item?.status !== 'inspecting' || imageInspections.has(id)) return
+    imageInspections.add(id)
+    try {
+      const result = await read(item.path)
+      if (item.status === 'inspecting') completeImageInspection(id, result)
+    } catch (error) {
+      if (item.status === 'inspecting') failImageInspection(id, extractErrorMessage(error))
+    } finally {
+      imageInspections.delete(id)
+    }
+  }
+
   const getEffectiveImageSettings = (item: ImageCompressionItem) => item.settings || imageGlobalSettings.value
   const enableImageItemOverride = (id: string) => {
     const item = imageItems.value.find(candidate => candidate.id === id)
@@ -276,7 +302,7 @@ export const useCompressionStore = defineStore('compression', () => {
     item.taskId = taskId
     item.resultPreviewUrl = undefined
   }
-  const setImageResultPreview = (id: string, previewUrl: string) => {
+  const setImageResultPreview = (id: string, previewUrl?: string) => {
     const item = imageItems.value.find(candidate => candidate.id === id)
     if (item) item.resultPreviewUrl = previewUrl
   }
@@ -363,10 +389,6 @@ export const useCompressionStore = defineStore('compression', () => {
     if (!item) return
     item.settings = cloneVideoSettings(settings)
     queueVideoPlanning(item)
-  }
-  const updateVideoItemSettingsDraft = (id: string, settings: VideoCompressionSettings) => {
-    const item = videoItems.value.find(candidate => candidate.id === id)
-    if (item) item.settings = cloneVideoSettings(settings)
   }
   const retryVideoPlanning = (id: string) => {
     const item = videoItems.value.find(candidate => candidate.id === id)
@@ -750,6 +772,8 @@ export const useCompressionStore = defineStore('compression', () => {
     addImageCandidates,
     completeImageInspection,
     failImageInspection,
+    retryImageInspection,
+    inspectImageCandidate,
     getEffectiveImageSettings,
     enableImageItemOverride,
     disableImageItemOverride,
@@ -764,7 +788,6 @@ export const useCompressionStore = defineStore('compression', () => {
     getEffectiveVideoSettings,
     updateVideoGlobalSettings,
     enableVideoItemOverride,
-    updateVideoItemSettingsDraft,
     disableVideoItemOverride,
     updateVideoItemSettings,
     retryVideoPlanning,

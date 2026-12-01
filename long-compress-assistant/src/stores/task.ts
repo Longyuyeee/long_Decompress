@@ -435,9 +435,11 @@ export const useTaskStore = defineStore('task', () => {
     updateTaskStatus(taskId, 'cancelling')
     try {
       await invoke('cancel_compression', { taskId })
-      // Conversion spans extraction and rebuilding; its command owner settles
-      // the task only after the staging directory and publication have settled.
-      if (!['archive-conversion', 'archive-edit'].includes(task.executionConfig?.kind || '')) updateTaskStatus(taskId, 'cancelled')
+      // These owners settle from the original command: cancellation can reach
+      // the backend after an output was already published.
+      if (!['archive-conversion', 'archive-edit', 'image-compression', 'video-compression', 'pdf-optimization'].includes(task.executionConfig?.kind || '')) {
+        updateTaskStatus(taskId, 'cancelled')
+      }
       return true
     } catch (e) {
       console.error('Failed to cancel task:', e)

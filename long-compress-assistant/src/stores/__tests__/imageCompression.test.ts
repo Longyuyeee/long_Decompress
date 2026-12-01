@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -57,5 +57,23 @@ describe('image compression workspace store', () => {
     expect(lossy).toEqual(expect.objectContaining({ minimum: expect.any(Number), maximum: expect.any(Number) }))
     expect(lossy!.minimum).toBeLessThan(lossy!.maximum)
     expect(lossless!.maximum).toBeGreaterThanOrEqual(lossy!.maximum)
+  })
+
+  it('keeps one inspection across workspaces and permits a retry after a read failure', async () => {
+    const store = useCompressionStore()
+    const [item] = store.addImageCandidates([fixtureCandidate('photo.webp')]).accepted
+    let rejectRead!: (error: Error) => void
+    const read = vi.fn<() => Promise<{ width: number; height: number; previewUrl: string }>>()
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectRead = reject }))
+      .mockResolvedValue({ width: 256, height: 256, previewUrl: 'asset://result' })
+    const first = store.inspectImageCandidate(item.id, read)
+    await store.inspectImageCandidate(item.id, read)
+    expect(read).toHaveBeenCalledTimes(1)
+    rejectRead(new Error('file unavailable'))
+    await first
+    expect(store.imageItems[0]).toMatchObject({ status: 'rejected', error: 'file unavailable' })
+    store.retryImageInspection(item.id)
+    await store.inspectImageCandidate(item.id, read)
+    expect(store.imageItems[0]).toMatchObject({ status: 'ready', previewUrl: 'asset://result' })
   })
 })

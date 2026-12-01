@@ -1,3 +1,4 @@
+import { readEventMessage } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -113,10 +114,10 @@ export async function runHaozipForum7z1417Gate({ driver, bridge, failure, waitFo
   // reload its directory. 7Z bounded content preview is not an existing feature.
   await click('[data-testid="nav-ArchiveBrowser"]')
   await bridge('queueDesktopDialogSelections', [groups[1].members[2]])
-  await click('[data-testid="file-manager-open-archive"]'); await waitForElement('[data-testid="archive-browse-notice"]')
+  await click('[data-testid="file-manager-open-archive"]'); await readEventMessage(driver, /密码|加密/, 15_000)
   await fill('.browser-toolbar input[type="password"]', 'wrong')
   await click('.browser-toolbar button[title="重新读取"]')
-  await driver.wait(async () => /密码|加密/.test(await (await waitForElement('[data-testid="archive-browse-notice"]')).getText()), 15000)
+  await readEventMessage(driver, /密码|加密/, 15_000)
   await fill('.browser-toolbar input[type="password"]', password)
   await click('.browser-toolbar button[title="重新读取"]'); await waitForElement('.browser-summary')
   assert.match(await (await waitForElement('.browser-page')).getText(), /说明.txt/)

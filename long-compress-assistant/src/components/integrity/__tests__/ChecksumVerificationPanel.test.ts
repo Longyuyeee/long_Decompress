@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { useUIStore } from '@/stores/ui'
 import Panel from '../ChecksumVerificationPanel.vue'
 import type { ChecksumEntryStatus, ChecksumVerificationReport } from '@/types/checksum'
 const mocks=vi.hoisted(()=>({open:vi.fn(),invoke:vi.fn(),copy:vi.fn(),listen:vi.fn()}))
@@ -32,7 +33,7 @@ describe('per-file checksum workspace',()=>{
     await w.get('[data-testid="checksum-recheck-problems"]').trigger('click');await flushPromises()
     expect(mocks.invoke).toHaveBeenLastCalledWith('verify_checksum_file',expect.objectContaining({checksumPath:'C:/校验.sha256',entryLines:[2,3],expectedManifestId:'fixed',operationId:expect.any(String)}))
     expect(w.get('[data-testid="checksum-heading"]').text()).toBe('清单项目均匹配')
-    expect(w.get('[data-testid="checksum-notice"]').text()).toContain('未重复读取');w.unmount()
+    expect(useUIStore().notifications[0]?.message).toContain('未重复读取');w.unmount()
   })
   it('uses only checked selections and never promotes other unknown rows',async()=>{
     const w=await start(['missing','missing'])
@@ -47,7 +48,7 @@ describe('per-file checksum workspace',()=>{
     mocks.invoke.mockResolvedValueOnce(result(['not_checked','matched'],'new manifest'))
     await w.get('[data-testid="checksum-recheck-problems"]').trigger('click');await flushPromises()
     expect(w.get('[data-testid="checksum-heading"]').text()).toBe('还有项目未检查')
-    expect(w.get('[data-testid="checksum-notice"]').text()).toContain('旧结果已作废');w.unmount()
+    expect(useUIStore().notifications[0]?.message).toContain('旧结果已作废');w.unmount()
   })
   it('copies only downloadable problems and hands off diagnosis/queue without starting tasks',async()=>{
     const w=await start(['missing','mismatch','unreadable'])
@@ -63,7 +64,7 @@ describe('per-file checksum workspace',()=>{
     mocks.invoke.mockRejectedValueOnce(Error('清单已移动'))
     await w.get('[data-testid="checksum-recheck-all"]').trigger('click');await flushPromises()
     expect(w.get('[data-testid="checksum-heading"]').text()).toBe('本次检查未完成')
-    expect(w.get('[data-testid="checksum-error"]').text()).toContain('上次结果')
+    expect(useUIStore().notifications[0]?.message).toContain('上次结果')
     expect(w.get('.checksum-summary').attributes('data-valid')).toBe('false');w.unmount()
   })
 })
@@ -82,6 +83,6 @@ describe('checksum1522 continuation',()=>{
     mocks.invoke.mockResolvedValueOnce({...result(['interrupted','not_checked']),cancelled:true})
     await w.get('[data-testid="checksum-recheck-selected"]').trigger('click');await flushPromises()
     expect(w.findAll('[data-testid="checksum-entry"]').map(e=>e.attributes('data-status'))).toEqual(['interrupted','matched'])
-    expect(w.get('[data-testid="checksum-notice"]').text()).toContain('从头读取');w.unmount()
+    expect(useUIStore().notifications[0]?.message).toContain('从头读取');w.unmount()
   })
 })

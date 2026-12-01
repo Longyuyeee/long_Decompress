@@ -1,4 +1,5 @@
 import { runUpdaterDownload176Gate } from './updater-download-176-gate.mjs'
+import { readEventMessage } from './event-center-e2e.mjs'
 import { runTarLzoPrefix175Gate } from './tar-lzo-prefix-rescue-175-gate.mjs'
 import { runLzopPrefix174Gate } from './lzop-prefix-rescue-174-gate.mjs'
 import { runLzopVolumes173Gate, runLzopVolumesUiFinal173 } from './lzop-numeric-create-173-gate.mjs'
@@ -1136,9 +1137,9 @@ async function runArchiveBrowserDesktopGate() {
     })()
     assert.ok(junctionProperties, 'junction context menu must expose properties')
     await junctionProperties.click()
-    const protectedNotice = await waitForElement('[data-testid="file-manager-notice"]')
-    assert.match(await protectedNotice.getText(), /系统保护或特殊文件夹/)
-    assert.doesNotMatch(await protectedNotice.getText(), /重解析点|REPARSE|backend/i)
+    const protectedNotice = await readEventMessage(driver, /系统保护或特殊文件夹/)
+    assert.match(protectedNotice, /系统保护或特殊文件夹/)
+    assert.doesNotMatch(protectedNotice, /重解析点|REPARSE|backend/i)
 
     const explorerFolderRow = await driver.executeScript(target => Array.from(document.querySelectorAll('.file-pane:first-of-type .file-row'))
       .find(candidate => candidate.dataset.path === target) || null, explorerDirectory)
@@ -1158,7 +1159,7 @@ async function runArchiveBrowserDesktopGate() {
     assert.ok(fileProperties, 'regular file context menu must expose properties')
     await fileProperties.click()
     await waitForElement('.properties-dialog')
-    assert.equal((await driver.findElements(By.css('[data-testid="file-manager-notice"]'))).length, 0, 'successful properties must clear the prior protected-folder notice')
+    assert.equal((await driver.findElements(By.css('[data-testid="file-manager-notice"]'))).length, 0, 'prior feedback must stay in the event center')
     await (await waitForElement('.properties-dialog footer button')).click()
 
     await contextEntry(explorerFile)
@@ -1279,10 +1280,10 @@ async function runArchiveBrowserDesktopGate() {
   const cancelBrowse = await waitForElement('[data-testid="archive-browse-cancel"]')
   const cancellationStartedAt = Date.now()
   await cancelBrowse.click()
-  await driver.wait(async () => (await driver.findElements(By.css('[data-testid="archive-browse-notice"]'))).length === 1, 5_000)
+  const cancelMessage = await readEventMessage(driver, /已取消读取压缩包内容/)
   const cancellationElapsedMs = Date.now() - cancellationStartedAt
   assert.ok(cancellationElapsedMs < 5_000, `real large TAR cancellation took ${cancellationElapsedMs} ms`)
-  assert.match(await (await waitForElement('[data-testid="archive-browse-notice"]')).getText(), /已取消读取压缩包内容/)
+  assert.match(cancelMessage, /已取消读取压缩包内容/)
   console.log(`[desktop-e2e] real 180000-entry TAR cancelled in ${cancellationElapsedMs} ms`)
 
   const capabilityOutput = path.join(browserFixtureRoot, 'capability-output')

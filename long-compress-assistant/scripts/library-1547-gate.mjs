@@ -1,3 +1,4 @@
+import { openEventMessage, readEventMessage, closeEventCenter } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -54,7 +55,7 @@ with zipfile.ZipFile(b,'w',zipfile.ZIP_STORED) as z:
  if(!passed('scan-confirm-index-search')){
   await bridge('clearTasks');await bridge('clearTaskHistory');await bridge('queueDesktopDialogSelections',[state.fixture]);await click('[data-testid="library-scan-folder"]');await find('[data-testid="library-candidates"]');assert.match(await text('[data-testid="library-candidates"]'),/5 份/);await screenshot('candidates','[data-testid="library-candidates"]');await click('[data-testid="library-confirm-candidates"]')
   await driver.wait(async()=>(await driver.findElements(By.css('.library-source'))).length===5,15000);assert.equal((await driver.findElements(By.css('[data-source-status="ready"]'))).length,0)
-  await click('[data-testid="library-index-pending"]');await driver.wait(async()=>(await text('[data-testid="library-notice"]')).includes('需要处理'),60000)
+  await click('[data-testid="library-index-pending"]');await readEventMessage(driver, /需要处理/, 60_000)
   assert.equal((await driver.findElements(By.css('[data-source-status="ready"]'))).length,3);assert.equal((await driver.findElements(By.css('[data-source-status="failed"]'))).length,2)
   await click(row('密码资料.zip')+' .source-summary');assert.match(await text(row('密码资料.zip')+' .source-details'),/密码/);await screenshot('source-failure',row('密码资料.zip')+' .source-details')
   await query('合同',2);await screenshot('cross-search','[data-testid="library-results"]')
@@ -68,10 +69,10 @@ with zipfile.ZipFile(b,'w',zipfile.ZIP_STORED) as z:
  if(!passed('single-hit-extraction-source-guard-and-refresh')){
   await query('合同',2);state.output=path.join(state.work,'取回资料');mkdirSync(state.output,{recursive:true});await bridge('queueDesktopDialogSelections',[state.output]);await click('[data-hit-source="旧资料.tar"] [data-testid="library-extract-hit"]');const task=await complete(state.tar);assert.equal(task.status,'completed',JSON.stringify(task));assert.equal(readFileSync(path.join(state.output,'资料','合同旧稿.txt'),'utf8'),'TAR contract contents');assert.equal(readdirSync(path.join(state.output,'资料')).length,1);assert.equal(hash(state.zip),state.originalZipHash);assert.equal(hash(state.tar),state.originalTarHash)
   await click('[data-testid="archive-library-origin"] a');await library();const moving=state.zip+'.moved';renameSync(state.zip,moving)
-  await click('[data-hit-source="项目资料.zip"] [data-testid="library-preview-hit"]');await find('[data-testid="library-error"]');assert.ok((await driver.getCurrentUrl()).endsWith('/library'));await screenshot('missing-source','[data-testid="library-error"]');renameSync(moving,state.zip)
+  await click('[data-hit-source="项目资料.zip"] [data-testid="library-preview-hit"]');await openEventMessage(driver, /离线|无法读取|找不到|不存在|不可访问/, 15_000);assert.ok((await driver.getCurrentUrl()).endsWith('/library'));await screenshot('missing-source','[data-testid="event-center-detail"]');await closeEventCenter(driver);renameSync(moving,state.zip)
   execFileSync('python',['-X','utf8','-c',`import zipfile,sys
 with zipfile.ZipFile(sys.argv[1],'a') as z:z.writestr('docs/新增合同.txt','new indexed content')`,state.zip],{windowsHide:true,maxBuffer:1024*1024})
-  await click('[data-hit-source="项目资料.zip"] [data-testid="library-preview-hit"]');await driver.wait(async()=>(await text('[data-testid="library-error"]')).includes('已变化'),15000)
+  await click('[data-hit-source="项目资料.zip"] [data-testid="library-preview-hit"]');await readEventMessage(driver, /已变化/, 15_000)
   await click(row('项目资料.zip')+' [data-testid="library-index-source"]');await driver.wait(async()=>(await text(row('项目资料.zip'))).includes('可搜索'),60000);await query('新增合同',1);await screenshot('refreshed-hit','[data-testid="library-results"]');state.changedZipHash=hash(state.zip);save()
   done('single-hit-extraction-source-guard-and-refresh',{taskId:task.id,singleFileContent:true,originalTarPreserved:true,missingAndChangedBlocked:true,manualRefresh:true})
  }

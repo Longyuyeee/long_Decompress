@@ -1,3 +1,4 @@
+import { openEventMessage, closeEventCenter } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
@@ -96,8 +97,8 @@ export async function runResultChecksums1525Gate({driver,bridge,waitForElement,a
     await bridge('queueDesktopDialogSelections',[files]);await click('[data-testid="checksum-calculate-choose"]');await click('[data-testid="checksum-calculate-start"]');await settled(['success','success'])
     await click((await driver.findElements(By.css('[data-testid="checksum-calculation-toggle"]')))[1]);await sizes('same-name-inline','[data-testid="checksum-calculation-details"]')
     const incorrect=owned(path.join(work,'甲','不应覆盖.sha256'));writeFileSync(incorrect,'existing user manifest')
-    await exportTo(incorrect);assert.match(await(await waitForElement('[data-testid="checksum-export-error"]')).getText(),/共同上级目录/);assert.equal(readFileSync(incorrect,'utf8'),'existing user manifest')
-    await sizes('save-guidance','[data-testid="checksum-export-error"]')
+    await exportTo(incorrect);assert.match(await (await openEventMessage(driver, /共同上级目录/)).getText(), /共同上级目录/);assert.equal(readFileSync(incorrect,'utf8'),'existing user manifest')
+    await sizes('save-guidance','[data-testid="event-center-detail"]'); await closeEventCenter(driver)
     const manifest=owned(path.join(work,'同名分目录.sha256'));await exportTo(manifest);independentManifest(manifest,files.map(file=>({path:file,sha256:sha(file)})))
     await click('[data-testid="checksum-verify-exported"]');await verifySettled()
     await click('[data-testid="checksum-entry"][data-line="2"] [data-testid="checksum-row"]');await sizes('relative-manifest-verified','[data-testid="checksum-entry"][data-line="2"]')

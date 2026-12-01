@@ -9,11 +9,9 @@ import ToolsCenterView from '../ToolsCenterView.vue'
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '1.6.7' }))
 vi.mock('@tauri-apps/api/tauri', () => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/window', () => ({ appWindow: { onFocusChanged: async () => () => {} } }))
-vi.mock('@/stores/app', () => ({ useAppStore: () => ({ t: (key: string) => key }) }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ t: (key: string) => key, settings: {} }) }))
 vi.mock('@/components/layouts/WindowTitleBar.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/ui/GlobalProgressBar.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('@/components/tasks/PendingDraftRecovery.vue', () => ({ default: { template: '<div />' } }))
-vi.mock('@/components/archive/ZipEditRecoveryNotice.vue', () => ({ default: { template: '<div />' } }))
 
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()) })

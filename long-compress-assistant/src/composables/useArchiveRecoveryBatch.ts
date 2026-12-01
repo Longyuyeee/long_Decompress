@@ -39,6 +39,7 @@ export const useArchiveRecoveryStore = defineStore('archiveRecovery', () => {
   const rows = ref<ArchiveRecoveryRow[]>([]), busy = ref(false), preparing = ref(false)
   const sourcePaths = ref<string[]>([]), rootDirectory = ref(''), saveError = ref('')
   const recovery = ref<RecoverySnapshot | null>(null)
+  const restoreRequested = ref(false)
   try { recovery.value = readSnapshot() } catch (error) { saveError.value = String(error) }
   const recoveryCount = computed(() => recovery.value?.rows.length || 0)
   function persist() {
@@ -173,7 +174,7 @@ export const useArchiveRecoveryStore = defineStore('archiveRecovery', () => {
       || (Object.hasOwn(patch,'zipPasswordEncoding') && patch.zipPasswordEncoding !== row.zipPasswordEncoding)) { row.report = undefined; row.error = ''; row.state = row.result ? 'repaired' : 'pending' }
     Object.assign(row, patch)
   }
-  return {rows,busy,preparing,selected,repairable,queueable,completed,sourcePaths,rootDirectory,saveError,recoveryCount,restore,discardPrevious,clear,rememberSingle,load,check,repair,stop,queue,update,forgetResult}
+  return {rows,busy,preparing,selected,repairable,queueable,completed,sourcePaths,rootDirectory,saveError,recoveryCount,restoreRequested,restore,discardPrevious,clear,rememberSingle,load,check,repair,stop,queue,update,forgetResult}
 })
 export function useArchiveRecoveryBatch() {
   const store = useArchiveRecoveryStore()

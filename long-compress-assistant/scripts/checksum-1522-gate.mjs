@@ -1,3 +1,4 @@
+import { openEventMessage, closeEventCenter } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, openSync, writeSync, closeSync, existsSync, unlinkSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -56,7 +57,7 @@ export async function runChecksum1522Gate({ driver, bridge, waitForElement, arti
     await click('[data-testid="checksum-stop"]')
     const rows = '[data-testid="checksum-entry"]'
     await driver.wait(async () => JSON.stringify(await statuses(rows)) === JSON.stringify(['matched', 'interrupted', 'not_checked']) && await (await waitForElement('[data-testid="checksum-verification"]')).getAttribute('aria-busy') === 'false', 15000)
-    await click('[data-testid="checksum-entry"][data-line="2"] [data-testid="checksum-row"]'); await sizes('stopped', '[data-testid="checksum-notice"]')
+    await click('[data-testid="checksum-entry"][data-line="2"] [data-testid="checksum-row"]'); await openEventMessage(driver, /已停止读取/); await sizes('stopped', '[data-testid="event-center-detail"]'); await closeEventCenter(driver)
     unlinkSync(first) // A completed observation must not be secretly rehashed by Continue.
     await click('[data-testid="checksum-continue"]')
     await driver.wait(async () => JSON.stringify(await statuses(rows)) === JSON.stringify(['matched', 'matched', 'matched']) && await (await waitForElement('[data-testid="checksum-verification"]')).getAttribute('aria-busy') === 'false', 90000)
@@ -72,8 +73,8 @@ export async function runChecksum1522Gate({ driver, bridge, waitForElement, arti
     if (await rowButton.getAttribute('aria-expanded') !== 'true') await click(rowButton)
     await click('[data-testid="checksum-recheck-2"]')
     await driver.wait(async () => JSON.stringify(await statuses('[data-testid="checksum-entry"]')) === JSON.stringify(['not_checked', 'not_checked', 'not_checked', 'not_checked']), 15000)
-    assert.match(await (await waitForElement('[data-testid="checksum-notice"]')).getText(), /旧结果已作废/)
-    await sizes('changed-manifest', '[data-testid="checksum-notice"]')
+    assert.match(await (await openEventMessage(driver, /旧结果已作废/)).getText(), /旧结果已作废/)
+    await sizes('changed-manifest', '[data-testid="event-center-detail"]'); await closeEventCenter(driver)
     state.ui.push({ kind: 'changed-manifest', oldObservationsInvalidated: true, oldLineSelectionDidNotReadNewManifest: true }); save()
   }
   if (!state.ui.some(r => r.kind === 'calculate-stop-continue')) {

@@ -5,7 +5,7 @@ import FileIntegrityView from '../FileIntegrityView.vue'
 import { useAppStore } from '@/stores/app'
 import { useUIStore } from '@/stores/ui'
 import { useTaskStore } from '@/stores/task'
-import { ARCHIVE_RECOVERY_DRAFT_KEY } from '@/composables/useArchiveRecoveryBatch'
+import { ARCHIVE_RECOVERY_DRAFT_KEY, useArchiveRecoveryStore } from '@/composables/useArchiveRecoveryBatch'
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),
@@ -92,7 +92,8 @@ describe('FileIntegrityView', () => {
     const reopened=createPinia(); setActivePinia(reopened)
     wrapper=mount(FileIntegrityView,{global:{plugins:[reopened]}}); await flushPromises()
     expect(wrapper.find('[data-testid="repair-result"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="archive-recovery-restore"]').trigger('click'); await flushPromises()
+    useArchiveRecoveryStore().restoreRequested = true
+    await flushPromises()
     expect(wrapper.find('[data-testid="diagnostic-report"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="repair-output-encryption"]').text()).toContain('CP932')
     expect(wrapper.findComponent({name:'ZipPasswordEncodingField'}).props('modelValue')).toBe('cp950')
