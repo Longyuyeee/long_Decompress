@@ -1,3 +1,4 @@
+import { restorePendingDrafts } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID,randomBytes} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
@@ -73,7 +74,7 @@ export async function runZpaqDiff1537Gate({driver,bridge,waitForElement,artifact
     state.records=[old,corrected];done('ui','restored-selection-missing-volume-retry',{failures,priorCompletedRanges:[old,newer],corrected,columns,retainedPriorIdentity:state.previousIdentities?.[0],onlyAffectedEmptyDirectoryRepeated:true})
   }
   if(!passed('ui','restored-selection-missing-volume-retry')){
-    await driver.navigate().refresh();await waitForElement('[data-testid="pending-draft-recovery"]');await click(await driver.findElement(By.xpath('//*[@data-testid="pending-draft-recovery"]//button[contains(.,"恢复任务")]')));await click('[data-testid="nav-Decompress"]')
+    await driver.navigate().refresh();await restorePendingDrafts(driver);await click('[data-testid="nav-Decompress"]')
     const restored=await driver.wait(async()=>{const r=await bridge('extractionRecoveryTasks');return r.length===2?r:false},15000)
     for(const task of restored){const row=await waitForElement('[data-testid="task-row"][data-task-id="'+task.id+'"]');if(await row.getAttribute('aria-expanded')!=='true')await click(row);const notice=await waitForElement('[data-testid="draft-recovery-notice"]');await fill(await notice.findElement(By.css('input[type="password"]')),password);await click(await notice.findElement(By.xpath('.//button[contains(.,"确认密码设置")]')));await click(await waitForElement('[data-testid="toggle-archive-task-'+task.id+'"]'))}
     await sizes('restored-pending','[data-testid="task-row"]');const missing=state.parts[2],backup=owned(missing+'.owned-original');renameSync(missing,backup);let failed

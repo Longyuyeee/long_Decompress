@@ -3,6 +3,7 @@ import { appWindow } from '@tauri-apps/api/window'
 import { invoke } from '@tauri-apps/api/tauri'
 import { usePendingDraftStore } from '@/stores/pendingDrafts'
 import { useAppStore } from '@/stores/app'
+import EventCenter from '@/components/layouts/EventCenter.vue'
 const minimize = () => appWindow.minimize()
 const toggleMaximize = () => appWindow.toggleMaximize()
 const closeApp = async () => {
@@ -23,6 +24,7 @@ const startDragging = (event: MouseEvent) => {
 
     <!-- 右侧控制组 -->
     <div class="flex h-full items-center">
+      <EventCenter />
       <button
         type="button"
         @click="minimize"
@@ -55,8 +57,14 @@ const startDragging = (event: MouseEvent) => {
 </template>
 
 <style scoped>
+.window-titlebar {
+  --window-control-width: 3rem;
+  --event-controls-width: calc(3 * var(--window-control-width));
+}
+
 .control-btn {
-  @apply w-12 h-full flex items-center justify-center text-muted transition-all duration-300 cursor-default;
+  @apply h-full shrink-0 flex items-center justify-center text-muted transition-all duration-300 cursor-default;
+  width: var(--window-control-width);
 }
 
 .control-btn:active {

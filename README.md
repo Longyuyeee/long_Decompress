@@ -65,6 +65,7 @@
 | 按时间或目录变化处理 | 进「工具中心 → 工作流中心」保存方案，再在「自动化与队列」添加定时规则或目录规则。应用运行或驻留托盘时触发 |
 | 设置双击打开或右键 | 进「设置中心 → 行为」设置默认打开方式并到 Windows 设置确认。Windows 11 的完整右键入口在「显示更多选项 → Long解压」 |
 | 切换主题 | 在「设置中心 → 外观」选主题或自选强调色 |
+| 恢复草稿或查看任务提醒 | 点窗口右上角的铃铛，在「待处理」恢复上次未完成的工作，或在「消息」查看结果 |
 
 </details>
 
@@ -86,7 +87,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>🎞️ 图片、视频和 PDF 优化</h3>
-      <p>在「特殊压缩」按文件类型调节质量和输出体积。图片可批量转换或缩放，视频与 PDF 使用各自的参数。</p>
+      <p>在「特殊压缩」批量处理图片、视频和 PDF。个别文件失败时，可以查看原因、更换输出目录，再单独重试。</p>
     </td>
     <td width="50%" valign="top">
       <h3>📂 一站式文件管理</h3>
@@ -161,10 +162,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.9.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.1) | 右上角事件中心、特殊压缩单项重试、双栏长列表优化 |
 | [v1.9.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.0) | 降低大目录、压缩包预览和后台监控的资源占用 |
 | [v1.8.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.8.1) | 双栏返回与定位产物，批量用途预览，紧凑的结果菜单 |
 | [v1.8.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.8.0) | 经典右键分类与修复，小窗口弹窗适配，任务列表精简 |
 | [v1.7.40](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.7.40) | 包内文件复制到 Windows 剪贴板，右键快捷操作 |
-| [v1.7.38](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.7.38) | ZIPX（XZ）丢目录时部分取回完整成员 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

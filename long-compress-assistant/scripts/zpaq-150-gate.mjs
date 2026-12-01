@@ -1,3 +1,4 @@
+import { readEventMessage } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -61,7 +62,7 @@ export async function runZpaq150Gate({ driver, bridge, failure, waitForElement, 
   // Open encrypted original via actual picker; correct the password in the page.
   await bridge('queueDesktopDialogSelections',[path.join(original,'journal-key.zpaq')]);await click('.browser-page header .browser-primary')
   await fill('.browser-toolbar input[type="password"]','wrong');await click('.browser-toolbar button[title="重新读取"]')
-  await driver.wait(async()=>{const p=await driver.findElements(By.css('[data-testid="archive-browse-notice"]'));return p.length&&(await p[0].getText()).includes('密码')},10000)
+  await readEventMessage(driver, /密码/, 10_000)
   await sizes('zpaq-password-correction','.browser-toolbar')
   await fill('.browser-toolbar input[type="password"]',manifest.password);await click('.browser-toolbar button[title="重新读取"]');await waitForElement('[data-testid="zpaq-current-view"]')
   assert.match(await (await waitForElement('.browser-summary')).getText(),/已加密/);await sizes('zpaq-encrypted-current-files','.browser-summary')

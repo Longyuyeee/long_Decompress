@@ -12,7 +12,9 @@ import Modal from '@/components/ui/Modal.vue'
 import { useTauriCommands } from '@/composables/useTauriCommands'
 import { usePdfOptimizationBatch } from '@/composables/usePdfOptimizationBatch'
 import { useAppStore } from '@/stores/app'
+import { useUIStore } from '@/stores/ui'
 import { useTaskStore, type Task } from '@/stores/task'
+import MediaFailureAction from './MediaFailureAction.vue'
 import {
   buildPdfConfigurationDraft,
   isPdfCandidate,
@@ -22,10 +24,13 @@ import {
 interface SelectedFile { name: string, path: string, size: number, isDirectory: boolean }
 
 const appStore = useAppStore()
+const ui = useUIStore()
 const taskStore = useTaskStore()
 const commands = useTauriCommands()
 const pdfBatch = usePdfOptimizationBatch()
-const { items, outputDirectory } = storeToRefs(usePdfWorkspaceStore())
+const workspace = usePdfWorkspaceStore()
+const { items, outputDirectory } = storeToRefs(workspace)
+const { analyze } = workspace
 onUnmounted(() => items.value.forEach(item => { item.password = '' }))
 const selectionError = ref('')
 const outputDirectoryDraft = ref('')
@@ -38,7 +43,6 @@ const formatBytes = (bytes: number) => {
   return `${(bytes / 1024 ** 2).toFixed(2)} MB`
 }
 
-const displayError = (error: unknown) => error instanceof Error ? error.message : String(error)
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path
 const draftFor = (item: PdfWorkspaceItem) => {
   if (!item.report) return null
@@ -46,28 +50,6 @@ const draftFor = (item: PdfWorkspaceItem) => {
   const directory = item.outputDirectory ?? outputDirectory.value
   if (directory.trim()) draft.proposedOutput = `${directory.replace(/[\\/]+$/, '')}/${fileName(draft.proposedOutput)}`
   return draft
-}
-
-const analyzingIds = new Set<string>()
-const analyze = async (item: PdfWorkspaceItem, password?: string) => {
-  if (analyzingIds.has(item.id)) return
-  analyzingIds.add(item.id)
-  item.status = 'analyzing'
-  item.error = ''
-  item.frozen = false
-  try {
-    const report = await commands.analyzePdfInput({ path: item.path, password: password || null })
-    item.report = report
-    item.password = ''
-    if (report.passwordState === 'required') item.status = 'password-required'
-    else item.status = report.analysisComplete && report.blockingReasons.length === 0 && report.hasDigitalSignature !== true && !report.encrypted
-      ? 'ready'
-      : 'blocked'
-  } catch (error) {
-    item.password = ''
-    item.status = item.report?.passwordState === 'required' ? 'password-required' : 'failed'
-    item.error = displayError(error)
-  } finally { analyzingIds.delete(item.id) }
 }
 
 watch(() => items.value.map(item => `${item.id}:${item.status}`).join('|'), () => {
@@ -142,9 +124,10 @@ const chooseOutputDirectory = async () => {
   }
 }
 
-const startPdfOptimization = async () => {
-  const sources = runnableItems.value
-  if (!canStart.value) return
+const startPdfOptimization = async (selected?: PdfWorkspaceItem, directory?: string) => {
+  const sources = selected ? runnableItems.value.filter(item => item.id === selected.id) : runnableItems.value
+  if (!sources.length || isRunning.value) return
+  if (selected && directory !== undefined) selected.outputDirectory = directory
   try {
     const results = await pdfBatch.runPdfBatch(
       sources.map(item => ({
@@ -152,7 +135,7 @@ const startPdfOptimization = async () => {
         name: item.name,
         path: item.path,
         mode: item.mode,
-        retryOfTaskId: item.retryOfTaskId,
+        retryOfTaskId: taskFor(item)?.status === 'failed' ? taskFor(item)?.id : item.retryOfTaskId,
         outputDirectory: item.outputDirectory,
         confirmedLossyImageChanges: item.riskConfirmed,
         allowLargerOutput: item.allowLargerOutput,
@@ -168,7 +151,8 @@ const startPdfOptimization = async () => {
     const failed = results.filter(result => result.status === 'failed').length
     const cancelled = results.filter(result => result.status === 'cancelled').length
     const summary = `PDF 处理结束：${published} 个完成，${failed} 个失败，${cancelled} 个取消`
-    if (failed || cancelled) appStore.setError(summary)
+    if (failed) appStore.setError(summary)
+    else if (cancelled) ui.recordEvent('info', 'PDF 压缩', summary)
     else appStore.setSuccess(summary)
   } catch (error) {
     appStore.setError(`PDF 批量处理失败：${String(error)}`)
@@ -194,7 +178,7 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
         <span v-if="items.length" class="ready-summary">{{ readyCount }} / {{ items.length }} 已锁定</span>
         <button type="button" class="secondary-action" :aria-expanded="showBatchSettings" data-testid="pdf-toggle-batch-settings" @click="openBatchSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
         <button v-if="isRunning" type="button" class="danger-action" data-testid="pdf-cancel-batch" @click="pdfBatch.cancelPdfBatch()"><i class="pi pi-stop-circle"></i>取消 PDF 压缩</button>
-        <button v-else type="button" class="primary-action" data-testid="pdf-start-batch" :disabled="!canStart" @click="startPdfOptimization"><i class="pi pi-play-circle"></i>开始 PDF 压缩</button>
+        <button v-else type="button" class="primary-action" data-testid="pdf-start-batch" :disabled="!canStart" @click="startPdfOptimization()"><i class="pi pi-play-circle"></i>开始 PDF 压缩</button>
       </div>
     </header></Teleport>
 
@@ -271,7 +255,7 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
 
             <div class="card-actions">
               <div v-if="taskFor(item)" class="execution-result">
-                <span>{{ taskFor(item)!.stage || taskFor(item)!.status }}</span>
+                <span>{{ taskFor(item)!.status === 'failed' ? '处理失败' : taskFor(item)!.status === 'completed' ? '已完成' : taskFor(item)!.status === 'cancelled' ? '已取消' : '处理中' }}</span>
                 <strong v-if="taskFor(item)!.outputBytes">{{ formatBytes(taskFor(item)!.outputBytes || 0) }} · {{ taskFor(item)!.metrics?.media?.pageCount ?? item.report.pageCount }} 页</strong>
                 <button v-if="taskFor(item)!.status === 'completed'" type="button" data-testid="pdf-open-default-app" @click="openPublishedPdf(item)">默认阅读器打开</button>
                 <ResultActions v-if="taskFor(item)!.status === 'completed'" :path="taskFor(item)!.outputPath" />
@@ -281,7 +265,13 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
             </div>
           </template>
         </template>
-        <p v-if="item.error" class="analysis-error" role="alert">{{ item.error }}</p>
+        <div v-if="item.error" class="flex flex-wrap items-center gap-2">
+          <p class="analysis-error min-w-0 break-words" role="alert">{{ item.error }}</p>
+          <button v-if="item.status === 'failed'" type="button" class="secondary-action" data-testid="pdf-retry-analysis" @click="analyze(item)">重新分析</button>
+        </div>
+        <MediaFailureAction v-if="taskFor(item)?.status === 'failed'" :name="item.name" :message="taskFor(item)?.error" :stage="taskFor(item)?.stage"
+          :output-directory="item.outputDirectory ?? outputDirectory" :disabled="isRunning || !item.frozen"
+          @retry="startPdfOptimization(item, $event)" />
       </article>
     </div>
 

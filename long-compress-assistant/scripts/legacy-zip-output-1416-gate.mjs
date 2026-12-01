@@ -1,3 +1,4 @@
+import { restorePendingDrafts } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync,copyFileSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {createHash,randomBytes} from 'node:crypto'
@@ -120,7 +121,7 @@ export async function runLegacyZipOutput1416Gate({getDriver,restart,bridge,waitF
   console.log('[legacy-zip-output-1416] restart same isolated profile with real pending drafts')
   await restart();driver=getDriver()
   assert.equal((await bridge('taskHistory')).filter(r=>r.executionConfig?.kind==='archive-conversion').length,0,'restart must not run drafts')
-  await click('[data-testid="pending-draft-recovery"] button')
+  await restorePendingDrafts(driver)
   await waitForElement('[data-testid="archive-conversion"]');await driver.wait(async()=>(await rows()).length===4,15000)
   for(const [index,c] of outputs.entries()){
     await click(await (await rows())[index].findElement(By.css('[data-testid="conversion-row"]')))

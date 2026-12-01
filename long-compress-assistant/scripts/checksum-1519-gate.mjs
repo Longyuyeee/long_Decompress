@@ -1,3 +1,4 @@
+import { openEventMessage, closeEventCenter } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync,rmdirSync,readdirSync} from 'node:fs'
@@ -94,9 +95,9 @@ export async function runChecksum1519Gate({driver,bridge,waitForElement,artifact
 
     writeFileSync(original.manifest,Buffer.concat([manifestBytes,Buffer.from('a'.repeat(64)+'  新加入的卷.zip.004\n')]))
     await click('[data-testid="checksum-recheck-4"]');await settled(['not_checked','not_checked','not_checked','matched','not_checked'])
-    assert.match(await(await waitForElement('[data-testid="checksum-notice"]')).getText(),/旧结果已作废/)
+    assert.match(await (await openEventMessage(driver, /旧结果已作废/)).getText(), /旧结果已作废/)
     assert.match(await(await waitForElement('[data-testid="checksum-heading"]')).getText(),/未检查/)
-    await sizes('manifest-changed','[data-testid="checksum-notice"]')
+    await sizes('manifest-changed','[data-testid="event-center-detail"]'); await closeEventCenter(driver)
     result.ui.push({kind:'manifest-change',oldMatchesInvalidated:true,uncheckedNeverPassed:true});record()
     writeFileSync(original.manifest,manifestBytes);await click('[data-testid="checksum-recheck-all"]');await settled(['matched','matched','matched','matched'])
 

@@ -102,3 +102,39 @@ it('refreshes an existing row date when the system time zone or timestamp change
     formatting.mockRestore()
   }
 })
+
+
+
+it('keeps large lists bounded during scroll jumps and restores offscreen focus by path', async () => {
+  const entries = Array.from({ length: 300 }, (_, index) => ({
+    path: 'entry-' + index + '.txt',
+    name: 'entry-' + index + '.txt',
+    size: 24,
+    isDir: false,
+    preview: true,
+  }))
+  const wrapper = mount(FilePaneList, { props: { entries, selected: new Set() }, attachTo: document.body })
+  try {
+    const rows = () => wrapper.findAll('.file-row')
+    expect(wrapper.get('[role="grid"]').attributes('aria-rowcount')).toBe('300')
+    expect(rows().length).toBeLessThan(40)
+    expect(wrapper.find('[data-entry-path="entry-299.txt"]').exists()).toBe(false)
+
+    await wrapper.vm.setScrollPosition(52 * 160)
+    expect(rows().length).toBeLessThan(40)
+    expect(wrapper.find('[data-entry-path="entry-160.txt"]').exists()).toBe(true)
+    expect(wrapper.find('[data-entry-path="entry-0.txt"]').exists()).toBe(false)
+
+    await wrapper.setProps({ selected: new Set(['entry-299.txt']) })
+    await wrapper.vm.focusPath('entry-299.txt', true)
+    const last = wrapper.get('[data-entry-path="entry-299.txt"]')
+    expect(last.attributes('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(last.get('button').element)
+
+    await wrapper.setProps({ entries: entries.slice(0, 4) })
+    expect(rows()).toHaveLength(4)
+    expect(wrapper.find('.row-measure').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})

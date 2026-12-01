@@ -59,6 +59,7 @@ import { useAppStore } from '@/stores/app'
 import { useUIStore } from '@/stores/ui'
 import { useUpdateStore } from '@/stores/update'
 import { useAccessibility } from '@/composables/useAccessibility'
+import { usePageEvent } from '@/composables/usePageEvent'
 import { useCompressionProfiles } from '@/composables/useCompressionProfiles'
 import { installDesktopE2EBridge } from '@/testing/desktopE2EBridge'
 import { appWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window'
@@ -85,6 +86,17 @@ watch(() => appStore.pendingArchiveDiagnosis, request => {
 })
 const uiStore = useUIStore()
 const updateStore = useUpdateStore()
+usePageEvent(() => updateStore.status === 'error' ? updateStore.errorMessage : '', 'error', '软件更新', () => ({
+  label: '重新检查', run: () => updateStore.checkForUpdates(true)
+}))
+usePageEvent(() => workflows.error, 'error', '工作流中心', () => !workflows.plans.length && !workflows.busy ? ({
+  label: '重新读取', run: () => workflows.initialize()
+}) : undefined)
+usePageEvent(() => workflows.saveError, 'error', '工作流记录保存失败')
+usePageEvent(() => workflows.notice, 'info', '工作流中心')
+usePageEvent(() => workflowAutomation.error, 'error', '工作流自动化', () => ({
+  label: '重新观察', run: () => { workflowAutomation.error = ''; return workflowAutomation.tick() }
+}))
 const taskTemplates = useCompressionProfiles()
 const { initAccessibility, setupWatchers, watchSystemPreferences } = useAccessibility()
 

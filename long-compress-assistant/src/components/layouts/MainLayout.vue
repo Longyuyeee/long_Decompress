@@ -6,8 +6,6 @@ import { invoke } from '@tauri-apps/api/tauri'
 import { appWindow } from '@tauri-apps/api/window'
 import WindowTitleBar from '@/components/layouts/WindowTitleBar.vue'
 import GlobalProgressBar from '@/components/ui/GlobalProgressBar.vue'
-import ZipEditRecoveryNotice from '@/components/archive/ZipEditRecoveryNotice.vue'
-import PendingDraftRecovery from '@/components/tasks/PendingDraftRecovery.vue'
 import { useAppStore } from '@/stores/app'
 import brandIcon from '@/assets/long-jieya-icon.png'
 import { APP_NAVIGATION } from '@/utils/navigation'
@@ -133,8 +131,6 @@ const navigateTo = (name: string) => {
 
         <!-- 主内容区 -->
         <main class="app-main flex flex-col flex-1 relative h-full overflow-hidden min-w-0 z-10 bg-base">
-          <PendingDraftRecovery />
-          <ZipEditRecoveryNotice />
           <router-view v-slot="{ Component }">
             <div ref="routeContent" class="min-h-0 flex-1 w-full overflow-hidden">
               <KeepAlive include="DecompressView"><component :is="Component" :key="route.matched[0]?.path || route.path" /></KeepAlive>

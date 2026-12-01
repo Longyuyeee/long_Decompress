@@ -1,3 +1,4 @@
+import { discardPendingDrafts } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
@@ -37,7 +38,7 @@ export async function runPageUiReview({driver,bridge,application,root}) {
  }
  const fixtures=path.join(root,'test-results/compact-modules-ui/fixtures'), archive=path.join(fixtures,'项目资料-交付归档.zip'), folder=path.join(fixtures,'项目资料（本地文件夹）')
  await driver.manage().setTimeouts({script:120000})
- if(reviewFinal&&(await driver.findElements(By.css('[data-testid="pending-draft-recovery"] button'))).length>1)await click('[data-testid="pending-draft-recovery"] button:nth-of-type(2)')
+ if(reviewFinal)await discardPendingDrafts(driver)
  if(!passed('settings-six-categories-and-hover-help')){
   await nav('Settings');await click('.settings-theme-options button:nth-child(2)');await click('.settings-accent-options button[title="emerald"]')
   for(const section of ['appearance','accessibility','processing','behavior','updates','formats']){await click(`[data-settings-section="${section}"]`);await shot('settings-'+section,`[data-settings-panel="${section}"]`)}

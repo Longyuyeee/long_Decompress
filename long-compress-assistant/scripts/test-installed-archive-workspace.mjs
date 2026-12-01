@@ -10,6 +10,7 @@ import { runInstalledNumericZipGate } from './installed-numeric-zip-gate.mjs'
 import { runPasswordSplitCreationGate } from './password-split-creation-gate.mjs'
 import { runArchiveConversionGate } from './archive-conversion-gate.mjs'
 import { runArchivePerformanceGate } from './archive-performance-gate.mjs'
+import { readEventMessage } from './event-center-e2e.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const application = process.env.TAURI_APP_BINARY
@@ -325,7 +326,7 @@ try {
   const cancelButton = await waitForElement('[data-testid="archive-browse-cancel"]')
   const cancelStartedAt = Date.now()
   await cancelButton.click()
-  await driver.wait(async () => (await waitForElement('[data-testid="archive-browse-notice"]')).getText().then(text => text.includes('已取消')), 5_000)
+  assert.match(await readEventMessage(driver, /已取消读取压缩包内容/), /已取消读取压缩包内容/)
   record('installed large-archive cancellation', `${Date.now() - cancelStartedAt} ms`)
 
   writeFileSync(path.join(evidenceRoot, 'a06-installed-workspace.png'), Buffer.from(await driver.takeScreenshot(), 'base64'))

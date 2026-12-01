@@ -11,6 +11,13 @@ export interface Notification {
   timestamp: Date
   read: boolean
   duration?: number // 自动消失时间（毫秒），undefined表示不自动消�?
+  sessionOnly?: boolean
+  action?: EventAction
+}
+
+export interface EventAction {
+  label: string
+  run: () => unknown
 }
 
 export interface ModalState {
@@ -110,11 +117,21 @@ export const useUIStore = defineStore('ui', () => {
     saveNotificationsToStorage()
   }
 
+  // Operation feedback stays in memory. It can contain local paths.
+  const recordEvent = (type: Notification['type'], title: string, message: string, action?: EventAction) => {
+    if (!message) return
+    const latest = notifications.value[0]
+    if (latest?.sessionOnly && !latest.read && latest.type === type && latest.title === title && latest.message === message && latest.action?.label === action?.label) return
+    notifications.value = [{
+      id: generateId(), type, title, message, action, timestamp: new Date(), read: false, sessionOnly: true
+    }, ...notifications.value].slice(0, 50)
+  }
+
   const markNotificationAsRead = (id: string) => {
     const notification = notifications.value.find(n => n.id === id)
     if (notification) {
       notification.read = true
-      saveNotificationsToStorage()
+      if (!notification.sessionOnly) saveNotificationsToStorage()
     }
   }
 
@@ -162,7 +179,8 @@ export const useUIStore = defineStore('ui', () => {
   }
 
   // 方法 - Toast提示（委托给 appStore 统一消息系统）
-  const showToast = (type: Toast['type'], message: string, _duration: number = 3000) => {
+  const showToast = (type: Toast['type'], message: string, _duration: number = 3000, record = true) => {
+    if (record) recordEvent(type, { info: '提示', success: '操作完成', warning: '提醒', error: '操作未完成' }[type], message)
     const toast: Toast = {
       id: generateId(),
       type,
@@ -228,7 +246,7 @@ export const useUIStore = defineStore('ui', () => {
   // 存储相关方法
   const saveNotificationsToStorage = () => {
     try {
-      const notificationsData = notifications.value.map(notification => ({
+      const notificationsData = notifications.value.filter(notification => !notification.sessionOnly).map(notification => ({
         ...notification,
         timestamp: notification.timestamp.toISOString()
       }))
@@ -256,26 +274,27 @@ export const useUIStore = defineStore('ui', () => {
   // 工具方法
   const showSuccess = (message: string, title: string = '成功') => {
     addNotification('success', title, message, 5000)
-    showToast('success', message)
+    showToast('success', message, 3000, false)
   }
 
   const showError = (message: string, title: string = '错误') => {
     addNotification('error', title, message, 8000)
-    showToast('error', message)
+    showToast('error', message, 3000, false)
   }
 
   const showWarning = (message: string, title: string = '警告') => {
     addNotification('warning', title, message, 6000)
-    showToast('warning', message)
+    showToast('warning', message, 3000, false)
   }
 
   const showInfo = (message: string, title: string = '提示') => {
     addNotification('info', title, message, 4000)
-    showToast('info', message)
+    showToast('info', message, 3000, false)
   }
 
   // 初始�?
   const initialize = () => {
+    const colorScheme = window.matchMedia?.('(prefers-color-scheme: dark)')
     // 加载通知
     loadNotificationsFromStorage()
 
@@ -292,13 +311,12 @@ export const useUIStore = defineStore('ui', () => {
       updateThemeClass()
     } else {
       // 检查系统主题偏�?
-      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-      darkMode.value = prefersDark
+      darkMode.value = colorScheme?.matches ?? false
       updateThemeClass()
     }
 
     // 监听系统主题变化
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+    colorScheme?.addEventListener?.('change', (e) => {
       const savedTheme = localStorage.getItem('dark-mode')
       if (savedTheme === null) {
         // 如果没有手动设置过主题，跟随系统
@@ -335,6 +353,7 @@ export const useUIStore = defineStore('ui', () => {
 
     // 通知方法
     addNotification,
+    recordEvent,
     removeNotification,
     markNotificationAsRead,
     markAllNotificationsAsRead,

@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { open } from '@tauri-apps/api/dialog'
+import { createPinia, setActivePinia } from 'pinia'
+import { useUIStore } from '@/stores/ui'
 import DualPaneFileManager from '../DualPaneFileManager.vue'
 import type { FilePanePosition } from '@/types/fileBrowser'
 
@@ -101,6 +103,7 @@ describe('DualPaneFileManager', () => {
   })
 
   beforeEach(() => {
+    setActivePinia(createPinia())
     localStorage.clear()
     invoke.mockReset()
     invoke.mockImplementation((command: string, payload?: any) => {
@@ -162,7 +165,7 @@ describe('DualPaneFileManager', () => {
     } })
     await flushPromises()
     expect(wrapper.get('[data-entry-path="C:\\\\left\\\\notes.txt"]').classes()).toContain('selected')
-    expect(wrapper.get('[data-testid="file-manager-notice"]').text()).toContain('找不到压缩结果')
+    expect(useUIStore().notifications[0]?.message).toContain('找不到压缩结果')
     expect(wrapper.find('[data-entry-path="D:/gone.zip"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -175,7 +178,7 @@ describe('DualPaneFileManager', () => {
     await wrapper.findAll('.transfer-bar button')[0].trigger('click')
     await flushPromises()
     expect(invoke).toHaveBeenCalledWith('file_manager_copy', { sources: ['C:\\left\\photos.zip'], destination: 'D:\\' })
-    expect(wrapper.get('[data-testid="file-manager-notice"]').text()).toContain('2.0 KB')
+    expect(useUIStore().notifications[0]?.message).toContain('2.0 KB')
   })
 
   it('routes archive browsing and cross-pane extraction from the context menu', async () => {
@@ -295,7 +298,7 @@ describe('DualPaneFileManager', () => {
     const properties = Array.from(document.body.querySelectorAll('.file-context button')).find(button => button.textContent?.includes('属性')) as HTMLButtonElement
     properties.click()
     await flushPromises()
-    const notice = wrapper.get('[data-testid="file-manager-notice"]').text()
+    const notice = useUIStore().notifications[0]?.message
     expect(notice).toContain('系统保护或特殊文件夹')
     expect(notice).toContain('Windows 文件管理器')
     expect(notice).not.toContain('REPARSE_POINT_DENIED')
@@ -308,6 +311,7 @@ describe('DualPaneFileManager', () => {
     await flushPromises()
     expect(document.body.querySelector('.properties-dialog')).toBeTruthy()
     expect(wrapper.find('[data-testid="file-manager-notice"]').exists()).toBe(false)
+    expect(useUIStore().notifications[0]?.message).toBe(notice)
     wrapper.unmount()
   })
   it('keeps both panes and the opposite location/selection when entering and leaving an archive', async () => {

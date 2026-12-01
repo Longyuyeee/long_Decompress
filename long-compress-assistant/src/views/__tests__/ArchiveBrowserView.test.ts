@@ -2,6 +2,7 @@ import {createPinia,setActivePinia} from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount as mountComponent } from '@vue/test-utils'
 import ArchiveBrowserView from '../ArchiveBrowserView.vue'
+import { useUIStore } from '@/stores/ui'
 
 const mounted = new Set<ReturnType<typeof mountComponent>>()
 const mount: typeof mountComponent = (...args) => {
@@ -755,7 +756,7 @@ describe('ArchiveBrowserView', () => {
     await flushPromises()
 
     expect(mocks.cancelArchiveBrowse).toHaveBeenCalledWith(expect.any(String))
-    expect(wrapper.get('[data-testid="archive-browse-notice"]').text()).toContain('已取消读取压缩包内容')
+    expect(useUIStore().notifications[0]?.message).toContain('已取消读取压缩包内容')
   })
 
   it('shows object-specific context actions without changing selection', async () => {

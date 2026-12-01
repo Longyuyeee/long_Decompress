@@ -89,8 +89,27 @@ describe.each(cases)('$kind：离开页面再回来仍控制原批次', ({ open,
     await expect(open().run()).rejects.toThrow('正在运行')
     await open().cancel()
     finishHistory(false)
-    await expect(pending).rejects.toThrow('历史未能持久化')
+    await expect(pending).resolves.toMatchObject([{ status: 'failed', error: expect.stringContaining('destination unavailable') }])
     expect(useMediaBatchSession(kind as 'pdf' | 'video').isRunning.value).toBe(false)
+  })
+
+  it('取消命令先返回时，仍以原压缩命令的发布结果为准', async () => {
+    const path = 'D:/published'
+    let finish!: (output: unknown) => void
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === plan) return { destination: path }
+      if (command === compress) return new Promise(resolve => { finish = resolve })
+    })
+    const pending = open().run()
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    await open().cancel()
+    expect(useTaskStore().tasks[0].status).toBe('cancelling')
+    finish({ path, inputBytes: 100, outputBytes: 80, verified: {
+      outputFacts: { pageCount: 1 }, container: 'mp4', visibleWidth: 640, visibleHeight: 360, durationMs: 1000, videoCodec: 'h264',
+    } })
+    expect(await pending).toMatchObject([{ status: 'published', destination: path }])
+    expect(useTaskStore().tasks[0]).toMatchObject({ status: 'completed', outputPath: path, outputBytes: 80 })
+    expect(mocks.invoke).toHaveBeenCalledWith('save_task_history', expect.objectContaining({ record: expect.objectContaining({ status: 'completed' }) }))
   })
 })
 
@@ -116,14 +135,36 @@ it('PDF 页面销毁重建后仍显示原文件与取消操作，但不保留未
     allowLargerOutput: false, taskId: 'original-task', error: '' })
   workspace.outputDirectory = 'C:/chosen'
   useMediaBatchSession('pdf').isRunning.value = true
-  const first = shallowMount(PdfCompressionWorkspace, { global: { plugins: [pinia] } })
+  const first = shallowMount(PdfCompressionWorkspace, { global: { plugins: [pinia], stubs: { Teleport: false } } })
   first.unmount()
   expect(workspace.items[0].password).toBe('')
-  const reopened = shallowMount(PdfCompressionWorkspace, { global: { plugins: [pinia] } })
+  const reopened = shallowMount(PdfCompressionWorkspace, { global: { plugins: [pinia], stubs: { Teleport: false } } })
   expect(reopened.text()).toContain('报告.pdf')
   expect(reopened.find('[data-testid="pdf-cancel-batch"]').exists()).toBe(true)
   expect(reopened.find('[data-testid="pdf-start-batch"]').exists()).toBe(false)
   expect(workspace.outputDirectory).toBe('C:/chosen')
   expect(workspace.items[0].taskId).toBe('original-task')
   reopened.unmount()
+})
+
+it('同一份 PDF 的分析尚未返回时，切页回来不会重复启动分析', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  mocks.invoke.mockReset()
+  let finish!: (report: unknown) => void
+  mocks.invoke.mockImplementation(async command => {
+    if (command === 'analyze_pdf_input') return new Promise(resolve => { finish = resolve })
+  })
+  const workspace = usePdfWorkspaceStore()
+  workspace.items.push({ id: 'reading', path: 'C:/report.pdf', name: '报告.pdf', status: 'analyzing', report: null,
+    mode: 'lossless-organization', password: '', riskConfirmed: false, frozen: false,
+    allowLargerOutput: false, taskId: null, error: '' })
+  const first = shallowMount(PdfCompressionWorkspace, { global: { plugins: [pinia] } })
+  first.unmount()
+  const reopened = shallowMount(PdfCompressionWorkspace, { global: { plugins: [pinia] } })
+  const calls = mocks.invoke.mock.calls.filter(([command]) => command === 'analyze_pdf_input')
+  finish({ passwordState: 'required', analysisComplete: false, blockingReasons: [] })
+  await vi.waitFor(() => expect(workspace.items[0].status).toBe('password-required'))
+  reopened.unmount()
+  expect(calls).toHaveLength(1)
 })

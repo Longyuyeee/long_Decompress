@@ -1,3 +1,4 @@
+import { openRecoveryEvent } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import {mkdirSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
@@ -68,7 +69,7 @@ export async function runArchiveContinuityGate({getDriver,restart,bridge,waitFor
   assert.ok(snapshot&&!snapshot.includes(password),'the actual persisted workspace must not contain the fixture password')
   await restart();driver=getDriver()
   await click('[data-testid="nav-FileIntegrity"]')
-  await waitForElement('[data-testid="archive-recovery-resume"]')
+  await openRecoveryEvent(driver, 'archive-recovery-open')
   assert.equal((await driver.findElements(By.css('[data-testid="archive-batch-row"]'))).length,0,'restart must not automatically restore/run')
   await driver.manage().window().setRect({width:760,height:700});await shot('continuity-restore-offer-760','[data-testid="archive-recovery-resume"]')
   await click('[data-testid="archive-recovery-restore"]')

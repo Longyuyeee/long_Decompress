@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageEvent } from '@/composables/usePageEvent'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
 import { useAppStore } from '@/stores/app'
@@ -18,6 +19,8 @@ const loaded = ref(false)
 const selected = ref<string[]>([])
 const submitted = ref(false)
 const notice = ref('')
+usePageEvent(() => formatsOpen.value ? '' : error.value, 'error', '默认打开方式')
+usePageEvent(() => formatsOpen.value ? '' : notice.value, 'info', '默认打开方式')
 let refreshGeneration = 0
 const options = [{ value: 'ask', label: '每次询问（默认）' }, ...archiveOpenOptions]
 const defaultCount = computed(() => associations.value.filter(item => item.isDefault).length)
@@ -92,10 +95,9 @@ onUnmounted(() => { refreshGeneration++; window.removeEventListener('focus', ref
       <HelpHint label="系统打开压缩包说明">设置 Windows 双击压缩包时使用的应用，以及由 Long解压打开后的操作。右键指定的操作直接执行；软件内双击保持当前栏浏览。</HelpHint>
     </div>
     <div v-if="windows" class="association-row">
-      <div><strong>{{ status }}</strong><span v-if="error && !formatsOpen" role="alert">{{ error }}</span></div>
+      <div><strong>{{ status }}</strong></div>
       <button type="button" data-testid="archive-association-configure" :disabled="busy" @click="editFormats">设置默认打开方式…</button>
     </div>
-    <p v-if="notice && !formatsOpen" class="association-notice" role="status">{{ notice }}</p>
     <div class="opening-fields">
       <label><span>打开后</span><ThemedSelect :model-value="app.settings.archiveOpenBehavior" :options="options" aria-label="打开压缩包后的操作" test-id="archive-open-behavior" floating @update:model-value="app.updateSettings({ archiveOpenBehavior: $event as ArchiveOpenBehavior })"/></label>
       <label><span>解压完成后</span><ThemedSelect :model-value="app.settings.archiveAfterExtract" :options="[{value:'show-results',label:'在解压中心查看结果'},{value:'open-folder',label:'打开结果文件夹'}]" aria-label="系统解压完成后的操作" test-id="archive-after-extract" floating @update:model-value="app.updateSettings({ archiveAfterExtract: $event as 'show-results' | 'open-folder' })"/></label>

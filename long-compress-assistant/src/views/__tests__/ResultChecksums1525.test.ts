@@ -1,3 +1,4 @@
+import { useUIStore } from '@/stores/ui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -83,7 +84,7 @@ describe('result checksums v1.5.25',()=>{
     const w=await view();await w.get('[data-testid="checksum-calculate-start"]').trigger('click');await flushPromises()
     mocks.invoke.mockImplementation(async(cmd:string)=>{if(cmd==='export_checksum_file')throw Error('请保存到共同上级目录')})
     await w.get('[data-testid="checksum-export"]').trigger('click');await flushPromises()
-    expect(w.get('[data-testid="checksum-export-error"]').text()).toContain('共同上级目录')
+    expect(useUIStore().notifications[0]?.message).toContain('共同上级目录')
     expect(w.findAll('[data-testid="checksum-calculation-entry"]')).toHaveLength(2)
     expect(w.find('[data-testid="checksum-export-receipt"]').exists()).toBe(false);w.unmount()
   })

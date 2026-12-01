@@ -6,24 +6,30 @@ import { useSavedLocations } from '@/composables/useSavedLocations'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { ask, open } from '@tauri-apps/api/dialog'
 import { useAppStore } from '@/stores/app'
+import { useUIStore } from '@/stores/ui'
 import { useCompressionStore, type VideoCompressionItem } from '@/stores/compression'
 import { useTaskStore, type Task } from '@/stores/task'
 import { useTauriCommands } from '@/composables/useTauriCommands'
 import { useVideoCompressionBatch } from '@/composables/useVideoCompressionBatch'
 import type { VideoCompressionSettings } from '@/types/video'
 import type { VideoCandidate } from '@/utils/videoCompressionWorkspace'
+import { VIDEO_STREAM_CONFIRMATION_REQUIRED } from '@/utils/mediaFailure'
 import EnhancedFileDropzone from '@/components/ui/EnhancedFileDropzone.vue'
 import Modal from '@/components/ui/Modal.vue'
 import VideoCompressionSettingsPanel from './VideoCompressionSettingsPanel.vue'
+import MediaFailureAction from './MediaFailureAction.vue'
 
 const appStore = useAppStore()
+const ui = useUIStore()
 const store = useCompressionStore()
 const taskStore = useTaskStore()
 const commands = useTauriCommands()
 const videoBatch = useVideoCompressionBatch()
 const inFlight = new Map<string, number>()
 const replanTimers = new Map<string, ReturnType<typeof setTimeout>>()
+let workspaceActive = true
 const { isRunning } = videoBatch
+const confirmingStart = ref(false)
 const showGlobalSettings = ref(false)
 const videoSettingsDraft = ref<VideoCompressionSettings>({ ...store.videoGlobalSettings })
 const videoOutputDirectoryDraft = ref(store.videoOutputDirectory)
@@ -82,7 +88,7 @@ const settingsFor = (item: VideoCompressionItem) => ({ ...store.getEffectiveVide
 
 const planItem = async (item: VideoCompressionItem) => {
   const revision = item.planRevision
-  if (inFlight.get(item.id) === revision || item.status !== 'planning') return
+  if (replanTimers.has(item.id) || inFlight.get(item.id) === revision || item.status !== 'planning') return
   inFlight.set(item.id, revision)
   try {
     const plan = await commands.planVideoCompression({ path: item.path, ...settingsFor(item) })
@@ -129,15 +135,19 @@ const cancelGlobalSettings = () => {
 }
 const updateItemSettings = (item: VideoCompressionItem, settings: VideoCompressionSettings) => {
   if (isRunning.value) return
-  store.updateVideoItemSettingsDraft(item.id, settings)
   const previous = replanTimers.get(item.id)
   if (previous) clearTimeout(previous)
   replanTimers.set(item.id, setTimeout(() => {
     replanTimers.delete(item.id)
-    store.retryVideoPlanning(item.id)
+    const current = store.videoItems.find(candidate => candidate.id === item.id)
+    if (current) void planItem(current)
   }, 180))
+  store.updateVideoItemSettings(item.id, settings)
 }
-onUnmounted(() => replanTimers.forEach(timer => clearTimeout(timer)))
+onUnmounted(() => {
+  workspaceActive = false
+  replanTimers.forEach(timer => clearTimeout(timer))
+})
 const toggleOverride = (item: VideoCompressionItem, enabled: boolean) => {
   if (isRunning.value) return
   if (enabled) store.enableVideoItemOverride(item.id)
@@ -146,10 +156,12 @@ const toggleOverride = (item: VideoCompressionItem, enabled: boolean) => {
 const planningCount = computed(() => store.videoItems.filter(item => item.status === 'planning').length)
 const taskForItem = (item: VideoCompressionItem): Task | undefined =>
   item.taskId ? taskStore.tasks.find(task => task.id === item.taskId) : undefined
+const needsStreamReview = (item: VideoCompressionItem) =>
+  taskForItem(item)?.error?.replace(/^Error:\s*/, '') === VIDEO_STREAM_CONFIRMATION_REQUIRED
 const canRetryTask = (task?: Task) => !task || task.status === 'failed' || task.status === 'cancelled'
 const runnableItems = computed(() => store.videoItems.filter(item =>
   item.status === 'ready' && item.plan?.canEncode && canRetryTask(taskForItem(item))))
-const canStart = computed(() => !isRunning.value && runnableItems.value.length > 0 && planningCount.value === 0)
+const canStart = computed(() => !isRunning.value && !confirmingStart.value && runnableItems.value.length > 0 && planningCount.value === 0)
 
 const chooseOutputDirectory = async () => {
   try {
@@ -169,6 +181,7 @@ const chooseOutputDirectory = async () => {
 }
 
 const videoStatus = (item: VideoCompressionItem) => {
+  if (item.status === 'planning' && needsStreamReview(item)) return '正在重新探测'
   const task = taskForItem(item)
   if (!task) return item.status === 'planning' ? '正在探测' : item.status === 'ready' ? '规划就绪' : '已拒绝'
   const labels: Partial<Record<Task['status'], string>> = {
@@ -178,6 +191,14 @@ const videoStatus = (item: VideoCompressionItem) => {
   return labels[task.status] || task.status
 }
 const videoStatusClass = (item: VideoCompressionItem) => taskForItem(item)?.status || item.status
+const videoStatusIcon = (item: VideoCompressionItem) => {
+  if (item.status === 'planning' && needsStreamReview(item)) return 'pi pi-spin pi-spinner'
+  const status = videoStatusClass(item)
+  if (status === 'failed' || status === 'rejected') return 'pi pi-times-circle'
+  if (status === 'cancelled') return 'pi pi-ban'
+  if (status === 'completed' || status === 'ready') return 'pi pi-check-circle'
+  return 'pi pi-spin pi-spinner'
+}
 const formatEta = (seconds?: number) => seconds === undefined
   ? '计算中'
   : seconds < 60 ? `${Math.max(1, Math.ceil(seconds))} 秒` : `${Math.ceil(seconds / 60)} 分钟`
@@ -201,17 +222,26 @@ const confirmStreamChanges = async (items: VideoCompressionItem[]) => {
   })
 }
 
-const startVideoCompression = async () => {
-  const items = runnableItems.value
-  if (!canStart.value || !(await confirmStreamChanges(items))) return
+const startVideoCompression = async (selected?: VideoCompressionItem, directory?: string) => {
+  const items = selected ? runnableItems.value.filter(item => item.id === selected.id) : runnableItems.value
+  if (!workspaceActive || !items.length || isRunning.value || confirmingStart.value || (!selected && !canStart.value)) return
+  const revisions = items.map(item => ({ id: item.id, revision: item.planRevision }))
+  confirmingStart.value = true
   try {
+    if (!(await confirmStreamChanges(items)) || !workspaceActive || isRunning.value) return
+    const currentRevisions = new Map(runnableItems.value.map(item => [item.id, item.planRevision]))
+    if (revisions.some(item => currentRevisions.get(item.id) !== item.revision)) {
+      appStore.setError('视频配置已更新，请核对新的规划后重新开始。')
+      return
+    }
+    if (selected && directory !== undefined) selected.outputDirectory = directory
     const results = await videoBatch.runVideoBatch(
       items.map(item => ({
         id: item.id,
         name: item.name,
         path: item.path,
         plan: item.plan!,
-        retryOfTaskId: item.retryOfTaskId,
+        retryOfTaskId: taskForItem(item)?.status === 'failed' ? item.taskId : item.retryOfTaskId,
         outputDirectory: item.outputDirectory,
         settings: { ...store.getEffectiveVideoSettings(item) },
       })),
@@ -223,14 +253,26 @@ const startVideoCompression = async () => {
     const failed = results.filter(result => result.status === 'failed').length
     const cancelled = results.filter(result => result.status === 'cancelled').length
     const summary = `视频处理结束：${published} 个完成，${failed} 个失败，${cancelled} 个取消`
-    if (failed || cancelled) appStore.setError(summary)
+    if (failed) appStore.setError(summary)
+    else if (cancelled) ui.recordEvent('info', '视频压缩', summary)
     else appStore.setSuccess(summary)
   } catch (error) {
     appStore.setError(`视频批量处理失败：${String(error)}`)
+  } finally {
+    confirmingStart.value = false
   }
 }
 
 const cancelVideoCompression = async () => videoBatch.cancelVideoBatch()
+const retryVideo = async (item: VideoCompressionItem, directory?: string) => {
+  if (isRunning.value || confirmingStart.value) return
+  if (needsStreamReview(item)) {
+    store.retryVideoPlanning(item.id)
+    await planItem(item)
+    if (!item.plan?.canEncode) item.expanded = true
+  }
+  await startVideoCompression(item, directory)
+}
 const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
   const path = taskForItem(item)?.outputPath
   if (!path) return
@@ -249,7 +291,7 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
       <div class="toolbar-actions">
         <button type="button" class="secondary-action" :aria-expanded="showGlobalSettings" data-testid="video-toggle-global-settings" @click="openGlobalSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
         <button v-if="isRunning" type="button" class="danger-action" @click="cancelVideoCompression"><i class="pi pi-stop-circle"></i>取消视频压缩</button>
-        <button v-else type="button" class="primary-action" :disabled="!canStart" @click="startVideoCompression"><i class="pi pi-play-circle"></i>开始视频压缩</button>
+        <button v-else type="button" class="primary-action" :disabled="!canStart" @click="startVideoCompression()"><i class="pi pi-play-circle"></i>开始视频压缩</button>
       </div>
     </div></Teleport>
 
@@ -274,11 +316,18 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
             <strong>{{ item.plan.probe.primaryVideo.visibleWidth }}×{{ item.plan.probe.primaryVideo.visibleHeight }} · {{ formatDuration(item.plan.probe.durationMs) }}</strong>
             <small>质量 {{ store.getEffectiveVideoSettings(item).quality }} · 预计 {{ formatBytes(item.plan.estimatedOutput.lowBytes) }}—{{ formatBytes(item.plan.estimatedOutput.highBytes) }}</small>
           </div>
-          <span class="status"><i :class="taskForItem(item)?.status === 'completed' ? 'pi pi-check-circle' : item.status === 'planning' || taskForItem(item)?.status === 'compressing' ? 'pi pi-spin pi-spinner' : item.status === 'ready' ? 'pi pi-check-circle' : 'pi pi-times-circle'"></i>{{ videoStatus(item) }}</span>
+          <span class="status"><i :class="videoStatusIcon(item)" aria-hidden="true"></i>{{ videoStatus(item) }}</span>
           <button type="button" class="remove" title="移除" :disabled="isRunning" @click="store.removeVideoItem(item.id)"><i class="pi pi-trash"></i></button>
         </header>
 
-        <div v-if="item.error" class="probe-error"><i class="pi pi-exclamation-triangle"></i><span>{{ item.error }}</span><button type="button" @click="store.retryVideoPlanning(item.id)">重试</button></div>
+        <div v-if="item.error || taskForItem(item)?.status === 'failed'" class="px-3 pb-2">
+          <MediaFailureAction v-if="item.error" :name="item.name" :message="item.error" :disabled="isRunning || confirmingStart"
+            @retry="store.retryVideoPlanning(item.id)" />
+          <MediaFailureAction v-else :name="item.name" :message="taskForItem(item)?.error" :stage="taskForItem(item)?.stage"
+            :output-directory="needsStreamReview(item) ? undefined : (item.outputDirectory ?? store.videoOutputDirectory)"
+            :disabled="isRunning || confirmingStart || item.status !== 'ready' || (!needsStreamReview(item) && !item.plan?.canEncode)"
+            @retry="retryVideo(item, $event)" />
+        </div>
 
         <template v-if="item.plan && item.expanded">
           <div class="facts-grid">
@@ -342,7 +391,6 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
 .file-identity { min-width: 0; flex: 1; }.file-identity strong, .file-identity small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.file-identity strong { color: var(--text-content); font-size: .72rem; }.file-identity small { margin-top: .12rem; color: var(--text-muted); font-size: .55rem; }
 .video-essentials{display:flex;min-width:12rem;max-width:24rem;flex:0 1 24rem;flex-direction:column;align-items:flex-end;gap:.12rem}.video-essentials strong,.video-essentials small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.video-essentials strong{color:var(--text-content);font-size:.62rem}.video-essentials small{color:var(--text-muted);font-size:.54rem}
 .status { display: flex; flex: 0 0 auto; align-items: center; gap: .3rem; border-radius: 999px; background: var(--bg-input); padding: .28rem .48rem; color: var(--text-muted); font-size: .58rem; font-weight: 850; }.video-card[data-status="ready"] .status { color: #22c55e; }.video-card[data-status="rejected"] .status { color: #ef4444; }
-.probe-error { display: flex; align-items: center; gap: .5rem; margin-top: .65rem; border-radius: .7rem; background: color-mix(in srgb, #ef4444 9%, transparent); padding: .6rem; color: #ef4444; font-size: .6rem; }.probe-error span { min-width: 0; flex: 1; overflow-wrap: anywhere; }.probe-error button { border: 1px solid currentColor; border-radius: .5rem; padding: .25rem .45rem; font-weight: 800; }
 .facts-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .7rem; }.facts-grid > div { min-width: 0; border-radius: .7rem; background: var(--bg-input); padding: .6rem; }.facts-grid span, .facts-grid strong, .facts-grid small { display: block; }.facts-grid span { color: var(--text-muted); font-size: .55rem; font-weight: 800; }.facts-grid strong { margin-top: .18rem; color: var(--text-content); font-size: .7rem; overflow-wrap: anywhere; }.facts-grid small { margin-top: .16rem; color: var(--text-muted); font-size: .53rem; line-height: 1.4; }.facts-grid .estimate { outline: 1px solid color-mix(in srgb, var(--dynamic-accent) 22%, transparent); }.facts-grid .estimate span, .facts-grid .estimate strong { color: var(--dynamic-accent); }
 .estimate-disclaimer { display: flex; gap: .35rem; margin-top: .5rem; color: var(--text-muted); font-size: .55rem; font-style: italic; }
 .stream-changes { margin-top: .6rem; border-left: 3px solid #f59e0b; border-radius: .45rem; background: color-mix(in srgb, #f59e0b 7%, transparent); padding: .55rem .7rem; color: var(--text-muted); font-size: .56rem; }.stream-changes.blocked { border-left-color: #ef4444; background: color-mix(in srgb, #ef4444 7%, transparent); }.stream-changes strong { color: var(--text-content); font-size: .62rem; }.stream-changes ul { display: grid; gap: .2rem; margin: .35rem 0; padding-left: 1rem; overflow-wrap: anywhere; }.stream-changes small { color: #f59e0b; font-weight: 800; }

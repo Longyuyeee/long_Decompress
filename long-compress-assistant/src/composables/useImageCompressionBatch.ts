@@ -1,4 +1,5 @@
 import { useTauriCommands } from '@/composables/useTauriCommands'
+import { useMediaHistoryWarning } from './useMediaBatchSession'
 import { ref } from 'vue'
 import { useTaskStore, type Task, type TaskLog } from '@/stores/task'
 import { createVerifiedImageTaskMetricsV1 } from '@/types/taskMetrics'
@@ -100,6 +101,7 @@ const batchSessions = new WeakMap<ReturnType<typeof useTaskStore>, ReturnType<ty
 export const useImageCompressionBatch = () => {
   const taskStore = useTaskStore()
   const commands = useTauriCommands()
+  const reportHistoryWarning = useMediaHistoryWarning('图片压缩')
   let session = batchSessions.get(taskStore)
   if (!session) {
     session = createBatchSession()
@@ -145,8 +147,7 @@ export const useImageCompressionBatch = () => {
         return commands.compressImageFile(taskId, request)
       },
       cancel: async taskId => {
-        const cancelled = await taskStore.cancelTask(taskId)
-        if (!cancelled) throw new Error(`无法取消图片任务：${taskId}`)
+        await taskStore.cancelTask(taskId)
       },
     }, (_source, index) => taskIds[index])
     state.activeRunner = runner
@@ -164,7 +165,7 @@ export const useImageCompressionBatch = () => {
         onProgress?.(progress)
       })
       const persisted = await Promise.all(results.map(result => taskStore.waitForHistoryPersistence(result.taskId)))
-      if (persisted.some(value => !value)) throw new Error('一个或多个图片任务历史未能持久化')
+      reportHistoryWarning(persisted.filter(saved => !saved).length)
       return results
     } finally {
       state.activeRunner = null

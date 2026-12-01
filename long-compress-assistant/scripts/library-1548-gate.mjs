@@ -1,3 +1,4 @@
+import { readEventMessage } from './event-center-e2e.mjs'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -77,7 +78,7 @@ with zipfile.ZipFile(p/'001-后续资料.zip','w') as z:z.writestr('after.txt','
  }
  if(!passed('offline-cache-relocate-and-incremental-refresh')){
   await allSources();await query('维护说明',1);state.moved=path.join(state.work,'重新定位的资料.tar.gz');renameSync(state.tar,state.moved);await expand('日常资料.tar.gz');await click(row('日常资料.tar.gz')+' [data-testid="library-audit-source"]');await driver.wait(async()=>source('日常资料.tar.gz').availability==='missing',15000);await find('[data-testid="library-hit-availability"]');assert.match(await text('[data-testid="library-hit-availability"]'),/离线/);await screenshot('offline-cache','[data-testid="library-results"]')
-  await click('[data-testid="library-preview-hit"]');await find('[data-testid="library-error"]');assert.ok((await driver.getCurrentUrl()).endsWith('/library'));await bridge('queueDesktopDialogSelections',[state.moved]);await click(row('日常资料.tar.gz')+' [data-testid="library-relocate-source"]');await driver.wait(async()=>source('重新定位的资料.tar.gz')?.availability==='changed',15000);await click('[data-testid="library-preview-hit"]');assert.ok((await driver.getCurrentUrl()).endsWith('/library'));await refresh('重新定位的资料.tar.gz');assert.equal(hash(state.moved),state.tarHash)
+  await click('[data-testid="library-preview-hit"]');await readEventMessage(driver, /离线|无法读取|找不到|不存在|不可访问/, 15_000);assert.ok((await driver.getCurrentUrl()).endsWith('/library'));await bridge('queueDesktopDialogSelections',[state.moved]);await click(row('日常资料.tar.gz')+' [data-testid="library-relocate-source"]');await driver.wait(async()=>source('重新定位的资料.tar.gz')?.availability==='changed',15000);await click('[data-testid="library-preview-hit"]');assert.ok((await driver.getCurrentUrl()).endsWith('/library'));await refresh('重新定位的资料.tar.gz');assert.equal(hash(state.moved),state.tarHash)
   const unchanged=source('资料.zip.001').indexed_at;execFileSync('python',['-X','utf8','-c',`import tarfile,io,sys
 with tarfile.open(sys.argv[1],'w:gz') as t:
  for name,data in [('资料/维护说明.txt',b'maintenance updated'),('资料/新增维护说明.txt',b'new maintained file')]:

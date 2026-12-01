@@ -3,6 +3,7 @@ import HelpHint from '@/components/ui/HelpHint.vue'
 import { computed, onUnmounted, ref } from 'vue'
 import ChecksumProgressCard from './ChecksumProgressCard.vue'
 import { useChecksumOperation } from '@/composables/useChecksumOperation'
+import { usePageEvent } from '@/composables/usePageEvent'
 import { open } from '@tauri-apps/api/dialog'
 import { useAppStore } from '@/stores/app'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -21,6 +22,8 @@ const emit = defineEmits<{ busy: [value: boolean]; diagnose: [path: string]; tas
 const app = useAppStore(), commands = useTauriCommands()
 const { progress, stopping, run, stop } = useChecksumOperation()
 const report = ref<ChecksumVerificationReport | null>(null), busy = ref(false), error = ref(''), notice = ref('')
+usePageEvent(notice, 'info', '校验清单')
+usePageEvent(error, 'error', '校验清单')
 const selected = ref<number[]>([]), expanded = ref<number[]>([]), filter = ref<'all' | 'problems' | 'unchecked'>('all')
 let active = true
 onUnmounted(() => { active = false })
@@ -98,7 +101,6 @@ defineExpose({ verify, stage, hasWorkspace: () => !!report.value || stagedManife
         <i class="pi pi-folder-open"></i>
       </button>
       <ChecksumProgressCard v-if="busy" :progress="progress" :stopping="stopping" @stop="stop" />
-      <p v-if="error" class="checksum-error" role="alert" data-testid="checksum-error">{{ error }}</p>
     </section>
 
     <section v-if="report" class="checksum-panel" data-testid="checksum-report">
@@ -110,7 +112,6 @@ defineExpose({ verify, stage, hasWorkspace: () => !!report.value || stagedManife
         <span><strong>{{ matched }}</strong> 已匹配</span><span><strong>{{ problems.length }}</strong> 待处理</span><span><strong>{{ unchecked }}</strong> 未检查</span>
       </div>
       <span class="context-help"><HelpHint label="校验结果说明">摘要匹配仅表示与这份清单一致。复查所选时，其他项目显示上次结果；如有改动请主动复查。</HelpHint></span>
-      <p v-if="notice" class="checksum-notice" role="status" data-testid="checksum-notice">{{ notice }}</p>
       <div class="checksum-actions">
         <button v-if="unchecked" :disabled="busy" data-testid="checksum-continue" @click="verify(report.checksumPath, entries.filter(checksumUnfinished).map(row => row.line))"><i class="pi pi-play"></i>继续未完成项（{{ unchecked }}）</button>
         <button :disabled="busy || !problems.length" data-testid="checksum-recheck-problems" @click="verify(report.checksumPath, problems.map(row => row.line))"><i class="pi pi-refresh"></i>复查问题项</button>
@@ -198,8 +199,6 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 .checksum-digests code { display:block; margin-top:.35rem; overflow-wrap:anywhere; color:var(--text-content); font-size:.65rem; line-height:1.65; }
 .checksum-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; margin-top:1rem; padding-top:.8rem; border-top:1px solid var(--border-subtle); }
 .checksum-footer>span { min-width:0; flex:1 1 13rem; }
-.checksum-notice,.checksum-error { border-radius:.65rem; padding:.6rem .75rem; background:color-mix(in srgb,var(--dynamic-accent) 8%,transparent); color:var(--text-content); overflow-wrap:anywhere; font-size:.7rem; line-height:1.6; margin-top:.6rem; }
-.checksum-error { background:color-mix(in srgb,#e65e58 8%,transparent); }
 .checksum-empty { padding:1.2rem .5rem; color:var(--text-muted); font-size:.75rem; text-align:center; }
 @media(max-width:620px) { .checksum-panel { padding:.7rem; } .checksum-picker { gap:.55rem; padding:.7rem; } .checksum-row { gap:.4rem; } .checksum-counts>span { padding:.55rem; } }
 @media(prefers-reduced-motion:reduce) { button { transition:none; } }

@@ -1,4 +1,5 @@
 import type { ImageFileMetricsV1, ImageMetricFormat } from '@/types/taskMetrics'
+import { extractErrorMessage } from '@/utils'
 
 export type ImageOutputFormat = 'keep' | 'jpeg' | 'png' | 'webp'
 export type ImageCompressionMode = 'lossy' | 'lossless'
@@ -249,7 +250,7 @@ export class ImageCompressionBatchRunner {
           )
           report({ status: outcome.status, itemId: item.id, taskId, destination: plan.destination, outcome })
         } catch (error) {
-          if (this.cancellationRequested || String(error).toLocaleLowerCase().includes('cancel')) {
+          if (extractErrorMessage(error) === 'image compression was cancelled') {
             report({ status: 'cancelled', itemId: item.id, taskId })
           } else {
             report({ status: 'failed', itemId: item.id, taskId, error: String(error) })
