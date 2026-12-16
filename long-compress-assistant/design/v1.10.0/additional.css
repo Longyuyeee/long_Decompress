@@ -1,0 +1,40 @@
+.more{position:relative}
+.more .strip,.itemline,.side,.finder,.fly>div,.sample span{display:flex;align-items:center;gap:12px;min-width:0}
+.more .strip,.itemline,.date,.palette{padding:0 22px;flex:none;border-bottom:1px solid var(--fine);color:var(--text);font-size:14px}
+.more .strip{min-height:64px}.itemline{height:70px}.itemline svg,.side svg{flex:none;color:var(--muted)}
+.more b,.palette{color:var(--ink)}.more small,.date,.secondary,.finder{color:var(--muted);font-size:13px}
+.more small{display:block;margin-top:3px}
+.cut,.cut b,.cut small,.finder,.compress .format{display:block;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.finder,.side{flex:1;display:flex;border:1px solid var(--stroke);padding:0 14px;background:var(--base);height:37px;border-radius:10px}
+.side{height:60px;margin:14px 0}.side .cut{flex:1}.side>svg:first-child{color:var(--blue)}
+.digits,.kind{font-variant-numeric:tabular-nums;flex:none;width:105px}.kind{width:88px}
+.compress .row{grid-template-columns:20px minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr) 126px}
+.more .badge.good,.more .badge.good svg{color:var(--good)}.more .badge.warn{color:var(--warn)}
+.art{width:58px;height:43px;overflow:hidden;border-radius:7px;position:relative;background:linear-gradient(160deg,#638aa5,#ffdbc0 54%,#ef9475)}
+.art:after,.art:before{content:'';position:absolute;inset:22% -10% 0;background:#18355670;clip-path:polygon(0 45%,24% 25%,48% 56%,69% 21%,100% 53%,100% 100%,0 100%)}
+.art:after{background:#14283ca0;transform:scaleX(-1) translateY(9px)}
+.art i{display:block;position:absolute;top:26%;left:65%;width:8px;height:8px;background:#fff4cb;border-radius:50%}
+.a1{background:linear-gradient(#bcded7,#599492)}.a2{background:linear-gradient(#92b0d8,#e6ecf5)}
+.a3{background:linear-gradient(#323771,#808aca,#e4bbef)}.a4{background:linear-gradient(#f5dbc0,#937e6c)}
+.records .date{padding-block:10px;background:var(--base)}.records .itemline{height:74px}
+.fly{position:absolute;top:162px;right:48px;background:var(--paper);box-shadow:0 12px 35px #0b152830;border:1px solid var(--stroke);padding:6px;border-radius:13px;transform-origin:top right}
+.fly>div{height:38px;padding:0 14px;font-size:14px;border-radius:8px}.fly>div:first-child{background:var(--pale);color:var(--blue)}
+.palette{padding-block:21px}.swatches{display:grid;grid-template-columns:repeat(5,1fr);margin-top:16px;gap:12px}
+.sample{border-radius:12px;padding:6px;border:1px solid var(--stroke);background:var(--base)}
+.sample>div{display:flex;gap:6px;height:68px;padding:8px;border-radius:8px;background:var(--s);box-shadow:inset 0 0 0 1px #74798720}
+.sample i{width:26%;background:var(--p);border-radius:4px;position:relative}
+.sample i+i{flex:1;opacity:.72}.sample i:before{content:'';position:absolute;top:9px;left:15%;width:68%;border-radius:5px;height:5px;background:var(--a)}
+.sample i+i:before{top:29px;width:48%;height:3px;box-shadow:0 -11px 0 #83859754,0 10px 0 #83859754}
+.sample span{padding:7px 6px 2px;justify-content:space-between;font-size:13px}
+.sample.chosen{background:var(--pale);color:var(--blue);border-color:var(--blue)}
+.dotchip{width:20px;height:20px;border-radius:50%}
+@media(max-width:900px){
+.more .strip,.itemline,.date,.palette{padding-inline:12px;font-size:12px;gap:8px}.more .strip{min-height:49px}
+.itemline,.records .itemline{height:54px}.itemline .btn,.strip .btn{font-size:12px;padding:0 8px;height:30px;gap:4px}
+.more .tabs{padding:0 12px;gap:18px;height:42px}.more .tab,.more small,.more .badge{font-size:12px}
+.digits,.kind{width:66px}.records .secondary{display:none}.records .fly{top:128px;right:32px}
+.side{height:47px;padding:0 8px;gap:6px;margin:7px 0}.art{width:43px;height:34px}
+.compress .row{grid-template-columns:16px minmax(0,1fr) minmax(0,145px) 96px}.compress .row>:nth-child(3){display:none}
+.swatches{gap:7px;margin-top:8px}.sample{padding:4px}.sample>div{height:43px;padding:4px;gap:3px}.sample i+i:before{top:18px}.sample span{font-size:12px;padding:4px 2px 0}
+.palette{padding-block:10px}.prefs .itemline{height:46px}.finder{height:30px}
+}
