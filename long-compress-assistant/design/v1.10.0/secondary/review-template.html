@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Long解压 · 二级界面审阅</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.52 "Segoe UI","Microsoft YaHei UI",sans-serif;background:#0e1420;color:#e6efff;display:grid;grid-template-columns:254px 1fr;height:100dvh;overflow:hidden}
+aside,main,nav,section,header,footer{min-width:0;min-height:0}
+main,aside{display:flex;flex-direction:column}
+aside{background:#141d2d;border-right:1px solid #27334a;padding:18px 12px;gap:12px}
+h1{font-size:19px;margin:0 5px}p{margin:0}
+small,footer,aside span{font-size:12px;color:#9faec4}
+nav{overflow:auto;scrollbar-width:thin;scrollbar-color:#41516b transparent;scroll-padding-block:32px}
+button,select,input,a{color:inherit;background:#1a263a;border:1px solid #2e3a51;font:inherit;font-size:13px;border-radius:8px;padding:8px 12px;cursor:pointer;text-decoration:none;min-width:0}
+input,select{width:100%}input{cursor:text}
+button:hover,a:hover{background:#253650}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #74e4cc}
+nav button{font-size:13px;padding:8px;display:flex;align-items:center;gap:5px;text-align:left;background:transparent;width:100%;border-color:transparent}
+nav span{font:12px Consolas,monospace;width:35px;flex:none}
+nav div{background:#141d2d;position:sticky;top:0;padding:11px 6px 7px;color:#94a7bd;font-weight:600;font-size:12px}
+[aria-current=true],[aria-pressed=true]{background:#19383a;color:#92edda;border-color:#2e625f}
+button:disabled{opacity:.42;cursor:default}
+button[hidden]{display:none}
+main{background:radial-gradient(ellipse at top right,#1f3043,transparent 60%);padding:20px 24px;gap:14px}
+header,footer,.options{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,footer{flex:none}h2{font-size:20px;margin:0 0 3px}
+.options{justify-content:flex-start;gap:6px}
+section{flex:1;display:flex;align-items:center;justify-content:center}
+section a{border:0;display:flex;height:100%;width:100%;padding:0;background:none!important}
+img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 12px 16px #0003)}
+#count{color:#75dfc7;font-variant-numeric:tabular-nums}
+#meta{color:#a8b9d0;font-size:12px}
+@media(max-width:860px){body{grid-template-columns:194px 1fr}aside,main{padding:10px;gap:6px}nav span{width:26px}h1,h2{font-size:16px}button,select,a{padding:5px 8px}.hint{display:none}}
+@media(max-width:630px){body{grid-template-columns:1fr;grid-template-rows:154px 1fr}aside{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:34px 92px}aside h1,aside p,aside>small{display:none}nav{grid-column:1/-1}nav div{position:relative}main{padding:12px}footer{font-size:11px}}
+</style>
+<aside><h1>Long解压 <small>／ 设计审阅</small></h1>
+<input id="query" placeholder="搜索标题、编号或主题" aria-label="搜索">
+<select id="groups" aria-label="按模块筛选"></select>
+<nav aria-label="画稿列表"></nav>
+<small>v1.10.0　·　静态提案，待确认</small>
+</aside>
+<main>
+<header><div><h2 id="title"></h2><p id="meta"></p></div>
+<div class="options"><button data-mode="wide">常规</button><button data-mode="compact">小窗 150%</button><button data-mode="max">小窗 200%</button><select id="skin" aria-label="查看打开压缩包的主题设计" style="width:auto"></select></div></header>
+<section><a id="original" target="_blank" rel="noopener" title="单独打开原图"><img id="picture" alt=""></a></section>
+<footer><div><span id="size"></span><span class="hint">　·　点击画稿打开原图　·　方向键翻页</span></div>
+<div class="options"><button id="prev">上一张</button><span id="count"></span><button id="next">下一张</button></div></footer>
+</main>
+<script>
+const data=__DATA__,themes=__THEMES__;
+const $=id=>document.getElementById(id)
+let mode='wide',cur=location.hash.slice(1)||'03',filtered=[],buttons=new Map();
+const nav=document.querySelector('nav')
+$('groups').add(new Option('全部模块 · '+data.length+' 个场景',''))
+for (const g of new Set(data.map(s=>s.group))) $('groups').add(new Option(g,g))
+for (const [key,name] of Object.entries(themes)) $('skin').add(new Option(name,key))
+function show(id,forceScroll=false){
+ let index=filtered.findIndex(s=>s.id===id)
+ if(index<0)index=0
+ let s=filtered[index];cur=s?.id||''
+ for(const [k,b] of buttons)b.setAttribute('aria-current',String(k===cur))
+ if(forceScroll&&s) buttons.get(cur).scrollIntoView({block:'nearest'})
+ $('prev').disabled=!index;$('next').disabled=index>=filtered.length-1
+ $('count').textContent=(s?index+1:0)+' / '+filtered.length
+ $('skin').hidden=!(s?.id==='03'&&mode==='wide')
+ $('original').style.display=s?'flex':'none'
+ $('title').textContent=s?s.title:'没有匹配的画稿'
+ $('meta').textContent='';$('size').textContent=''
+ if(!s)return
+ if(mode==='max'&&!s.max)mode='compact'
+ for(const b of document.querySelectorAll('[data-mode]')){
+  b.hidden=b.dataset.mode==='max'&&!s.max
+  b.setAttribute('aria-pressed',String(mode===b.dataset.mode))
+ }
+ $('skin').hidden=!(s.id==='03'&&mode==='wide')
+ const skin=$('skin').hidden?s.skin:$('skin').value
+ $('meta').textContent=[s.id,s.group.slice(3),s.kind,themes[skin]].join('　·　')
+ $('size').textContent=mode==='wide'?'1280 × 800　100%':mode==='max'?'760 × 520　200%':'760 × 520　150%'
+ $('picture').alt=s.title+' · '+themes[skin]
+ const file=$('skin').hidden ? mode+'/'+cur+'.png':'skins/03-'+skin+'.png'
+ $('original').href=file;$('picture').src=file
+ history.replaceState(null,'','#'+cur)
+}
+function filter(){
+ const q=$('query').value.trim().toLowerCase(),group=$('groups').value
+ filtered=data.filter(s=>(!group||group===s.group)&&[s.id,s.title,s.group,s.kind,themes[s.skin],s.parent].join(' ').toLowerCase().includes(q))
+ nav.replaceChildren();buttons.clear()
+ let prev=''
+ for(const s of filtered){
+  if(s.group!==prev){const t=document.createElement('div');t.textContent=s.group;nav.append(t);prev=s.group}
+  const el=document.createElement('button'),n=document.createElement('span');n.textContent=s.id;el.append(n,s.title);el.onclick=()=>show(s.id);nav.append(el);buttons.set(s.id,el)
+ }
+ show(cur,true)
+}
+function step(n){let next=filtered[filtered.findIndex(s=>s.id===cur)+n];if(next)show(next.id,true)}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1)
+$('groups').onchange=filter;$('query').oninput=filter
+$('skin').value='sepia';$('skin').onchange=()=>show(cur)
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;show(cur)}
+document.onkeydown=e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)}
+filter()
+</script></html>
