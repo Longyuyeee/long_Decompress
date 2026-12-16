@@ -28,8 +28,10 @@ function placeMenu() {
   const below = window.innerHeight - rect.bottom - 12
   const above = rect.top - 12
   const upward = below < 240 && above > below
+  const width = Math.min(Math.max(352, rect.width), 480, window.innerWidth - 16)
   position.value = {
-    left: `${Math.max(8, Math.min(rect.left, window.innerWidth - Math.min(352, window.innerWidth - 16) - 8))}px`,
+    width: width + 'px',
+    left: `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`,
     maxHeight: `${Math.min(320, Math.max(40, upward ? above : below))}px`,
     ...(upward ? { bottom: `${window.innerHeight - rect.top + 6}px` } : { top: `${rect.bottom + 6}px` }),
   }
@@ -109,7 +111,7 @@ function toggleCurrent() {
 <template>
   <div class="saved-output-location" data-testid="saved-output-location" @click.stop @keydown.stop>
     <div class="flex min-w-0 items-center gap-1">
-      <button ref="trigger" type="button" aria-label="常用目录" data-testid="saved-output-select" :disabled="disabled || busy"
+      <button ref="trigger" type="button" aria-label="常用目录" title="常用目录" data-testid="saved-output-select" :disabled="disabled || busy"
         class="location-trigger" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? menuId : undefined"
         @click="open ? close() : show()" @keydown.down.prevent="show()" @keydown.up.prevent="show(true)">
         <i class="pi pi-folder" aria-hidden="true"></i><span>{{ busy ? '正在检查目录…' : '常用目录' }}</span><i class="pi pi-chevron-down" aria-hidden="true"></i>

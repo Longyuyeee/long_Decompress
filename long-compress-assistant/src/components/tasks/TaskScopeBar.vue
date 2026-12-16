@@ -15,10 +15,47 @@ const counts = computed(() => taskScopeCounts(props.statuses))
   </div>
 </template>
 <style scoped>
-.task-scope-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; min-width:0; padding:.55rem .75rem; border-bottom:1px solid var(--border-subtle); }
-button { display:inline-flex; align-items:center; gap:.4rem; min-height:2rem; padding:.35rem .65rem; border:1px solid transparent; border-radius:.65rem; color:var(--text-muted); font-size:.75rem; transition:background .15s,color .15s; }
-button:hover { background:var(--bg-input); }
-button.selected { color:var(--dynamic-accent); background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent); border-color:color-mix(in srgb,var(--dynamic-accent) 30%,transparent); }
-button span { font-variant-numeric:tabular-nums; border-radius:.4rem; padding:.05rem .35rem; background:var(--bg-input); }
+.task-scope-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: none;
+  max-width: 100%;
+  gap: clamp(4px, 1.1vw, 18px);
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .42rem;
+  min-height: 2.95rem;
+  padding-inline: .25rem;
+  color: var(--text-muted);
+  font-size: .8125rem;
+  white-space: nowrap;
+  transition: color 150ms;
+}
+button::after {
+  content: '';
+  position: absolute;
+  inset: auto .25rem -1px;
+  height: 2px;
+  border-radius: 3px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform 185ms var(--workspace-ease);
+}
+button:hover, button.selected { color: var(--dynamic-accent); }
+button.selected::after { transform: scaleX(1); }
+button span { font-variant-numeric: tabular-nums; background: var(--bg-input); border-radius: .42rem; padding: .04rem .32rem; }
+button.selected span { background: color-mix(in srgb,var(--dynamic-accent) 11%,transparent); }
 button:focus-visible { outline:2px solid var(--dynamic-accent); outline-offset:2px; }
+@media (max-width: 1100px), (max-height: 640px) {
+  .task-scope-bar { gap: 4px; padding: 0 8px; }
+  button { min-height: 2rem; gap: 5px; padding: 0 6px; font-size: clamp(12px, .75rem, 16px); }
+  button span { padding-inline: 5px; }
+  button i { display: none; }
+}
 </style>

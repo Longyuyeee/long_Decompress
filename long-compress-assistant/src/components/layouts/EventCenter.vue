@@ -4,12 +4,19 @@ import { useRouter } from 'vue-router'
 import Modal from '@/components/ui/Modal.vue'
 import PendingDraftRecovery from '@/components/tasks/PendingDraftRecovery.vue'
 import ZipEditRecoveryNotice from '@/components/archive/ZipEditRecoveryNotice.vue'
+import { useDecompressionBatchStore } from '@/stores/decompressionBatch'
+import { useWaitingVolumes } from '@/stores/waitingVolumes'
+import { invoke } from '@tauri-apps/api/tauri'
+import { parentDirectory } from '@/utils/resultLocation'
 import { usePendingDraftStore } from '@/stores/pendingDrafts'
 import { useZipEditStore } from '@/stores/zipEdit'
 import { useArchiveRecoveryStore } from '@/composables/useArchiveRecoveryBatch'
 import { useUIStore, type Notification } from '@/stores/ui'
 
 const ui = useUIStore()
+const batch = useDecompressionBatchStore()
+const waiting = useWaitingVolumes()
+const waitingVisible = ref(false)
 const pending = usePendingDraftStore()
 const zipEdit = useZipEditStore()
 const archive = useArchiveRecoveryStore()
@@ -27,7 +34,43 @@ const archiveVisible = ref(false)
 const archiveDiscard = ref(false)
 const selectedId = ref('')
 
+async function openFailures() {
+  const ids = new Set(batch.retryableIds)
+  await router.push({ name: 'Decompress' })
+  if (router.currentRoute.value.name === 'Decompress') {
+    batch.requestedRetries = batch.retryableIds.filter(id => ids.has(id))
+  }
+}
+
+async function recheck(key: string) {
+  const result = await waiting.check(key)
+  if (!result) return
+  if (!waiting.groups.length) waitingVisible.value = false
+  ui.recordEvent('success', '分卷已补齐', result.existing ? '原任务已在队列中。' : '已加入解压队列。')
+  if (result.start) {
+    await router.push({ name: 'Decompress' })
+    if (router.currentRoute.value.name === 'Decompress') waiting.requestedStarts = [...waiting.requestedStarts, result.id]
+  }
+}
+async function openVolumeFolder(source: string) {
+  try { await invoke('open_folder_in_explorer', { path: parentDirectory(source) }) }
+  catch { ui.recordEvent('warning', '等待补卷', '无法打开来源目录。') }
+}
 const recoveryEntries = computed(() => [
+  {
+    id: 'event-waiting-volumes',
+    title: '等待补卷',
+    description: waiting.groups.length ? waiting.groups.length + ' 组 · 补齐后重新检查' : '',
+    icon: 'pi-folder-open',
+    open: () => { waitingVisible.value = true }
+  },
+  {
+    id: 'event-retry-extractions',
+    title: '解压失败',
+    description: batch.retryableIds.length ? batch.retryableIds.length + ' 项可重新处理' : '',
+    icon: 'pi-replay',
+    open: openFailures
+  },
   {
     id: 'pending-draft-recovery-open',
     title: '待处理任务',
@@ -267,6 +310,26 @@ function discardArchive() {
   </Transition>
 
   <PendingDraftRecovery v-model:visible="pendingVisible" />
+  <Modal v-if="waitingVisible" v-model:visible="waitingVisible" title="等待补卷" icon="pi pi-folder-open" size="md" :show-footer="false">
+    <div class="grid gap-3 text-sm text-content">
+      <article v-for="row in waiting.groups" :key="row.key" class="grid min-w-0 gap-2 rounded-xl border border-subtle p-3">
+        <strong class="break-all">{{ row.name }}</strong>
+        <span class="break-all text-xs text-muted">输出到 {{ row.outputPath }}</span>
+        <div v-if="row.missing.length" class="max-h-24 overflow-y-auto break-all text-xs text-amber-500">
+          <div v-for="part in row.missing" :key="part">缺少 {{ part }}</div>
+        </div>
+        <label class="text-xs"><input type="checkbox" v-model="row.autoStart" :disabled="row.busy"> 检查通过后直接开始解压</label>
+        <p v-if="row.error" role="alert" class="text-xs text-red-500">{{ row.error }}</p>
+        <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
+          <button type="button" class="text-muted" @click="waiting.remove(row.key); if (!waiting.groups.length) waitingVisible = false">移除</button>
+          <button type="button" class="ml-auto text-primary" @click="openVolumeFolder(row.source)">打开目录</button>
+          <button type="button" class="rounded-lg bg-primary px-3 py-2 text-white" :disabled="row.busy" @click="recheck(row.key)">
+            {{ row.busy ? '检查中…' : '重新检查' }}
+          </button>
+        </div>
+      </article>
+    </div>
+  </Modal>
   <ZipEditRecoveryNotice />
   <Modal
     v-model:visible="archiveVisible"
@@ -337,6 +400,7 @@ function discardArchive() {
 }
 .event-popover {
   --event-width: 21rem;
+  transform-origin: top right;
   position: absolute;
   z-index: 1;
   inset-block-start: calc(100% + .35rem);
@@ -418,11 +482,11 @@ function discardArchive() {
 }
 .event-primary { @apply bg-primary text-white; }
 .event-secondary { @apply border border-subtle bg-input text-muted hover:text-content; }
-.event-drop-enter-active,
-.event-drop-leave-active { transition: opacity .15s ease, transform .15s ease; }
+.event-drop-enter-active { transition: opacity 155ms, transform 185ms var(--workspace-ease); }
+.event-drop-leave-active { transition: opacity 140ms, transform 140ms ease-in; }
 .event-drop-leave-active { pointer-events: none; }
 .event-drop-enter-from,
-.event-drop-leave-to { opacity: 0; transform: translateY(-.25rem); }
+.event-drop-leave-to { opacity: 0; transform: translateY(-5px); }
 :global(body:has(.event-trigger[aria-expanded='true']) .toast-stack) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .event-drop-enter-active, .event-drop-leave-active { transition: none; }

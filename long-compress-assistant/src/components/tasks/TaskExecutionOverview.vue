@@ -12,10 +12,11 @@ withDefaults(defineProps<{
 }>(), { progress: 0 })
 
 const appStore = useAppStore()
+const workingStatuses: TaskStatus[] = ['preparing', 'running', 'extracting', 'compressing', 'finalizing']
 </script>
 
 <template>
-  <section class="execution-overview" :class="`is-${status || 'pending'}`" data-testid="task-execution-overview">
+  <section class="execution-overview" :class="[`is-${status || 'pending'}`, { working: status && workingStatuses.includes(status) }]" data-testid="task-execution-overview">
     <div class="execution-state">
       <div class="execution-stage">
         <span>{{ appStore.t('progress.stage') }}</span>
@@ -28,7 +29,7 @@ const appStore = useAppStore()
       </div>
     </div>
     <div class="execution-progress-track" aria-hidden="true">
-      <div :style="{ width: `${normalizeProgressPercent(progress / 100)}%` }"></div>
+      <div :class="{ 'working-progress-fill': status && workingStatuses.includes(status) }" :style="{ width: `${normalizeProgressPercent(progress / 100)}%` }"></div>
     </div>
     <div v-if="$slots.default" class="execution-statistics"><slot /></div>
     <div v-if="currentFile" class="execution-current-file" :title="currentFile">
@@ -72,5 +73,15 @@ const appStore = useAppStore()
 .execution-current-file > p { min-width: 0; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--text-muted); font-family: monospace; font-size: .6875rem; line-height: 1.6; }
 .execution-extra { margin-top: .75rem; }
 .execution-extra:empty { display: none; }
+.working .execution-stage::before {
+  content: ''; width: .4rem; height: .4rem; align-self: center; border-radius: 50%;
+  background: var(--dynamic-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dynamic-accent) 14%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduce-motion) [data-window-focused="true"] .working .execution-stage::before {
+    animation: activity-breathe 2.8s ease-in-out infinite;
+  }
+}
+@keyframes activity-breathe { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .execution-progress-track > div { transition: none; } }
 </style>

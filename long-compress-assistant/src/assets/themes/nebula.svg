@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 112" fill="none">
+<defs>
+  <radialGradient id="planet" cx=".22" cy=".12" r=".95"><stop stop-color="#f8ceef"/><stop offset=".38" stop-color="#c585e4"/><stop offset=".72" stop-color="#7858c8"/><stop offset="1" stop-color="#45316f"/></radialGradient>
+  <linearGradient id="orbit"><stop stop-color="#776ec5"/><stop offset=".5" stop-color="#ffd4fa"/><stop offset="1" stop-color="#b99bf5"/></linearGradient>
+  <path id="star" d="M0-8Q0 0 7 0 0 0 0 8 0 0-7 0 0 0 0-8Z" fill="#fae7ff"/>
+</defs>
+<g transform="translate(415 58) rotate(-16)">
+  <g stroke="url(#orbit)" opacity=".45"><ellipse rx="170" ry="36"/><ellipse rx="275" ry="52"/><ellipse rx="330" ry="64"/></g>
+  <circle r="35" fill="url(#planet)"/>
+  <path d="M-32-13C-89-8-104 15 0 15S90-10 32-13" stroke="url(#orbit)" stroke-width="3"/>
+  <circle cx="-169" cy="4" r="6" fill="#e7a0cb"/><circle cx="146" cy="18" r="4" fill="#b99bf5"/>
+</g>
+<use href="#star" x="297" y="42"/><use href="#star" x="536" y="74"/><use href="#star" x="206" y="70"/>
+<path stroke="#edcaff" stroke-width="2.6" stroke-linecap="round" d="M319 29h.1m-55 45h.1M332 79h.1M373 33h.1M526 25h.1M473 75h.1M577 64h.1M499 51h.1M615 42h.1M227 25h.1M137 72h.1"/>
+</svg>

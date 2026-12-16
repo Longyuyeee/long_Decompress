@@ -38,5 +38,5 @@ function queue(){
  </Modal>
 </template>
 <style scoped>
-.retrieval-button{padding:.65rem .9rem;border:1px solid var(--border-subtle);border-radius:.7rem;background:var(--bg-input);color:var(--text-content);font-size:.8rem;font-weight:700}.retrieval-button.primary{background:var(--dynamic-accent);border-color:transparent;color:white}.retrieval-button:disabled{opacity:.4}
+.retrieval-button{padding:.65rem .9rem;border:1px solid var(--border-subtle);border-radius:.7rem;background:var(--bg-input);color:var(--text-content);font-size:.8rem;font-weight:700}.retrieval-button.primary{background:var(--dynamic-accent);border-color:transparent;color:var(--accent-ink, white)}.retrieval-button:disabled{opacity:.4}
 </style>

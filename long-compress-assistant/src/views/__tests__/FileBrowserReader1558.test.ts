@@ -5,7 +5,7 @@ import FileBrowserView from '../FileBrowserView.vue'
 import {useArchiveReadingStore} from '@/stores/archiveReading'
 const mocks=vi.hoisted(()=>({browse:vi.fn(),pendingPath:'',options:{} as Record<string,unknown>}))
 vi.mock('vue-router',()=>({useRouter:()=>({push:vi.fn()})}))
-vi.mock('@/stores/app',()=>({useAppStore:()=>({get pendingArchiveBrowserPath(){return mocks.pendingPath},takeArchiveBrowserOptions:()=>mocks.options,takeArchiveBrowserPath:()=>{const path=mocks.pendingPath;mocks.pendingPath='';return path},openArchiveInBrowser:mocks.browse})}))
+vi.mock('@/stores/app',()=>({useAppStore:()=>({get pendingArchiveBrowserPath(){return mocks.pendingPath},takeArchiveBrowserOptions:()=>mocks.options,takeAdditionalArchivePaths:()=>[],takeArchiveBrowserPath:()=>{const path=mocks.pendingPath;mocks.pendingPath='';return path},openArchiveInBrowser:mocks.browse})}))
 vi.mock('@/stores/compression',()=>({useCompressionStore:()=>({})}))
 vi.mock('@/components/file-manager/DualPaneFileManager.vue',()=>({default:{props:['archiveRequest'],template:'<div data-testid="actual-default-files" :data-source="archiveRequest?.path"><slot name="header-actions"/></div>'}}))
 vi.mock('@/views/ArchiveBrowserView.vue',()=>({default:{template:'<div data-testid="actual-archive-mode"/>'}}))

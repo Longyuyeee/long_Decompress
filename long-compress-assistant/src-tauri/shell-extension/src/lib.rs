@@ -148,7 +148,6 @@ impl CommandKind {
         if paths.is_empty() { return false; }
         match self {
             Self::QuickExtract => false,
-            Self::BrowseArchive => paths.len() == 1 && is_archive_path(&paths[0]),
             Self::ImageCompress | Self::ImageWebp | Self::ImageResize => paths.iter().all(|p| is_image_path(p)),
             Self::ChecksumCreate => paths.iter().all(|p| !std::path::Path::new(p).is_dir()),
             Self::ChecksumVerify => paths.iter().all(|p| is_checksum_manifest(p)),
@@ -772,6 +771,38 @@ mod tests {
         // A tiny native process receives exactly the argv Explorer launches (no shell quoting/parsing surrogate).
         let probe=root.join("参数接收器.rs");fs::write(&probe,r#"fn main(){std::fs::write(std::env::current_exe().unwrap().with_extension("args"),std::env::args().skip(1).collect::<Vec<_>>().join("\n")).unwrap();}"#).unwrap();
         let exe=root.join("receiver.exe");assert!(std::process::Command::new("rustc").args(["--crate-name","argument_probe"]).arg(&probe).arg("-o").arg(&exe).status().unwrap().success());*super::TEST_APPLICATION_PATH.lock().unwrap()=Some(exe.to_string_lossy().into_owned());
+        // Both menu providers must forward the entire selection in one launch.
+        let packages = ["压缩 包.ZIP", "sample.7z", "sample.rar"];
+        let expected: Vec<_> = packages.iter()
+            .map(|name| root.join(name).to_string_lossy().into_owned()).collect();
+        for provider in [CommandKind::Root, CommandKind::ClassicRoot] {
+            let items = selection(&packages);
+            let menu: IExplorerCommand = super::ShellCommand::new(provider).into();
+            assert_eq!(unsafe { menu.GetState(Some(&items), true).unwrap() }, ECS_ENABLED.0 as u32);
+            let enumerator = unsafe { menu.EnumSubCommands().unwrap() };
+            let mut commands = [None];
+            let mut count = 0;
+            assert_eq!(unsafe { enumerator.Next(&mut commands, Some(&mut count)) }, S_OK);
+            let browse = commands[0].as_ref().unwrap();
+            assert_eq!(unsafe { browse.GetState(Some(&items), true).unwrap() },
+                ECS_ENABLED.0 as u32, "{provider:?} multi-archive browse");
+            for names in [&["压缩 包.ZIP", "中文 a.txt"], &["sample.rar", "folder.zip"]] {
+                let mixed = selection(names);
+                assert_eq!(unsafe { browse.GetState(Some(&mixed), true).unwrap() }, ECS_HIDDEN.0 as u32);
+                assert!(unsafe { browse.Invoke(Some(&mixed), None) }.is_err());
+            }
+            let receipt = exe.with_extension("args");
+            let _ = fs::remove_file(&receipt);
+            unsafe { browse.Invoke(Some(&items), None).unwrap() };
+            let mut actual = String::new();
+            for _ in 0..100 {
+                actual = fs::read_to_string(&receipt).unwrap_or_default();
+                if actual.lines().count() == expected.len() + 1 { break; }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert_eq!(actual.lines().next(), Some("--browse-archive"));
+            assert_eq!(actual.lines().skip(1).collect::<Vec<_>>(), expected);
+        }
         let mut invoked=Vec::new();
         for kind in SUBCOMMANDS.iter().copied().chain([CommandKind::QuickPack]) {
             let names=match kind {

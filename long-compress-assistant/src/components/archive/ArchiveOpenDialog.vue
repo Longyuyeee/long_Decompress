@@ -44,8 +44,8 @@ async function choose(action: ArchiveOpenAction) {
     if (remember.value && app.settings.archiveOpenBehavior === 'ask') app.updateSettings({ archiveOpenBehavior: action })
     app.pendingArchiveOpenFiles = app.pendingArchiveOpenFiles.filter(path => !files.includes(path))
     if (action === 'browse') {
-      app.openArchiveInBrowser(files[0]); await router.push('/browser')
-      if (files.length > 1) app.setSuccess(`已打开第一个压缩包，其余 ${files.length - 1} 个可从双栏浏览器继续打开。`)
+      app.openArchiveInBrowser(files[0], {}, files.slice(1))
+      await router.push('/browser')
     } else {
       app.enqueueContextAction({
         action: action === 'here' ? 'context-extract-here' : 'context-extract-to', files, outputPath,
@@ -65,11 +65,16 @@ watch([() => app.pendingArchiveOpenFiles.length, () => app.settingsLoaded, () =>
 </script>
 
 <template>
-  <Modal :visible="visible" title="打开压缩包" icon="pi pi-box" size="sm" :show-footer="false" :close-on-backdrop="!busy" :close-on-escape="!busy" :show-close-button="!busy" @close="cancel">
+  <Modal :visible="visible" title="打开压缩包" icon="pi pi-box" size="md" :show-footer="false" :close-on-backdrop="!busy" :close-on-escape="!busy" :show-close-button="!busy" @close="cancel">
     <div class="archive-open-dialog" data-testid="archive-open-dialog" :aria-busy="busy">
-      <div class="open-source"><strong :title="name">{{ name }}</strong><span v-if="app.pendingArchiveOpenFiles.length > 1">等 {{ app.pendingArchiveOpenFiles.length }} 个压缩包</span></div>
+      <div class="open-source"><strong :title="name"><bdi>{{ name }}</bdi></strong><span v-if="app.pendingArchiveOpenFiles.length > 1">等 {{ app.pendingArchiveOpenFiles.length }} 个压缩包</span></div>
       <button v-for="option in archiveOpenOptions" :key="option.value" type="button" class="open-choice" :disabled="busy" :data-testid="`archive-open-${option.value}`" @click="choose(option.value)">
-        <i :class="option.icon" aria-hidden="true"/><span><strong>{{ option.label }}</strong><small v-if="option.value === 'here' && destination" :title="destination">{{ destination }}</small><small v-if="option.value === 'subfolder' && subfolder" :title="subfolder">{{ subfolder }}</small></span><i class="pi pi-angle-right" aria-hidden="true"/>
+        <i :class="option.icon" aria-hidden="true"/><span><strong>{{ option.label }}</strong>
+          <small v-if="option.value === 'here' && destination" class="open-path" :title="destination"><bdi>{{ destination }}</bdi></small>
+          <small v-if="option.value === 'subfolder' && subfolder" class="open-path" :title="subfolder"><bdi>{{ subfolder }}</bdi></small>
+          <small v-if="option.value === 'choose-folder'" class="open-detail">选择其他保存位置</small>
+          <small v-if="option.value === 'browse'" class="open-detail">先浏览内容，再选择要解压的文件</small>
+        </span><i class="pi pi-angle-right" aria-hidden="true"/>
       </button>
       <p v-if="error" role="alert">{{ error }}</p>
     </div>
@@ -82,17 +87,35 @@ watch([() => app.pendingArchiveOpenFiles.length, () => app.settingsLoaded, () =>
 <style scoped>
 .archive-open-dialog { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .open-source { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; margin-bottom: 6px; font-size: clamp(12px, .75rem, 16px); color: var(--text-muted); }
-.open-source strong { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-base); }
+.open-source strong { direction: rtl; text-align: left; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-base); }
 .open-source > span { flex-shrink: 0; }
-.open-choice { display: flex; width: 100%; min-width: 0; max-width: 100%; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-input); text-align: left; transition: background .15s, border-color .15s; }
+.open-choice { display: flex; width: 100%; min-width: 0; max-width: 100%; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--border-subtle); border-radius: var(--field-radius); background: var(--bg-input); text-align: left; transition: background .15s, border-color .15s; }
 .open-choice:hover:not(:disabled), .open-choice:focus-visible { border-color: var(--dynamic-accent); background: color-mix(in srgb, var(--dynamic-accent) 8%, var(--bg-input)); outline: none; }
-.open-choice > i:first-child { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: 9px; background: color-mix(in srgb, var(--dynamic-accent) 10%, transparent); color: var(--dynamic-accent); font-size: clamp(16px, 1rem, 24px); }
+.open-choice > i:first-child { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border-radius: var(--symbol-radius); background: color-mix(in srgb, var(--dynamic-accent) 10%, transparent); color: var(--dynamic-accent); font-size: clamp(16px, 1rem, 24px); }
 .open-choice > i:last-child { flex-shrink: 0; color: var(--text-muted); font-size: clamp(12px, .75rem, 18px); }
 .open-choice > span { flex: 1; min-width: 0; }
-.open-choice strong { display: block; overflow-wrap: anywhere; font-size: clamp(13px, .8125rem, 18px); color: var(--text-base); }
-.open-choice small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin-top: 4px; line-height: 1.4; color: var(--text-muted); font-size: clamp(11px, .6875rem, 15px); }
+.open-choice strong { display: block; overflow-wrap: anywhere; font-size: var(--sheet-text); color: var(--text-base); }
+.open-choice small { display: block; margin-top: 4px; line-height: 1.4; color: var(--text-muted); font-size: var(--sheet-small); }
+.open-choice .open-path { direction: rtl; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .open-choice:disabled { opacity: .55; }
 .remember-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; min-width: 0; font-size: clamp(12px, .75rem, 16px); color: var(--text-muted); }
 .remember-choice label { display: flex; align-items: center; gap: 7px; }
 .archive-open-dialog > p { overflow-wrap: anywhere; font-size: 12px; color: #ef4444; }
+.open-choice:active:not(:disabled) { background: var(--sheet-accent); }
+@media (max-height: 670px), (max-width: 540px) {
+  .archive-open-dialog { gap: 5px; }
+  .open-source { margin-bottom: 2px; }
+  .open-choice { padding: 6px 10px; gap: 8px; }
+  .open-choice small { margin-top: 1px; line-height: 1.25; }
+  .open-choice .open-detail { display: none; }
+  .open-choice > i:first-child { width: 29px; height: 29px; font-size: 16px; }
+}
+@media (max-height: 395px) {
+  .archive-open-dialog { gap: 4px; }
+  .open-source { margin: 0; line-height: 1.25; }
+  .open-choice { padding: 4px 10px; }
+  .open-choice strong { font-size: clamp(14px, .875rem, 18px); line-height: 1.25; }
+  .open-choice small { font-size: clamp(12px, .75rem, 15px); }
+  .open-choice > i:first-child { height: 26px; width: 26px; }
+}
 </style>

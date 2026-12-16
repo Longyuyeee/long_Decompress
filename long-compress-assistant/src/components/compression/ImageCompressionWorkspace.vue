@@ -31,6 +31,14 @@ const taskStore = useTaskStore()
 const imageBatch = useImageCompressionBatch()
 const showGlobalSettings = ref(false)
 const imageSettingsDraft = ref<ImageCompressionSettings>({ ...store.imageGlobalSettings })
+const compareAt = ref(50)
+const sliding = ref('')
+const selectedImages = ref<string[]>([])
+const applySelection = ref(false)
+watch(() => store.imageItems.map(item => item.id), ids => {
+  const valid = new Set(ids)
+  selectedImages.value = selectedImages.value.filter(id => valid.has(id))
+})
 const { isRunning, batchSettled, batchTotal, batchPercentage } = imageBatch
 
 const formatBytes = (bytes: number) => {
@@ -91,10 +99,19 @@ const openGlobalSettings = () => {
 }
 const updateGlobalSettings = (settings: ImageCompressionSettings) => { imageSettingsDraft.value = settings }
 const saveGlobalSettings = () => {
-  store.imageGlobalSettings = { ...imageSettingsDraft.value }
+  if (applySelection.value) {
+    for (const item of store.imageItems) {
+      if (!selectedImages.value.includes(item.id)) continue
+      const { targetKiB, minimumQuality, allowShrink } = imageSettingsDraft.value
+      store.updateImageItemSettings(item.id, { ...store.getEffectiveImageSettings(item), targetKiB, minimumQuality, allowShrink })
+    }
+    selectedImages.value = []
+  } else store.imageGlobalSettings = { ...imageSettingsDraft.value }
+  applySelection.value = false
   showGlobalSettings.value = false
 }
 const cancelGlobalSettings = () => {
+  applySelection.value = false
   imageSettingsDraft.value = { ...store.imageGlobalSettings }
   showGlobalSettings.value = false
 }
@@ -138,6 +155,7 @@ const canRetryTask = (task?: Task) => !task
   || task.status === 'cancelled'
   || (task.status === 'completed' && !task.metrics)
 const runnableItems = computed(() => readyItems.value.filter(item => canRetryTask(taskForItem(item))))
+const runnableImageIds = computed(() => new Set(runnableItems.value.map(item => item.id)))
 const canStart = computed(() => !isRunning.value && runnableItems.value.length > 0)
 
 const imageStatus = (item: ImageCompressionItem) => {
@@ -193,8 +211,9 @@ function onResultPreviewError(item: ImageCompressionItem, event: Event) {
   ui.recordEvent('warning', '图片预览', `${item.name} 的结果预览无法读取，可通过结果入口核对文件。`)
 }
 
-const startImageCompression = async (selected?: ImageCompressionItem, directory?: string) => {
-  const items = selected ? runnableItems.value.filter(item => item.id === selected.id) : runnableItems.value
+const failedItems = computed(() => runnableItems.value.filter(item => taskForItem(item)?.status === 'failed'))
+const startImageCompression = async (selected?: ImageCompressionItem, directory?: string, failedOnly = false) => {
+  const items = selected ? runnableItems.value.filter(item => item.id === selected.id) : failedOnly ? failedItems.value : runnableItems.value
   if (items.length === 0 || isRunning.value) return
   if (selected && directory !== undefined) updateItemSettings(selected, { ...store.getEffectiveImageSettings(selected), outputDirectory: directory })
   const previews: Promise<void>[] = []
@@ -220,7 +239,13 @@ const startImageCompression = async (selected?: ImageCompressionItem, directory?
     const skipped = results.filter(result => result.status === 'skipped').length
     const failed = results.filter(result => result.status === 'failed').length
     const cancelled = results.filter(result => result.status === 'cancelled').length
+    const saved = results.reduce((sum, result) => {
+      if (result.status !== 'published' || result.outcome.status !== 'published') return sum
+      return sum + result.outcome.input.encodedBytes - result.outcome.output.encodedBytes
+    }, 0)
+    selectedImages.value = selectedImages.value.filter(id => runnableImageIds.value.has(id))
     const summary = `图片处理完成：${completed} 个结果，${skipped} 个跳过，${failed} 个失败，${cancelled} 个取消`
+      + (saved > 0 ? '，共节省 ' + formatBytes(saved) : saved < 0 ? '，增加 ' + formatBytes(-saved) : '')
     if (failed > 0) appStore.setError(summary)
     else if (cancelled > 0) ui.recordEvent('info', '图片压缩', summary)
     else appStore.setSuccess(summary)
@@ -240,6 +265,8 @@ const cancelImageCompression = async () => {
     <Teleport defer :to="toolbarTarget || 'body'" :disabled="!toolbarTarget"><div class="workspace-toolbar">
       <div class="toolbar-actions">
         <button type="button" class="secondary-action" :aria-expanded="showGlobalSettings" data-testid="image-toggle-global-settings" @click="openGlobalSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
+        <button v-if="!isRunning && failedItems.length" type="button" class="secondary-action" :disabled="!canStart"
+          @click="startImageCompression(undefined, undefined, true)"><i class="pi pi-replay"></i>仅重试失败项（{{ failedItems.length }}）</button>
         <button v-if="isRunning" type="button" class="danger-action" @click="cancelImageCompression"><i class="pi pi-stop-circle"></i>取消图片压缩</button>
         <button v-else type="button" class="primary-action" :disabled="!canStart" :title="canStart ? '开始处理待处理或可重试图片' : '请先添加并读取可处理图片'" @click="startImageCompression()"><i class="pi pi-play-circle"></i>开始图片压缩</button>
       </div>
@@ -260,11 +287,17 @@ const cancelImageCompression = async () => {
     </div>
 
     <div v-else class="image-list-shell">
-      <div class="image-list-summary"><span>图片任务 <strong>{{ store.imageItems.length }}</strong></span><span>已读取 <strong>{{ readyItems.length }}</strong></span><button type="button" :disabled="isRunning" @click="store.clearImageDrafts"><i class="pi pi-trash"></i>清空</button></div>
+      <div class="image-list-summary"><span>图片任务 <strong>{{ store.imageItems.length }}</strong></span>
+        <button v-if="selectedImages.length" type="button" :disabled="isRunning" @click="applySelection = true; openGlobalSettings(); imageSettingsDraft.targetKiB ||= 500">设置体积（{{ selectedImages.length }}）</button>
+        <span v-else>已读取 <strong>{{ readyItems.length }}</strong></span><button type="button" :disabled="isRunning" @click="store.clearImageDrafts"><i class="pi pi-trash"></i>清空</button></div>
       <div class="image-list workspace-scroll-region custom-scrollbar" data-testid="image-workspace-scroll-region">
         <article v-for="item in store.imageItems" :key="item.id" class="image-task" :class="{ expanded: item.expanded, rejected: item.status === 'rejected' }">
-          <button type="button" class="image-row" @click="item.expanded = !item.expanded" :aria-expanded="item.expanded">
-            <span class="image-name"><i class="pi pi-image"></i><span><strong :title="item.path">{{ item.name }}</strong><small :title="item.path">{{ item.path }}</small></span></span>
+          <div class="flex items-center pl-3">
+          <input type="checkbox" :aria-label="'选择 ' + item.name" :disabled="isRunning || !runnableImageIds.has(item.id)" v-model="selectedImages" :value="item.id">
+          <button type="button" class="image-row min-w-0 flex-1" @click="item.expanded = !item.expanded" :aria-expanded="item.expanded">
+            <span class="image-name">
+              <img v-if="item.previewUrl" :src="item.previewUrl" class="image-thumbnail" alt="" loading="lazy" decoding="async">
+              <i v-else class="pi pi-image"></i><span><strong :title="item.path">{{ item.name }}</strong><small :title="item.path">{{ item.path }}</small></span></span>
             <span class="image-dimensions">{{ resultFacts(item) ? `${resultFacts(item)!.visibleWidth} × ${resultFacts(item)!.visibleHeight}` : item.width && item.height ? `${item.width} × ${item.height}` : item.status === 'rejected' ? '无法读取' : '读取中…' }}</span>
             <span class="image-size">{{ taskForItem(item)?.metrics ? formatBytes(taskForItem(item)!.metrics!.outputBytes) : formatBytes(item.inputSize) }}</span>
             <span class="image-format">{{ (resultFacts(item)?.format || targetFormat(item)).toUpperCase() }}</span>
@@ -273,6 +306,7 @@ const cancelImageCompression = async () => {
             <span class="row-actions"><i class="pi" :class="item.expanded ? 'pi-chevron-up' : 'pi-chevron-down'"></i></span>
           </button>
 
+          </div>
           <div v-if="item.error || taskForItem(item)?.status === 'failed'" class="px-3 pb-2">
             <MediaFailureAction v-if="item.error" :name="item.name" :message="item.error" :disabled="isRunning" @retry="store.retryImageInspection(item.id)" />
             <MediaFailureAction v-else :name="item.name" :message="taskForItem(item)?.error" :stage="taskForItem(item)?.stage"
@@ -293,8 +327,18 @@ const cancelImageCompression = async () => {
             </div>
 
             <div class="comparison-panel custom-scrollbar">
-              <div class="settings-heading"><span><i class="pi pi-clone"></i>原图 / 结果图对比</span></div>
-              <div class="comparison-grid">
+              <div class="settings-heading"><span><i class="pi pi-clone"></i>原图 / 结果图对比</span>
+                <button v-if="item.previewUrl && item.resultPreviewUrl" type="button" class="text-xs text-primary" @click="sliding = sliding === item.id ? '' : item.id; compareAt = 50">{{ sliding === item.id ? '并排查看' : '滑动对比' }}</button>
+              </div>
+              <div v-if="sliding === item.id && item.previewUrl && item.resultPreviewUrl" class="relative h-48 overflow-hidden rounded-xl bg-input">
+                <img class="absolute inset-0 h-full w-full object-contain" :src="item.resultPreviewUrl" alt="结果图">
+                <div class="absolute inset-0 bg-input" :style="{clipPath: 'inset(0 ' + (100-compareAt) + '% 0 0)'}">
+                  <img class="h-full w-full object-contain" :src="item.previewUrl" alt="原图">
+                </div>
+                <span class="absolute inset-y-0 w-0.5 bg-primary" :style="{left: compareAt+'%'}"></span>
+                <input type="range" aria-label="左侧原图与右侧结果图的分界" class="absolute inset-x-0 bottom-2 w-full" v-model.number="compareAt">
+              </div>
+              <div v-else class="comparison-grid">
                 <div class="preview-card">
                   <span>原图</span>
                   <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.name">
@@ -324,14 +368,14 @@ const cancelImageCompression = async () => {
       <EnhancedFileDropzone compact mode="file" accept="jpg,jpeg,png,webp" picker-title="选择图片文件" unfiltered-picker hint="继续添加图片" :native-drop="false" @files-selected="onFilesSelected" />
     </div>
 
-    <Modal :visible="showGlobalSettings" size="lg" title="图片批量设置" description="应用到尚未单独覆盖的图片" description-as-help icon="pi pi-sliders-h" @update:visible="showGlobalSettings = $event" @close="cancelGlobalSettings">
+    <Modal :visible="showGlobalSettings" size="lg" :title="applySelection ? '设置所选图片的体积' : '图片批量设置'" :description="applySelection ? '保留每张图的格式、目录与其他设置' : '应用到尚未单独覆盖的图片'" description-as-help icon="pi pi-sliders-h" @update:visible="showGlobalSettings = $event" @close="cancelGlobalSettings">
       <div class="special-settings-dialog" :class="{ locked: isRunning }">
-        <ImageCompressionSettingsPanel :model-value="imageSettingsDraft" @update:model-value="updateGlobalSettings" />
-        <div class="output-directory">
+        <ImageCompressionSettingsPanel :goal-only="applySelection" :model-value="imageSettingsDraft" @update:model-value="updateGlobalSettings" />
+        <div v-if="!applySelection" class="output-directory">
           <div class="min-w-0"><span>输出目录</span><strong :title="imageSettingsDraft.outputDirectory">{{ imageSettingsDraft.outputDirectory || '与源文件同目录' }}</strong></div>
           <button type="button" @click="chooseOutputDirectory()"><i class="pi pi-folder-open"></i>选择目录</button>
         </div>
-        <SavedLocationPicker :current="imageSettingsDraft.outputDirectory" :disabled="isRunning" @select="imageSettingsDraft = { ...imageSettingsDraft, outputDirectory: $event }" />
+        <SavedLocationPicker v-if="!applySelection" :current="imageSettingsDraft.outputDirectory" :disabled="isRunning" @select="imageSettingsDraft = { ...imageSettingsDraft, outputDirectory: $event }" />
       </div>
       <template #footer>
         <button type="button" class="dialog-cancel" @click="cancelGlobalSettings">取消</button>
@@ -343,8 +387,8 @@ const cancelImageCompression = async () => {
 
 <style scoped>
 .image-workspace{display:flex;min-width:0;min-height:0;flex:1;flex-direction:column;gap:.75rem;overflow:hidden}
-.workspace-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:1rem}.toolbar-actions{display:flex;flex-shrink:0;align-items:center;gap:.5rem}.toolbar-actions button,.output-directory button{display:flex;align-items:center;justify-content:center;gap:.4rem;height:2.75rem;border-radius:.8rem;padding:0 .9rem;font-size:.7rem;font-weight:900;white-space:nowrap;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}.toolbar-actions .secondary-action{width:7.25rem}.toolbar-actions .primary-action,.toolbar-actions .danger-action{width:9.5rem}.toolbar-actions button i{width:1rem;flex:0 0 1rem;text-align:center}.toolbar-actions button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 22px -17px var(--dynamic-accent)}.toolbar-actions button:active:not(:disabled){transform:scale(.97)}.secondary-action,.output-directory button{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.primary-action{border:0;background:var(--dynamic-accent);color:white}.primary-action:disabled{cursor:not-allowed;filter:saturate(.25);opacity:.5}.batch-progress{display:flex;align-items:center;gap:.5rem;border-radius:.8rem;background:color-mix(in srgb,var(--dynamic-accent) 8%,transparent);padding:.55rem .75rem;color:var(--text-muted);font-size:.68rem;font-weight:800}.batch-progress i,.batch-progress strong{color:var(--dynamic-accent)}.batch-progress strong{margin-left:auto}
-.special-settings-dialog{min-width:0}.settings-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.7rem;color:var(--text-content);font-size:.73rem;font-weight:900}.settings-heading span{display:flex;align-items:center;gap:.45rem}.settings-heading i{color:var(--dynamic-accent)}.settings-heading small,.settings-heading label{color:var(--text-muted);font-size:.65rem;font-weight:750}.settings-heading label{display:flex;align-items:center;gap:.35rem}.settings-heading input{accent-color:var(--dynamic-accent)}.output-directory{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-top:.7rem;border:1px solid var(--border-subtle);border-radius:.8rem;background:color-mix(in srgb,var(--bg-input) 65%,transparent);padding:.55rem .65rem}.output-directory>div{display:flex;min-width:0;flex-direction:column;gap:.15rem}.output-directory span{color:var(--text-muted);font-size:.62rem;font-weight:800}.output-directory strong{overflow:hidden;color:var(--text-content);font-size:.72rem;text-overflow:ellipsis;white-space:nowrap}.output-directory button{height:2.1rem;flex-shrink:0}.dialog-cancel,.dialog-save{border-radius:.75rem;padding:.65rem 1rem;font-size:.7rem;font-weight:900}.dialog-cancel{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.dialog-save{background:var(--dynamic-accent);color:white;box-shadow:0 10px 24px -15px var(--dynamic-accent)}
+.workspace-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:1rem}.toolbar-actions{display:flex;flex-shrink:0;align-items:center;gap:.5rem}.toolbar-actions button,.output-directory button{display:flex;align-items:center;justify-content:center;gap:.4rem;height:2.75rem;border-radius:.8rem;padding:0 .9rem;font-size:.7rem;font-weight:900;white-space:nowrap;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}.toolbar-actions .secondary-action{width:7.25rem}.toolbar-actions .primary-action,.toolbar-actions .danger-action{width:9.5rem}.toolbar-actions button i{width:1rem;flex:0 0 1rem;text-align:center}.toolbar-actions button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 22px -17px var(--dynamic-accent)}.toolbar-actions button:active:not(:disabled){transform:scale(.97)}.secondary-action,.output-directory button{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.primary-action{border:0;background:var(--dynamic-accent);color:var(--accent-ink, white)}.primary-action:disabled{cursor:not-allowed;filter:saturate(.25);opacity:.5}.batch-progress{display:flex;align-items:center;gap:.5rem;border-radius:.8rem;background:color-mix(in srgb,var(--dynamic-accent) 8%,transparent);padding:.55rem .75rem;color:var(--text-muted);font-size:.68rem;font-weight:800}.batch-progress i,.batch-progress strong{color:var(--dynamic-accent)}.batch-progress strong{margin-left:auto}
+.special-settings-dialog{min-width:0}.settings-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.7rem;color:var(--text-content);font-size:.73rem;font-weight:900}.settings-heading span{display:flex;align-items:center;gap:.45rem}.settings-heading i{color:var(--dynamic-accent)}.settings-heading small,.settings-heading label{color:var(--text-muted);font-size:.65rem;font-weight:750}.settings-heading label{display:flex;align-items:center;gap:.35rem}.settings-heading input{accent-color:var(--dynamic-accent)}.output-directory{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-top:.7rem;border:1px solid var(--border-subtle);border-radius:.8rem;background:color-mix(in srgb,var(--bg-input) 65%,transparent);padding:.55rem .65rem}.output-directory>div{display:flex;min-width:0;flex-direction:column;gap:.15rem}.output-directory span{color:var(--text-muted);font-size:.62rem;font-weight:800}.output-directory strong{overflow:hidden;color:var(--text-content);font-size:.72rem;text-overflow:ellipsis;white-space:nowrap}.output-directory button{height:2.1rem;flex-shrink:0}.dialog-cancel,.dialog-save{border-radius:.75rem;padding:.65rem 1rem;font-size:.7rem;font-weight:900}.dialog-cancel{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.dialog-save{background:var(--dynamic-accent);color:var(--accent-ink, white);box-shadow:0 10px 24px -15px var(--dynamic-accent)}
 .image-empty{display:flex;min-height:0;flex:1}.image-empty :deep(.drop-area){display:flex;min-height:15rem;width:100%;align-items:center;justify-content:center}.image-list-shell{display:flex;min-height:0;flex:1;flex-direction:column;gap:.55rem}.image-list-summary{display:flex;align-items:center;gap:1rem;color:var(--text-muted);font-size:.68rem;font-weight:750}.image-list-summary strong{color:var(--dynamic-accent)}.image-list-summary button{margin-left:auto;color:var(--text-muted)}.image-list{display:flex;min-height:0;flex:1;flex-direction:column;gap:.55rem;overflow-x:hidden;overflow-y:auto;padding-right:.25rem}.image-task{max-width:100%;min-width:0;flex:0 0 auto;overflow:hidden;border:1px solid var(--border-subtle);border-radius:1rem;background:color-mix(in srgb,var(--bg-card) 76%,transparent);transition:.2s ease}.image-task.expanded{border-color:color-mix(in srgb,var(--dynamic-accent) 38%,transparent);box-shadow:0 18px 34px -28px #000}.image-task.rejected{border-color:color-mix(in srgb,#ef4444 35%,transparent)}
 .image-row{display:grid;width:100%;min-width:0;grid-template-columns:minmax(9rem,1.5fr) minmax(6rem,.62fr) minmax(5rem,.48fr) minmax(4.5rem,.42fr) minmax(5.2rem,.52fr) minmax(4.7rem,.46fr) 1.5rem;align-items:center;gap:.65rem;padding:.75rem;text-align:left}.image-name{display:flex;min-width:0;align-items:center;gap:.65rem}.image-name>i{display:flex;width:2rem;height:2rem;flex-shrink:0;align-items:center;justify-content:center;border:1px solid color-mix(in srgb,var(--dynamic-accent) 20%,transparent);border-radius:.65rem;background:color-mix(in srgb,var(--dynamic-accent) 8%,transparent);color:var(--dynamic-accent)}.image-name>span{display:flex;min-width:0;flex-direction:column}.image-name strong,.image-name small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.image-name strong{color:var(--text-content);font-size:.74rem}.image-name small,.image-status small,.image-saving small{color:var(--text-muted);font-size:.6rem}.image-dimensions,.image-size,.image-format{overflow:hidden;color:var(--text-muted);font-size:.68rem;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.image-format{color:var(--dynamic-accent)}.image-status,.image-saving{display:flex;min-width:0;flex-direction:column;gap:.12rem;color:var(--text-content);font-size:.68rem}.image-status.ready strong{color:var(--dynamic-accent)}.image-status.rejected strong{color:#ef4444}.row-actions{color:var(--text-muted)}
 .image-details{display:grid;min-width:0;height:clamp(20rem,48vh,29rem);grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);overflow:hidden;border-top:1px solid var(--border-subtle)}.item-config,.comparison-panel{min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;padding:1rem}.item-config{border-right:1px solid var(--border-subtle)}.comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}.preview-card{display:flex;min-width:0;flex-direction:column;gap:.45rem;border:1px solid var(--border-subtle);border-radius:.85rem;background:var(--bg-input);padding:.55rem}.preview-card>span{color:var(--text-content);font-size:.67rem;font-weight:900}.preview-card img,.preview-placeholder{width:100%;height:8rem;border-radius:.65rem;background:color-mix(in srgb,var(--bg-base) 65%,transparent);object-fit:contain}.preview-placeholder{display:flex;align-items:center;justify-content:center;gap:.4rem;color:var(--text-muted);font-size:.65rem;font-weight:750}.preview-card small{overflow:hidden;color:var(--text-muted);font-size:.6rem;text-overflow:ellipsis;white-space:nowrap}.result-pending{border-style:dashed}.estimate-card{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;border:1px solid color-mix(in srgb,var(--dynamic-accent) 24%,transparent);border-radius:.85rem;background:color-mix(in srgb,var(--dynamic-accent) 6%,transparent);padding:.75rem}.estimate-card span{color:var(--text-content);font-size:.67rem;font-weight:900}.estimate-card strong{color:var(--dynamic-accent);font-size:1rem}.estimate-card small{color:var(--text-muted);font-size:.62rem;font-weight:650;line-height:1.5}.remove-item{margin-top:.7rem;color:#ef4444;font-size:.67rem;font-weight:850}.remove-item i{margin-right:.35rem}

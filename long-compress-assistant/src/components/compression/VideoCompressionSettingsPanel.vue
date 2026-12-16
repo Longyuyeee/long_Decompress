@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MediaSizeTarget from './MediaSizeTarget.vue'
 import type { VideoCompressionPreset, VideoCompressionSettings } from '@/types/video'
 
 const props = defineProps<{ modelValue: VideoCompressionSettings, disabled?: boolean }>()
@@ -30,6 +31,8 @@ const isResolution = (width: number | null, height: number | null) => props.mode
 
 <template>
   <div class="video-settings" :class="{ disabled }" data-testid="video-settings-panel">
+    <MediaSizeTarget kind="video" :model-value="modelValue.targetMiB" :disabled="disabled"
+      @update:model-value="emit('update:modelValue', { ...modelValue, targetMiB: $event })" />
     <section class="setting-section quality-section">
       <div class="setting-title">
         <span><strong>视频质量</strong><small>质量越高，画面细节和目标码率越高</small></span>

@@ -64,7 +64,7 @@ for (const scenario of [
     await expectFrameInsideViewport(page)
     await toggle.click()
     await page.locator('.settings-reset-action').click()
-    const reset = page.locator('.settings-view .modal-no-glass')
+    const reset = page.getByRole('dialog', { name: '确认重置设置？', exact: true }).locator('.app-dialog')
     await expect(reset).toBeInViewport({ ratio: 1 })
     await reset.getByRole('button', { name: '取消', exact: true }).click()
     await expect(reset).toHaveCount(0)

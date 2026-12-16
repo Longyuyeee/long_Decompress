@@ -8,9 +8,9 @@ const embedded = inject(TOOLS_CENTER_EMBEDDED, false)
 
 <template>
   <header class="workspace-heading">
-    <div class="workspace-heading-copy">
-      <span v-if="!embedded" class="workspace-heading-icon" aria-hidden="true"><i :class="icon" /></span>
-      <h1 v-if="!embedded">{{ title }}</h1><HelpHint v-if="description" :label="title+'使用说明'">{{ description }}</HelpHint>
+    <div v-if="!embedded" class="workspace-heading-copy">
+      <span class="workspace-heading-icon" aria-hidden="true"><i :class="icon" /></span>
+      <h1>{{ title }}</h1><HelpHint v-if="description" :label="title+'使用说明'">{{ description }}</HelpHint>
     </div>
     <div v-if="$slots.navigation" class="workspace-heading-navigation"><slot name="navigation" /></div>
     <div v-if="$slots.default" class="workspace-heading-actions"><slot /></div>

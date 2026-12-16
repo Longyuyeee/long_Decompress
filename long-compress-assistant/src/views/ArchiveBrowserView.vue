@@ -36,7 +36,7 @@ import { type ZpaqSnapshot } from '@/types/zpaqSnapshot'
 import { useArchiveConversionStore } from '@/stores/archiveConversion'
 
 const props = withDefaults(defineProps<{ embedded?: boolean; source?: ArchivePaneSource; destination?: string; active?: boolean; paneId?:string; locations?:Array<{name:string;path:string;kind:string}>; savedLocations?:ReturnType<typeof useSavedLocations> }>(), { embedded: false, active: true, paneId:'left', locations:()=>[] })
-const emit = defineEmits<{ leave: []; 'navigate-disk':[path:string]; extracted: [destination: string]; 'pane-state': [state: { busy: boolean; selected: number }] }>()
+const emit = defineEmits<{ packages: [paths: string[]]; leave: []; 'navigate-disk':[path:string]; extracted: [destination: string]; 'pane-state': [state: { busy: boolean; selected: number }] }>()
 const browserRoot = ref<HTMLElement | null>(null)
 const paneToolsOpen = ref(false), sourceError = ref(''), customOutput = ref(false)
 function closePaneTools(restoreFocus=false){paneToolsOpen.value=false;if(restoreFocus)browserRoot.value?.querySelector<HTMLButtonElement>('[data-testid="archive-pane-tools"]')?.focus()}
@@ -853,7 +853,8 @@ const droppedBrowserFiles = (event: DragEvent) => {
   isDraggingArchive.value = false
   const paths = Array.from(event.dataTransfer?.files || []).map(file => (file as File & { path?: string }).path).filter((path): path is string => !!path)
   if (editingZip.value) { void zipEditor.value?.addDropped(paths); return }
-  if (paths[0]) void openArchivePath(paths[0])
+  if (props.embedded && paths.length) emit('packages', paths)
+  else if (paths[0]) void openArchivePath(paths[0])
 }
 
 watch(() => appStore.pendingArchiveBrowserPath, path => {
@@ -881,6 +882,7 @@ onMounted(() => {
       isDraggingArchive.value = false
       if (props.embedded && !props.active) return
       if (editingZip.value) void zipEditor.value?.addDropped(event.payload)
+      else if (props.embedded && event.payload.length) emit('packages', event.payload)
       else if (event.payload[0]) void openArchivePath(event.payload[0])
     }).then(value => { if (disposed) value(); else unlistenDrop = value }),
     listen('tauri://file-drop-cancelled', () => { isDraggingArchive.value = false }).then(value => { if (disposed) value(); else unlistenCancel = value })
@@ -987,7 +989,22 @@ function contextPaneEntry(entry:FilePaneEntry|null,event:MouseEvent) {
   openContextMenu(entry?sourceEntry(entry)||null:null,event)
 }
 async function extractToDestination(destination:string){if(inputBusy.value||!destination)return;customOutput.value=false;outputPath.value=destination;await extractSelected()}
-defineExpose({extractToDestination})
+function packageSelection(): import('@/utils/archiveTransfer').PackageSelection {
+  if (inputBusy.value || !canEditZip.value || !result.value?.revision || !paneSelection.value.size)
+    throw Error('请在 ZIP 或 ZIPX 中选择文件，其他格式可先取回到文件夹。')
+  return {
+    path: archivePath.value, revision: result.value.revision, directory: activeDirectory.value,
+    paths: [...paneSelection.value], password: password.value, encoding: inputEncoding.value,
+  }
+}
+async function receiveFiles(input: string[] | import('@/utils/archiveTransfer').PackageSelection) {
+  if (inputBusy.value || !canEditZip.value || !zipEditor.value) throw Error('请打开可编辑的 ZIP 或 ZIPX 作为目标。')
+  await zipEditor.value.receiveFiles(input)
+}
+function selectDragged(path: string) {
+  if (!paneSelection.value.has(path)) setPaneSelection(new Set([path]))
+}
+defineExpose({ extractToDestination, packageSelection, receiveFiles, selectDragged, canEditZip })
 </script>
 
 <template>
@@ -1323,7 +1340,7 @@ defineExpose({extractToDestination})
 .browser-input:focus, .browser-search:focus-within, .browser-select:focus { border-color: var(--dynamic-accent); }
 .browser-icon-button { width: 2.75rem; height: 2.75rem; border-radius: .85rem; border: 1px solid var(--border-subtle); color: var(--dynamic-accent); background: var(--bg-input); }
 .browser-cancel-read { width: auto; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; white-space: nowrap; }
-.browser-primary { min-height: 2.85rem; padding: 0 1.15rem; border-radius: .9rem; display: inline-flex; align-items: center; justify-content: center; gap: .55rem; color: white; font-size: .8rem; font-weight: 900; background: var(--dynamic-accent); box-shadow: 0 8px 24px color-mix(in srgb, var(--dynamic-accent) 25%, transparent); }
+.browser-primary { min-height: 2.85rem; padding: 0 1.15rem; border-radius: .9rem; display: inline-flex; align-items: center; justify-content: center; gap: .55rem; color: var(--accent-ink, white); font-size: .8rem; font-weight: 900; background: var(--dynamic-accent); box-shadow: 0 8px 24px color-mix(in srgb, var(--dynamic-accent) 25%, transparent); }
 .browser-primary:disabled, .browser-icon-button:disabled { opacity: .45; cursor: not-allowed; }
 .browser-secondary { min-height: 2rem; padding: .4rem .75rem; border: 1px solid var(--border-subtle); border-radius: .65rem; background: var(--bg-card); color: var(--dynamic-accent); font-size: .75rem; font-weight: 700; }
 .browser-secondary:hover { background: var(--bg-input); }

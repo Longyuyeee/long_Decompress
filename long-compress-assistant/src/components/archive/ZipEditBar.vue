@@ -54,6 +54,14 @@ async function chooseInputs(folder = false, replacement?: string, targetDirector
     if (paths.length) { await store.add(source, paths, directory, replacement, targetDirectory !== undefined); review.value = true }
   } catch (error) { if (session.value) session.value.error = String(error) }
 }
+async function receiveFiles(input: string[] | import('@/utils/archiveTransfer').PackageSelection) {
+  const source = props.sourcePath
+  const directory = props.directory
+  if (locked.value || !await beginEdit() || source !== props.sourcePath) throw Error(store.openingError?.message || '无法开始编辑目标包。')
+  if (Array.isArray(input)) await store.add(source, input, directory)
+  else await store.addFromArchive(source, input, directory)
+  if (source === props.sourcePath) review.value = true
+}
 async function addDropped(paths: string[]) {
   if (locked.value || !session.value?.editing) return
   await store.add(props.sourcePath, paths, props.directory); review.value = true
@@ -75,7 +83,7 @@ async function organize(paths: string[] = [], mode: 'rename'|'delete' = 'rename'
   if (locked.value || !await beginEdit()) return
   review.value=false; organizePaths.value=paths; organizeMode.value=mode; organizer.value=true
 }
-defineExpose({ openReview:()=>{review.value=true}, organize, replace: (path: string) => chooseInputs(false, path), addDropped, addFiles: () => chooseInputs(false), addFolder: () => chooseInputs(true) })
+defineExpose({ receiveFiles, openReview:()=>{review.value=true}, organize, replace: (path: string) => chooseInputs(false, path), addDropped, addFiles: () => chooseInputs(false), addFolder: () => chooseInputs(true) })
 </script>
 <template>
   <section class="zip-edit-bar shrink-0 min-w-0 rounded-xl border border-primary/20 bg-primary/5 p-3" data-testid="zip-edit-bar">

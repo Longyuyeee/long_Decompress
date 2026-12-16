@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 112" fill="none">
+<defs>
+ <linearGradient id="veil" x2=".25" y2="1"><stop stop-color="#86fbce" stop-opacity="0"/><stop offset=".76" stop-color="#82d0e4" stop-opacity=".19"/><stop offset="1" stop-color="#87bffe" stop-opacity=".55"/></linearGradient>
+ <linearGradient id="wave" x2=".1" y2="1"><stop stop-color="#a080f9" stop-opacity="0"/><stop offset="1" stop-color="#c894fb" stop-opacity=".56"/></linearGradient>
+</defs>
+<path fill="url(#wave)" d="M0 6h760v38C612 0 551 94 408 64S227 136 0 56Z"/>
+<path fill="url(#veil)" d="M0 0h760v36C529 8 533 107 349 61S136 108 0 82Z"/>
+<path stroke="#a8f5ee" opacity=".5" d="M0 82C136 108 165 15 349 61S529 8 760 36"/>
+<path fill="#ffeddb" d="M479 14a14 14 0 1 0 15 21 15 15 0 0 1-15-21"/>
+<path fill="#4d527d" d="M0 113 93 87l78 9 76-19 84 21 92-12 90 9 74-23 85 24 87-17v34"/>
+<path fill="#313155" d="M0 113 0 98l140-4 130 12 142-18 115 13 78-12 155 18v6"/>
+<path stroke="#f7d5ff" stroke-width="2.2" stroke-linecap="round" d="M336 26h.1m78 10h.1M531 22h.1M245 42h.1M314 72h.1M553 35h.1M172 47h.1"/>
+</svg>

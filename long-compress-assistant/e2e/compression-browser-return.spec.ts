@@ -87,7 +87,10 @@ for (const source of ['left', 'right'] as const) {
     const output = page.locator(`[data-file-pane="${destination}"] [data-entry-path="${publishedPath}"]`)
     await expect(output).toHaveClass(/selected/)
     await expect(sourceRow).toHaveClass(/selected/)
-    await expect(page.getByTestId('file-manager-notice')).toContainText('已定位 资料 (2).zip')
+    await page.getByTestId('event-center-open').click()
+    await page.getByTestId('event-center-messages-tab').click()
+    await expect(page.getByTestId('event-center-message').filter({hasText:'已定位 资料 (2).zip'}).first()).toBeVisible()
+    await page.keyboard.press('Escape')
     await page.screenshot({ path: info.outputPath('browser-return.png'), animations: 'disabled' })
   })
 }

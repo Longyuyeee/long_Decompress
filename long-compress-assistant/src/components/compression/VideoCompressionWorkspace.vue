@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MediaSizeTarget from './MediaSizeTarget.vue'
 defineProps<{ toolbarTarget?: string }>()
 import ResultActions from '@/components/tasks/ResultActions.vue'
 import SavedLocationPicker from '@/components/ui/SavedLocationPicker.vue'
@@ -154,6 +155,10 @@ const toggleOverride = (item: VideoCompressionItem, enabled: boolean) => {
   else store.disableVideoItemOverride(item.id)
 }
 const planningCount = computed(() => store.videoItems.filter(item => item.status === 'planning').length)
+function executedGoal(item: VideoCompressionItem) {
+  const config = taskForItem(item)?.executionConfig
+  return config?.kind === 'video-compression' ? config.settings.targetMiB : undefined
+}
 const taskForItem = (item: VideoCompressionItem): Task | undefined =>
   item.taskId ? taskStore.tasks.find(task => task.id === item.taskId) : undefined
 const needsStreamReview = (item: VideoCompressionItem) =>
@@ -222,8 +227,9 @@ const confirmStreamChanges = async (items: VideoCompressionItem[]) => {
   })
 }
 
-const startVideoCompression = async (selected?: VideoCompressionItem, directory?: string) => {
-  const items = selected ? runnableItems.value.filter(item => item.id === selected.id) : runnableItems.value
+const failedItems = computed(() => runnableItems.value.filter(item => taskForItem(item)?.status === 'failed'))
+const startVideoCompression = async (selected?: VideoCompressionItem, directory?: string, failedOnly = false) => {
+  const items = selected ? runnableItems.value.filter(item => item.id === selected.id) : failedOnly ? failedItems.value : runnableItems.value
   if (!workspaceActive || !items.length || isRunning.value || confirmingStart.value || (!selected && !canStart.value)) return
   const revisions = items.map(item => ({ id: item.id, revision: item.planRevision }))
   confirmingStart.value = true
@@ -290,6 +296,8 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
     <Teleport defer :to="toolbarTarget || 'body'" :disabled="!toolbarTarget"><div class="workspace-toolbar">
       <div class="toolbar-actions">
         <button type="button" class="secondary-action" :aria-expanded="showGlobalSettings" data-testid="video-toggle-global-settings" @click="openGlobalSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
+        <button v-if="!isRunning && failedItems.length" type="button" class="secondary-action" :disabled="!canStart"
+          @click="startVideoCompression(undefined, undefined, true)"><i class="pi pi-replay"></i>仅重试失败项（{{ failedItems.length }}）</button>
         <button v-if="isRunning" type="button" class="danger-action" @click="cancelVideoCompression"><i class="pi pi-stop-circle"></i>取消视频压缩</button>
         <button v-else type="button" class="primary-action" :disabled="!canStart" @click="startVideoCompression()"><i class="pi pi-play-circle"></i>开始视频压缩</button>
       </div>
@@ -354,6 +362,8 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
             <div><span>执行阶段</span><strong>{{ taskForItem(item)!.stage || videoStatus(item) }}</strong><small v-if="taskForItem(item)!.heartbeatSecondsSinceProgress !== undefined">仍在编码 · {{ taskForItem(item)!.heartbeatSecondsSinceProgress }} 秒前更新进度</small></div>
             <div><span>媒体时间</span><strong>{{ formatDuration(taskForItem(item)!.currentTimeMs || 0) }}</strong><small>{{ taskForItem(item)!.speed || '等待速度样本' }} · ETA {{ formatEta(taskForItem(item)!.etaSeconds) }}</small></div>
             <div><span>{{ taskForItem(item)!.outputBytesEstimated ? '临时输出' : '最终输出' }}</span><strong>{{ formatBytes(taskForItem(item)!.outputBytes || 0) }}</strong><small>{{ taskForItem(item)!.outputToInputRatio === undefined ? '等待真实比例' : `输入的 ${(taskForItem(item)!.outputToInputRatio! * 100).toFixed(1)}%` }}</small></div>
+            <MediaSizeTarget v-if="taskForItem(item)!.status === 'completed'" kind="video" result
+              :actual="taskForItem(item)!.outputBytes" :model-value="executedGoal(item)" />
             <ResultActions v-if="taskForItem(item)!.status === 'completed'" :path="taskForItem(item)!.outputPath" />
             <button v-if="taskForItem(item)!.status === 'completed'" type="button" data-testid="video-open-default-app" @click="playResultWithDefaultApplication(item)"><i class="pi pi-play"></i>默认应用播放</button>
           </div>
@@ -383,7 +393,7 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
 .workspace-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: .75rem 1rem; }
 .toolbar-actions { display: flex; flex-shrink: 0; align-items: center; gap: .5rem; }.toolbar-actions button { display: flex; height: 2.75rem; align-items: center; justify-content: center; gap: .4rem; border-radius: .8rem; padding: 0 .9rem; font-size: .7rem; font-weight: 900; white-space: nowrap; transition: transform .18s ease,box-shadow .18s ease }.toolbar-actions .secondary-action { width: 7.25rem; }.toolbar-actions .primary-action,.toolbar-actions .danger-action { width: 9.5rem; }.toolbar-actions button i { width: 1rem; flex: 0 0 1rem; text-align: center; }.primary-action:hover:not(:disabled),.danger-action:hover:not(:disabled),.secondary-action:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 22px -17px var(--dynamic-accent)}.primary-action:active:not(:disabled),.danger-action:active:not(:disabled),.secondary-action:active:not(:disabled){transform:scale(.97)}.primary-action, .danger-action { color: white; }.primary-action { background: var(--dynamic-accent); }.danger-action { background: #ef4444; }.secondary-action{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.primary-action:disabled { cursor: not-allowed; opacity: .45; }
 .video-card { box-sizing: border-box; max-width: 100%; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 1rem; background: color-mix(in srgb, var(--bg-card) 88%, transparent); padding: .85rem; }
-.special-settings-dialog{min-width:0}.locked{pointer-events:none;opacity:.68}.dialog-cancel,.dialog-save{border-radius:.75rem;padding:.65rem 1rem;font-size:.7rem;font-weight:900}.dialog-cancel{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.dialog-save{background:var(--dynamic-accent);color:white;box-shadow:0 10px 24px -15px var(--dynamic-accent)}.dialog-save:disabled{opacity:.45}
+.special-settings-dialog{min-width:0}.locked{pointer-events:none;opacity:.68}.dialog-cancel,.dialog-save{border-radius:.75rem;padding:.65rem 1rem;font-size:.7rem;font-weight:900}.dialog-cancel{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.dialog-save{background:var(--dynamic-accent);color:var(--accent-ink, white);box-shadow:0 10px 24px -15px var(--dynamic-accent)}.dialog-save:disabled{opacity:.45}
 .settings-heading { display: flex; justify-content: space-between; gap: .75rem; margin-bottom: .65rem; color: var(--text-content); font-size: .68rem; font-weight: 900; }.settings-heading small { color: var(--text-muted); font-size: .58rem; font-weight: 650; }
 .output-directory { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .7rem; border-top: 1px solid var(--border-subtle); padding-top: .65rem; }.output-directory div { min-width: 0; }.output-directory span, .output-directory strong { display: block; }.output-directory span { color: var(--text-muted); font-size: .55rem; }.output-directory strong { overflow: hidden; margin-top: .15rem; color: var(--text-content); font-size: .62rem; text-overflow: ellipsis; white-space: nowrap; }.output-directory button, .execution-facts button { flex: 0 0 auto; border: 1px solid var(--border-subtle); border-radius: .55rem; padding: .35rem .55rem; color: var(--text-content); font-size: .58rem; font-weight: 800; }
 .video-empty { display:flex;min-height:0;flex:1; }.video-empty :deep(.drop-area){display:flex;min-height:13rem;width:100%;align-items:center;justify-content:center}.video-list { display: grid; width: 100%; max-width: 100%; min-width: 0; min-height:0; flex:1; grid-auto-rows:max-content; align-content:start; gap: .65rem; overflow-x:hidden;overflow-y:auto;padding-right:.25rem }.video-card { overflow: hidden; }

@@ -1,0 +1,274 @@
+@01 通用控件与浮层|设置中心|sliders-h|dark
+B12|正在停止任务|m|.原片归档.7z:正在停止:clock;-等任务安全停止后退出。||power-off|dark
+B09|任务进度已收起|t|%62:正在解压 · 1 项;~摄影展原片.zip:96 MB/s||chart-pie|dark
+B10|未读消息|e|#消息  2,待处理;~2 条未读:全部标为已读;>摄影集压缩完成:16:27:check-circle;>有一份草稿待核对:16:18:file-edit||bell|glacier
+B11|暂无待处理事项|e|#待处理,消息;*待处理事项已全部处理。||bell|forest
+B01|选择目标格式|u|/ZIP:已选:check;/7Z:压缩率优先:box;/TAR:归档:folder;/ZIPX:更多算法:box;/WIM:系统映像:desktop||list|glacier
+B02|常用目录|u|~收藏;>交付文件:D:\项目\交付:star-fill;>摄影展原片:E:\摄影展\原片:star-fill;~最近使用;>下载:C:\Users\Lin\Downloads:history||folder-open|forest
+B03|输出选项|u|=智能创建目录:开;=保留来源标记:开;@嵌套解压:仅解压外层:angle-down||sliders-h|light
+B04|更多结果操作|u|/复制路径:copy;/加入或刷新资料库:database;/生成校验清单:verified||ellipsis-h|twilight
+B05|智能创建目录|h|-压缩包里只有一个顶层文件夹时，直接沿用它。多个文件散在根目录时，再创建同名文件夹。||question-circle|sepia
+B06|完整路径|h|$D:\摄影展\原始资料\十二月精选\华南地区摄影协会联合展览\终稿\海岸线与晨光_高分辨率修订版_第二次交付.tar.gz||folder|obsidian
+B07|压缩完成|t|.摄影展交付.zip:已保存 · 427 MB:check-circle||check-circle|forest
+B08|任务进度|u|.原片备份.7z:正在压缩 · 1 项:box;%62:3.1 GB / 5 GB;~96 MB/s:预计剩余 20 秒;/暂停任务:pause;/停止任务:stop||chart-pie|cyberpunk
+35|事件中心|e|#待处理  3,消息  6;>上次有 12 项任务未开始:恢复前可以核对配置:history;>摄影展原片缺少分卷:还需 2 卷:box;>1 份 ZIP 编辑草稿:上次修改于 16:24:file-edit||bell|obsidian
+35b|事件中心|e|#消息  6,待处理  3;>摄影展资料已压缩:16:32 · 8 项完成:check-circle;>跳过了 2 个同名文件:16:18 · 原文件保留:info-circle;>检测到新版本:15:40 · 查看更新内容:cloud-download||bell|dark
+35c|消息详情|e|~今天  16:18;!跳过了 2 个同名文件;.封面.jpg:保留原文件:image;.海报.pdf:保留原文件:file-pdf|返回|arrow-left|twilight
+@02 解压、进度与处理失败|解压中心|folder-open|light
+03c|打开压缩包|m|~摄影展_协作方审阅_第三批_最终修订_20261216_完整版.tar.gz;>解压到当前文件夹:D:\摄影展\交付资料\联合摄影工作室\审阅与最终版\高清文件与说明:folder-open;>解压到同名文件夹:D:\摄影展\交付资料\联合摄影工作室\审阅与最终版\高清文件与说明\摄影展_协作方审阅_第三批_最终修订_20261216_完整版:folder;>选择解压文件夹:自行指定保存位置:folder-plus;>在双栏浏览器中查看:先浏览再取回:objects-column;^记住我的选择:否||box|dark
+D08|对比取回范围|i|~来自资料对比:已选 2 项;@文件夹结构:保留相对路径:angle-down;@同名文件:自动改名:angle-down;>查看所选范围:2 个文件:list|返回资料对比|arrows-h|glacier
+D09|快照取回范围|i|.摄影展.zpaq:快照 6 · 12 个文件:database;>查看所选文件:通过检查的完整文件:list;-每次取回独立保存，保留相对路径。||history|obsidian
+D10|阅读取回范围|i|~已选 2 张图片:摄影展原片.zip;=保留包内路径:开;>查看所选路径:2 个文件:images|返回双栏|image|twilight
+D11|资料库取回范围|i|~来源资料库:3 个文件;@文件夹结构:保留包内目录:angle-down;@同名文件:自动改名:angle-down;>查看所选路径:3 个文件:list|返回资料库|database|forest
+D12|输出位置预览|i|.摄影展原片.tar.gz:自动识别同名目录:box;$D:\摄影展\摄影展原片;~目录结构:保留原有层级;>切换常用目录:收藏和最近使用:star||folder-open|sepia
+03|打开压缩包|m|~摄影展原片_十二月精选.tar.gz;>解压到当前文件夹:D:\摄影展:folder-open;>解压到同名文件夹:D:\摄影展\摄影展原片_十二月精选:folder;>选择解压文件夹:自行指定保存位置:folder-plus;>在双栏浏览器中查看:先浏览，再选择文件:objects-column;^记住我的选择:否||box|sepia
+03b|打开多个压缩包|m|~已选择 3 个压缩包;>解压到当前文件夹:各自保存在来源目录:folder-open;>解压到同名文件夹:按压缩包名称分开保存:folder;>选择解压文件夹:在所选位置分别建立同名目录:folder-plus;>在双栏浏览器中查看:在标签页中打开:objects-column;^记住我的选择:否||box|glacier
+D01|任务设置与执行日志|p|.摄影展原片.zip:解压中 · 62%:box;§~解压配置;@保存位置:D:\摄影展\原片:folder;@密码:••••••••:lock;=智能创建目录:开§~执行日志:最新;%62:96 MB/s;.海边日落_0382.jpg:正在解压:image;.校验通过:已处理 381 个文件:check-circle§||list|dark
+D02|解压密码|i|.摄影展原片.zip:需要密码才能继续:lock;@本次密码:输入解压密码:eye;@ZIP 密码编码:自动兼容:angle-down;>从保险箱选择:使用已保存的密码:key|取消,继续解压|lock|obsidian
+D03|密码验证中|i|.摄影展原片.zip:正在验证 · 保险箱:lock;@候选密码:••••••••:eye;~临时查看:10 秒||key|nebula
+48|压缩包内容|w|~摄影展资料.tar.gz:5 项;.原片:文件夹:folder;.海报:文件夹:folder;.拍摄安排.pdf:2.4 MB:file-pdf;.交付说明.txt:12 KB:file;.素材清单.csv:46 KB:table|关闭|box|light
+49|修改所选解压配置|w|~已选 8 项:查看清单;^共用密码:否;^输出目录:是;$D:\摄影展\交付;^同名文件处理:是;@处理方式:自动重命名:angle-down;*仅更新勾选的配置，其他设置沿用各条任务。|取消,应用到 8 项|sliders-h|forest
+50|解压预览|w|&待解压/8 项,同名文件/2 个,预计占用/4.2 GB;~输出目录;>摄影展原片.zip:D:\摄影展\原片:box;>布展记录.7z:D:\摄影展\布展记录:box;>宣传海报.zip:2 处同名文件:exclamation-triangle;>其余 5 项:展开查看:list|返回队列|eye|glacier
+51|发现同名文件|w|~海报终稿.pdf;§~已有文件;.本地版本:12 月 10 日 · 2.4 MB:file§~压缩包内;.新版本:12 月 16 日 · 2.8 MB:file§;>自动重命名:保留两个文件:copy;>跳过:保留原文件:forward;>覆盖:替换现有文件:exclamation-triangle;^应用到后续冲突:否||clone|twilight
+52|处理本批失败项|w|~按原因选择:已选 2 项;+原片备份.zip:需要密码;+展览照片.7z:需要密码;_视频资料.zip.001:缺少分卷;>共用密码:仅应用于勾选项:key;>共用输出目录:沿用原设置:folder;~原失败记录保留|取消,加入队列  2|refresh|dark
+52b|处理这条任务|m|.摄影展原片.7z:密码未通过:lock;@本次密码:请重新填写:eye;>查看原始错误:展开详细信息:info-circle;~原记录和已生成的文件会保留|返回,加入队列|refresh|sepia
+36|等待补卷|m|.摄影记录.zip.001:已找到 4 卷:box;~还缺 2 卷;.摄影记录.zip.003:缺少:file;.摄影记录.zip.005:缺少:file;$D:\摄影展\收件;^检查通过后直接开始解压:否|移除,打开目录,重新检查|box|cyberpunk
+D04|解压结果|p|.摄影展资料.zip:已完成 · 13.3 MB:check-circle;$D:\摄影展\交付;~已解压 22 个文件:查看清单;.设计稿:文件夹:folder;.交付清单.csv:46 KB:file;.说明.txt:12 KB:file;>归档密码:查看关联:key|复制路径,打开输出目录|folder-open|forest
+D05|存储预检|i|.展览视频.7z:预计需要 6.2 GB:box;!目标磁盘空间不足;&可用/3.8 GB,还需/2.4 GB;@输出目录:D:\摄影展\视频:folder;>更换输出目录:保留其他设置:folder-open|返回,重新检查|exclamation-triangle|light
+D06|移除任务？|q|.摄影展原片.zip:仅从队列移除:box;-原文件和已生成的结果都会保留。|取消,!移除任务|trash|sepia
+D07|批量处理结果|u|/打开输出目录:folder-open;/复制结果路径:copy||check-square|dark
+53|待处理任务|m|&待解压/8 项,待压缩/4 项;~上次退出前未开始的任务;-恢复后由你手动开始。|丢弃草稿,恢复任务|history|forest
+53b|丢弃上次的待处理任务？|q|!将清除 12 项任务草稿。;-原文件会保留。|继续保留,!确认丢弃|trash|twilight
+@03 压缩设置与配置组|压缩中心|box|cyberpunk
+C20|确认改为加密 7Z|m|.摄影展素材:已设置密码:lock;!当前格式无法按所选方式加密。继续后会生成 7Z 文件。;~目标格式:7Z · AES-256|取消,改用 7Z|shield|glacier
+C21|压缩预设|u|~选择预设;>日常打包:ZIP · 5 级:box;>摄影展归档:7Z · 6 级:bookmark;/保存当前预设:plus||bookmark|forest
+C16|保存压缩预设|q|@预设名称:高清原片归档:pencil|取消,保存|bookmark|dark
+C17|文件夹监控授权|i|$D:\收件;~稳定观察:已启用;.摄影展归档:命中规则后创建待确认草稿:bookmark;>查看只读预览:检查现有文件:eye|删除授权|folder|forest
+C18|7Z 预处理|i|@压缩方法:LZMA2:angle-down;@预处理:自动:angle-down;~压缩前转换:跟随方法设置;=固实归档:开||sliders-h|glacier
+C19|压缩前核对|w|.原片备份.7z:18 项 · 1.26 GB:box;!已开启压缩后删除源文件，请先核对所选内容。;>核对源文件:查看 18 项:list;@保存位置:E:\备份:folder|返回调整,确认压缩|exclamation-triangle|obsidian
+28|全局压缩设置|w|#基本设置,高级选项;>按用途选配置:保留已有密码与分卷设置:sliders-h;§@目标格式:7Z:angle-down;@压缩强度:6 / 9:sliders-h§@加密方式:AES-256:lock;@分卷大小:不分卷:angle-down§;@输出目录:源文件所在目录:folder;=完成后校验:开|取消,保存设置|cog|dark
+C01|压缩配置与执行日志|p|.摄影展交付.7z:压缩中:box;§~配置详情;@目标格式:7Z:angle-down;@压缩强度:6 / 9:sliders-h;@密码:••••••••:lock§~执行日志;%62:128 MB/s;&已读取/840 MB,当前大小/491 MB;.现场记录.jpg:正在压缩:image§||list|cyberpunk
+C02|高级压缩设置|i|@压缩算法:LZMA2:angle-down;@预处理:自动:angle-down;=固实归档:开;=加密文件名:开;=保留目录结构:开;=压缩后校验:开;=删除源文件:关||sliders-h|twilight
+C03|按用途快捷配置|i|#通用分享,高压缩率,加密归档;~应用前预览;@目标格式:ZIP:box;@压缩方式:Deflate:sliders-h;*已有密码和分卷设置将保留。|取消,应用方案|bolt|glacier
+C04|智能压缩分析|i|&源文件/1.26 GB,预计压缩后/742 MB,预计节省/42%;%58:预计体积占比;~推荐参数;.7Z · LZMA2:压缩强度 6:box|重新分析,应用建议|chart-line|forest
+C05|压缩结果|p|.原片资料.zip.001:已完成 · 3 卷:box;&压缩前/1.26 GB,压缩后/742 MB,耗时/22.6 秒;$E:\备份\摄影展;~查看产物:3 个文件;.原片资料.zip.001:300 MB:file;.原片资料.zip.002:300 MB:file;.原片资料.zip.003:142 MB:file|复制路径,打开结果位置|folder-open|obsidian
+49b|修改所选压缩配置|w|~已选 6 项:查看清单;^目标格式:是;@统一格式:7Z:angle-down;^压缩强度:否;^密码:否;^分卷设置:是;@每卷大小:500 MB:angle-down;~未勾选的项目保持各自设置|取消,应用到 6 项|sliders-h|nebula
+C06|将要修改的任务|i|&已选/6 项,将更新/5 项,需调整/1 项;~配置影响;.交付原片:7Z · 500 MB:check-circle;.拍摄花絮:7Z · 500 MB:check-circle;!记录文件需要先确认加密设置。|返回配置|list-check|sepia
+C07|选择保险箱密码|u|?搜索名称、备注或标签;>项目交付:常用:key;>春季摄影展:共享资料:key;>工作室备份:归档:key||shield|dark
+26|选择配置组|w|~选中后替换当前任务配置;>日常分享:ZIP · 等级 5 · 不分卷:send;>长期归档:7Z · 等级 8 · 固实:database;>大文件交付:7Z · 等级 6 · 500 MB:box|管理配置组|bookmark|twilight
+C08|管理配置组|p|#配置组,任务模板,目录规则;?按名称查找;.日常分享:ZIP · 等级 5:send;.长期归档:7Z · 等级 8:database;.大文件交付:7Z · 500 MB:box|导入模板,新建配置组|bookmark|glacier
+C09|保存为配置组|m|~图标;#文件夹,归档,收藏,分享;@配置组名称:摄影展交付:pencil;@说明:用于发送高清原片:file;.当前设置:7Z · 等级 6 · 分卷 500 MB:box|取消,保存|bookmark|forest
+42|新建配置组|w|#常规,压缩参数,源文件规则;@名称:客户素材包:pencil;@说明:日常交付:file;§@格式:ZIP:angle-down§@压缩强度:5 / 9:sliders-h§;=分卷压缩:关;=压缩后校验:开|取消,创建|plus|light
+42b|编辑任务模板|w|#源文件规则,常规,压缩参数;@模板名称:原片归档:pencil;@包含方式:按文件名模式筛选:angle-down;@包含:*.jpg，*.png:file;@排除:预览图*:filter;=包含子目录:开|取消,保存修改|pencil|sepia
+43|导入任务模板|w|.摄影展交付.json:1 份模板:file-import;~导入预览;@模板名称:摄影展交付:pencil;.压缩参数:7Z · 固实归档:box;.源文件规则:按文件名筛选:filter|取消,确认导入|file-import|glacier
+44|创建待确认压缩草稿|w|.日常归档:7Z · 500 MB:bookmark;@源目录:D:\摄影展\交付:folder;~匹配到 18 个文件:1.2 GB;.海边日落.jpg:8.4 MB:image;.春季海报.png:3.6 MB:image;-生成后可在压缩中心核对。|返回,创建草稿|file-plus|forest
+45|文件夹规则只读预览|w|$D:\摄影展\收件;&匹配/18 个,已排除/3 个;~匹配规则:图片;.原片_001.jpg:已匹配:image;.海报.png:已匹配:image;.预览图.png:已排除:file;-预览不会移动或压缩文件。|关闭,保存并启用|eye|dark
+46|删除配置组？|q|.日常分享:ZIP · 5 级:bookmark;-已创建的任务继续保留原配置。|取消,!删除|trash|obsidian
+C10|删除监控授权？|q|$D:\摄影展\收件;-授权删除后，目录和文件都会保留。|取消,!删除授权|trash|light
+C11|更多压缩操作|u|/清除已结束:trash;/暂停全部:pause;/继续全部:play;/停止全部:stop;/更新 ZPAQ:database||ellipsis-h|obsidian
+66|创建 RAR 需要编码器|m|-请先安装支持创建 RAR 的编码器，再回来继续。;>查看 RAR 下载页:在浏览器中打开:external-link|返回|box|dark
+C12|RAR 恢复设置|i|=添加恢复记录:开;@恢复记录比例:5%:angle-down;@恢复卷数量:2:sliders-h;~分卷生成后可另外创建恢复卷||shield|sepia
+C13|ZIP 压缩算法|i|@目标格式:ZIP:box;@压缩方法:Zstandard:angle-down;@压缩强度:6 / 9:sliders-h;@加密方式:AES-256:angle-down;>密码编码:自动兼容:key||sliders-h|glacier
+C14|WIM 压缩算法|i|@目标格式:WIM:box;@压缩方法:LZX:angle-down;=固实归档:关;@分卷大小:不分卷:angle-down;~此格式不支持原生密码||sliders-h|dark
+C15|RAR 命令行确认|q|!编码器会在本机进程参数中短暂使用密码。;-确认继续创建加密 RAR 文件？|取消,继续|lock|obsidian
+@04 转换、增量备份与特殊压缩|特殊压缩|sparkles|forest
+24c|转换进度|w|.摄影展资料.rar:转换为 ZIP:sync;%62:正在写入新包;>执行日志:最新 12 条:list;~本批 3 项:已完成 1 项|后台继续,停止本批次|sync|cyberpunk
+24d|转换未完成|w|.客户来稿.7z:读取失败:box;!密码未通过，原压缩包保留。;>原始错误:查看详情:list;>调整配置并创建转换草稿:来源与原记录保留:refresh|关闭|exclamation-triangle|dark
+M08|单个文件的体积目标|i|.摄影集.pdf:当前 42 MB:file-pdf;@目标体积:20 MB:pencil;~建议输出:摄影集-压缩.pdf;=保留体积变大的结果:关||sliders-h|glacier
+M09|PDF 分析结果|i|.签字版手册.pdf:仅可分析:file-pdf;!检测到数字签名。修改文件会使签名失效。;&页数/24,签名/1 处,附件/2 个|重新分析|file-pdf|dark
+24|压缩包转换|w|#全部  3,待处理  2,已完成  1;~添加压缩包:已选 2 项;+展览原片.rar:转为 ZIP;+交付设计.7z:转为 ZIP;.布展参考.tar:已完成:check-circle;>修改所选配置:格式、密码、分卷:sliders-h|默认配置,开始转换|sync|nebula
+24b|ZPAQ 备份更新|w|.摄影展.zpaq:最新快照 6:database;@添加文件夹:D:\摄影展\本周新增:folder;@另存为:E:\备份\摄影展-更新.zpaq:file;@原包密码:按需填写:lock;~保留原快照与原备份|取消,开始更新|database|obsidian
+27|转换默认配置|w|@目标格式:ZIP:angle-down;@压缩算法:Deflate:angle-down;@新包密码:留空则不加密:lock;@分卷大小:不分卷:angle-down;@保存位置:原包所在目录:folder|取消,保存默认值|cog|light
+27b|修改所选转换配置|m|~2 项转换任务;^目标格式:是;@目标格式:7Z:angle-down;^新包密码:否;^分卷大小:否;^保存位置:否|取消,应用到 2 项|sliders-h|twilight
+M01|转换单条配置|i|.摄影展资料.rar:待处理:box;§@原包密码:仅本次使用:key;@原包编码:自动兼容:angle-down§@目标格式:ZIP:angle-down;@新包密码:留空则不加密:lock§;@新包保存位置:D:\交付\摄影展资料.zip:folder||sync|glacier
+M02|图片压缩详情|p|.海边日落.jpg:4032 × 3024:image;§[image§~图片设置;@输出格式:WebP:angle-down;@质量:85:sliders-h;@尺寸:保持原始尺寸:angle-down§;>目标体积:按需设置:sliders-h||image|forest
+29|图片批量设置|m|~12 张图片;@输出格式:WebP:angle-down;@压缩质量:85:sliders-h;@缩放方式:按最长边:angle-down;@最长边:1920 px:pencil;@输出目录:源文件所在目录:folder|取消,保存设置|image|forest
+29b|设置所选图片的体积|m|~已选 3 张图片;@每张目标大小:500 KB:pencil;~分别尝试接近目标体积;>查看所选文件:3 张:images|取消,应用到 3 张|sliders-h|dark
+M03|视频压缩|p|#视频压缩,图片压缩,PDF 压缩;~待处理 2 项:批量设置;.展览开幕.mp4:4K · 03:24:video;%48:正在压缩;.摄影花絮.mov:1080p · 00:52:video;@输出目录:D:\交付\视频:folder|添加视频,开始压缩|video|nebula
+M04|视频压缩详情|i|.展览开幕.mp4:3840 × 2160 · 03:24:video;@视频质量:均衡:sliders-h;@输出分辨率:最大 1920:angle-down;~执行前流变化:查看详情;>目标体积:按需设置:sliders-h||video|dark
+33|视频批量设置|w|~应用到 2 段视频;§@视频质量:均衡:sliders-h§@输出分辨率:最大 1920:angle-down§;@目标体积:不限制:sliders-h;@保存到:源文件所在目录:folder|取消,保存设置|video|twilight
+M05|确认视频流变化|m|!输出文件可能丢失以下内容。;.展览开幕.mkv:字幕流无法保留:video;.摄影花絮.mov:音频将重新编码:volume-up;-原视频会保留。|返回调整,确认继续|exclamation-triangle|obsidian
+M06|PDF 压缩|p|#PDF 压缩,图片压缩,视频压缩;~待处理 2 项:批量设置;.摄影集.pdf:132 页 · 85 MB:file-pdf;.展览手册.pdf:需要密码:lock;>设置打开密码:仅在本次任务使用:key;@输出目录:D:\交付\文档:folder|添加 PDF,开始压缩|file-pdf|sepia
+31|PDF 批量设置|m|~2 份文档;@输出目录:源文件所在目录:folder;>目标体积:按需设置:sliders-h|取消,保存设置|file-pdf|light
+M07|PDF 密码与压缩详情|i|.展览手册.pdf:需要打开密码:file-pdf;@打开密码:仅本次使用:eye;~分析后查看可压缩的图片|重新分析|lock|glacier
+30|处理失败项|m|.展览开幕.mp4:写入失败:video;!输出目录剩余空间不足。;@本项输出目录:E:\交付:folder;>使用源目录:D:\影像:folder-open;>查看原始错误:展开:info-circle|重新分析,仅重试此项|refresh|cyberpunk
+@05 文件、包内浏览与预览|文件浏览器|folder|glacier
+F15|压缩包操作|u|/浏览压缩包:box;/在资源管理器中定位:folder-open;/复制到另一栏:copy;/移动到另一栏:arrow-right;/压缩到另一栏:box;/解压到另一栏:download;/重命名:pencil;/移到回收站:trash;/属性:info-circle||box|obsidian
+F16|读取压缩包|i|.作品集.7z:正在读取目录结构:sync;~大型归档可能需要稍候|取消读取|box|dark
+F17|打开加密的内层归档|m|$外层.zip › 交付.7z;~第 2 层:独立密码;@内层密码:输入这一层的密码:eye;-外层密码不会自动用于此包。|返回外层,重新打开|lock|nebula
+F18|包内筛选|u|?搜索文件名或路径;/全部类型:check;/图片:images;/文档:file;/压缩包:box;/其他:ellipsis-h|清除筛选|filter|forest
+F19|包内目录树|i|~摄影展原片.zip:根目录;>原片:24 个文件:folder-open;>设计稿:12 个文件:folder;>资料与说明:6 个文件:folder||sitemap|sepia
+F20|密码与编码|i|@压缩包密码:输入密码:eye;@ZIP 密码编码:自动兼容:angle-down;>选择其他提取位置:E:\交付:folder|重新读取|key|glacier
+F01|文件操作|u|/预览文件:eye;/在资源管理器中定位:folder-open;/复制到另一栏:copy;/移动到另一栏:arrow-right;/压缩到另一栏:box;/重命名:pencil;/移到回收站:trash;/属性:info-circle||file|dark
+F02|文件夹操作|u|/在当前栏打开:folder-open;/在另一栏打开:window-maximize;/复制到另一栏:copy;/移动到另一栏:arrow-right;/压缩到另一栏:box;/重命名:pencil;/移到回收站:trash;/属性:info-circle||folder|forest
+F03|当前目录|u|/新建标签:plus;/在当前目录查找:Ctrl+F:search;/同步进入同名文件夹:link;/另一栏打开相同文件夹:folder;/交换左右栏位置:arrow-right-arrow-left;/刷新当前文件夹:F5:refresh;/新建文件夹:folder-plus;/全选:Ctrl+A:check-square||folder-open|obsidian
+F04|新建文件夹|q|@文件夹名称:摄影展交付:pencil;$D:\摄影展|取消,创建|folder-plus|light
+F05|重命名|q|@新名称:海报终稿.pdf:pencil;~当前位置;$D:\摄影展\物料|取消,确认|pencil|twilight
+F06|移到回收站？|q|.宣传资料:已选择 3 项:folder;-可从 Windows 回收站恢复。|取消,!移到回收站|trash|dark
+F07|属性|m|.摄影展物料:文件夹:folder;$E:\展览\摄影展物料;&大小/427 MB,文件/68 个,文件夹/8 个;~修改时间:2026-12-12 16:28|关闭|info-circle|sepia
+F08|快速定位|u|@输入路径:D:\摄影展:angle-down;~常用位置;/下载:download;/本地磁盘 C:desktop;/资料盘 D:database;/摄影展交付:star-fill||compass|glacier
+F09|在当前目录查找|i|?海边日落;~3 个匹配项;.海边日落.jpg:8.4 MB:image;.海边日落_原片.png:23.6 MB:image;.海边日落_说明.txt:128 B:file|关闭|search|forest
+F10|浏览压缩包|p|§~摄影展资料.zip:当前栏;$D:\摄影展\摄影展资料.zip;.原片:文件夹:folder;.海报:文件夹:folder;+交付清单.csv:46 KB;_说明.txt:12 KB§~交付目录:另一栏;$E:\交付;.摄影展成片:文件夹:folder;.布展:文件夹:folder;.海报终稿.pdf:3.8 MB:file-pdf§;~已选择 1 项:46 KB|选择目录,解压到另一栏|box|nebula
+F11|包内选项|u|/阅读图片:images;/编辑内容:file-edit;/加入或刷新资料库:database;/选择提取位置:folder;/密码与编码:key;/搜索包内文件:search||sliders-h|twilight
+F12|包内文件操作|u|/使用默认应用打开:Enter:external-link;/内部查看器打开:Ctrl+Enter:eye;/替换此文件并另存:sync;/重命名或移动:pencil;/从新 ZIP 删除:trash;/解压到当前目标:Alt+E:folder-open;/解压到指定目录:folder;/复制名称:copy;/复制归档内路径:link;/显示详细信息:Alt+Enter:info-circle||box|dark
+F13|包内目录操作|u|/添加文件到当前目录:plus;/刷新压缩包:F5:refresh||folder|glacier
+F14|嵌套压缩包|p|$D:\展览\摄影展.zip › 交付资料.7z;~第 2 层:只读浏览;?搜索包内文件;.海报:文件夹:folder;.展览手册.pdf:3.2 MB:file-pdf;.布展清单.txt:18 KB:file|返回上层,解压到另一栏|box|cyberpunk
+34|文本预览|w|.交付说明.txt:本地文件 · 1.2 KB:file;[text|关闭|file|sepia
+34b|图片预览|w|.远山与湖泊.jpg:本地文件 · 4032 × 3024:image;[image|关闭|image|forest
+60|预览包内文件|w|$摄影展.zip › 清单 › 交付说明.txt;[text|关闭|file|dark
+60b|预览包内图片|w|$摄影展.zip › 原片 › 远山与湖泊.jpg;[image|关闭|image|glacier
+61|文件详细信息|m|.海报终稿.pdf:PDF 文档:file-pdf;$摄影展.zip › 宣传物料 › 海报终稿.pdf;&原始大小/3.8 MB,压缩后/2.6 MB;~CRC32:1BD7C3A8;~修改时间:2026-12-12 16:28|关闭|info-circle|obsidian
+62|确认打开文件|m|.展览工具.exe:来自摄影展.zip:file;!此文件可能执行程序。请确认文件来源可信。|取消,!继续打开|exclamation-triangle|light
+67|继续上次阅读|m|>南方的冬天.zip:整包图片 · 第 18 张:images;>摄影展精选.7z:当前目录 · 第 6 张:image;>胶片习作.zip:第 32 张 · 已选 4 张:images;~仅保留本机阅读位置与选择||history|twilight
+02|归档图片阅读|p|~远山与湖泊.jpg:18 / 86;[image;#适应窗口,原始大小,缩小,放大;~上一张　 /　 下一张:已选 3 张|找图与选择,取回所选|images|dark
+02b|找图与选择|w|#整包图片,当前目录;?查找文件名或包内路径;+远山与湖泊.jpg:第 18 张;_春日山间.jpg:第 19 张;+日暮时分.jpg:第 20 张;_车窗外.jpg:第 21 张;~已选 2 张:第 1 / 3 页|收起,取回所选|search|nebula
+02c|图片暂时无法显示|m|.晨雾.jpg:第 22 张:image;!读取失败。可以重试，或跳过这张图片继续阅读。|重试,查看下一张|image|dark
+11|取回所选图片|m|~已选择 2 张图片;.远山与湖泊.jpg:8.4 MB:image;.日暮时分.jpg:6.2 MB:image;@取回位置:E:\交付\精选:folder|返回,开始取回|download|forest
+@06 编辑压缩包与快照|文件浏览器|file-edit|obsidian
+12c|正在另存新包|w|.摄影展-新版.zip:原包保留:box;%72:正在写入 28 / 39;>执行日志:查看本次修改:list|后台继续,停止另存|save|forest
+12d|已另存新包|m|*已保存 3 项修改。;$E:\交付\摄影展-新版.zip;>查看新包:继续预览或提取:folder-open|返回浏览|check-circle|glacier
+Z01|编辑 ZIP 内容|i|.摄影展原片.zip:原包保留:box;>整理文件:添加、重命名、移动或删除:folder-open;>原包与新包的密码:保持原设置:key;~待保存 3 项:查看修改|放弃编辑,复核修改|file-edit|glacier
+17|整理 ZIP 内容|w|?搜索名称或包内路径;~包内根目录:已选 2 项;+原片:文件夹;+布展:文件夹;_海报终稿.pdf:3.8 MB;#重命名与移动,删除;@目标目录:交付资料:folder|添加文件,预览修改|folder|light
+17b|批量重命名与移动|w|~选中 8 项:名称预览;§@前缀:展览_:pencil;@查找:终版:search§@后缀:可选:pencil;@替换为:定稿:pencil§;@目标目录:交付资料:folder;*海报终版.pdf → 展览_海报定稿.pdf|返回,加入修改|pencil|forest
+17c|从新 ZIP 删除|m|~将移除 2 个项目;.旧版物料:包含 12 个子项:folder;.排期表.pdf:240 KB:file-pdf;-仅影响另存的新包，保存前可以撤销。|返回,!加入修改|trash|sepia
+12|复核修改并另存|w|#待保存  3,目录预览,保存设置;?查找待保存的修改;.宣传海报.pdf:替换 · 可撤销:sync;.展览手册.pdf:新增 · 可撤销:plus;.旧版物料:移除 · 可撤销:trash;@另存为:D:\交付\摄影展-新版.zip:folder|返回编辑,另存新包|save|obsidian
+12b|解决同名冲突|w|.宣传海报.pdf:新包中存在同名文件:file-pdf;§~原包内容;.宣传海报.pdf:2.8 MB:file§~本次添加;.宣传海报.pdf:3.6 MB:file§;>保留两份:自动重命名:copy;>替换:仅修改新包:sync;>跳过:沿用原文件:forward||clone|twilight
+Z02|原包与新包的密码|i|@原包密码:输入或从保险箱选择:key;@原包密码编码:自动兼容:angle-down;@新包加密方式:AES-256:angle-down;@新密码:重新填写:eye;>核对来源:查看原包加密方式:shield||key|dark
+13|放弃本次修改？|q|.摄影展原片.zip:3 项未保存:file-edit;-本次改动将丢失，原压缩包不会变化。|继续编辑,!放弃修改|trash|sepia
+14|选择原包密码|m|?搜索保险箱;>摄影展交付:交付资料:key;>原片备份:长期归档:key;~仅用于读取原包||shield|obsidian
+15|ZIP 编辑草稿|m|.摄影展原片.zip:3 项未保存:file-edit;$D:\摄影展\摄影展原片.zip;~上次编辑:今天 16:24|放弃草稿,继续编辑|history|twilight
+16|放弃这份编辑草稿？|q|.摄影展原片.zip:3 项改动:file-edit;-原包和来源文件都会保留。|继续保留,!放弃草稿|trash|dark
+Z03|核对编辑来源|i|.摄影展原片.zip:原包未变化:check-circle;!有 1 个待添加文件的内容已变化。;.宣传海报.pdf:重新选择来源:file-pdf|返回,重新检查|sync|forest
+Z04|选择备份快照|u|/第 6 次更新:今天 16:24:history;/第 5 次更新:12 月 10 日:database;/第 4 次更新:12 月 3 日:database;/第 3 次更新:11 月 26 日:database||database|cyberpunk
+19|确认 ZPAQ 来源|w|~摄影展.zpaq:3 个部分;.摄影展01.zpaq:第 1 部分:box;.摄影展02.zpaq:第 2 部分:box;.摄影展03.zpaq:第 3 部分:box;-按顺序读取，保留原分卷。|仅打开单卷,确认来源|database|obsidian
+23|ZPAQ 快照对比|w|§@基准快照:第 5 次更新:angle-down§@对比快照:第 6 次更新:angle-down§;&新增/12 个,修改/3 个,删除/1 个;?搜索文件路径;.交付清单.pdf:已修改:file-pdf;.往期海报:已删除:folder|关闭|arrows-h|glacier
+18|快照文件检查|w|~第 6 次更新:128 个文件;#通过  123,受影响  3,未检查  2;?搜索文件路径;+展览手册.pdf:3.2 MB;_物料清单.xlsx:145 KB;_开幕照.jpg:7.4 MB;~仅取回勾选且校验通过的文件|关闭,取回 1 项|verified|dark
+18b|检查受影响的数据块|w|#数据块,文件;~摄影展.zpaq:快照 6;!共享数据块校验失败，关联文件需要进一步核对。;>数据块 42:3 个关联文件:database;>数据块 68:未检查:database|关闭|info-circle|cyberpunk
+20|取回完整快照|m|!尾部更新未完成，本次仅包含此前的完整快照。;@取回版本:第 5 次更新:angle-down;~完整内容:125 个文件;@取回位置:E:\恢复结果:folder|返回,取回快照|history|forest
+21|取回已校验文件|m|~快照 6:已选 12 项;>查看所选清单:12 个已校验文件:list;@取回位置:E:\恢复结果:folder;-受影响和未检查的文件不会写入结果。|返回,取回 12 项|download|twilight
+22|部分取回说明|w|*已取回 12 个完整文件。;~未取回:受影响 3 个 · 未检查 2 个;>查看文件清单:含未取回原因:list;$E:\恢复结果\摄影展-快照6|关闭,打开结果目录|file|sepia
+@07 资料对比与归档资源库|工具中心|arrows-h|glacier
+T10|加入资料库|i|.摄影集.zip:68 个文件:box;*已加入资料库。;~索引状态:待建立|前往资料库|database|forest
+T11|处理来源变更|i|!上次建立索引后，源文件已经更改。;.摄影展资料.7z:需要重新读取:box;$E:\交付\摄影展资料.7z|更新此来源|sync|light
+T01|资料对比|p|§~左侧来源;@文件夹:D:\摄影展\原片:folder§~右侧来源;@压缩包:E:\交付\摄影展.zip:box§;#全部差异,仅左侧,仅右侧,内容不同;?输入名称或相对路径;+展览手册.pdf:内容不同;_拍摄花絮.mp4:仅左侧;_封面图.png:仅右侧|核对内容,处理所选|arrows-h|glacier
+T02|选择对比来源|i|#文件夹,压缩包;@左侧来源:D:\摄影展:folder;@右侧来源:E:\摄影展.zip:box;>右侧来源密码:自动兼容:key|取消,开始对比|folder-open|light
+T03|差异统计|u|&仅左侧/6,仅右侧/2,有变化/3;~未核对内容:21 项;~完全相同:82 项||chart-bar|twilight
+T04|核对文件内容|i|%62:13 / 21 个文件;.展览手册.pdf:内容不同:file-pdf;.场地安排.txt:相同:file;.宣传册.jpg:正在核对:image|停止核对|verified|forest
+70|左侧来源密码|m|.原片备份.zip:左侧来源:box;@解压密码:按需填写:eye;@密码编码:自动兼容:angle-down;>从保险箱选择:仅用于本次对比:key|返回,确认|lock|dark
+04|从密码保险箱选择|m|?搜索名称、备注或标签;>项目交付:摄影展项目:key;>冬季原片:备份:key;>现场物料:宣传组:key||shield|twilight
+05|处理所选资料|w|#取回文件,生成新 ZIP;~左侧 2 项 · 右侧 1 项;>核对选择:查看所选路径:list;@输出目录:E:\对比结果:folder;>来源之间:分别保存:folder-open|返回,确认取回|download|forest
+05b|生成对比结果 ZIP|w|#生成新 ZIP,取回文件;~基础内容;>完整左侧:追加右侧所选项目:folder;>完整右侧:追加左侧所选项目:box;>仅两侧所选:合并已选内容:list;-下一步可以逐项确认同名冲突。|返回,复核冲突|box|obsidian
+T05|归档资源库|p|#跨包搜索,我的资料;?海岸;~来自 3 份归档:12 个结果;+海岸线_001.jpg:摄影集.zip;_海岸的冬天.png:海报.7z;_海岸线说明.txt:布展资料.rar;>查看来源路径:摄影集.zip:folder-open|保存搜索,取回所选|database|dark
+T06|我的资料|p|#我的资料,跨包搜索;?筛选包名或来源位置;>摄影集.zip:已索引 · 68 个文件:box;>海报.7z:需要更新:refresh;>布展资料.rar:需要密码:lock;>资料库维护:检查来源、更新索引:cog|添加压缩包,扫描目录|database|obsidian
+T07|来源详情|i|.摄影集.zip:68 个文件 · 已收藏:box;$D:\摄影展\摄影集.zip;~索引时间:今天 15:10;>整理这份资料:收藏与标签:tag;>打开原包:在双栏中浏览:folder-open|移出资料库,更新索引|database|glacier
+T08|搜索筛选|u|@文件类型:图片:angle-down;@来源:全部来源:angle-down;@标签:摄影展:tag;=仅看收藏:关|重置,确定|filter|forest
+T09|资料库维护|i|>建立待处理索引:3 份来源:database;>检查来源状态:检查位置与修改时间:search;>更新资料库:沿用未变化的索引:refresh;%60:当前 3 / 5 份|暂停,停止|sync|cyberpunk
+63|保存这份搜索条件|m|@名称:摄影展海岸素材:pencil;~关键字:海岸;~类型:图片;~范围:已收藏来源|取消,保存|bookmark|sepia
+64|选择要加入的资料|w|$D:\摄影展;~已发现 3 份压缩包:选中 2 份;+原片.zip:1.2 GB;+海报.7z:76 MB;_备份.rar:835 MB|取消,加入 2 份|folder-open|light
+65|移出资料库？|q|.摄影集.zip:移除索引与记录:database;-原压缩包仍保留在磁盘中。|取消,!移出|trash|twilight
+06|读取加密资料|m|.布展资料.rar:仅在当前会话使用:lock;@来源密码:输入密码:eye;>从保险箱选择:选择已保存条目:key;@密码编码:自动兼容:angle-down|返回,更新索引|lock|dark
+07|选择资料库密码|m|?搜索保险箱;>摄影资料:摄影展项目:key;>工作室备份:长期归档:key;~密码不会写入资料库索引||key|obsidian
+08|整理这份资料|m|.摄影集.zip:68 个文件:box;=收藏这份来源:开;@标签:摄影展，常用素材:tag;~最多 12 个标签:已用 2 个|返回,保存整理|tag|forest
+09|批量取回所选文件|w|~共 12 个文件:3 份来源;>摄影集.zip:8 个文件 · 可加入:box;>海报.7z:3 个文件 · 可加入:box;>布展资料.rar:1 个文件 · 需要密码:lock;@输出目录:E:\取回:folder;@来源之间:每份来源独立子目录:angle-down|返回,加入可用项|download|nebula
+@08 工作流与自动化|工具中心|sitemap|dark
+57d|核对接续来源|m|.原片归档:从第 2 步接续:sitemap;%45:已核对 9 / 20 个文件;-核对完成后再复用先前结果。|停止核对|verified|glacier
+W10|自动化队列详情|i|.展览交付:等待本次密码:lock;~来源:定时规则;$E:\摄影展\来稿;>查看运行参数:三步流程:sitemap|补充本次密码|clock|dark
+71|新建工作流方案|w|@方案名称:摄影展每日归档:pencil;~选择起点;>从空白方案开始:手动安排步骤:plus;>解压后重新打包:适合整理来稿:sync;>筛选后压缩:仅处理指定格式:filter|取消,创建方案|sitemap|forest
+72|我的工作流方案|w|>摄影展每日归档:筛选、压缩 · 2 步:box;>来稿整理:解压、筛选、压缩 · 3 步:sitemap;>交付备份:压缩 · 1 步:database|关闭|list|glacier
+73|删除这套方案？|q|.摄影展每日归档:2 个步骤:sitemap;-原有运行记录仍可查看。|取消,!删除方案|trash|dark
+W01|工作流步骤|p|#方案步骤,运行与结果,自动化与队列;@方案名称:摄影展每日归档:pencil;>01　筛选文件:使用本次来源 · JPG、PNG:filter;>02　压缩:使用上一步产物 · 7Z:box;>添加步骤:选择处理方式:plus|保存方案,运行|sitemap|twilight
+W02|编辑步骤|i|~第 2 步:压缩;@步骤名称:归档交付物:pencil;@来源:上一步的产物:angle-down;@压缩包名称:摄影展_日期:box;>设置压缩参数:7Z · 等级 6:sliders-h;~上移　　　下移:移除步骤||sliders-h|glacier
+57|确认并运行这套方案|w|.摄影展每日归档:筛选 → 压缩:sitemap;@来源:D:\摄影展\新增:folder;@保存位置:E:\备份:folder-open;>本次密码:按需填写:key;~结果保存到独立运行目录|取消,开始运行|play|forest
+57b|纠正并接续运行|w|!第 2 步压缩失败，输出目录空间不足。;@从哪一步接续:第 2 步 · 压缩:angle-down;*前 1 步的产物已核对，可以复用。;@新的保存位置:E:\交付:folder;>检查复用依据:来源与产物:verified|取消,接续运行|refresh|dark
+57c|本次会话密码|m|.每日归档规则:仅当前会话有效:key;@来源密码:按需填写:eye;@输出密码:按需填写:lock;>从保险箱选择:选择条目:shield|取消,确认|lock|obsidian
+58|选择工作流密码|m|?搜索保险箱;>摄影展交付:匹配此工作流:key;>工作室归档:常用:key||shield|nebula
+W03|运行与结果|p|#运行与结果,方案步骤,自动化与队列;@运行记录:今天 16:24 · 摄影展每日归档:angle-down;>01　筛选文件:18 个文件 · 已完成:check-circle;>02　压缩:输出目录空间不足:exclamation-circle;>运行详情:查看日志与保留产物:list|重新运行,纠正并继续|history|cyberpunk
+W04|运行步骤详情|i|~第 1 步:已完成;*通过筛选 18 个文件。;$D:\摄影展\新增;>查看来源与产物:18 个文件:folder;>查看执行日志:4 条记录:list|从此步重新处理|list|glacier
+W05|处理队列|p|#处理队列,定时规则,目录规则;~摄影展每日归档:队列运行中;%48:读取 12 / 25 个文件;>摄影展交付:等待处理:clock;>客户原片:等待本次密码:key;>补跑提醒:错过 1 次运行:calendar|暂停队列|sitemap|dark
+W06|定时规则|p|#定时规则,处理队列,目录规则;>每日交付:每天 18:00 · 已启用:clock;>星期五备份:每周五 17:30 · 已暂停:calendar;~下次运行:今天 18:00;>最近记录:查看运行与结果:history|添加定时规则|calendar|twilight
+W07|目录规则|p|#目录规则,处理队列,定时规则;>客户来稿:D:\收件 · 已启用:folder;>展览交付:E:\交付 · 已暂停:folder;~稳定的来源将按规则加入队列|添加目录规则|folder|forest
+W08|规则操作|u|/立即运行:play;/暂停规则:pause;/编辑:pencil;/本次密码:key;/清除本次密码:eraser;/删除规则:trash||ellipsis-h|obsidian
+W09|错过的定时任务|i|.每日交付:今天 18:00 · 电脑未运行:clock;~上次成功:昨天 18:02|跳过,补跑|calendar|sepia
+55|删除定时规则？|q|.星期五备份:每周五 17:30:calendar;-保留工作流方案和运行记录。|取消,!删除规则|trash|light
+55b|删除目录规则？|q|.客户来稿:D:\收件:folder;-停止监控，保留文件夹中的资料。|取消,!删除规则|trash|dark
+56|添加目录规则|w|@规则名称:新来稿整理:pencil;@使用方案:来稿整理:angle-down;@监控目录:D:\收件:folder;@保存位置:E:\交付:folder;@来源单位:每个文件或整组分卷:angle-down;~程序运行或托盘驻留时生效|取消,保存规则|folder-plus|forest
+56b|编辑目录规则|w|.客户来稿:来稿整理:folder;@监控目录:D:\收件:folder;@保存位置:E:\交付:folder;@来源单位:每个顶层文件夹:angle-down;=启用规则:开|取消,保存修改|pencil|glacier
+59|添加定时规则|w|@规则名称:星期五备份:pencil;@使用方案:摄影展每日归档:angle-down;@固定来源:D:\展览:folder;@保存位置:E:\备份:folder;§@周期:每周五:calendar§@本地时间:17:30:clock§;~程序运行或托盘驻留时生效|取消,保存规则|calendar-plus|twilight
+59b|编辑定时规则|w|.星期五备份:摄影展每日归档:calendar;@频率:每周五:angle-down;@时间:17:30:clock;@同方案忙碌时:排队等候:angle-down;=启用规则:开|取消,保存修改|calendar|dark
+@09 文件完整性与修复|工具中心|verified|light
+32b|正在生成恢复卷|m|.电影资料.part01.rar:正在读取 8 个数据卷:box;~恢复卷数量:2 卷;-生成时请保留全部原分卷。|取消生成|sync|cyberpunk
+32c|恢复卷已生成|m|*已为 8 个数据卷生成 2 个恢复卷。;$D:\电影资料;~请与原分卷整组保留|完成,定位恢复卷|verified|dark
+I08|检查文件影响|i|.快照 6:2 个数据块需要核对:database;>已通过:123 个文件:check-circle;>受影响:3 个文件:exclamation-circle;>未检查:2 个文件:question-circle|查看文件影响|verified|glacier
+I09|计算结果与清单|i|.海报终稿.pdf:SHA256 · 已完成:check-circle;~文件摘要;-D2E4C93BA8FC9A141F63FBC599C58B52D66DC4A82F5368D183A175BED01552F0|复制结果,生成清单|hashtag|dark
+I01|计算文件校验值|p|#计算校验值,核对清单,归档诊断;@算法:SHA256:angle-down;~待计算 2 项:1.3 GB;.摄影展原片.zip:1.2 GB:box;.宣传海报.pdf:86 MB:file-pdf;%64:已读取 832 MB|添加文件,停止计算|hashtag|glacier
+I02|核对校验清单|p|#核对清单,计算校验值,归档诊断;@清单:checksums.sha256:file;@文件位置:D:\交付:folder;&相同/24 项,不一致/1 项,缺失/1 项;>宣传海报.pdf:摘要不一致:exclamation-circle;>交付清单.csv:找不到文件:search|重新核对|verified|dark
+I03|归档诊断|p|#归档诊断,计算校验值,核对清单;@压缩包:D:\收件\原片.zip:box;@密码:按需填写:eye;@密码编码:自动兼容:angle-down;!目录记录不完整，部分文件可恢复。;>检查详情:查看原始信息:list|重新检查,尝试修复|wrench|sepia
+I04|批量检查与修复|p|&已检查/8 组,正常/5 组,待处理/3 组;+展览原片.zip:可尝试修复;+客户交付.rar:缺少分卷;_摄影展.7z:需核对密码;>修改所选配置:2 项:sliders-h|检查所选,修复所选|wrench|forest
+25|修改检查与恢复配置|m|~已选 2 组压缩包;^共用密码:否;^密码编码:是;@ZIP 密码编码:自动兼容:angle-down;^恢复目录:是;$E:\取回|取消,应用到 2 组|sliders-h|light
+I05|修复结果|p|.摄影展原片.zip:原包保持不变:box;&完整恢复/32 个,未恢复/2 个;>查看已恢复文件:32 个:list;>未恢复原因:数据不完整:info-circle;$E:\取回\摄影展原片|复制路径,打开结果目录|check-circle|forest
+I06|使用新收到的清单？|m|.checksums.sha256:来自资源管理器:file;-使用新清单会替换当前核对结果。|保留当前列表,使用这些清单|file|glacier
+I07|使用收到的文件|m|~解压结果:6 个文件;>替换当前列表:使用这组文件:file;>合并到当前列表:合并后重新计算:plus;>忽略这次请求:保留现有记录:times||list|dark
+10|部分取回|w|.原片.tar.lzo:尾部数据不完整:box;!仅取回通过检查的完整文件。;>查看未恢复原因:2 项:info-circle;>时间与文件信息:按原记录保留:clock;@取回位置:E:\恢复结果:folder|返回,取回 16 项|download|obsidian
+32|创建 RAR 恢复卷|w|.电影资料.part01.rar:共 8 卷:box;@恢复卷数量:2:sliders-h;@原包密码:未加密可留空:lock;@保存位置:D:\电影资料:folder;~生成 .rev 恢复卷|取消,开始创建|shield|cyberpunk
+37|检查修复工作区|m|~上次检查的 6 组资料;>已完成检查:4 组:check-circle;>还需处理:2 组:clock;~继续后可以复核原记录|丢弃记录,继续处理|history|twilight
+37b|丢弃上次检查记录？|q|!将移除 6 组检查和修复记录。;-原压缩包和恢复出的文件都会保留。|继续保留,!确认丢弃|trash|light
+@10 密码保险箱与密码工具|密码保险箱|shield|obsidian
+V01|管理保险箱|u|/恢复备份:file-import;/备份保险箱:file-export;/整理重复密码:clone;/清空保险箱:trash||ellipsis-h|obsidian
+V02|密码条目操作|u|/编辑条目:pencil;/删除条目:trash||key|sepia
+V03|密码保险箱暂时不可用|m|!本机保险箱初始化失败。;-现有密码记录不会因重试而清除。|重新初始化|shield|dark
+40|添加密码|m|@名称:摄影展交付:pencil;@密码:输入密码:eye;@备注:项目交付使用:file;>适用范围:可选，按目录、文件名或工作流推荐:sliders-h|取消,保存密码|key|obsidian
+40b|编辑密码|m|@名称:摄影展交付:pencil;@密码:••••••••••••:eye;^保留旧密码及其归档关联:是;@备注:第二批交付:file;>适用范围:已设置 2 条条件:sliders-h|取消,保存修改|pencil|glacier
+40c|密码适用范围|i|@来源目录及子目录:D:\摄影展:folder;@文件名包含:交付:search;@工作流名称:可选:sitemap;-符合全部条件时标为推荐，由你决定是否使用。||filter|forest
+38|密码生成器|m|@生成结果:••••••••••••••••:copy;#随机字符,随机词组,数字 PIN;~密码长度:16 位;%85:强度高;^大写字母和小写字母:是;^数字:是;^特殊符号:是|重新生成,使用密码|sparkles|nebula
+38b|生成词组密码|m|@生成结果:••••••••••••:copy;#随机词组,随机字符,数字 PIN;@单词数量:5:sliders-h;~密码强度:高|重新生成,使用密码|key|forest
+38c|生成数字 PIN|m|@生成结果:••••••:copy;#数字 PIN,随机字符,随机词组;@PIN 长度:6 位:sliders-h;~仅使用数字|重新生成,使用 PIN|hashtag|glacier
+39|归档密码|m|.摄影展原片.zip:已识别归档:box;@保险箱条目:摄影展交付:angle-down;*符合来源目录和文件名条件。;>新建条目:将这份密码保存到保险箱:plus|仅本次使用,记住此包|link|obsidian
+39b|已关联的归档密码|m|.摄影展原片.zip:已关联:box;>摄影展交付:在保险箱查看条目:key;@更换条目:选择其他密码:angle-down|取消关联,更新关联|link|dark
+41|恢复备份|m|@备份文件:保险箱备份.json:folder-open;=加密备份:开;@备份口令:仅用于解密备份:eye;~确认前可预览导入内容|取消,预览备份|file-import|glacier
+41b|确认恢复备份|w|.保险箱备份.json:已读取:shield;&待导入/12 个,重复/2 个;~将导入的条目;.摄影展交付:••••••••:key;.长期归档:••••••••:key;>其余 10 个条目:查看名称:list|返回,确认导入|file-import|dark
+41c|备份保险箱|m|@保存位置:E:\备份\保险箱.json:folder;=加密备份:开;@备份口令:输入口令:eye;@确认口令:再次输入:lock;>自动备份:本次运行期间有效:history|取消,立即备份|file-export|obsidian
+41d|自动备份|m|@备份目录:E:\备份:folder;@备份口令:输入口令:eye;@确认口令:再次输入:lock;-本次运行手动增删、修改或恢复前生成加密副本。退出后需重新开启。|取消,备份并开启|history|forest
+41e|整理重复密码|w|~相同密码 · 第 1 组:共 3 个条目;@保留条目:摄影展交付:angle-down;+项目交付副本:使用 3 次;+交付旧条目:使用 1 次;!合并备注、标签、收藏和归档关联。选中条目的独立统计会移除。|取消,确认合并|clone|sepia
+41f|未加密备份|m|@保存位置:E:\备份\保险箱.json:folder;=加密备份:关;!备份包含明文密码，获得文件的人都能读取。|取消,!立即备份|exclamation-triangle|light
+69|使用统计|w|#近 7 天,近 30 天,全部;&使用次数/128,活跃天数/6 天,未验证/2 条;{近 7 天使用情况;~常用密码;.摄影展交付:46 次:key;.项目备份:32 次:key|关闭|chart-line|nebula
+69b|密码使用档案|w|.摄影展交付:••••••••:key;&累计使用/46 次,关联归档/12 份;{近期使用情况;~最近命中;.摄影展原片.zip:今天 16:24:box;.项目素材.7z:昨天 18:30:box|关闭|history|obsidian
+V04|清空密码保险箱？|q|!所有已保存的密码将被移除。;-建议先将密码备份到安全的位置。|取消,!清空保险箱|trash|light
+V05|删除这条密码？|q|.摄影展交付:••••••••:key;-删除后不能再通过此条目自动填入密码。|取消,!删除密码|trash|dark
+@11 历史任务与再次处理|历史任务|history|twilight
+H09|再次转换|i|.客户来稿.rar:生成新的转换任务:box;@目标格式:ZIP:angle-down;@来源密码:按需重新填写:key;@另存位置:E:\交付:folder|取消,前往转换|refresh|twilight
+68|统计与趋势|w|~当前显示的 86 条记录:最近 14 天;&成功率/96.5%,处理量/12.6 GB,平均用时/9.6 秒;{任务总数与完成数;~统计范围:仅当前显示的记录|关闭|chart-bar|glacier
+H01|更多筛选|u|@失败类别:全部失败类别:angle-down;@任务类型:全部任务:angle-down;@时间范围:近 7 天:calendar|清除筛选|filter|dark
+H02|历史任务详情|w|.原片归档.zip:压缩完成 · 今天 16:24:box;&大小/480 MB,用时/22.6 秒,格式/ZIP;$E:\交付\原片归档.zip;>查看产物:1 个文件:folder-open;>执行日志:14 条记录:list|再次压缩,打开结果位置|history|twilight
+H03|失败任务详情|w|.客户来稿.zip.001:解压失败:box;!缺少客户来稿.zip.003，无法继续解压。;>执行日志:查看失败前的记录:list;>查看原包:打开所在目录:folder-open|关闭,再次解压|exclamation-circle|dark
+H04|再次解压|i|.原片归档.zip:创建待处理草稿:box;@输出目录:E:\交付\原片:folder;@解压密码:需要时重新输入:key;=智能创建目录:开|取消,加入解压中心|refresh|forest
+H05|再次压缩|i|.原片归档.zip:复用原任务配置:box;>核对源文件:18 份文件:folder;@格式:ZIP:angle-down;@保存位置:E:\交付:folder;~密码如有需要请重新填写|取消,加入压缩中心|refresh|cyberpunk
+H06|再次处理媒体|i|.开幕花絮.mp4:视频压缩:video;@输出目录:E:\交付\视频:folder;~原有设置:均衡 · 1080p;~加入后可重新分析|取消,加入特殊压缩|refresh|light
+H07|清空历史任务？|q|!所有历史记录将被清除。;-原文件和处理结果都会保留。|取消,!清空历史|trash|sepia
+H08|部分取回记录|i|.摄影集.zpaq:快照 5:box;&完整取回/12 个,未取回/2 个;>取回说明:范围与文件清单:file;>查看失败原因:2 个文件:info-circle|重新检查原包,打开结果目录|history|obsidian
+@12 设置、更新与退出|设置中心|cog|dark
+S17|密码保存偏好|i|=保存解压密码:开;>管理保险箱:查看已保存的密码:key||shield|obsidian
+S12|归档默认设置|i|@默认格式:ZIP:angle-down;@默认保存位置:源文件所在目录:folder;=自动创建子目录:开;=智能创建目录:开||box|forest
+S13|任务性能|i|@并行线程数:自动:sliders-h;=并行处理 ZIP:开;=开机自动启动:关||sliders-h|dark
+S14|关闭与文件处理|i|=关闭时最小化到托盘:开;=自动删除原文件:关;=保留文件来源标记:开||desktop|glacier
+S15|默认打开后的操作|u|/每次询问:check;/解压到当前文件夹:folder-open;/解压到同名文件夹:folder;/选择解压文件夹:folder-plus;/在双栏浏览器中查看:objects-column||box|obsidian
+S16|本地词表|i|~本机文件:1 份;.已导入的词表:可从设置中移除:file|移除,选择文件|list|sepia
+S01|外观|p|#外观,辅助显示,压缩与解压,行为,软件更新,格式支持;~系统主题模式:跟随系统;[themes;~强调色:可单独调整;[colors;@语言:简体中文:angle-down;@界面缩放:100%:sliders-h||palette|sepia
+S02|辅助显示|p|@字体大小:标准:angle-down;=高对比度:关;=色彩辅助:关;=减少动态效果:开;=增强键盘焦点:开||eye|glacier
+S03|压缩与解压|p|~任务与性能;@并发任务:自动:angle-down;=并行处理 ZIP:开;=智能创建目录:开;~文件处理;=保留来源标记:开;@默认输出目录:压缩包所在目录:folder||sliders-h|forest
+S04|行为|p|~启动和关闭;=关闭时最小化到托盘:开;>默认打开压缩包:设置格式与双击行为:box;>资源管理器右键菜单:查看位置或修复:desktop||cog|obsidian
+S05|默认打开压缩包|i|>设置默认打开方式:选择关联的格式:box;@打开后:每次询问:angle-down;@解压完成后:在解压中心查看结果:angle-down;-软件内双击压缩包仍在当前栏浏览。||folder-open|twilight
+47|设置默认打开方式|w|~已选择 6 种格式:全选　　　全部取消;[formats;-Windows 可能需要你在默认应用中完成确认。|取消,确认|box|sepia
+47b|确认默认应用变更|m|~已由 Long解压打开:6 种;!以下格式还需要 Windows 确认。;.ZIP、7Z、RAR:等待系统确认:desktop;>打开默认应用设置:确认后返回查看状态:external-link|关闭,刷新状态|desktop|glacier
+S06|用 Long解压打开压缩包|t|-设为默认应用后，双击压缩包即可按你的偏好解压或浏览。|暂不设置,前往设置|box|forest
+S07|资源管理器右键菜单|i|=启用右键菜单:开;~经典菜单:显示更多选项;>修复右键菜单:重新注册 Long解压入口:wrench||desktop|dark
+S08|软件更新|p|.Long解压:已安装版本:box;=自动检查更新:开;~更新来源:GitHub Releases;>检查更新:查看可用版本:refresh||cloud-download|nebula
+S09|格式支持|p|~按能力查看;>可解压格式:查看扩展名清单:folder-open;>可创建格式:查看算法和分卷支持:box;>支持密码:查看兼容说明:key;>引擎状态:检查可用性:cog||box|light
+S10|格式与引擎详情|i|~常用扩展名;.ZIP · ZIPX:解压、创建、加密:box;.7Z:解压、创建、加密:box;.RAR:解压 · 创建需额外编码器:box;>展开其余格式:查看兼容范围:list||list|glacier
+S11|恢复默认设置？|q|-将当前应用偏好恢复为默认值。;~保留保险箱中的密码和历史任务|取消,!恢复默认|refresh|sepia
+54|发现新版本|m|.Long解压:有可用更新:cloud-download;~更新内容;*优化任务配置、预览与小窗显示。;-安装前会验证更新包。|跳过版本,稍后,立即更新|cloud-download|forest
+54b|正在下载更新|m|.Long解压:正在获取安装包:cloud-download;%62:14.35 MB / 23.14 MB;-下载完成后将安装并重新启动。||download|cyberpunk
+54c|暂时无法检查更新|m|!无法连接更新服务。;-当前版本可以继续使用。|关闭,重试|exclamation-circle|light
+54d|已是最新版本|q|*当前版本无需更新。|知道了|check-circle|dark
+54e|正在检查更新|q|.连接更新服务:请稍候:sync||cloud-download|twilight
+54f|等待任务完成|m|.Long解压:有可用更新:cloud-download;!仍有 2 项任务运行中。全部结束后即可安装。|稍后|clock|obsidian
+01|退出 Long解压？|m|!仍有 2 项任务正在运行或等待处理。;-直接退出可能留下不完整文件。|取消,继续后台运行,!停止任务并退出|power-off|dark

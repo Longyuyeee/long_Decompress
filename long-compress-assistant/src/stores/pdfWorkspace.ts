@@ -5,6 +5,8 @@ import { useTauriCommands } from '@/composables/useTauriCommands'
 import { extractErrorMessage } from '@/utils'
 
 export interface PdfWorkspaceItem {
+  targetMiB?: number | null
+  measuredGoal?: number
   id: string
   retryOfTaskId?: string
   outputDirectory?: string

@@ -21,8 +21,9 @@ let requestId = 0
 watch(() => appStore.pendingArchiveBrowserPath, path => {
   if (!path) return
   const options = appStore.takeArchiveBrowserOptions()
+  const additionalPaths = appStore.takeAdditionalArchivePaths()
   const source = appStore.takeArchiveBrowserPath()
-  archiveRequest.value = { id: ++requestId, path: source, options }
+  archiveRequest.value = { id: ++requestId, path: source, options, additionalPaths }
 }, { immediate: true })
 
 const compress = (entries: LocalFileEntry[], destination: string, origin: BrowserCompressionOrigin) => {

@@ -2,13 +2,13 @@
   <Teleport to="body">
   <Transition name="fade" :css="active">
     <div v-if="visible && active" class="dialog-overlay fixed inset-0 overflow-hidden" :class="layerClass" role="dialog" aria-modal="true" :aria-labelledby="title ? modalTitleId : undefined">
-      <div class="fixed inset-0 bg-black/60 transition-opacity" @click="handleBackdropClick"></div>
+      <div class="dialog-backdrop fixed inset-0" @click="handleBackdropClick"></div>
 
       <div class="dialog-viewport flex h-full items-center justify-center text-center">
-        <Transition name="pop">
           <div
             ref="modalContent"
-            class="app-dialog modal-no-glass relative flex w-full transform flex-col overflow-hidden rounded-[1.4rem] bg-modal border border-subtle text-left shadow-2xl transition-all outline-none"
+            class="app-dialog modal-no-glass relative flex w-full flex-col overflow-hidden text-left outline-none"
+            :data-size="size"
             :style="{ '--dialog-width': sizeWidth }"
             tabindex="-1"
           >
@@ -16,18 +16,18 @@
               v-if="showCloseButton"
               @click="handleClose"
               :aria-label="cancelText || 'Close dialog'"
-              class="dialog-close absolute z-10 rounded-full hover:bg-input transition-all"
+              type="button" :data-testid="closeTestId" class="dialog-close absolute z-10 rounded-full hover:bg-input"
             >
               <i class="pi pi-times text-muted hover:text-content text-xs"></i>
             </button>
 
             <div v-if="title || $slots.title" class="dialog-header shrink-0">
               <div class="dialog-heading flex items-center">
-                <div v-if="icon" class="dialog-icon rounded-2xl bg-primary/10 flex items-center justify-center">
+                <div v-if="icon" class="dialog-icon flex items-center justify-center" aria-hidden="true">
                    <i :class="[icon, 'text-primary']"></i>
                 </div>
                 <div class="min-w-0 flex-1"><div class="dialog-title-copy">
-                  <h3 :id="modalTitleId" class="text-lg font-black text-content tracking-tight leading-none mb-1">
+                  <h3 :id="modalTitleId" :title="title" class="text-content">
                     <slot name="title">{{ title }}</slot>
                   </h3>
                   <HelpHint v-if="description && descriptionAsHelp" :label="(title || '弹窗') + '说明'">
@@ -55,7 +55,6 @@
               </div>
             </div>
           </div>
-        </Transition>
       </div>
     </div>
   </Transition>
@@ -64,7 +63,7 @@
 
 <script setup lang="ts">
 import HelpHint from './HelpHint.vue'
-import { computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onActivated, onDeactivated, ref, useId, watch } from 'vue'
 
 export interface Props {
   visible: boolean
@@ -73,6 +72,7 @@ export interface Props {
   descriptionAsHelp?: boolean
   icon?: string
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full'
+  closeTestId?: string
   showCloseButton?: boolean
   showFooter?: boolean
   cancelText?: string
@@ -102,34 +102,30 @@ onActivated(() => { active.value = true })
 onDeactivated(() => { active.value = false })
 let previouslyFocused: HTMLElement | null = null
 
-// 打开模态时自动聚焦到内容区域
-watch(() => props.visible && active.value, (isVisible) => {
-  if (isVisible) {
-    previouslyFocused = document.activeElement as HTMLElement | null
-    void nextTick(() => modalContent.value?.focus())
-  } else if (previouslyFocused) {
-    const target = previouslyFocused
-    previouslyFocused = null
-    if (active.value) void nextTick(() => target.focus())
-  }
-})
+// Keep a nested picker from returning focus to the underlying workspace.
+function restoreTrigger() {
+  const target = previouslyFocused
+  previouslyFocused = null
+  if (!active.value || !target) return
+  void nextTick(() => {
+    const top = topDialog()
+    if (target.isConnected && (!top || top.contains(target)) &&
+        (!top || !top.contains(document.activeElement) || top.querySelector('.app-dialog') === document.activeElement)) {
+      target.focus({ preventScroll: true })
+    }
+  })
+}
 
 const sizeWidth = computed(() => {
   const widths: Record<string, string> = {
-    xs: '20rem',
-    sm: '24rem',
-    md: '32rem',
-    lg: '46rem',
-    xl: '58rem',
+    xs: 'clamp(320px, 20rem, 440px)',
+    sm: 'clamp(440px, 27.5rem, 624px)',
+    md: 'clamp(524px, 32.75rem, 674px)',
+    lg: 'clamp(726px, 46rem, 940px)',
+    xl: 'clamp(928px, 58rem, 1180px)',
     full: '100%'
   }
   return widths[props.size]
-})
-
-onMounted(() => {
-  if (!props.visible) return
-  previouslyFocused = document.activeElement as HTMLElement | null
-  void nextTick(() => modalContent.value?.focus())
 })
 
 const layerClass = computed(() => props.layer === 'nested' ? 'z-[400]' : 'z-[300]')
@@ -139,18 +135,33 @@ const handleCancel = () => { emit('cancel'); handleClose(); }
 const handleConfirm = () => { emit('confirm'); }
 const handleBackdropClick = () => { if (props.closeOnBackdrop) handleClose(); }
 
-const handleKeydown = (e: KeyboardEvent) => {
-  if (!props.visible || !active.value || e.defaultPrevented) return
-  const ownDialog = modalContent.value?.closest('[role="dialog"]')
-  const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')).filter(dialog => dialog.getClientRects().length)
-  const topDialog = dialogs.reduce<HTMLElement | undefined>((top, dialog) => !top || Number(getComputedStyle(dialog).zIndex) >= Number(getComputedStyle(top).zIndex) ? dialog : top, undefined)
-  if (topDialog && ownDialog !== topDialog) return
-  if (props.closeOnEscape && e.key === 'Escape' && props.visible) handleClose();
-  if (e.key !== 'Tab' || !props.visible || !modalContent.value) return
-
+function topDialog() {
+  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]:not(.fade-leave-active)')
+  // Avoid forcing a style/layout pass when the first sheet is still mounting.
+  if (dialogs.length <= 1) return dialogs[0]
+  let top: HTMLElement | undefined
+  let highest = -Infinity
+  for (const dialog of Array.from(dialogs)) {
+    if (dialog.checkVisibility?.() === false) continue
+    const z = Number.parseInt(getComputedStyle(dialog).zIndex) || 0
+    if (z >= highest) { top = dialog; highest = z }
+  }
+  return top
+}
+function handleKeydown(e: KeyboardEvent) {
+  if ((e.key !== 'Escape' && e.key !== 'Tab') || e.defaultPrevented || e.isComposing ||
+      !props.visible || !active.value || !modalContent.value) return
+  const top = topDialog()
+  if (top && top !== modalContent.value.closest('[role="dialog"]')) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    if (props.closeOnEscape) handleClose()
+    return
+  }
   const focusable = Array.from(modalContent.value.querySelectorAll<HTMLElement>(
     'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])'
-  )).filter(element => !element.hasAttribute('aria-hidden'))
+  )).filter(element => !element.closest('[inert], [aria-hidden="true"]') &&
+    element.checkVisibility?.() !== false && getComputedStyle(element).visibility !== 'hidden')
   if (focusable.length === 0) {
     e.preventDefault()
     modalContent.value.focus()
@@ -168,8 +179,29 @@ const handleKeydown = (e: KeyboardEvent) => {
   }
 }
 
-window.addEventListener('keydown', handleKeydown)
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+watch(() => props.visible && active.value, visible => {
+  if (!visible) {
+    window.removeEventListener('keydown', handleKeydown)
+    restoreTrigger()
+    return
+  }
+  previouslyFocused = document.activeElement as HTMLElement | null
+  window.addEventListener('keydown', handleKeydown)
+  void nextTick(() => {
+    const panel = modalContent.value
+    if (!panel || !props.visible || !active.value || panel.contains(document.activeElement)) return
+    const top = topDialog()
+    if (!top || top === panel.closest('[role="dialog"]')) {
+      const initial = panel.querySelector<HTMLElement>('[autofocus]:not(:disabled)')
+      const focusTarget = initial ?? panel
+      focusTarget.focus({ preventScroll: true })
+    }
+  })
+}, { immediate: true })
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleKeydown)
+  restoreTrigger()
+})
 
 defineExpose({ close: handleClose, open: () => emit('update:visible', true) })
 </script>
@@ -180,37 +212,25 @@ defineExpose({ close: handleClose, open: () => emit('update:visible', true) })
 .app-dialog {
   min-width: 0;
   min-height: 0;
+  transition-property: transform, opacity;
   max-width: min(var(--dialog-width), 100%);
   max-height: min(88vh, 48rem, calc(100vh - 2 * var(--dialog-gutter)));
   max-height: min(88dvh, 48rem, calc(100dvh - 2 * var(--dialog-gutter)));
 }
-.dialog-header { padding: 16px 20px 10px; }
-.dialog-heading { min-width: 0; gap: clamp(8px, 1rem, 16px); }
-.dialog-icon { width: 40px; height: 40px; flex-shrink: 0; }
-.dialog-close { top: 12px; right: 12px; width: 32px; height: 32px; display: grid; place-items: center; }
-.dialog-close i { font-size: clamp(12px, .75rem, 20px); }
-.dialog-title-copy { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 32px; }
-.dialog-title-copy h3 { margin: 0; font-size: clamp(18px, 1.125rem, 28px); line-height: 1.4; overflow-wrap: anywhere; }
-.dialog-header p { font-size: clamp(12px, .75rem, 16px); overflow-wrap: anywhere; }
-/* Only the content scrolls: the close button and action footer stay reachable. */
-.dialog-body { flex: 1 1 auto; min-width: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 12px 20px; overflow-wrap: anywhere; }
-.dialog-body::-webkit-scrollbar { width: 6px; }
-.dialog-body::-webkit-scrollbar-thumb { border-radius: 6px; background: var(--text-muted); }
-.dialog-body::-webkit-scrollbar-track { background: transparent; }
+.dialog-viewport { pointer-events: none; }
+.app-dialog { pointer-events: auto; }
 .dialog-body > :deep(*) { min-width: 0; max-width: 100%; }
-.dialog-footer { min-width: 0; padding: 10px 20px 16px; }
-.dialog-actions { min-width: 0; flex-wrap: wrap; gap: clamp(8px, .75rem, 12px); }
-.dialog-actions > :deep(button) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-.dialog-actions > button { padding: 10px clamp(12px, 1.5rem, 24px); font-size: clamp(12px, .75rem, 16px); }
-@media (max-height: 420px), (max-width: 420px) {
-  .dialog-header { padding: 12px 16px 8px; }
-  .dialog-body { padding: 10px 16px; }
-  .dialog-footer { padding: 8px 16px 12px; }
+
+/* Keep glyphs at their final size and release the temporary layers after each transition. */
+@media (prefers-reduced-motion: no-preference) {
+  .fade-enter-active, .fade-leave-active { will-change: opacity; }
+  .fade-enter-active .app-dialog, .fade-leave-active .app-dialog { will-change: transform; }
+  .fade-enter-active { transition: opacity 204ms var(--workspace-ease); }
+  .fade-leave-active { transition: opacity 160ms ease-in; }
+  .fade-enter-from, .fade-leave-to { opacity: 0; }
+  .fade-enter-active .app-dialog { transition: transform 204ms var(--workspace-ease); }
+  .fade-leave-active .app-dialog { transition: transform 160ms cubic-bezier(.4,0,.75,.55); }
+  .fade-enter-from .app-dialog { transform: translateY(6px); }
+  .fade-leave-to .app-dialog { transform: translateY(4px); }
 }
-
-.fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-
-.pop-enter-active, .pop-leave-active { transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
-.pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(0.9) translateY(20px); }
 </style>

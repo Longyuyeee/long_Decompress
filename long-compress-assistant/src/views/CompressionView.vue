@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TaskLogLink from '@/components/tasks/TaskLogLink.vue'
 import HelpHint from '@/components/ui/HelpHint.vue'
 import TaskScopeBar from '@/components/tasks/TaskScopeBar.vue'
 import { matchesTaskScope, type TaskScope } from '@/utils/taskScope'
@@ -771,7 +772,7 @@ const drawerTransition = useDrawerTransition()
           <div data-testid="compression-name-header" class="flex-[1.25] min-w-0">压缩包名称</div>
           <div data-testid="compression-source-header" class="flex-1 min-w-0 px-4 hidden md:block">源文件路径</div>
           <div data-testid="compression-status-header" class="flex-1 min-w-0">压缩状态与进度</div>
-          <div class="compression-row-actions w-20 shrink-0"></div>
+          <div class="compression-row-actions actions-caption w-20 shrink-0">{{ appStore.language === 'zh-CN' ? '操作' : 'Actions' }}</div>
         </div>
 
         <div class="compression-task-list flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-3 space-y-3">
@@ -781,7 +782,7 @@ const drawerTransition = useDrawerTransition()
 
         <!-- 1. 压缩组列表 -->
         <div v-for="group in visibleGroups" :key="group.id"
-             data-testid="compression-group-row" :data-retry-of="group.retryOfTaskId"
+             data-log-owner data-testid="compression-group-row" :data-retry-of="group.retryOfTaskId"
              class="compression-job-card group-container rounded-lg border transition-all duration-200 overflow-hidden"
              :class="group.expanded ? 'bg-card/60 border-primary/30 shadow-lg' : 'bg-card/40 border-subtle/40 hover:border-primary/30 hover:bg-card/60'"
              :style="{ borderColor: group.expanded ? group.themeColor : '' }">
@@ -790,8 +791,8 @@ const drawerTransition = useDrawerTransition()
           <div class="compression-job-row flex items-center px-4 py-2.5 cursor-pointer group/header relative"
                role="button" tabindex="0" :aria-expanded="group.expanded"
                @click="group.expanded = !group.expanded"
-               @keydown.enter="group.expanded = !group.expanded"
-               @keydown.space.prevent="group.expanded = !group.expanded">
+               @keydown.enter.self="group.expanded = !group.expanded"
+               @keydown.space.self.prevent="group.expanded = !group.expanded">
             <div class="absolute left-0 top-0 bottom-0 w-1 bg-primary opacity-0 group-hover/header:opacity-100 transition-opacity duration-200"></div>
 
             <div class="compression-leading-cell w-8 shrink-0 flex items-center justify-center">
@@ -818,6 +819,7 @@ const drawerTransition = useDrawerTransition()
                 <div class="flex items-center gap-2 mt-0.5">
                   <span class="text-xs font-bold text-muted">{{ group.files.length }} {{ appStore.t('compress.group_count') }}</span>
                   <span class="text-xs font-mono text-primary font-black uppercase">{{ compressionStore.getEffectiveSettings(group.settings).format }}</span>
+                  <TaskLogLink v-if="group.taskId" @expand="group.expanded = true" />
                 </div>
               </div>
             </div>
@@ -963,8 +965,8 @@ const drawerTransition = useDrawerTransition()
         </div>
 
         <!-- 2. 未分组文件列表 (待分配) -->
-        <div v-if="visibleFiles.length > 0" class="space-y-3">
-          <div data-testid="compression-grouping-actions" class="flex items-center justify-between gap-3 px-4">
+        <div v-if="visibleFiles.length > 0" class="compression-files">
+          <div data-testid="compression-grouping-actions" v-show="selectedFileCount || visibleGroups.length" class="flex items-center justify-between gap-3 px-4">
             <h3 class="text-xs font-black text-muted uppercase tracking-[0.3em]">{{ appStore.t('compress.add_files') }}</h3>
             <transition name="pop">
               <button
@@ -978,9 +980,13 @@ const drawerTransition = useDrawerTransition()
             </transition>
           </div>
           <div v-for="file in visibleFiles" :key="file.path"
-               data-testid="compression-draft-row"
+               data-log-owner data-testid="compression-draft-row"
                :data-task-id="file.taskId || ''"
+               :aria-expanded="file.expanded" role="button" tabindex="0"
+               @keydown.enter.self="file.expanded = !file.expanded"
+               @keydown.space.self.prevent="file.expanded = !file.expanded"
                @click="file.expanded = !file.expanded"
+               :data-format="compressionStore.getEffectiveSettings(file.settings).format.toLowerCase()"
                class="compression-job-card compression-job-row flex flex-wrap items-center justify-between px-4 py-2.5 rounded-lg bg-card/40 border border-subtle/40 group/row hover:border-primary/30 hover:bg-card/60 transition-all duration-200 cursor-pointer relative overflow-hidden"
                :class="{ 'border-primary/30 bg-card/60 shadow-lg': file.expanded }">
             <div class="absolute left-0 top-0 bottom-0 w-1 bg-primary opacity-0 group-hover/row:opacity-100 transition-opacity duration-200"></div>
@@ -1007,9 +1013,7 @@ const drawerTransition = useDrawerTransition()
             </div>
 
             <div data-testid="compression-archive-name" class="flex-[1.25] min-w-0 overflow-hidden flex items-center gap-3">
-              <div class="w-7 h-7 rounded-lg bg-input/60 border border-subtle/50 flex items-center justify-center shrink-0">
-                <i class="pi pi-box text-primary text-xs"></i>
-              </div>
+              <span class="task-type-icon" aria-hidden="true"><i class="pi pi-file" /></span>
               <div class="min-w-0">
                 <div
                   class="text-content font-bold truncate text-sm tracking-tight group-hover/row:text-primary transition-colors"
@@ -1038,6 +1042,7 @@ const drawerTransition = useDrawerTransition()
             <CompressionStatusCell v-else :task="taskForJob(file.taskId)" />
 
             <div class="compression-row-actions min-w-20 shrink-0 flex items-center justify-end">
+              <TaskLogLink v-if="file.taskId" @expand="file.expanded = true" />
               <button
                 v-if="!file.taskId"
                 @click.stop="compressionStore.removeFile(file.path)"
@@ -1154,7 +1159,7 @@ const drawerTransition = useDrawerTransition()
 
       <!-- 3. 空状态 (引导式双列布局) -->
       <div v-else class="flex-1 min-h-0 flex flex-col items-center justify-center p-2 sm:p-3 gap-2 sm:gap-3">
-        <div class="text-center space-y-1 shrink-0">
+        <div class="compression-intro text-center space-y-1 shrink-0">
           <h2 class="text-sm sm:text-base md:text-xl font-black text-content tracking-tight">{{ appStore.t('compress.start') }}</h2>
           <p class="text-xs md:text-sm text-muted font-bold uppercase tracking-widest">{{ appStore.t('compress.select_to_begin') }}</p>
         </div>
@@ -1175,7 +1180,7 @@ const drawerTransition = useDrawerTransition()
       </div>
 
       <!-- 底部辅助区 -->
-      <div v-if="totalPayload > 0" class="px-3 py-2 border-t border-subtle bg-input/10 grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
+      <div v-if="totalPayload > 0" class="compression-add-files px-3 py-2 border-t border-subtle bg-input/10 grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
         <EnhancedFileDropzone
           @files-selected="onFilesSelected"
           :compact="true"

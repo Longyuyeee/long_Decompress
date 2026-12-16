@@ -1,3 +1,4 @@
+import { transferInputs, type PackageSelection } from '@/utils/archiveTransfer'
 import type { ComparisonSource, ComparisonSourceRef } from '@/types/sourceComparison'
 import { defineStore } from 'pinia'
 import { ref, computed, watch, markRaw, type WatchStopHandle } from 'vue'
@@ -133,6 +134,36 @@ export const useZipEditStore = defineStore('zipEdit', () => {
     if(origin!==current.source.path&&session.comparisonPasswords?.[origin]){session.comparisonPasswords[current.source.path]=session.comparisonPasswords[origin]!;delete session.comparisonPasswords[origin]}
     await checkSources(source);await flush()
   }
+  async function addFromArchive(source: string, selection: PackageSelection, directory: string) {
+    const session = sessionFor(source)
+    if (!session?.editing || session.busy || preparing.value) throw Error('请等待目标包操作完成。')
+    if (pathKey(source) === pathKey(selection.path)) throw Error('请选择另一个压缩包。')
+    preparing.value = true
+    try {
+      const catalog = await invoke<ComparisonSource>('comparison_read', {
+        path: selection.path, expectedArchiveRevision: selection.revision, jobId: crypto.randomUUID(),
+      })
+      if (sessionFor(source) !== session || !session.editing) return
+      if (directory && !plan(session).nodes.some(node => node.isDir && node.path === directory.replace(/\/$/, '') + '/')) {
+        throw Error('目标目录已经变动，请返回根目录后重选。')
+      }
+      const inputs = transferInputs(catalog, selection, directory)
+      if (session.drafts.length + inputs.length > 10000) throw Error('本次编辑最多添加 10000 项，请分批另存。')
+      const batch = crypto.randomUUID()
+      let order = nextOrder(session)
+      session.error = ''
+      if (selection.password) {
+        session.comparisonPasswords ??= {}
+        session.comparisonPasswords[catalog.source.path] = { password: selection.password, encoding: selection.encoding }
+      }
+      if (catalog.source.encrypted && session.outputMode === 'keep' && !session.catalog.encrypted) session.outputMode = 'aes256'
+      for (const input of inputs) {
+        session.drafts.push({ ...input, id: crypto.randomUUID(), batch, order: order++, choice: 'choose' })
+      }
+      await flush()
+    } finally { preparing.value = false }
+  }
+
   async function add(source: string, paths: string[], directory: string, replacement?: string, logicalDirectory = false) {
     const session = await begin(source); if (!session || session.busy || preparing.value || !paths.length) return
     preparing.value = true; session.error = ''
@@ -224,5 +255,5 @@ export const useZipEditStore = defineStore('zipEdit', () => {
     } finally { session.busy = false;if(session.editing){await checkSources(source);await flush()} }
   }
   async function cancel(source: string) { const session = sessionFor(source); if (session?.taskId && session.busy) await tasks.cancelTask(session.taskId) }
-  return { recovery, recoveryVisible, recoveryBusy, recoveryFeedback, saveError, draftCount, allDrafts, initialize, flush, dispose, restoreDraft, discardDraft, relocateSource, relinkInput, checkSources, resultReadOptions, sessions, opening, preparing, openingError, sessionFor, taskFor, plan, begin, beginComparison, acceptComparisonSource, add, remove, choose, organize, undoOperation, discard, refresh, save, cancel }
+  return { recovery, recoveryVisible, recoveryBusy, recoveryFeedback, saveError, draftCount, allDrafts, initialize, flush, dispose, restoreDraft, discardDraft, relocateSource, relinkInput, checkSources, resultReadOptions, sessions, opening, preparing, openingError, sessionFor, taskFor, plan, begin, beginComparison, acceptComparisonSource, addFromArchive, add, remove, choose, organize, undoOperation, discard, refresh, save, cancel }
 })

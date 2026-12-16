@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import Modal from '@/components/ui/Modal.vue'
+
+import { visibleTags } from '@/utils/vaultScope'
 import { isFixedLzopFormat } from '@/utils/compressionFormat'
 import CompressionPurposePicker from './CompressionPurposePicker.vue'
 import WimMethodField from '@/components/compression/WimMethodField.vue'
@@ -32,6 +35,16 @@ const archiveEngine = useArchiveEngine()
 
 const showPasswordGenerator = ref(false)
 const showVaultPasswords = ref(false)
+const vaultQuery = ref('')
+watch(showVaultPasswords, open => {
+  if (!open) vaultQuery.value = ''
+})
+const matchingVaultEntries = computed(() => {
+  const query = vaultQuery.value.trim().toLowerCase()
+  if (!query) return vaultPasswordEntries.value
+  return vaultPasswordEntries.value.filter(entry =>
+    [entry.name, entry.notes, ...visibleTags(entry.tags)].some(value => value?.toLowerCase().includes(query)))
+})
 const passwordField = ref<HTMLElement | null>(null)
 
 interface Props {
@@ -455,14 +468,18 @@ const closeVaultPasswordsAfterFocus = () => {
             >
               <div class="password-vault-menu-heading">
                 <span><i class="pi pi-shield"></i>密码保险箱</span>
-                <small>{{ vaultPasswordEntries.length }} 项</small>
+                <small>{{ matchingVaultEntries.length }} 项</small>
               </div>
+              <input v-if="passwordStore.isUnlocked && vaultPasswordEntries.length" v-model="vaultQuery"
+                type="search" autocomplete="off" aria-label="搜索保险箱" placeholder="搜索名称、备注或标签"
+                class="w-full bg-input text-content px-3 py-2 text-xs" @keydown.esc.stop="showVaultPasswords = false" />
               <div v-if="passwordStore.isLoading" class="password-vault-menu-state"><i class="pi pi-spinner pi-spin"></i>正在读取密码保险箱</div>
               <div v-else-if="!passwordStore.isUnlocked" class="password-vault-menu-state"><i class="pi pi-lock"></i>密码保险箱当前不可用</div>
               <div v-else-if="vaultPasswordEntries.length === 0" class="password-vault-menu-state"><i class="pi pi-inbox"></i>还没有保存密码</div>
+              <div v-else-if="!matchingVaultEntries.length" class="password-vault-menu-state">没有匹配的条目</div>
               <div v-else class="password-vault-options custom-scrollbar">
                 <button
-                  v-for="entry in vaultPasswordEntries"
+                  v-for="entry in matchingVaultEntries"
                   :key="entry.id"
                   type="button"
                   :data-testid="`compression-vault-password-${entry.id}`"
@@ -614,48 +631,28 @@ const closeVaultPasswordsAfterFocus = () => {
   </div>
 
   <!-- 配置组管理弹窗 -->
-  <Teleport to="body">
-    <transition name="pop">
-      <div v-if="showProfileSelector" class="fixed inset-0 z-[320] flex items-center justify-center bg-black/55 p-4" role="dialog" aria-modal="true" aria-labelledby="profile-dialog-title" @click.self="showProfileSelector = false">
-        <div class="modal-no-glass flex max-h-[min(68vh,36rem)] w-full max-w-[min(46rem,calc(100vw-3rem))] flex-col overflow-hidden rounded-[1.4rem] text-content shadow-2xl">
-          <div class="flex shrink-0 items-center justify-between gap-4 px-5 pb-3 pt-5">
-            <div>
-              <h3 id="profile-dialog-title" class="text-base font-black text-content">{{ profileDialogMode === 'select' ? '选择压缩配置' : '管理压缩配置组' }}</h3>
-              <p class="text-xs text-muted mt-1">{{ profileDialogMode === 'select' ? '选择后会立即应用格式、压缩级别和高级选项' : '创建、修改或删除可重复使用的配置组' }}</p>
-            </div>
-            <button type="button" data-testid="close-compression-profiles" class="w-8 h-8 rounded-lg bg-input text-muted hover:text-content" @click="showProfileSelector = false"><i class="pi pi-times"></i></button>
-          </div>
-          <div class="profile-dialog-scroll custom-scrollbar min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+  <Modal v-model:visible="showProfileSelector" size="lg" icon="pi pi-sliders-h" close-test-id="close-compression-profiles"
+    :title="profileDialogMode === 'select' ? '选择压缩配置' : '管理压缩配置组'"
+    :description="profileDialogMode === 'select' ? '选择后会立即应用格式、压缩级别和高级选项' : '创建、修改或删除可重复使用的配置组'" description-as-help>
+    <div class="profile-dialog-scroll">
             <ProfileSelector v-if="profileDialogMode === 'select'" :show-manage-button="true" @apply="applyProfile" @manage="profileDialogMode = 'manage'" />
             <div v-else>
               <button type="button" class="mb-4 h-9 px-4 rounded-lg bg-input border border-subtle text-xs font-bold text-muted hover:text-content" @click="profileDialogMode = 'select'"><i class="pi pi-arrow-left mr-2"></i>返回选择配置</button>
               <ProfileManager @draft-created="handleTemplateDraftCreated" />
             </div>
-          </div>
-        </div>
-      </div>
-    </transition>
-  </Teleport>
-<Teleport to="body">
-<!-- 预设名称弹窗 -->
-<transition name="pop">
-  <div v-if="showPresetModal" class="fixed inset-0 z-[330] flex items-center justify-center bg-black/65 p-4" @click.self="showPresetModal = false">
-    <div class="modal-no-glass rounded-[2rem] p-8 w-full max-w-sm shadow-2xl text-content">
-      <h3 class="text-sm font-black mb-4 uppercase tracking-widest">{{ appStore.t('preset.name_prompt') }}</h3>
-      <input v-model="presetNameInput" @keyup.enter="confirmSavePreset" class="w-full h-10 rounded-xl bg-input border border-subtle px-4 text-sm font-mono text-content outline-none focus:border-primary transition-all mb-4" autofocus />
-      <div class="flex gap-2">
-        <button @click="showPresetModal = false" class="flex-1 py-2.5 rounded-xl bg-input border border-subtle text-muted text-xs font-black uppercase tracking-widest hover:text-content transition-all">{{ appStore.t('vault.confirm.cancel') }}</button>
-        <button @click="confirmSavePreset" class="flex-1 py-2.5 rounded-xl bg-primary text-white text-xs font-black uppercase tracking-widest hover:brightness-110 transition-all">{{ appStore.t('preset.name_prompt') }}</button>
-      </div>
     </div>
-  </div>
-</transition>
+  </Modal>
 
-<!-- 保存为配置组弹窗 -->
-<transition name="pop">
-  <div v-if="showSaveProfileModal" class="fixed inset-0 z-[330] flex items-center justify-center bg-black/65 p-4" @click.self="showSaveProfileModal = false">
-    <div data-testid="save-compression-profile-dialog" class="modal-no-glass custom-scrollbar max-h-[calc(100vh-2rem)] overflow-y-auto rounded-[2rem] p-8 w-full max-w-md shadow-2xl text-content">
-      <h3 class="text-sm font-black mb-4 uppercase tracking-widest">{{ appStore.t('profiles.save_as_profile') }}</h3>
+  <Modal v-model:visible="showPresetModal" :title="appStore.t('preset.name_prompt')" size="sm" icon="pi pi-bookmark" layer="nested">
+    <input v-model="presetNameInput" :aria-label="appStore.t('preset.name_prompt')" @keyup.enter="confirmSavePreset" class="sheet-input" autofocus />
+    <template #footer>
+      <button class="sheet-cancel" @click="showPresetModal = false">{{ appStore.t('vault.confirm.cancel') }}</button>
+      <button class="sheet-primary" @click="confirmSavePreset">{{ appStore.t('profiles.save_button') }}</button>
+    </template>
+  </Modal>
+
+  <Modal v-model:visible="showSaveProfileModal" :title="appStore.t('profiles.save_as_profile')" size="md" icon="pi pi-save" layer="nested">
+    <div data-testid="save-compression-profile-dialog" class="profile-save">
 
       <!-- 图标选择 -->
       <div class="mb-4">
@@ -708,14 +705,12 @@ const closeVaultPasswordsAfterFocus = () => {
         </div>
       </div>
 
-      <div class="flex gap-2">
-        <button @click="showSaveProfileModal = false" class="flex-1 py-2.5 rounded-xl bg-input border border-subtle text-muted text-xs font-black uppercase tracking-widest hover:text-content transition-all">{{ appStore.t('vault.confirm.cancel') }}</button>
-        <button data-testid="confirm-save-compression-profile" @click="saveAsNewProfile" class="flex-1 py-2.5 rounded-xl bg-sky-500 text-white text-xs font-black uppercase tracking-widest hover:brightness-110 transition-all">{{ appStore.t('profiles.save_button') }}</button>
-      </div>
     </div>
-  </div>
-</transition>
-</Teleport>
+    <template #footer>
+      <button class="sheet-cancel" @click="showSaveProfileModal = false">{{ appStore.t('vault.confirm.cancel') }}</button>
+      <button data-testid="confirm-save-compression-profile" @click="saveAsNewProfile" class="sheet-primary">{{ appStore.t('profiles.save_button') }}</button>
+    </template>
+  </Modal>
 
 <!-- 密码生成器对话框 -->
 <PasswordGeneratorDialog

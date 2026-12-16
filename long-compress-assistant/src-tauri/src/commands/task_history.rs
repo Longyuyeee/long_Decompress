@@ -1389,6 +1389,7 @@ mod tests {
         };
         let outcome = compress_single_image(
             &ImageCompressionRequest {
+                size_goal: None,
                 source: source.clone(),
                 destination: destination.clone(),
                 mode: ImageCompressionMode::Lossless,

@@ -1,0 +1,365 @@
+html.light, .settings-theme-card[data-theme="light"] {
+  --frame-art: url('../assets/themes/light.svg');
+}
+html.dark, .settings-theme-card[data-theme="dark"] {
+  --frame-art: url('../assets/themes/dark.svg');
+}
+html.mode-cyberpunk, .settings-theme-card[data-theme="cyberpunk"] {
+  --frame-art: url('../assets/themes/cyberpunk.svg');
+}
+html.mode-twilight, .settings-theme-card[data-theme="twilight"] {
+  --frame-art: url('../assets/themes/twilight.svg');
+}
+html.mode-sepia, .settings-theme-card[data-theme="sepia"] {
+  --frame-art: url('../assets/themes/sepia.svg');
+}
+html.mode-glacier, .settings-theme-card[data-theme="glacier"] {
+  --frame-art: url('../assets/themes/glacier.svg');
+}
+html.mode-forest, .settings-theme-card[data-theme="forest"] {
+  --frame-art: url('../assets/themes/forest.svg');
+}
+html.mode-nebula, .settings-theme-card[data-theme="nebula"] {
+  --frame-art: url('../assets/themes/nebula.svg');
+}
+html.mode-obsidian, .settings-theme-card[data-theme="obsidian"] {
+  --frame-art: url('../assets/themes/obsidian.svg');
+}
+/* Surface geometry and ink belong to the theme. The user's accent stays independent. */
+html.light {
+  --frame-radius: 14px;
+  --rail-radius: 11px;
+  --tile-radius: 7px;
+  --selection-edge: inset 0 0 0 1px #529bef24;
+  --surface-edge: 0 3px 0 -1px #fafdff, 0 4px 0 -1px #dbe5f3;
+}
+html.dark {
+  --surface-edge: inset 0 1px #b5deff0a;
+  --selection-edge: inset 0 0 18px #65dbc80c;
+}
+html.mode-cyberpunk {
+  --frame-radius: 5px;
+  --control-radius: 4px;
+  --tile-radius: 3px;
+  --rail-radius: 4px;
+  --signature-sidebar: linear-gradient(170deg, #1b1034, #110925 65%);
+  --signature-backdrop: radial-gradient(ellipse at 60% 0%, #5f186d66, transparent 56%);
+  --surface-edge: inset 0 1px #e665c950, inset 0 -1px #5eefff45;
+  --selection-edge: inset -3px 0 #ee79d0, inset 0 0 0 1px #5ce6ff42;
+  --work-second: #f27ad2;
+  --work-danger: #ff8caa;
+  --work-violet: #f78bc7;
+  --work-success: #73e9bc;
+  --work-warning: #ffc080;
+}
+html.mode-twilight {
+  --frame-radius: 22px;
+  --control-radius: 18px;
+  --tile-radius: 12px;
+  --rail-radius: 28px;
+  --signature-sidebar: linear-gradient(160deg, #303451, #242539 65%, #302d49);
+  --signature-backdrop: radial-gradient(ellipse at 56% -15%, #564a8680, transparent 55%), radial-gradient(ellipse at 90% 10%, #357b8045, transparent 46%);
+  --surface-edge: inset 0 1px #e8e7ff14;
+  --selection-edge: inset 0 1px #d1d5fe29;
+  --work-second: #81dfd0;
+  --work-success: #90e1c6;
+  --work-violet: #f5bbe1;
+}
+html.mode-sepia {
+  --frame-radius: 7px;
+  --control-radius: 6px;
+  --tile-radius: 4px;
+  --rail-radius: 4px;
+  --signature-sidebar: linear-gradient(154deg, #f7efdb, #ece0c4);
+  --signature-backdrop: repeating-linear-gradient(0deg, #77501904 0 1px, transparent 1px 4px);
+  --surface-edge: inset 0 0 0 3px #fffaf0, inset 0 0 0 4px #926b3824, 0 3px 0 -1px #eee4cd, 0 4px 0 -1px #d4c39e;
+  --selection-edge: inset 0 0 0 1px #9f6d3f38;
+  --work-second: #ba8150;
+  --work-danger: #ad3928;
+  --work-violet: #86643a;
+  --work-success: #30745b;
+  --work-warning: #955811;
+}
+html.mode-glacier {
+  --frame-radius: 12px;
+  --control-radius: 8px;
+  --rail-radius: 9px;
+  --tile-radius: 7px;
+  --surface-edge: inset 0 2px #ffffffdf, inset 1px 0 #ffffffcb, 0 5px 12px #33729d0d;
+  --selection-edge: inset 0 1px white, 0 2px 6px #3978891a, inset 0 0 0 1px #619fb736;
+  --work-second: #66b1ec;
+  --work-violet: #5554b6;
+  --work-danger: #b33749;
+  --work-success: #007564;
+  --work-warning: #a84d04;
+}
+html.mode-forest {
+  --frame-radius: 22px 10px;
+  --control-radius: 14px 6px;
+  --rail-radius: 21px 6px;
+  --tile-radius: 13px 4px;
+  --surface-edge: inset 0 1px #c8ee9e10;
+  --selection-edge: inset 0 1px #d2e9ae22, inset 0 -1px #9cdd9326;
+  --work-second: #c9d280;
+  --work-violet: #b6d780;
+  --work-warning: #edc178;
+  --work-success: #94e1c2;
+  --work-danger: #ff9c96;
+}
+html.mode-nebula {
+  --frame-radius: 20px;
+  --control-radius: 18px;
+  --rail-radius: 24px;
+  --tile-radius: 50%;
+  --surface-edge: inset 0 1px #ebbcf733;
+  --selection-edge: inset 0 0 0 1px #d3a6f844, 0 0 12px #b793ff14;
+  --work-second: #9499ff;
+  --work-violet: #a9afff;
+  --work-success: #7bdec4;
+  --work-warning: #ffc16b;
+  --work-danger: #ffa5b3;
+}
+html.mode-obsidian {
+  --frame-radius: 9px;
+  --control-radius: 6px;
+  --rail-radius: 6px;
+  --tile-radius: 6px;
+  --surface-edge: inset 0 0 0 2px #181716, inset 0 0 0 3px #ae8d4b32;
+  --selection-edge: inset 0 0 0 1px #dbc4835c, inset 0 1px #ffdc8429;
+  --work-second: #f8e3a8;
+  --work-warning: #ffc488;
+  --work-violet: #e2b883;
+  --work-success: #8bd5ad;
+  --work-danger: #ff9999;
+}
+
+/* Keep decoration behind the title only, outside scrolling and virtualized lists. */
+html .main-container {
+  --work-shadow: var(--surface-edge, inset 0 1px transparent), var(--shadow-base);
+  --control-shape: var(--control-radius, 10px);
+  --tile-shape: var(--tile-radius, 8px);
+}
+@media (min-width: 1101px) and (min-height: 701px) {
+  html .main-container { --work-radius: var(--frame-radius, 16px); }
+}
+html .main-container .app-main::before {
+  inset: 0 auto auto 50%;
+  translate: -50% 0;
+  width: min(58%, calc(var(--work-header) * 6.78));
+  height: var(--work-header);
+  background: var(--frame-art) center bottom / contain no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 31%, black 69%, transparent);
+  pointer-events: none;
+}
+html[class*="mode-"] :is(.app-sidebar, .window-titlebar) { background: var(--signature-sidebar); }
+html[class*="mode-"] .app-main { background-image: var(--signature-backdrop); }
+html .main-layout .app-sidebar .nav-entry { border-radius: var(--rail-radius, 12px); }
+html .main-layout .app-sidebar .nav-entry[aria-current] { box-shadow: var(--selection-edge, none); }
+html .main-layout .app-sidebar .nav-indicator { color: var(--dynamic-accent); }
+html .app-main :is(.task-type-icon, .vault-key) { border-radius: var(--tile-shape); }
+html .app-main :is(.compact-workspace-header, .special-compression-header, .vault-header,
+  .tools-header, .manager-header, .history-content > header, .settings-view > .workspace-heading)
+  :is(button:not(.help-trigger), summary):not(.options-panel *) { border-radius: var(--control-shape); }
+html .app-main :is(.task-scope-bar, .tools-tabs, .settings-tabs, .special-compression-mode-switch) > button:is(.selected,.active)::after {
+  background: var(--tab-ink, currentColor);
+  border-radius: var(--tab-shape, 3px);
+  height: var(--tab-height, 2px);
+}
+html .app-main :is(.task-row,.compression-job-row):has(.working-progress-fill) {
+  background-image: var(--active-wash, none);
+}
+html .app-main .drop-area { border-radius: var(--work-radius); }
+html .app-main :is(.task-status-runtime,.compression-status-cell) .working-progress-fill {
+  background: var(--track, linear-gradient(100deg, var(--work-second), var(--dynamic-accent)));
+}
+html .app-main .image-thumbnail { border-radius: var(--control-shape); }
+
+.light .app-main .task-type-icon { box-shadow: inset 0 0 0 1px #517eae21; }
+.dark .app-sidebar .nav-entry[aria-current] .nav-indicator { box-shadow: 0 0 11px #5dfbdd7a; }
+.dark .main-container { --active-wash: linear-gradient(105deg, #3dc5c411, transparent 72%); }
+
+.mode-cyberpunk .main-container {
+  --tab-ink: linear-gradient(90deg,currentColor 75%,transparent 75% 80%,#ff74cc 80%);
+  --track: linear-gradient(90deg,#ec77e5, var(--dynamic-accent));
+  --active-wash: repeating-linear-gradient(125deg,#b78ffd09 0 1px,transparent 1px 10px);
+}
+.mode-cyberpunk .app-main :is(.task-status-runtime, .compression-status-cell) .working-progress-fill {
+  mask-image: repeating-linear-gradient(to right, black 0 10px, transparent 10px 12px);
+  border-radius: 0;
+  background: var(--track);
+}
+.mode-cyberpunk .app-sidebar .nav-entry[aria-current] .nav-indicator {
+  height: 68%;
+  border-radius: 0;
+  background: repeating-linear-gradient(0deg,currentColor 0 7px,transparent 7px 9px);
+}
+.mode-cyberpunk .app-sidebar .nav-entry[aria-current] {
+  background: linear-gradient(102deg,#17536b96, #6d2f786f);
+}
+.mode-cyberpunk .app-main :is(.task-type-icon, .vault-key) {
+  clip-path: polygon(0 0,74% 0,100% 23%,100% 100%,0 100%);
+  box-shadow: inset 2px 0 currentColor;
+}
+.mode-cyberpunk :is(.task-status-percent, .sidebar-shortcut, .sidebar-version-badge) {
+  font-family: Consolas, monospace;
+}
+
+.mode-twilight .main-container {
+  --tab-ink: linear-gradient(90deg,#91dfda,currentColor,#ebaff5);
+  --tab-height: 3px;
+  --active-wash: radial-gradient(ellipse at 95% 30%, #93d0db21, transparent 55%);
+}
+.mode-twilight .app-sidebar .nav-entry[aria-current] { background: linear-gradient(110deg,#7666ab5c,#30999533); }
+.mode-twilight .app-sidebar .nav-indicator {
+  left: auto; right: 14px; width: 10px; height: 10px;
+  border-radius: 50%; background: transparent; box-shadow: -3px 2px currentColor;
+}
+.mode-twilight .app-main :is(.task-type-icon,.vault-key) { background-image: linear-gradient(140deg, #b691fc24, #6ecbc512); }
+html.mode-twilight .app-main .working-progress-fill { --track: linear-gradient(105deg,#88dbcf,var(--dynamic-accent),#efa8ee); }
+
+.mode-sepia .main-container {
+  --tab-ink: linear-gradient(90deg, #ba4b2e 0 8%, transparent 8% 12%, currentColor 12%);
+  --active-wash: linear-gradient(90deg,#af764715,transparent 72%);
+}
+.mode-sepia :is(.app-main h1, .sidebar-brand .sidebar-copy) {
+  font-family: 'Noto Serif SC', 'STZhongsong', 'Microsoft YaHei UI', serif;
+}
+.mode-sepia .app-sidebar .nav-entry[aria-current] .nav-indicator {
+  left: auto; right: 14px; top: 0;
+  width: 11px; height: 22px; border-radius: 0;
+  background: #b9563d; clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);
+}
+.mode-sepia .app-main :is(.task-row-container, .compression-files > .compression-job-card, .history-row, .image-task) {
+  border-bottom-style: dashed;
+}
+.mode-sepia .app-main :is(.task-type-icon, .vault-key) { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+.mode-sepia .app-main .working-progress-fill { --track: linear-gradient(90deg,#b98958,var(--dynamic-accent)); }
+
+.mode-glacier .main-container {
+  --active-wash: linear-gradient(124deg, #ffffff63 12%, transparent 12% 60%, #ffffff4d 60% 76%,transparent 76%);
+  --tab-ink: linear-gradient(115deg, currentColor 0 68%,#74bce4 68%);
+  --tab-height: 3px;
+}
+.mode-glacier .app-sidebar .nav-entry[aria-current] {
+  background: linear-gradient(120deg,#ffffffb5 72%, #b0ddef47 72% 86%,#ffffffcb 86%);
+}
+.mode-glacier .app-sidebar .nav-entry[aria-current] .nav-indicator {
+  width: 5px; height: 25px; clip-path: polygon(0 40%,70% 0,100% 60%,30% 100%);
+}
+.mode-glacier .app-main :is(.task-type-icon, .vault-key) {
+  background-image: linear-gradient(130deg,#ffffff7a 40%,transparent 40% 72%,#afdaef66 72%);
+  box-shadow: inset 0 1px #fff, 0 1px 3px #35698322;
+}
+.mode-glacier .app-main .drop-area { background-image: linear-gradient(150deg,#ffffff7a 15%,transparent 15% 85%,#ceeaf467 85%); }
+
+.mode-forest .main-container {
+  --tab-height: 4px;
+  --tab-shape: 100% 1px;
+  --active-wash: radial-gradient(ellipse at 0 15%,#afcb6520,transparent 70%);
+}
+.mode-forest .app-sidebar .nav-entry[aria-current] {
+  background: linear-gradient(116deg, #66985b42, #47896b30);
+}
+.mode-forest .app-sidebar .nav-indicator {
+  left: auto; right: 11px; width: 9px; height: 15px;
+  border-radius: 90% 0; background: linear-gradient(55deg,#6ab391 48%,#d2d686 48%);
+}
+.mode-forest .app-main :is(.task-type-icon, .vault-key) { background-image: linear-gradient(130deg, #c9d28026, transparent); }
+
+.mode-nebula .main-container {
+  --tab-ink: linear-gradient(90deg, transparent, currentColor 25% 75%, transparent);
+  --tab-height: 3px;
+  --active-wash: linear-gradient(110deg, #8b75fa1c, transparent 50%, #f996d614);
+}
+.mode-nebula .app-sidebar .nav-entry[aria-current] {
+  background: radial-gradient(ellipse at 78% 32%, #d295e038, transparent 64%), #8568e62b;
+}
+.mode-nebula .app-sidebar .nav-indicator {
+  left: auto; right: 12px; width: 9px; height: 9px; border-radius: 50%;
+  background: #f0bde8; box-shadow: 0 0 10px #de8cff9c;
+}
+.mode-nebula .app-sidebar .nav-indicator::after {
+  content: ''; position: absolute; inset: 1px -5px; border-radius: 50%; border: 1px solid currentColor; rotate: -27deg;
+}
+.mode-nebula .app-main :is(.task-type-icon, .vault-key) {
+  box-shadow: inset 0 0 0 1px #c89be63d; background-image: linear-gradient(130deg,#dd8ec524,transparent);
+}
+.mode-obsidian .main-container {
+  --tab-ink: linear-gradient(90deg,#a77b32,#f8e4b1,currentColor,#bd934d);
+  --active-wash: linear-gradient(110deg,#e2bb650c,transparent 48%,#f3db9b0b);
+}
+.mode-obsidian .app-sidebar .nav-entry[aria-current] {
+  background: linear-gradient(110deg,#54442b90,#40372580);
+}
+.mode-obsidian .app-sidebar .nav-indicator {
+  left: auto; right: 15px; width: 8px; height: 8px;
+  border-radius: 0; rotate: 45deg; outline: 1px solid #cfac65; outline-offset: 2px;
+}
+.mode-obsidian .app-main :is(.task-type-icon, .vault-key) {
+  background-image: linear-gradient(125deg,#e1bd7626, transparent 64%); box-shadow: inset 0 0 0 1px #e3c2794a;
+}
+.mode-obsidian .app-main .drop-area { outline: 1px solid #b397542b; outline-offset: -6px; }
+
+html .main-container .app-main:has(.vault-header, .compression-view)::before {
+  left: 38%;
+  width: min(42%, calc(var(--work-header) * 6.78));
+}
+@media (max-width: 1100px), (max-height: 700px) {
+  html .main-container .app-main::before { opacity: .65; width: min(48%, calc(var(--work-header) * 6.78)); }
+}
+@media (max-width: 980px) {
+  html .main-container .app-sidebar .nav-entry .nav-indicator {
+    left: 0; right: auto; top: auto; width: 3px; height: 50%;
+    clip-path: none; background: var(--dynamic-accent); box-shadow: none;
+    outline: none; border-radius: 4px; rotate: none;
+  }
+  html .main-container .app-sidebar .nav-indicator::after { display: none; }
+}
+@media (max-width: 860px) {
+  html .main-container .app-main::before { opacity: .23; }
+}
+html.high-contrast .main-container .app-main::before { display: none; }
+html.high-contrast .main-container :is(.app-sidebar, .window-titlebar) { background: var(--bg-card); }
+html.high-contrast .main-layout .app-sidebar .nav-entry[aria-current] { background: var(--bg-input); outline: 2px solid currentColor; }
+@media (prefers-contrast: more), (forced-colors: active) {
+  html .main-container .app-main::before { display: none; }
+  html .app-sidebar .nav-entry[aria-current] { outline: 2px solid currentColor; outline-offset: -3px; }
+}
+
+/* Each accent runs once on navigation. Only the existing active progress
+   indicator loops, with its normal focus and reduced-motion guards. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduce-motion) {
+    --mark-motion: mark-pop;
+    --mark-duration: 200ms;
+  }
+  .dark { --progress-cycle: 2.1s; }
+  .mode-cyberpunk { --progress-cycle: 1.25s; --progress-easing: steps(14, end); }
+  .mode-twilight { --progress-cycle: 2.8s; }
+  .mode-sepia { --progress-cycle: 2.9s; --progress-sheen: rgb(255 232 191 / 18%); }
+  .mode-glacier { --progress-cycle: 1.7s; --progress-sheen: rgb(235 255 255 / 48%); }
+  .mode-forest { --progress-cycle: 2.45s; --progress-sheen: rgb(239 253 204 / 29%); }
+  .mode-nebula { --progress-cycle: 2.15s; --progress-sheen: rgb(250 215 255 / 45%); }
+  .mode-obsidian { --progress-cycle: 2.5s; --progress-sheen: rgb(255 243 166 / 40%); }
+
+  html:not(.reduce-motion) .app-sidebar .nav-entry[aria-current] .nav-indicator {
+    animation: var(--mark-motion) var(--mark-duration) var(--workspace-ease) both;
+  }
+  .mode-cyberpunk .nav-indicator { --mark-motion: circuit-on; --mark-duration: 175ms; }
+  .mode-forest .nav-indicator { --mark-motion: leaf-open; --mark-duration: 350ms; transform-origin: bottom left; }
+  .mode-sepia .nav-indicator { --mark-motion: ribbon-down; --mark-duration: 260ms; transform-origin: top center; }
+  .mode-obsidian .nav-indicator { --mark-motion: facet-turn; --mark-duration: 320ms; }
+  .mode-twilight .nav-indicator { --mark-motion: moon-rise; --mark-duration: 360ms; }
+  .mode-nebula .nav-indicator { --mark-motion: orbit-in; --mark-duration: 380ms; }
+  .mode-glacier .nav-indicator { --mark-motion: prism-in; --mark-duration: 240ms; }
+  html:not(.reduce-motion) .settings-theme-preview::before { transition: scale 260ms var(--workspace-ease); }
+  html:not(.reduce-motion) .settings-theme-card:is(:hover,:focus-visible) .settings-theme-preview::before { scale: 1.08; }
+}
+@keyframes mark-pop { from { opacity: 0; scale: 1 .4; } }
+@keyframes circuit-on { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+@keyframes ribbon-down { from { translate: 0 -3px; scale: 1 .25; opacity: 0; } }
+@keyframes moon-rise { from { translate: -3px 5px; opacity: 0; } }
+@keyframes prism-in { from { translate: 0 4px; opacity: 0; scale: .7; } }
+@keyframes leaf-open { from { rotate: -32deg; opacity: 0; scale: .6; } }
+@keyframes orbit-in { from { rotate: -78deg; scale: .6; opacity: 0; } }
+@keyframes facet-turn { from { rotate: 0deg; scale: .6; opacity: 0; } }

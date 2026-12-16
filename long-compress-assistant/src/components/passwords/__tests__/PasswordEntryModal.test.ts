@@ -29,7 +29,7 @@ describe('PasswordEntryModal', () => {
         stubs: {
           Modal: {
             props: ['title'],
-            template: '<section><h2>{{ title }}</h2><slot /></section>',
+            template: '<section><h2>{{ title }}</h2><slot /><slot name="footer" /></section>',
           },
         },
       },
@@ -73,7 +73,7 @@ describe('PasswordEntryModal', () => {
         stubs: {
           Modal: {
             props: ['title'],
-            template: '<section><h2>{{ title }}</h2><slot /></section>',
+            template: '<section><h2>{{ title }}</h2><slot /><slot name="footer" /></section>',
           },
         },
       },
@@ -120,7 +120,7 @@ describe('PasswordEntryModal', () => {
         stubs: {
           Modal: {
             props: ['title'],
-            template: '<section><h2>{{ title }}</h2><slot /></section>',
+            template: '<section><h2>{{ title }}</h2><slot /><slot name="footer" /></section>',
           },
         },
       },

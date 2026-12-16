@@ -3,6 +3,7 @@ export type StorageLocation = 'local' | 'network' | 'removable' | 'unknown'
 export type StorageMedium = 'ssd' | 'hdd' | 'unknown'
 
 export interface ResourcePreflightReport {
+  archiveEncrypted?: boolean
   operation: 'compression' | 'decompression'
   outputPath: string
   probePath: string

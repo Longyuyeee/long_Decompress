@@ -28,6 +28,17 @@ const decompressionOptions = {
 } as const
 
 describe('useTauriCommands', () => {
+  it('only continues inside full archives on request and preserves the outer result', async () => {
+    mocks.invoke.mockImplementation(async cmd => cmd === 'extract_nested'
+      ? { path:'D:/outer', bytes: 32, completed:1, skipped:0 } : 'D:/part')
+    const api = useTauriCommands()
+    expect(await api.decompressFile('D:/outer.zip', { ...decompressionOptions, nestedDepth: 1 })).toBe('D:/outer')
+    expect(mocks.invoke).toHaveBeenCalledWith('extract_nested', expect.objectContaining({depth:1, recycleNested:false}))
+    expect(await api.decompressFile('D:/part.zip', {
+      ...decompressionOptions, selectedEntries:['only.zip'], nestedDepth:3,
+    })).toBe('D:/part')
+    expect(mocks.invoke).toHaveBeenCalledWith('extract_file', expect.objectContaining({filePath:'D:/part.zip'}))
+  })
   it('nested1723 binds materialization to the browsed source and cancellable request',async()=>{
     await useTauriCommands().materializeNestedArchive('C:/outer.tar.lzo.001','links/copy.zip','',2,[],undefined,undefined,'source-revision','nested-request')
     expect(mocks.invoke).toHaveBeenCalledWith('materialize_nested_archive',{filePath:'C:/outer.tar.lzo.001',entryPath:'links/copy.zip',password:null,targetDepth:2,ancestorHashes:[],sourceRevision:'source-revision',requestId:'nested-request'})
@@ -693,6 +704,21 @@ describe('useTauriCommands', () => {
     expect(mocks.invoke).toHaveBeenCalledWith('cancel_compression_analysis', {
       analysisId: 'analysis-1',
     })
+  })
+
+  it.each([0, 1])('keeps the nested result after conflict resolution, with %i unopened packages', async skipped => {
+    const tasks = useTaskStore()
+    tasks.addTask({
+      id: 'nested', name: 'outer.zip', type: 'decompression',
+      sourceFiles: ['C:/outer.zip'], outputPath: 'C:/out',
+    })
+    const notify = vi.spyOn(useAppStore(), 'setError')
+    mocks.invoke.mockResolvedValue({ path: 'C:/out/outer', completed: 2, skipped, bytes: 1024 })
+    await expect(useTauriCommands().resolveExtractionConflict('nested', [], 'rename')).resolves.toBe('C:/out/outer')
+    expect(tasks.tasks[0]).toMatchObject({ outputPath: 'C:/out/outer', status: 'completed', progress: 100 })
+    if (skipped) expect(notify).toHaveBeenCalledWith(expect.stringContaining('内层完成 2 项，另有 1 项未展开'))
+    else expect(notify).not.toHaveBeenCalled()
+    await tasks.waitForHistoryPersistence('nested')
   })
 
   it('commits saved extraction staging when conflicts are resolved', async () => {

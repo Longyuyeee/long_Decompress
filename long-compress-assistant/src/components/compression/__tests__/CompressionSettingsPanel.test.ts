@@ -51,11 +51,11 @@ const mountPanel = (modelValue: CompressionOptions, allowSplitArchive = true) =>
 })
 
 describe('CompressionSettingsPanel split archive settings', () => {
-  it('lzop1662 keeps valid inherited single-file settings and removes unusable strength/password controls', async () => {
+  it('allows LZOP numeric volumes while hiding strength and password controls', async () => {
     const wrapper=mountPanel(settings({format:'lzo'}));await flushPromises()
     expect(wrapper.find('[data-testid="compression-level-control"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="compression-password-input"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="compression-split-toggle"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="compression-split-toggle"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();wrapper.unmount()
   })
   it('wim1527 keeps inherited numeric volumes and presents the no-password boundary without editing on open', async () => {
@@ -279,6 +279,12 @@ describe('CompressionSettingsPanel split archive settings', () => {
     const menu = wrapper.get('[data-testid="compression-password-vault-menu"]')
     expect(menu.text()).toContain('常用归档密码')
     expect(menu.text()).not.toContain('Archive!2026')
+    const search = menu.get('input[type="search"]')
+    await search.setValue('Archive!2026')
+    expect(menu.text()).toContain('没有匹配')
+    await search.setValue('项目文件')
+    expect(menu.text()).toContain('常用归档密码')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
 
     await wrapper.get('[data-testid="compression-vault-password-vault-1"]').trigger('click')
     await flushPromises()

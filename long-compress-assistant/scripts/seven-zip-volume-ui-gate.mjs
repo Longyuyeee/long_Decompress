@@ -23,6 +23,7 @@ export async function runSevenZipVolumeUiGate({ driver, callDesktopBridge, waitF
   await callDesktopBridge('queueDesktopDialogSelections', [[parts[1]]])
   await (await waitForElement('[data-testid="dropzone-file"]')).click()
   await driver.wait(async () => (await driver.findElements(By.css('[data-testid="task-row"]'))).length === 1, 15_000)
+  await (await waitForElement('[data-testid="output-options"] > summary')).click()
   const recycle = await waitForElement('[data-testid="global-recycle-source-switch"]')
   if (await recycle.getAttribute('aria-checked') === 'true') await recycle.click()
   const start = () => driver.findElement(By.xpath('//header[@data-testid="decompression-header"]//button[contains(., "开始解压队列")]'))

@@ -18,14 +18,14 @@ export function useDrawerTransition() {
     interrupted.delete(el)
     const fullHeight = el.getBoundingClientRect().height
     const style = getComputedStyle(el)
-    if (!el.animate || document.documentElement.classList.contains('reduce-motion')
+    if (!el.animate || document.hidden || el.closest('[data-window-focused="false"]') || document.documentElement.classList.contains('reduce-motion')
       || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { clear(el); done(); return }
     const full = { height: `${fullHeight}px`, opacity: '1', paddingTop: style.paddingTop, paddingBottom: style.paddingBottom }
     const empty = { height: '0px', opacity: '0', paddingTop: '0px', paddingBottom: '0px' }
     const from = previous ? { ...full, height: `${previous.height}px`, opacity: previous.opacity } : opening ? empty : full
     el.style.overflow = 'hidden'
     const animation = el.animate([from, opening ? full : empty], {
-      duration: 350, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'both',
+      duration: opening ? 245 : 196, easing: 'cubic-bezier(.22, .8, .25, 1)', fill: 'both',
     })
     running.set(el, animation)
     animation.onfinish = () => {

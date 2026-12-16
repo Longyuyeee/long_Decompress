@@ -17,9 +17,23 @@ test('conflict choices stay in view without scrolling and success notices stay b
   })
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
-  for (const [width, height] of [[920, 620], [760, 620], [560, 480]]) {
+  for (const [width, height] of [[1280, 800], [920, 620], [760, 620], [560, 480]]) {
     await page.setViewportSize({ width, height })
-    await page.waitForTimeout(650)
+    await expect(dialog).not.toHaveClass(/fade-enter-active/)
+    const choices = dialog.getByTestId('conflict-actions')
+    if (width === 1280) {
+      await page.evaluate(async () => {
+        const appPath = '/src/stores/app.ts'
+        const app = (await import(appPath)).useAppStore()
+        app.theme = 'twilight'
+        app.accentColor = '#b4befe'
+      })
+    }
+    const rename = choices.getByTestId('conflict-rename')
+    const label = await rename.locator('strong').boundingBox()
+    const hint = await rename.locator('span').boundingBox()
+    if (width === 1280) expect(hint!.y).toBeGreaterThanOrEqual(label!.y + label!.height - 1)
+    else expect(hint!.x).toBeGreaterThan(label!.x + label!.width - 1)
     for (const action of ['rename', 'overwrite', 'skip']) {
       const button = page.getByTestId(`conflict-${action}`)
       await expect(button).toBeInViewport({ ratio: 1 })
@@ -30,7 +44,7 @@ test('conflict choices stay in view without scrolling and success notices stay b
     }
     expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     expect(await page.locator('.toast-stack').evaluate(el => Number(getComputedStyle(el).zIndex))).toBeLessThan(await dialog.evaluate(el => Number(getComputedStyle(el).zIndex)))
-    await page.screenshot({ path: info.outputPath(`conflict-${width}.png`) })
+    await page.screenshot({ animations: 'disabled', path: info.outputPath(`conflict-${width}.png`) })
     const unknownTime = dialog.getByText('时间未知', { exact: true })
     await unknownTime.scrollIntoViewIfNeeded()
     await expect(unknownTime).toBeInViewport({ ratio: 1 })

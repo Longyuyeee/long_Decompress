@@ -37,6 +37,23 @@ describe('DualPaneFileManager', () => {
     wrapper.unmount()
   })
 
+  it('keeps the initial package and reuses lazy tabs when Explorer sends the same paths again', async () => {
+    const archiveRequest = { id: 1, path: 'C:/left/photos.zip', additionalPaths: [
+      'D:/Other.zip', 'C:\\LEFT\\PHOTOS.ZIP', 'D:/other.zip', 'D:/third.zip',
+    ] }
+    const wrapper = mount(DualPaneFileManager, { props: { archiveRequest } })
+    await flushPromises()
+    const tabButtons = () => wrapper.findAll('.pane-tabs button[aria-pressed]')
+    expect(tabButtons().map(tab => tab.attributes('title'))).toEqual(['C:/left/photos.zip', 'D:/Other.zip', 'D:/third.zip'])
+    expect(wrapper.findAll('[data-testid="pane-archive-stub"]')).toHaveLength(1)
+    await wrapper.setProps({ archiveRequest: { id: 2, path: 'd:/OTHER.ZIP', additionalPaths: ['D:/third.zip'] } })
+    await flushPromises()
+    expect(tabButtons()).toHaveLength(3)
+    expect(tabButtons()[1].attributes('aria-pressed')).toBe('true')
+    expect(wrapper.findAll('[data-testid="pane-archive-stub"]')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
   it('uses the shared archive filters when choosing a package from disk', async () => {
     vi.mocked(open).mockResolvedValueOnce('C:/资料.udf')
     const wrapper = mount(DualPaneFileManager); await flushPromises()
@@ -168,6 +185,58 @@ describe('DualPaneFileManager', () => {
     expect(useUIStore().notifications[0]?.message).toContain('找不到压缩结果')
     expect(wrapper.find('[data-entry-path="D:/gone.zip"]').exists()).toBe(false)
     wrapper.unmount()
+  })
+
+  it.each(['escape', 'cancel', 'blur', 'change-source', 'drop'])('handles a cross-pane drag ending with %s', async ending => {
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const from = wrapper.findAll('.file-row').find(row => row.text().includes('notes.txt'))!
+      const to = wrapper.get('[data-file-pane="right"]')
+      const pointer = (type: string, x: number) => {
+        const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 8 })
+        Object.defineProperty(event, 'pointerId', { value: 1 })
+        return event
+      }
+      from.element.dispatchEvent(pointer('pointerdown', 5))
+      to.element.dispatchEvent(pointer('pointermove', 105))
+      await flushPromises()
+      expect(to.classes()).toContain('receiving')
+      if (ending === 'escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      if (ending === 'cancel') window.dispatchEvent(pointer('pointercancel', 105))
+      if (ending === 'blur') window.dispatchEvent(new Event('blur'))
+      if (ending === 'change-source') {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5' }))
+        await flushPromises()
+      }
+      to.element.dispatchEvent(pointer('pointerup', 106))
+      await flushPromises()
+      expect(to.classes()).not.toContain('receiving')
+      const copies = invoke.mock.calls.filter(([cmd]) => cmd === 'file_manager_copy')
+      if (ending === 'drop') {
+        expect(copies).toEqual([['file_manager_copy', { sources: ['C:\\left\\notes.txt'], destination: 'D:\\' }]])
+      } else expect(copies).toHaveLength(0)
+    } finally { wrapper.unmount() }
+  })
+
+  it('does not copy into the underlying folder when the target archive is read-only', async () => {
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-file-pane="right"]').trigger('pointerdown')
+      await wrapper.setProps({ archiveRequest: { id: 1, path: 'D:/read-only.rar' } })
+      await flushPromises()
+      const source = wrapper.findAll('.file-row').find(row => row.text().includes('notes.txt'))!
+      await source.trigger('pointerdown')
+      await source.trigger('click')
+      const transfer = wrapper.get('.transfer-bar button')
+      expect(transfer.text()).toContain('加入另一栏并另存')
+      await transfer.trigger('click')
+      await flushPromises()
+      expect(useUIStore().notifications[0]?.message).toContain('可编辑的 ZIP 或 ZIPX')
+      expect(invoke.mock.calls.some(([cmd]) => ['file_manager_copy', 'file_manager_move'].includes(cmd))).toBe(false)
+      expect(source.classes()).toContain('selected')
+    } finally { wrapper.unmount() }
   })
 
   it('copies the selected real path to the opposite pane and reports actual bytes', async () => {
@@ -314,6 +383,37 @@ describe('DualPaneFileManager', () => {
     expect(useUIStore().notifications[0]?.message).toBe(notice)
     wrapper.unmount()
   })
+  it('keeps all shell paths in independent tabs, reading additional packages only on focus', async () => {
+    const wrapper = mount(DualPaneFileManager, { props: {
+      archiveRequest: { id: 1, path: 'C:\\left\\photos.zip', additionalPaths: ['D:\\books.zip', 'D:\\more.zip'] },
+    } })
+    await flushPromises()
+    const pane = wrapper.get('[data-file-pane="left"]')
+    expect(pane.findAll('.pane-tabs [aria-pressed]')).toHaveLength(3)
+    expect(pane.findAll('[data-testid="pane-archive-stub"]')).toHaveLength(1)
+    await pane.get('[title="D:\\\\books.zip"]').trigger('click')
+    await flushPromises()
+    expect(pane.findAll('[data-testid="pane-archive-stub"]').filter(row => row.isVisible()).map(row => row.text())).toEqual(['D:\\books.zip返回文件夹'])
+    await pane.get('[aria-label="关闭 books.zip"]').trigger('click')
+    expect(pane.findAll('.pane-tabs [aria-pressed]')).toHaveLength(2)
+    expect(wrapper.get('[data-file-pane="right"]').text()).toContain('Target')
+    wrapper.unmount()
+  })
+
+  it('limits select-all to visible search results and keeps the other pane intact', async () => {
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.get('[data-file-pane="left"] .file-row').trigger('keydown', { key: 'f', ctrlKey: true })
+    await wrapper.get('[data-find="left"]').setValue('NOTES')
+    expect(wrapper.findAll('[data-file-pane="left"] .file-row')).toHaveLength(1)
+    await wrapper.get('[data-file-pane="left"] .file-row').trigger('keydown', { key: 'a', ctrlKey: true })
+    expect(wrapper.get('.transfer-bar b').text()).toBe('1')
+    await wrapper.get('[data-find="left"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.findAll('[data-file-pane="left"] .file-row')).toHaveLength(3)
+    expect(wrapper.get('[data-file-pane="right"]').text()).toContain('Target')
+    wrapper.unmount()
+  })
+
   it('keeps both panes and the opposite location/selection when entering and leaving an archive', async () => {
     const wrapper=mount(DualPaneFileManager); await flushPromises()
     await wrapper.get('[data-file-pane="right"] .file-row').trigger('click')

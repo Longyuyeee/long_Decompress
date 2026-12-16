@@ -33,7 +33,11 @@ import type {
 
 const zipPasswordArguments = (encoding?: ZipPasswordEncoding) => encoding === undefined ? {} : { zipPasswordEncoding: encoding }
 
+type ExtractionResult = string | { path: string; completed: number; skipped: number; bytes: number }
+
 export interface DecompressOptions {
+  nestedDepth?: number
+  recycleNested?: boolean
   readerSelection?: import('@/types/archiveReading').ReaderSelection
   comparisonSelection?: import('@/types/sourceComparison').ComparisonSelection
   librarySourceId?: string
@@ -263,6 +267,13 @@ interface WordlistValidationResult {
 
 export const useTauriCommands = () => {
   const appStore = useAppStore()
+  const extractionPath = (response: ExtractionResult) => {
+    if (!response || typeof response === 'string') return response
+    if (response.skipped) {
+      appStore.setError('外层已解压。内层完成 ' + response.completed + ' 项，另有 ' + response.skipped + ' 项未展开，请查看执行日志。')
+    }
+    return response.path
+  }
   const taskStore = useTaskStore()
 
   /**
@@ -376,9 +387,13 @@ export const useTauriCommands = () => {
       taskStore.updateTaskStatus(taskId, 'extracting')
 
       let comparisonResult: {path:string;outputBytes:number} | undefined
-      const result = options.comparisonSelection
+      const nested = !!options.nestedDepth && !options.comparisonSelection && !options.readerSelection &&
+        !options.librarySourceId && !options.zpaqRetrieval && !options.zpaqSnapshot && !options.zpaqCatalogId &&
+        !options.selectedEntries?.length && !options.fileFilter
+      const response = options.comparisonSelection
         ? (comparisonResult = await invoke<{path:string;outputBytes:number}>('comparison_retrieve', {taskId,request:{...options.comparisonSelection,...(options.zipPasswordEncoding?{zipPasswordEncoding:options.zipPasswordEncoding}:{})},output:options.outputPath,password:options.password||null})).path
-        : await invoke<string>('extract_file', {
+          : await invoke<ExtractionResult>(nested ? 'extract_nested' : 'extract_file', {
+        ...(nested ? { depth:options.nestedDepth, recycleNested:options.recycleNested === true } : {}),
         taskId,
         filePath,
         outputPath: options.outputPath,
@@ -406,6 +421,7 @@ export const useTauriCommands = () => {
           bruteforce_wordlists: appStore.settings.bruteForceWordlists
         }
       })
+      const result = extractionPath(response)
       const task = taskStore.tasks.find(item => item.id === taskId)
       if (task) {
         task.progress = 100
@@ -472,11 +488,12 @@ export const useTauriCommands = () => {
       // Revalidation may emit a fresh conflict list. Do not append it to the
       // stale choices; the backend retains staging until the user confirms.
       if (task) task.conflicts = []
-      const result = await invoke<string>('resolve_extraction_conflict', {
+      const response = await invoke<ExtractionResult>('resolve_extraction_conflict', {
         taskId,
         resolutions,
         fallbackAction: fallbackAction || null,
       })
+      const result = extractionPath(response)
       if (task) {
         task.progress = 100
         task.outputPath = result
@@ -778,6 +795,7 @@ export const useTauriCommands = () => {
       })
 
       await message(appStore.t('dialog.import_success').replace('{0}', String(imported)), { title: appStore.t('vault.import'), type: 'info' })
+      return imported
     } catch (error) {
       await message(appStore.t('dialog.import_failed').replace('{0}', extractErrorMessage(error)), { type: 'error' })
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TOOL_DESCRIPTIONS } from '@/utils/navigation'
 import LzopRecoveryDialog from '@/components/archive/LzopRecoveryDialog.vue'
 import HelpHint from '@/components/ui/HelpHint.vue'
 import ZpaqBlockDetails from '@/components/archive/ZpaqBlockDetails.vue'
@@ -534,8 +535,8 @@ onUnmounted(() => {
   <div class="integrity-view flex h-full flex-col overflow-x-hidden transition-colors duration-700">
     <!-- 顶部标题栏 -->
     <header class="integrity-header shrink-0">
-      <div>
-        <div class="flex items-center gap-2"><h1 v-if="!embedded">{{ appStore.t('integrity.title') }}</h1><HelpHint label="完整性工具说明">计算文件摘要、核对校验清单，或检查与修复压缩包。</HelpHint></div>
+      <div v-if="!embedded">
+        <div class="flex items-center gap-2"><h1>{{ appStore.t('integrity.title') }}</h1><HelpHint label="完整性工具说明">{{ TOOL_DESCRIPTIONS.FileIntegrity }}</HelpHint></div>
       </div>
             <nav class="integrity-mode-switch" aria-label="文件完整性工具">
           <button
@@ -840,7 +841,7 @@ onUnmounted(() => {
 .integrity-dropzone>i,.integrity-verify-dropzone>i { color: var(--dynamic-accent); font-size: .58rem; }
 .integrity-actions { display: flex; justify-content: flex-end; gap: .48rem; margin-top: .58rem; }
 .integrity-primary,.integrity-secondary { display: inline-flex; min-height: 2.2rem; align-items: center; justify-content: center; gap: .38rem; border-radius: .65rem; padding: 0 .8rem; font-size: .6rem; font-weight: 900; }
-.integrity-primary { background: var(--dynamic-accent); color: white; }
+.integrity-primary { background: var(--dynamic-accent); color: var(--accent-ink, white); }
 .integrity-primary:disabled { cursor: not-allowed; opacity: .42; }
 .integrity-secondary { border: 1px solid var(--border-subtle); background: var(--bg-input); color: var(--text-content); }
 .result-panel { grid-column: 1/-1; }
@@ -884,7 +885,7 @@ onUnmounted(() => {
 .archive-password { flex: 0 1 18rem; padding: 0 1rem; font-size: .78rem; outline: none; }
 .archive-password:focus, .archive-select:hover { border-color: var(--dynamic-accent); }
 .archive-primary, .archive-secondary, .archive-danger { min-height: 2.6rem; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border-radius: .8rem; padding: 0 1rem; font-size: .72rem; font-weight: 900; }
-.archive-primary { background: var(--dynamic-accent); color: white; }
+.archive-primary { background: var(--dynamic-accent); color: var(--accent-ink, white); }
 .archive-secondary { border: 1px solid var(--border-subtle); background: var(--bg-input); color: var(--text-content); }
 .archive-danger { background: color-mix(in srgb, #ef4444 78%, var(--bg-card)); color: white; }
 .archive-primary:disabled { cursor: not-allowed; opacity: .45; }

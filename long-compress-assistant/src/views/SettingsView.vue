@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Modal from '@/components/ui/Modal.vue'
+
 import { computed, ref, onMounted, inject, watch, nextTick } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { getVersion } from '@tauri-apps/api/app'
@@ -88,12 +90,16 @@ const themeColors = {
 const themeModes = APP_THEMES
 const selectTheme = (mode: typeof APP_THEMES[number]) => {
   appStore.theme = mode.value
-  if ('accent' in mode) appStore.accentColor = mode.accent
+  const neutral = mode.value === 'light' || mode.value === 'dark' || mode.value === 'auto'
+  const preset = appStore.accentColor === themeColors.azure ||
+    APP_THEMES.some(m => 'accent' in m && m.accent === appStore.accentColor)
+  if (!neutral || preset) appStore.accentColor = 'accent' in mode ? mode.accent : themeColors.azure
   appStore.saveSettingsToStorage()
 }
 
 const selectedAccentName = computed(() =>
-  Object.entries(themeColors).find(([, hex]) => hex === appStore.accentColor)?.[0] || 'custom'
+  Object.entries(themeColors).find(([, hex]) => hex === appStore.accentColor)?.[0] ||
+    (APP_THEMES.some(m => 'accent' in m && m.accent === appStore.accentColor) ? '主题色' : 'custom')
 )
 
 const contextMenuBusy = ref(false)
@@ -240,20 +246,17 @@ const removeWordlist = (index: number) => {
 
 <template>
   <div class="settings-view flex flex-col transition-colors duration-700 overflow-hidden">
-    <WorkspaceHeader :title="appStore.t('settings.title')" icon="pi pi-cog">
+    <WorkspaceHeader :title="appStore.t('settings.title')" icon="pi pi-cog" :description="appStore.t('settings.appearance.desc')">
       <button class="settings-reset-action" @click="showResetConfirm=true"><i class="pi pi-replay"/>恢复默认</button>
-      <template #navigation><nav class="module-tabs settings-tabs" aria-label="设置分类"><button v-for="section in settingsSections" :key="section.id" :data-settings-section="section.id" :class="{active:settingsSection===section.id}" :aria-pressed="settingsSection===section.id" @click="selectSettings(section.id)"><i :class="section.icon"/>{{section.label}}</button></nav></template>
-    </WorkspaceHeader>
+      </WorkspaceHeader>
 
-    <div ref="settingsScroll" class="settings-scroll flex-1 overflow-y-auto custom-scrollbar">
+    <div class="workspace-panel">
+      <nav class="module-tabs settings-tabs" aria-label="设置分类"><button v-for="section in settingsSections" :key="section.id" :data-settings-section="section.id" :class="{active:settingsSection===section.id}" :aria-pressed="settingsSection===section.id" @click="selectSettings(section.id)"><i :class="section.icon"/>{{section.label}}</button></nav>
+      <div ref="settingsScroll" class="settings-scroll flex-1 overflow-y-auto custom-scrollbar">
       <div class="settings-content">
         <!-- 外观：标签与控件对齐，窄窗口自动单列 -->
         <section v-show="settingsSection==='appearance'" data-settings-panel="appearance" class="aero-card settings-appearance">
           <div class="settings-group">
-            <div class="settings-group-heading">
-              <div class="flex items-center gap-2"><h2 class="text-base font-black text-content uppercase tracking-widest">{{ appStore.t('settings.appearance') }}</h2><HelpHint :label="appStore.t('settings.appearance')">{{ appStore.t('settings.appearance.desc') }}</HelpHint></div>
-            </div>
-            
             <div class="settings-group-body">
               <!-- 模式切换 -->
               <div class="settings-option-row settings-theme-row">
@@ -263,11 +266,10 @@ const removeWordlist = (index: number) => {
                     v-for="m in themeModes" :key="m.value"
                     :aria-pressed="appStore.theme === m.value"
                     :data-theme="m.value"
-                    :title="'accent' in m ? appStore.t(`settings.theme.desc.${m.value}`) : undefined"
+                    :title="appStore.t(`settings.theme.desc.${m.value}`)"
                     :style="{ '--preview-bg': m.preview[0], '--preview-panel': m.preview[1], '--preview-accent': m.preview[2] }"
                     @click="selectTheme(m)"
-                    class="settings-theme-card"
-                    :class="appStore.theme === m.value ? 'bg-primary text-white shadow-lg' : 'text-muted hover:bg-white/5'"
+                    class="settings-theme-card text-muted"
                   >
                     <span class="settings-theme-preview" aria-hidden="true"><span></span><span><b></b><b></b><b></b></span></span>
                     <span class="settings-theme-name"><i :class="m.icon" aria-hidden="true"></i>{{ appStore.t(`settings.theme.${m.value}`) }}<i v-if="appStore.theme === m.value" class="pi pi-check" aria-hidden="true"></i></span>
@@ -298,12 +300,12 @@ const removeWordlist = (index: number) => {
               <div class="settings-option-row settings-language border-t border-subtle">
                 <span class="text-sm font-black text-content uppercase tracking-widest">{{ appStore.t('settings.language') }}</span>
                 <div class="flex flex-wrap gap-2">
-                  <button @click="appStore.language = 'zh-CN'; appStore.saveSettingsToStorage()" 
+                  <button :aria-pressed="appStore.language === 'zh-CN'" @click="appStore.language = 'zh-CN'; appStore.saveSettingsToStorage()"
                           class="px-4 py-1.5 rounded-lg text-sm font-black transition-all border border-subtle"
-                          :class="appStore.language === 'zh-CN' ? 'bg-primary text-white border-primary' : 'bg-input text-muted'">{{ appStore.t('settings.lang.zh') }}</button>
-                  <button @click="appStore.language = 'en-US'; appStore.saveSettingsToStorage()"
+                          :class="appStore.language === 'zh-CN' ? 'border-primary' : 'bg-input text-muted'">{{ appStore.t('settings.lang.zh') }}</button>
+                  <button :aria-pressed="appStore.language === 'en-US'" @click="appStore.language = 'en-US'; appStore.saveSettingsToStorage()"
                           class="px-4 py-1.5 rounded-lg text-sm font-black transition-all border border-subtle"
-                          :class="appStore.language === 'en-US' ? 'bg-primary text-white border-primary' : 'bg-input text-muted'">{{ appStore.t('settings.lang.en') }}</button>
+                          :class="appStore.language === 'en-US' ? 'border-primary' : 'bg-input text-muted'">{{ appStore.t('settings.lang.en') }}</button>
                 </div>
               </div>
 
@@ -709,21 +711,16 @@ const removeWordlist = (index: number) => {
       </div>
     </div>
 
+    </div>
+
     <!-- 重置确认弹窗 -->
-    <transition name="pop">
-      <div v-if="showResetConfirm" class="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 backdrop-blur-xl p-4" @click.self="showResetConfirm = false">
-        <div class="modal-no-glass rounded-3xl p-10 w-full max-w-xs text-center shadow-2xl text-content">
-          <h3 class="text-sm font-black mb-2 uppercase tracking-widest">{{ appStore.t('settings.reset.title') }}</h3>
-          <p class="text-sm text-muted mb-8">{{ appStore.t('settings.reset.desc') }}</p>
-          <div class="flex flex-col gap-2">
-            <button @click="appStore.resetSettings(); showResetConfirm = false; appStore.setSuccess(appStore.t('settings.reset.success'))"
-                    class="w-full py-3 bg-red-500 text-white rounded-xl text-xs font-black">{{ appStore.t('settings.reset.confirm') }}</button>
-            <button @click="showResetConfirm = false"
-                    class="w-full py-3 bg-input text-muted rounded-xl text-xs font-bold border border-subtle hover:text-content transition-colors">{{ appStore.t('vault.confirm.cancel') }}</button>
-          </div>
-        </div>
-      </div>
-    </transition>
+    <Modal v-model:visible="showResetConfirm" :title="appStore.t('settings.reset.title')" icon="pi pi-refresh" size="sm">
+      <p class="sheet-confirm-copy">{{ appStore.t('settings.reset.desc') }}</p>
+      <template #footer>
+        <button type="button" class="sheet-cancel" @click="showResetConfirm = false">{{ appStore.t('vault.confirm.cancel') }}</button>
+        <button type="button" class="sheet-danger" @click="appStore.resetSettings(); showResetConfirm = false; appStore.setSuccess(appStore.t('settings.reset.success'))">{{ appStore.t('settings.reset.confirm') }}</button>
+      </template>
+    </Modal>
   </div>
 </template>
 

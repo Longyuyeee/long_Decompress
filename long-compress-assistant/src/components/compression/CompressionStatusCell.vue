@@ -20,6 +20,7 @@ const progress = computed(() => props.task?.progress || 0)
 <template>
   <div
     data-testid="compression-status-progress"
+    :data-status="status"
     class="compression-status-cell flex-1 min-w-0 flex items-center gap-3"
   >
     <div class="flex items-center gap-2 shrink-0">
@@ -40,6 +41,7 @@ const progress = computed(() => props.task?.progress || 0)
     >
       <div
         class="h-full bg-primary transition-all duration-300 rounded-full"
+        :class="{ 'working-progress-fill': status !== 'paused' }"
         :style="{ width: `${progress}%` }"
       ></div>
     </div>

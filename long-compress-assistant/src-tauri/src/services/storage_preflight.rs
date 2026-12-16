@@ -21,6 +21,8 @@ pub struct StorageTarget {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ResourcePreflightReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive_encrypted: Option<bool>,
     pub operation: String,
     pub output_path: String,
     pub probe_path: String,
@@ -341,6 +343,7 @@ fn evaluate_preflight(
     };
 
     ResourcePreflightReport {
+        archive_encrypted: None,
         operation: operation.to_string(),
         output_path: output_path.to_string(),
         probe_path: target.probe_path,
@@ -390,17 +393,20 @@ pub async fn preflight_operation_resources_at(
     }
 
     let mut warnings = Vec::new();
+    let mut encrypted = None;
     let (estimate, estimate_source, reliable) =
         if operation == "decompression" && estimated_output_bytes.is_none() {
             match source_paths.first() {
                 Some(source) => {
                     match archive_browser::browse_archive_cancellable_at(Path::new(source), password, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), None, snapshot).await {
-                        Ok(metadata) if metadata.total_uncompressed_size > 0 => (
-                            Some(metadata.total_uncompressed_size),
-                            "archive_metadata",
-                            true,
-                        ),
-                        Ok(_) => (None, "unknown", false),
+                        Ok(metadata) => {
+                            encrypted = Some(metadata.encrypted);
+                            if metadata.total_uncompressed_size > 0 {
+                                (Some(metadata.total_uncompressed_size), "archive_metadata", true)
+                            } else {
+                                (None, "unknown", false)
+                            }
+                        }
                         Err(error) => {
                             warnings.push(format!(
                                 "启动前无法读取归档展开体积：{error}；不会记录或回传密码。"
@@ -422,7 +428,7 @@ pub async fn preflight_operation_resources_at(
         };
 
     let target = probe_storage(Path::new(output_path));
-    Ok(evaluate_preflight(
+    let mut report = evaluate_preflight(
         operation,
         output_path,
         target,
@@ -430,7 +436,9 @@ pub async fn preflight_operation_resources_at(
         estimate_source,
         reliable,
         warnings,
-    ))
+    );
+    report.archive_encrypted = encrypted;
+    Ok(report)
 }
 
 #[cfg(test)]

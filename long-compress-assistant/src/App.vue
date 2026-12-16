@@ -324,7 +324,7 @@ onMounted(async () => {
     }
 
     if (request.action === 'context-browse-archive') {
-      appStore.openArchiveInBrowser(files[0])
+      appStore.openArchiveInBrowser(files[0], {}, files.slice(1))
       void router.push('/browser')
       return
     }

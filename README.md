@@ -14,7 +14,15 @@
 
 <a href="docs/screenshots/readme-password-vault.png"><img src="docs/screenshots/readme-vault-hero.png" width="100%" alt="Long解压密码保险箱，演示条目显示名称、遮盖后的密码、备注和使用频率"></a>
 
-压缩时可生成新密码，解压时可复用保险箱里的常用密码，也可自动收录本次成功的密码。通过分类、收藏和使用记录整理归档密码，换电脑时可以加密导出后再导入。密码匹配在本机完成。
+给加密包保存一次密码，下次可以直接找到对应的保险箱条目。压缩完成后点「保存归档密码」，已有压缩包可在解压任务里点「关联密码」。从历史详情可以回到对应条目，也能解除关联。
+
+| 你想做什么 | 可以怎么做 |
+| --- | --- |
+| 从一批常用密码里找到合适的一个 | 按目录、文件名、批次或工作流设置适用范围，手动选择优先 |
+| 清理重复密码 | 先核对重复项，选择要保留的条目，再合并 |
+| 换电脑或备份 | 加密导出，导入时先预览并选择要新增的条目。自动备份仅在本次运行期间生效 |
+
+密码匹配在本机完成。任务进度默认隐藏密码，保险箱临时显示的密码会自动遮盖。
 
 <a id="quick-start"></a>
 
@@ -32,6 +40,12 @@
 
 <a id="screenshots"></a>
 
+### 遇到缺卷、密码错误或空间不足
+
+1. 开始前，在「解压中心 → 输出选项」打开批量预览，核对目标目录、已知的空间需求和同名文件。
+2. 遇到缺卷，补齐文件并等写入完成，到右上角「事件中心」重新检查卷组。
+3. 其他失败项按原因筛选，只勾选需要处理的任务，更换本次密码或输出位置后重试。
+
 ### 从多选配置到查看结果
 
 <table>
@@ -48,6 +62,14 @@
 </table>
 
 勾选多个待处理任务，点「修改所选配置」。选择用途后核对改动摘要，再点「应用到 N 项」。需要指定算法或编码时展开「高级设置」。单条任务可以直接点行展开。压缩或解压完成后就近打开结果，复制路径等操作在「⋯」里。
+
+### 同时浏览几个压缩包
+
+在「文件浏览器」点「打开压缩包」并多选。切换标签查看不同的包，按空格预览支持的文件。要把文件加入另一栏打开的 ZIP 或 ZIPX，可直接拖过去，再核对清单并另存新包。
+
+[![星云紫境主题下的双栏文件浏览器](long-compress-assistant/design/v1.10.0/themes/screens/nebula-files.png)](long-compress-assistant/design/v1.10.0/themes/README.md)
+
+[查看九种主题](long-compress-assistant/design/v1.10.0/themes/README.md) · [查看小窗口与高缩放实景](long-compress-assistant/design/v1.10.0/secondary/actual/README.md)
 
 ### 从双栏发起压缩并定位新包
 
@@ -87,7 +109,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>🎞️ 图片、视频和 PDF 优化</h3>
-      <p>在「特殊压缩」批量处理图片、视频和 PDF。个别文件失败时，可以查看原因、更换输出目录，再单独重试。</p>
+      <p>在「特殊压缩」批量设置图片目标大小，核对视频和 PDF 的体积。失败项可按原因处理，已成功的文件无需重做。</p>
     </td>
     <td width="50%" valign="top">
       <h3>📂 一站式文件管理</h3>
@@ -162,10 +184,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.0) | 归档密码关联与备份、补卷重试、嵌套解压、双栏多标签、九种主题与动效更新 |
 | [v1.9.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.1) | 右上角事件中心、特殊压缩单项重试、双栏长列表优化 |
 | [v1.9.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.0) | 降低大目录、压缩包预览和后台监控的资源占用 |
 | [v1.8.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.8.1) | 双栏返回与定位产物，批量用途预览，紧凑的结果菜单 |
 | [v1.8.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.8.0) | 经典右键分类与修复，小窗口弹窗适配，任务列表精简 |
-| [v1.7.40](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.7.40) | 包内文件复制到 Windows 剪贴板，右键快捷操作 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

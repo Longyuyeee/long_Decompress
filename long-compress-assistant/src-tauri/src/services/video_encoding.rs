@@ -73,7 +73,10 @@ pub fn build_ffmpeg_arguments(
         OsString::from("-map"),
         OsString::from(format!("0:{}", plan.probe.primary_video.index)),
     ];
-    if let Some(audio) = plan.probe.audio_streams.first() {
+    let tracks = &plan.probe.audio_streams;
+    // Match the stream policy shown in the confirmation dialog. Keep the
+    // original probe order for the displayed track list and as a fallback.
+    if let Some(audio) = tracks.iter().find(|track| track.default).or_else(|| tracks.first()) {
         arguments.extend([
             OsString::from("-map"),
             OsString::from(format!("0:{}", audio.index)),
@@ -653,6 +656,7 @@ mod tests {
         build_video_compression_plan(
             probe,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string(),
                 preset: VideoCompressionPreset::Balanced,
                 quality: 76,
@@ -661,6 +665,36 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn maps_default_audio_by_stream_index_or_falls_back_to_first() {
+        use crate::services::video_probe::AudioStreamFacts;
+        let track = |index, default| AudioStreamFacts {
+            index,
+            default,
+            codec: Some("aac".into()),
+            channels: Some(2),
+            sample_rate: Some(48_000),
+            bit_rate: Some(128_000),
+            language: None,
+        };
+        for (flags, expected) in [
+            ([false, true], "0:7"),
+            ([false, false], "0:3"),
+            ([true, true], "0:3"),
+        ] {
+            let mut video = plan("input.mp4");
+            video.probe.audio_streams = vec![track(3, flags[0]), track(7, flags[1])];
+            video.target_audio_bit_rate = Some(128_000);
+            let args = build_ffmpeg_arguments(&video, Path::new("output.mp4")).unwrap();
+            let maps: Vec<_> = args.windows(2)
+                .filter(|pair| pair[0] == "-map")
+                .map(|pair| pair[1].to_str().unwrap())
+                .collect();
+            assert_eq!(maps.len(), 2);
+            assert_eq!(maps[1], expected);
+        }
     }
 
     #[test]
@@ -763,6 +797,42 @@ mod tests {
 
     #[tokio::test]
     #[cfg(windows)]
+    async fn configured_size_budget_runs_through_the_product_encoder() {
+        use crate::services::video_probe::probe_video_file;
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let ffmpeg = manifest.join("resources/video-engine/ffmpeg.exe");
+        let ffprobe = manifest.join("resources/video-engine/ffprobe.exe");
+        let input = manifest.join("../tests/fixtures/media/videos/h264-vfr-audio-rotation-subtitles.mp4");
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("源视频.mp4");
+        let staged = temp.path().join("预算一兆.mp4");
+        let generated = crate::utils::process::command(&ffmpeg)
+            .args(["-loglevel", "error", "-stream_loop", "15", "-i"]).arg(input)
+            .args(["-map", "0:v:0", "-map", "0:a:0", "-c", "copy"]).arg(&source)
+            .output().unwrap();
+        assert!(generated.status.success(), "{}", String::from_utf8_lossy(&generated.stderr));
+        let report = probe_video_file(&ffprobe, &source).await.unwrap();
+        let mut request = VideoCompressionPlanRequest {
+            target_mib: None, path: source.to_string_lossy().into_owned(),
+            preset: VideoCompressionPreset::Clear, quality: 94, max_width: None, max_height: None,
+        };
+        let baseline = build_video_compression_plan(report.clone(), &request).unwrap();
+        request.target_mib = Some(1);
+        let plan = build_video_compression_plan(report, &request).unwrap();
+        assert!(plan.target_video_bit_rate < baseline.target_video_bit_rate);
+        assert_eq!(plan.target_audio_bit_rate, baseline.target_audio_bit_rate);
+        let output = crate::utils::process::command(&ffmpeg)
+            .args(build_ffmpeg_arguments(&plan, &staged).unwrap()).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let result = probe_video_file(&ffprobe, &staged).await.unwrap();
+        assert_eq!(result.audio_streams.len(), 1);
+        assert!(result.duration_ms.abs_diff(plan.probe.duration_ms) < 500);
+        assert!((1..=1_048_576).contains(&result.input_bytes));
+        eprintln!("video sample: {} ms, {} bytes", result.duration_ms, result.input_bytes);
+    }
+
+    #[tokio::test]
+    #[cfg(windows)]
     async fn product_ffmpeg_encodes_a_real_special_character_path_and_emits_machine_progress() {
         use crate::services::video_probe::probe_video_file;
         use std::process::Stdio;
@@ -785,6 +855,7 @@ mod tests {
         let plan = build_video_compression_plan(
             report,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string_lossy().into_owned(),
                 preset: VideoCompressionPreset::Balanced,
                 quality: 76,
@@ -843,6 +914,7 @@ mod tests {
         let plan = build_video_compression_plan(
             report,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string_lossy().into_owned(),
                 preset: VideoCompressionPreset::Balanced,
                 quality: 76,
@@ -917,6 +989,7 @@ mod tests {
         let plan = build_video_compression_plan(
             report,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string_lossy().into_owned(),
                 preset: VideoCompressionPreset::Clear,
                 quality: 92,
@@ -980,6 +1053,7 @@ mod tests {
         let plan = build_video_compression_plan(
             report,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string_lossy().into_owned(),
                 preset: VideoCompressionPreset::Balanced,
                 quality: 76,

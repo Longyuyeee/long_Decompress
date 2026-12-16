@@ -182,12 +182,13 @@ export function copyExecutionConfig(config?: ExecutionConfigV1 | null): Executio
         mode: s.mode, quality: s.quality, resizeMode: s.resizeMode, maxWidth: s.maxWidth,
         maxHeight: s.maxHeight, outputFormat: s.outputFormat, preserveMetadata: s.preserveMetadata,
         outputDirectory: s.outputDirectory, conflictPolicy: s.conflictPolicy,
+        ...(s.targetKiB ? { targetKiB: s.targetKiB, minimumQuality: s.minimumQuality, allowShrink: s.allowShrink } : {}),
       } }
     }
     case 'video-compression': {
       const s = config.settings
       return { schemaVersion: 1, kind: config.kind, outputDirectory: config.outputDirectory,
-        settings: { preset: s.preset, quality: s.quality, maxWidth: s.maxWidth, maxHeight: s.maxHeight } }
+        settings: { preset: s.preset, quality: s.quality, maxWidth: s.maxWidth, maxHeight: s.maxHeight, ...(s.targetMiB ? { targetMiB: s.targetMiB } : {}) } }
     }
     case 'pdf-optimization': return { schemaVersion: 1, kind: config.kind,
       outputDirectory: config.outputDirectory, mode: config.mode, allowLargerOutput: config.allowLargerOutput }

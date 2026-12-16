@@ -7,6 +7,9 @@ export type ImageResizeMode = 'keep' | 'limit'
 export type ImageConflictPolicy = 'rename' | 'skip' | 'replace-if-smaller'
 
 export interface ImageCompressionSettings {
+  targetKiB?: number
+  allowShrink?: boolean
+  minimumQuality?: number
   mode: ImageCompressionMode
   quality: number
   resizeMode: ImageResizeMode
@@ -43,6 +46,7 @@ export type ImageCompressionOutcome =
     }
 
 export interface ImageCompressionRequest {
+  sizeGoal?: { bytes: number; minimumQuality: number; allowShrink: boolean }
   source: string
   destination: string
   mode: ImageCompressionMode
@@ -168,6 +172,11 @@ export const createImageCompressionRequest = (
     : null,
   preserveMetadata: settings.preserveMetadata,
   onlyIfSmaller: settings.conflictPolicy === 'replace-if-smaller',
+  ...(settings.targetKiB ? { sizeGoal: {
+    bytes: Math.round(settings.targetKiB * 1024),
+    minimumQuality: Math.min(settings.quality, settings.minimumQuality ?? 60),
+    allowShrink: settings.allowShrink === true,
+  } } : {}),
 })
 
 export const createImageTaskId = (batchId: string, itemId: string, index: number) => {

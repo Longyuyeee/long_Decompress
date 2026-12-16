@@ -1,0 +1,491 @@
+// This module is included only by the isolated desktop test build.
+import { createDefaultImageSettings, createImageCompressionRequest } from '@/utils/imageCompressionWorkspace'
+import { invoke } from '@tauri-apps/api/tauri'
+import { listen } from '@tauri-apps/api/event'
+import router from '@/router'
+import { useCompressionStore } from '@/stores/compression'
+import { useAppStore } from '@/stores/app'
+import { usePasswordStore } from '@/stores/password'
+import { useWaitingVolumes } from '@/stores/waitingVolumes'
+import { useTaskStore } from '@/stores/task'
+import { useZipEditStore } from '@/stores/zipEdit'
+import { useImageCompressionBatch } from '@/composables/useImageCompressionBatch'
+import { useTauriCommands } from '@/composables/useTauriCommands'
+import { detectArchiveGroup } from '@/utils/archiveSource'
+import { identifyArchive, linkedEntryId, linkArchive } from '@/utils/linkedArchive'
+import { activateBackup, backupFolder, backupStatus, stopBackup, writeBackup, reviewBackup } from '@/utils/vaultBackup'
+
+function check(ok, reason) { if (!ok) throw Error(reason) }
+const wait = ms => new Promise(resolve => setTimeout(resolve,ms))
+const key = () => crypto.randomUUID()
+const hash = path => invoke('calculate_checksum',{path,algorithm:'sha256'})
+function until(find, message) {
+  return new Promise((resolve,reject)=>{
+    const observer = new MutationObserver(probe)
+    const timeout=setTimeout(()=>{ observer.disconnect(); reject(Error(message)) },20000)
+    function probe() {
+      const found=find()
+      if (!found) return
+      observer.disconnect()
+      clearTimeout(timeout)
+      resolve(found)
+    }
+    observer.observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true})
+    probe()
+  })
+}
+
+export async function runChecks({dir, secret, token, selected, launchFiles, previewStress, previewRows, hash: expected}) {
+  const fixture = (...parts) => [dir,...parts].join('\\')
+  const report = async (step, fields) => {
+    const res = await fetch('/'+token, {method:'POST', body:JSON.stringify({step, ...fields})})
+    check(res.ok, 'Invalid test environment')
+    return res.json()
+  }
+  const run = async (step, body) => {
+    if (selected.length && !selected.includes(step)) return
+    try { await body(); await report(step,{ok:true}) }
+    catch (e) { await report(step,{ok:false,error:String(e).replaceAll(secret,'[sample]')}) }
+  }
+  try {
+    for(let i=0; i<35 && !window.__LONG_DECOMPRESS_DESKTOP_E2E__; i++) await wait(120)
+    const bridge = window.__LONG_DECOMPRESS_DESKTOP_E2E__
+    check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
+    await bridge.desktopBehaviorState()
+    const stage=await report('init')
+    async function checkOpenedTabs(first,expectedRight) {
+      const left='[data-file-pane="left"] '
+      const tabs=()=>[...document.querySelectorAll(left+'.pane-tabs button[aria-pressed]')]
+      const panels=()=>[...document.querySelectorAll(left+'[data-testid="archive-pane-browser"]')]
+      const showing=name=>panels().some(panel=>panel.style.display!=='none' && panel.textContent.includes(name))
+      await until(()=>tabs().length===3 && showing('内层.zip'),'Multi-open did not show first archive')
+      const rightPath=()=>document.querySelector('[data-testid="file-manager-path-input-right"]')?.value
+      const opposite=expectedRight || await until(rightPath,'Opposite pane did not open')
+      const paths=[first,'目标.zipx','内层.zip'].map(name=>fixture(name))
+      check(tabs().every((tab,index)=>tab.title===paths[index]),'Tab paths or order changed')
+      check(panels().length===1,'Inactive package tabs loaded early')
+      tabs()[1].click()
+      await until(()=>showing('说明.txt'),'Second tab did not load ZIPX contents')
+      check(panels().length===2,'Unexpected number of loaded tabs')
+      tabs()[0].click()
+      await until(()=>showing('内层.zip'),'Could not restore first package')
+      check(rightPath()===opposite,'Opposite pane changed')
+    }
+    if (stage==='explorer-open') {
+      // Let startup deliver --browse-archive. Do not navigate or seed the store.
+      await run('explorer-open',async()=>{
+        await checkOpenedTabs(launchFiles[0])
+        check(!await bridge.isWindowVisible(),'Unexpected window activation')
+      })
+      return
+    }
+    const vault = usePasswordStore()
+    await vault.checkUnlockStatus()
+    const input = fixture('资料.zip')
+    const rotatedBackup=fixture('backups','换密.json')
+    if (stage==='reopen') {
+      check(vault.isUnlocked && vault.entries.length===2,'Expected two persisted versions after restart')
+      check(!backupFolder.value,'Session backup settings survived restart')
+      const { identity }=await identifyArchive(input)
+      const previous=vault.entries.find(item=>item.password===secret)
+      check(previous && previous.name.endsWith(' · 旧版') && previous.tags.includes('本地测试') &&
+        previous.category==='Work' && !previous.favorite,'Old version missing or incorrect after restart')
+      check(vault.entries.some(row=>row.password===secret+'-v2' && row.favorite),'Current entry missing after restart')
+      check(linkedEntryId(identity)===previous.id,'Archive did not keep its older password across restart')
+      check(await invoke('verify_archive_password',{taskId:key(),filePath:input,password:previous.password,zipPasswordEncoding:null}),
+        'Previous entry no longer opens the test package')
+      const existing=await reviewBackup(rotatedBackup,token)
+      check(existing.rows.length===2 && existing.rows.every(row=>row.status==='duplicate'),'Backup changed on restart')
+      await vault.deleteEntry(previous.id)
+      check(linkedEntryId(identity)===undefined,'Stale link after deletion')
+      const preview=await reviewBackup(rotatedBackup,token)
+      const added=preview.rows.filter(row=>row.status==='new')
+      check(added.length===1,'Restore should select just the missing older version')
+      const restored=await reviewBackup(rotatedBackup,token,preview,[added[0].index])
+      await vault.fetchAllData()
+      check(restored.imported===1 && vault.entries.length===2 && vault.entries.some(row=>row.password===secret),
+        'Cross-session recovery failed')
+      check(!linkedEntryId(identity) && !JSON.stringify(localStorage).includes(secret),'Unexpected local password or link')
+      await report('reopened',{ok:true})
+      return
+    }
+    check(vault.isUnlocked && vault.entries.length===0,'Expected an empty test vault')
+    const tasks = useTaskStore()
+    await tasks.initListeners()
+    const api = useTauriCommands()
+    const options = outputPath => ({ outputPath, overwrite:false, deleteAfter:false, keepStructure:true })
+    const main = await vault.addEntry({name:'已知的测试文件',password:secret,category:'Work',tags:['本地测试'],favorite:false})
+    await run('vault',async()=>{
+      const backupPath = fixture('backups','测试.json')
+      const passphrase = key()
+      await writeBackup(backupPath, passphrase)
+      const original = await reviewBackup(backupPath, passphrase)
+      check(original.rows.length===1 && original.rows[0].status==='duplicate','Existing entry must not be reimported')
+      await activateBackup(fixture('backups'),passphrase)
+      try {
+        await vault.deleteEntry(main.id)
+        const preview = await reviewBackup(backupPath,passphrase)
+        check(preview.rows[0]?.status==='new' && vault.entries.length===0,'Preview should not import')
+        const result = await reviewBackup(backupPath,passphrase,preview,[preview.rows[0].index])
+        await vault.fetchAllData()
+        check(result.imported===1 && vault.entries.length===1 && vault.entries[0].password===secret,'Restore mismatch')
+        check(vault.entries[0].category==='Work' && vault.entries[0].tags.includes('本地测试'),'Lost metadata')
+        const again = await reviewBackup(backupPath,passphrase)
+        check(again.rows[0]?.status==='duplicate','Restore is not idempotent')
+      } finally { stopBackup() }
+    })
+    await run('protection',async()=>{
+      const keep=vault.entries[0]
+      const duplicate=await vault.addEntry({name:'待合并',password:secret,category:'Work',tags:['迁移'],favorite:true})
+      const {identity}=await identifyArchive(input)
+      linkArchive(identity,duplicate.id)
+      await activateBackup(fixture('backups'),key())
+      try {
+        // A file in place of a directory forces a real failed export, without changing any ACLs.
+        backupFolder.value=fixture('说明.txt')
+        let refused=false
+        try { await vault.deleteEntry(duplicate.id,keep.id) } catch { refused=true }
+        await vault.fetchAllData()
+        check(refused && backupStatus.value.startsWith('备份失败') && vault.entries.length===2,
+          'Delete was not stopped after backup failure')
+        check(linkedEntryId(identity)===duplicate.id,'Link moved before a successful delete')
+        backupFolder.value=fixture('backups')
+        await vault.updateEntry(keep.id,{favorite:true,tags:[...keep.tags,...duplicate.tags]})
+        await vault.deleteEntry(duplicate.id,keep.id)
+        await vault.fetchAllData()
+        const [entry]=vault.entries
+        check(vault.entries.length===1 && entry.id===keep.id && entry.favorite && entry.tags.includes('迁移'),
+          'Combined entry not preserved')
+        check(linkedEntryId(identity)===keep.id,'Link not transferred')
+      } finally { stopBackup(); linkArchive(identity) }
+    })
+    await run('identity',async()=>{
+      const filePath=fixture('工作.zip.001')
+      const original=await identifyArchive(filePath)
+      const renamed=await identifyArchive(fixture('改名','项目.zip.002'))
+      check(original.identity.split('.').length>=3 && renamed.identity===original.identity,'Multi-volume identity mismatch')
+      const entry = vault.entries[0]
+      const verified = await invoke('verify_archive_password',{taskId:key(),filePath,password:entry.password,zipPasswordEncoding:null})
+      check(verified,'Fixture association did not verify')
+      linkArchive(original.identity,entry.id)
+      check(linkedEntryId(renamed.identity)===entry.id,'Renamed set lost association')
+      check(linkedEntryId((await identifyArchive(input)).identity)===undefined,'Unrelated archive inherited a link')
+      check(!JSON.stringify(localStorage).includes(secret),'Fixture password leaked into browser storage')
+    })
+    await run('volumes',async()=>{
+      const source = fixture('补齐','工作.zip.001')
+      const group = await detectArchiveGroup(source)
+      check(group.is_split && !group.is_complete && group.missing_parts.length,'Missing volume not detected')
+      const waiting = useWaitingVolumes()
+      const settings = {outputPath:fixture('取回'),extractToSubfolder:false,recycleSourceAfterExtract:false}
+      waiting.remember(source,group,settings)
+      waiting.remember(source,group,settings)
+      check(waiting.groups.length===1,'Duplicate group')
+      const id = waiting.groups[0].key
+      check(!await waiting.check(id) && waiting.groups.length===1,'Incomplete set enqueued')
+      await report('write-part')
+      try {
+        check(!await waiting.check(id) && waiting.groups.length===1,'A changing volume was queued too early')
+      } finally { await report('complete-parts') }
+      const [ready, second] = await Promise.all([waiting.check(id),waiting.check(id)])
+      check(ready && !second && !ready.start && !waiting.groups.length, 'Requeue failed: '+waiting.groups[0]?.error)
+      const task = tasks.tasks.find(t=>t.id===ready.id)
+      check(task?.status==='pending' && task.outputPath===settings.outputPath,'Lost settings')
+      await api.decompressFile(task.sourceFiles[0],options(task.outputPath),task.id)
+      check((await hash(fixture('取回','资料.bin'))).toLowerCase()===expected,'Recovered bytes differ')
+      check(!JSON.stringify(task.logs).includes(secret),'Runtime log leaked fixture password')
+    })
+    await run('nested',async()=>{
+      const source = fixture('外层.zip')
+      const destination = fixture('嵌套')
+      const id = tasks.addTask({id:key(), type:'decompression', name:'外层.zip',
+        sourceFiles:[source],outputPath:destination,format:'zip'})
+      let conflict=false
+      try {
+        await api.decompressFile(source,{...options(destination),conflictPolicy:'ask',nestedDepth:2,recycleNested:false},id)
+      } catch (e) {
+        if (!String(e).includes('File conflict requires resolution')) throw e
+        conflict=true
+      }
+      check(conflict && tasks.tasks.find(t=>t.id===id)?.status==='pending','Expected manual conflict')
+      await api.resolveExtractionConflict(id,[],'rename')
+      const entries=await invoke('list_files',{path:destination})
+      const sub=entries.find(f=>f.is_dir)
+      check(sub && entries.filter(f=>!f.is_dir).length===2,'Missing nested directory or retained package')
+      check((await hash(sub.path+'\\资料\\资料.bin')).toLowerCase()===expected,'Nested payload mismatch')
+    })
+    await run('retained',async()=>{
+      const source=fixture('含锁定包.zip'), destination=fixture('未展开')
+      const taskId=tasks.addTask({id:key(),type:'decompression',name:'含锁定包.zip',
+        sourceFiles:[source],outputPath:destination,format:'zip'})
+      const warnings=[]
+      const unsubscribe=useAppStore().$onAction(({name,args})=>{
+        if (name==='setError') warnings.push(String(args[0]))
+      })
+      try {
+        let conflict=false
+        try {
+          await api.decompressFile(source,{...options(destination),conflictPolicy:'ask',nestedDepth:1},taskId)
+        } catch(e) {
+          if (!String(e).includes('File conflict requires resolution')) throw e
+          conflict=true
+        }
+        check(conflict,'Missing conflict before attempting locked child')
+        await api.resolveExtractionConflict(taskId,[],'rename')
+        check(warnings.some(w=>w.includes('另有 1 项未展开')),'Missing nested warning after rename')
+        const entries=await invoke('list_files',{path:destination})
+        const child=entries.find(entry=>!entry.is_dir && entry.name!=='保留.zip')
+        check(child && await hash(child.path)===await hash(fixture('保留.zip')),'Locked child was not retained intact')
+        check(tasks.tasks.find(task=>task.id===taskId)?.status==='completed','Outer extraction was incorrectly marked failed')
+      } finally { unsubscribe() }
+    })
+    await run('cancel',async()=>{
+      const source=fixture('可中止.zip'), destination=fixture('中止')
+      const id=tasks.addTask({id:key(),type:'decompression',name:'可中止.zip',
+        sourceFiles:[source],outputPath:destination,format:'zip'})
+      let cancellation
+      const stop=await listen('task-log',({payload})=>{
+        if (payload.task_id===id && payload.message.includes('继续解压第 1 层') && !cancellation) {
+          cancellation=tasks.cancelTask(id)
+        }
+      })
+      try {
+        let stopped=false
+        try { await api.decompressFile(source,{...options(destination),nestedDepth:2},id) }
+        catch(e) {
+          if (!String(e).includes('已停止嵌套解压')) throw e
+          stopped=true
+        }
+        check(stopped && await cancellation,'Cancellation did not reach nested extraction')
+        check(tasks.tasks.find(t=>t.id===id)?.status==='cancelled','Wrong task state after cancellation')
+        const entries=await invoke('list_files',{path:destination})
+        check(entries.filter(e=>!e.is_dir && e.name.endsWith('.zip')).length===8,'Published children missing after cancel')
+        check(await hash(fixture('中止','子包-7.zip'))===await hash(fixture('内层.zip')),'Unstarted child was modified')
+      } finally { stop() }
+    })
+    await run('image',async()=>{
+      const request=createImageCompressionRequest(fixture('透明.png'),fixture('交付','缩小.png'),'png',{
+        ...createDefaultImageSettings(),targetKiB:32,allowShrink:true,conflictPolicy:'rename',
+      })
+      const result=await api.compressImageFile(key(),request)
+      check(result.status==='published' && result.output.encodedBytes<=32768,'PNG exceeds target')
+      check(result.input.hasAlpha && result.output.hasAlpha,'Transparent PNG lost its alpha channel')
+      check(result.output.visibleWidth>0 && result.output.visibleWidth<=result.input.visibleWidth,'Invalid image dimensions')
+    })
+    await run('image-batch',async()=>{
+      const batch=useImageCompressionBatch()
+      const settings={...createDefaultImageSettings(),conflictPolicy:'rename',targetKiB:32,allowShrink:true,
+        outputDirectory:fixture('批量输出')}
+      const sources=Array.from({length:24},(_,i)=>{
+        const name='批量-'+i+'.png'
+        return {id:String(i),name,path:fixture(name),settings,inputFormat:'png'}
+      })
+      let cancelId, cancellation
+      const stop=await listen('task-log',({payload})=>{
+        if (payload.task_id===cancelId && payload.message.includes('解码图片') && !cancellation) {
+          // A new consumer of the same app store emulates returning to the workspace.
+          cancellation=useImageCompressionBatch().cancelImageBatch()
+        }
+      })
+      try {
+        const results=await batch.runImageBatch(sources,undefined,key(),(sourceId,id)=>{
+          if (sourceId==='1') cancelId=id
+        })
+        await cancellation
+        check(cancellation && results.length===24 && results[0].status==='published','First image was not kept')
+        check(results.slice(1).every(row=>row.status==='cancelled'),'Some queued images still ran after cancel')
+        for (const result of results) {
+          const task=tasks.tasks.find(row=>row.id===result.taskId)
+          check(task?.status===(result===results[0]?'completed':'cancelled'),'Stale image task status')
+          check(await tasks.waitForHistoryPersistence(result.taskId),'Failed to write image history')
+          if(result!==results[0]) check(!task.metrics,'Cancelled image has output metrics')
+        }
+        check(!batch.isRunning.value && batch.batchSettled.value===24,'Batch still busy after cancellation')
+      } finally { stop() }
+    })
+    await run('pdf',async()=>{
+      const source=fixture('单页.pdf'), destination=fixture('交付','整理.pdf')
+      const analyze = path => api.analyzePdfInput({path,password:null})
+      check((await analyze(source)).pageCount===1,'Unreadable source PDF')
+      await api.compressPdfFile(key(),{source,destination,mode:'lossless-organization',
+        confirmedLossyImageChanges:false,preserveMarkOfWeb:false,allowLargerOutput:true})
+      const result=await analyze(destination)
+      check(result.analysisComplete && result.pageCount===1,'Unreadable output PDF')
+    })
+    await run('pdf-guard',async()=>{
+      const source=fixture('签名栏.pdf')
+      const report=await api.analyzePdfInput({path:source,password:null})
+      check(report.hasDigitalSignature && report.signatureFieldNames.includes('Approval'),'Missed PDF signature field')
+      const options={mode:'lossless-organization',confirmedLossyImageChanges:false,preserveMarkOfWeb:false,allowLargerOutput:true}
+      let blocked=false
+      try { await api.compressPdfFile(key(),{source,destination:fixture('交付','签名栏.pdf'),...options}) }
+      catch(e) {
+        if (!/SIGN|签名/i.test(String(e))) throw e
+        blocked=true
+      }
+      check(blocked,'PDF with signature field was rewritten')
+      const destination=fixture('交付','扫描页.pdf')
+      const scan=await api.compressPdfFile(key(),{source:fixture('扫描页.pdf'),destination,...options})
+      check(scan.verified.outputFacts.pageCount===1 && scan.verified.sourceFacts.pageCount===1,'Lost image-only page')
+      check(JSON.stringify(scan.verified.sourceFacts.pageMediaBoxes)===JSON.stringify(scan.verified.outputFacts.pageMediaBoxes),
+        'Changed scanned page geometry')
+      check((await hash(destination)).toLowerCase()===scan.outputSha256.toLowerCase(),'PDF output hash mismatch')
+    })
+    await run('signed-pdf',async()=>{
+      const source=fixture('已签署.pdf')
+      const report=await api.analyzePdfInput({path:source,password:null})
+      check(report.hasDigitalSignature && report.signatureFieldNames.includes('Approval'),'Signed PDF not identified')
+      for (const mode of ['lossless-organization','compatible-image-optimization']) {
+        let blocked=false
+        try {
+          await api.compressPdfFile(key(),{source,destination:fixture('交付','已签署.pdf'),mode,
+            confirmedLossyImageChanges:true,preserveMarkOfWeb:false,allowLargerOutput:true})
+        } catch(e) {
+          if (!/SIGN|签名/i.test(String(e))) throw e
+          blocked=true
+        }
+        check(blocked,'Signed PDF should remain untouched: '+mode)
+      }
+    })
+    await run('video',async()=>{
+      const plan={path:fixture('字幕.mp4'),quality:76,preset:'balanced',maxWidth:null,maxHeight:null,targetMiB:1}
+      const report=await api.planVideoCompression(plan)
+      check(report.canEncode && report.streamChanges.length && report.requiresExplicitConfirmation,'Missing subtitle warning')
+      const request={plan,destination:fixture('交付','视频.mp4'),confirmedStreamChanges:[],preserveMarkOfWeb:false}
+      let blocked=false
+      try { await api.compressVideoFile(key(),request) } catch { blocked=true }
+      check(blocked,'Video dropped streams without confirmation')
+      const result=await api.compressVideoFile(key(),{...request,confirmedStreamChanges:report.streamChanges})
+      check(result.verified.decodedVideoFrames>0 && result.outputBytes<=1048576,'Video is invalid or exceeds budget')
+    })
+    await run('multi-audio',async()=>{
+      const plan={path:fixture('双音轨.mp4'),quality:76,preset:'balanced',maxWidth:null,maxHeight:null,targetMiB:1}
+      const report=await api.planVideoCompression(plan)
+      const dropWarning=text=>text.includes('ADDITIONAL_AUDIO_WILL_BE_DROPPED')
+      check(report.probe.audioStreams.length===2 && report.streamChanges.some(dropWarning) &&
+        report.requiresExplicitConfirmation,'Missing warning for second audio track')
+      const request={plan,destination:fixture('交付','单音轨.mp4'),preserveMarkOfWeb:false}
+      let refused=false
+      try { await api.compressVideoFile(key(),{...request,confirmedStreamChanges:report.streamChanges.filter(s=>!dropWarning(s))}) }
+      catch { refused=true }
+      check(refused,'Incomplete stream confirmation was accepted')
+      const output=await api.compressVideoFile(key(),{...request,confirmedStreamChanges:report.streamChanges})
+      const checkOutput=await api.planVideoCompression({...plan,path:request.destination})
+      check(output.verified.decodedVideoFrames>0 && checkOutput.probe.audioStreams.length===1,'Unexpected stream count after export')
+    })
+    await run('transfer',async()=>{
+      const edit=useZipEditStore()
+      const target=fixture('目标.zipx')
+      await edit.initialize()
+      const view=await api.browseArchive(input,secret,key())
+      const session=await edit.begin(target)
+      check(session,edit.openingError?.message || 'Target unavailable')
+      await edit.addFromArchive(target,{path:input,revision:view.revision,paths:['资料.bin'],directory:'',password:secret},'')
+      check(session.drafts.length===1 && !JSON.stringify(session.drafts).includes(secret),'Incorrect transfer draft')
+      session.outputPath=fixture('交付','新包.zipx')
+      session.outputMode='aes256'
+      session.outputPassword=secret
+      await edit.save(target)
+      check(!session.editing,session.error || edit.taskFor(session)?.error || 'Could not save')
+      const output=await api.browseArchive(session.outputPath,secret,key())
+      check(['资料.bin','说明.txt'].every(name=>output.entries.some(item=>item.path===name)),'Unexpected ZIPX entries')
+      await api.decompressFile(session.outputPath,{...options(fixture('恢复')),password:secret})
+      check((await hash(fixture('恢复','资料.bin'))).toLowerCase()===expected,'Transfer bytes differ')
+    })
+    await run('browser',async()=>{
+      const timings={scroll:[],png:[],txt:[],close:[]}
+      const elapsed=start=>Math.round((performance.now()-start)*10)/10
+      await report('memory',{stage:'before-browser'})
+      const position=path=>({path,history:[path],historyIndex:0,scrollTop:0,selectedPaths:[],selectionMode:false})
+      useCompressionStore().browserReturnRequest={origin:{
+        source:'left',left:position(fixture('目录')),right:position(fixture('交付')),
+      }}
+      await router.push('/browser')
+      const left='[data-file-pane="left"] '
+      const list=await until(()=>document.querySelector(left+'.file-list[data-entry-count="2048"]'),'Missing test directory')
+      const rows=()=>[...list.querySelectorAll('.file-row')]
+      const row=name=>rows().find(node=>node.dataset.path===fixture('目录',name))
+      await until(()=>row('0000.png') && row('0001.txt'),'First rows missing')
+      check(rows().length<160,'Large directory mounted every row')
+      await report('memory',{stage:'loaded'})
+      const down=performance.now()
+      list.scrollTop=list.scrollHeight
+      list.dispatchEvent(new Event('scroll'))
+      await until(()=>row('2047.txt'),'Cannot scroll to last file')
+      timings.scroll.push(elapsed(down))
+      const up=performance.now()
+      list.scrollTop=0
+      list.dispatchEvent(new Event('scroll'))
+      await until(()=>row('0000.png') && row('0001.txt'),'Cannot return to top')
+      timings.scroll.push(elapsed(up))
+      const attempts=previewStress ? 36 : 12
+      for(let i=0;i<attempts;i++) {
+        const png=i%2===0
+        const pair=Math.floor(i/2)
+        const index=(previewRows?.[pair] ?? 0)+(png?0:1)
+        const name=String(index).padStart(4,'0')+(png?'.png':'.txt')
+        if (previewRows && png) {
+          list.scrollTop=(list.scrollHeight/2048)*index
+          list.dispatchEvent(new Event('scroll'))
+          await until(()=>row(name),'Cannot reach '+name)
+          row(name).scrollIntoView({block:'center'})
+        }
+        const item=row(name)
+        check(item,'Preview lost original row')
+        const opened=performance.now()
+        item.querySelector('.file-preview-trigger').click()
+        const content=await until(()=>document.querySelector(png?'[data-testid="local-image-preview"]':'[data-testid="local-text-preview"]'),
+          'Preview did not open on attempt '+i)
+        if (png) {
+          await content.decode()
+          check(content.naturalWidth>0 && content.alt===name,'Incorrect image '+name)
+          if (previewRows) check(content.naturalWidth===960+pair && content.naturalHeight===640,'Stale image '+name)
+        } else check(content.textContent==='row-'+index,'Wrong text preview '+name)
+        timings[png?'png':'txt'].push(elapsed(opened))
+        if ((i+1)%12===0) await report('memory',{stage:'preview-'+(i+1)})
+        const closed=performance.now()
+        document.querySelector('[data-testid="local-preview-close"]').click()
+        await until(()=>!document.querySelector('[data-testid="local-file-preview"]'),'Preview did not close')
+        timings.close.push(elapsed(closed))
+        check(row(name) && rows().length<160,'Lost directory row after closing '+name)
+      }
+      const lastClose=performance.now()
+      await wait(3000)
+      await report('memory',{stage:'closed',timings})
+      if (previewStress) {
+        await wait(Math.max(0,30000-(performance.now()-lastClose)))
+        await report('memory',{stage:'closed-30s'})
+      }
+      const last=previewRows ? String(previewRows.at(-1)+1)+'.txt' : '0000.png'
+      check(rows().length<160 && row(last),'Directory lost position after preview')
+      useAppStore().openArchiveInBrowser(fixture('外层.zip'),{},[fixture('目标.zipx'),fixture('内层.zip'),fixture('外层.zip')])
+      await checkOpenedTabs('外层.zip',fixture('交付'))
+      check(!await bridge.isWindowVisible(),'Unexpected window activation')
+    })
+    await run('rotation',async()=>{
+      const { identity }=await identifyArchive(input)
+      const original=vault.entries.find(row=>row.password===secret)
+      check(original,'Missing original vault entry')
+      linkArchive(identity,original.id)
+      await activateBackup(fixture('backups'),token)
+      const change=()=>vault.updateEntry(original.id,{password:secret+'-v2',favorite:true},true)
+      await report('readonly-entry',{id:original.id})
+      let refused=false
+      try { await change() } catch { refused=true }
+      finally { await report('unlock-entry') }
+      await vault.fetchAllData()
+      check(refused && vault.entries.length===1 && vault.entries[0].password===secret &&
+        linkedEntryId(identity)===original.id,'Failed edit changed the original or left a duplicate')
+      await change()
+      const old=vault.entries.find(row=>row.password===secret)
+      check(old && old.id!==original.id && linkedEntryId(identity)===old.id,'Old package link not preserved')
+      await change()
+      await vault.fetchAllData()
+      check(vault.entries.length===2,'Unchanged password created an extra old version')
+      await writeBackup(rotatedBackup,token)
+    })
+  } catch(e) { await report('startup',{ok:false,error:String(e)}) }
+  finally {
+    try { await report('done') } finally { window.__LONG_DECOMPRESS_DESKTOP_E2E__?.requestAppExit() }
+  }
+}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { prepareCompressionRetryDraft } from '@/utils/compressionRetry'
+import ArchivePasswordLink from '@/components/passwords/ArchivePasswordLink.vue'
 import { useCompressionStore } from '@/stores/compression'
 import TaskFailureHint from '@/components/tasks/TaskFailureHint.vue'
 import { computed, ref, nextTick } from 'vue'
@@ -72,8 +73,10 @@ const savedRatio = computed(() => liveRatio.value === undefined ? undefined : 10
       compact
       v-bind="task?.archiveOutput ? { output: task.archiveOutput } : { path: resultPath, showPath: true, class: 'mb-3' }"
     >
-      <template v-if="browserOrigin" #leading>
-        <button type="button" class="browser-result-button" data-testid="compression-locate-in-browser" @click="returnToBrowser(resultPath)">
+      <template v-if="browserOrigin || task?.password || task?.compressionOptions?.password" #leading>
+        <ArchivePasswordLink v-if="task?.password || task?.compressionOptions?.password" :path="resultPath"
+          :current="task?.password || task?.compressionOptions?.password" :encoding="task?.compressionOptions?.zip_password_encoding" />
+        <button v-if="browserOrigin" type="button" class="browser-result-button" data-testid="compression-locate-in-browser" @click="returnToBrowser(resultPath)">
           <i class="pi pi-search" aria-hidden="true"></i>在双栏定位结果
         </button>
       </template>
@@ -103,7 +106,7 @@ const savedRatio = computed(() => liveRatio.value === undefined ? undefined : 10
       <i class="pi pi-align-left text-xs"></i>
       {{ appStore.t('decompress.config.logs_title') }}
     </h4>
-    <div data-testid="compression-log-viewport" class="pending-log custom-scrollbar overflow-y-auto overflow-x-hidden space-y-1.5">
+    <div tabindex="-1" data-task-log role="region" aria-label="压缩执行日志" data-testid="compression-log-viewport" class="pending-log custom-scrollbar overflow-y-auto overflow-x-hidden space-y-1.5">
       <div
         v-for="(log, index) in task?.logs || []"
         :key="`${log.timestamp}-${index}`"

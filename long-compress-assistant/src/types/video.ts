@@ -71,6 +71,7 @@ export interface VideoProbeReport {
 export type VideoCompressionPreset = 'clear' | 'balanced' | 'small'
 
 export interface VideoCompressionSettings {
+  targetMiB?: number
   preset: VideoCompressionPreset
   quality: number
   maxWidth: number | null

@@ -10,6 +10,13 @@ export const APP_NAVIGATION = [
   { name: 'Settings', path: '/settings', icon: 'pi pi-cog', label: 'nav.settings', key: ',' },
 ].map(item => ({ ...item, shortcut: `Ctrl+${item.shift ? 'Shift+' : ''}${item.key.toUpperCase()}` }))
 
+export const TOOL_DESCRIPTIONS = {
+  SourceComparison: '先看类型、大小和时间，再按需核对实际内容。支持文件夹与 Store/Deflate/Bzip2/LZMA/Zstandard/PPMd ZIP 及 ZIPX（XZ），含 AES/ZipCrypto 密码、完整数字与标准分卷；其他方法及缺卷救援继续使用原文件浏览器。',
+  Workflows: '按顺序使用上一步的实际产物；点击步骤展开配置。任一步失败或停止，后续步骤不会开始。方案只记住参数，密码在运行时填写。',
+  ArchiveLibrary: '跨包查找文件，打开查看或直接取回。',
+  FileIntegrity: '计算文件摘要、核对校验清单，或检查与修复压缩包。',
+} as const
+
 export const TOOL_NAVIGATION = [
   { name: 'SourceComparison', path: '/tools/compare', icon: 'pi pi-arrows-h', label: 'nav.compare', key: 'd', shift: true },
   { name: 'Workflows', path: '/tools/workflows', icon: 'pi pi-sitemap', label: 'nav.workflows', key: 'w', shift: true },

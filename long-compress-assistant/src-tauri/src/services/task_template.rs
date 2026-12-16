@@ -1023,7 +1023,7 @@ mod tests {
     }
 
     #[test]
-    fn zpaq_native_password_template_round_trip_without_fixed_volume_claim() {
+    fn zpaq_native_password_template_round_trip_and_numeric_volume_size() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("zpaq.longtask.json");
         let mut original = profile();
@@ -1036,10 +1036,13 @@ mod tests {
         let imported = import_template_profile(&path, &preview.content_sha256).unwrap();
         assert_eq!(imported.config.format, "zpaq");
         assert!(!imported.config.split_archive);
-        let mut invalid = preview.template;
-        invalid.compression.split_archive = true;
-        invalid.compression.split_size_mib = Some(10);
-        assert!(validate_template(&invalid).is_err());
+        // v1.5.26 added ordinary numeric slices, separate from ZPAQ journal parts.
+        let mut numeric = preview.template;
+        numeric.compression.split_archive = true;
+        numeric.compression.split_size_mib = Some(10);
+        validate_template(&numeric).unwrap();
+        numeric.compression.split_size_mib = Some(0);
+        assert!(validate_template(&numeric).is_err());
     }
 
     #[test]

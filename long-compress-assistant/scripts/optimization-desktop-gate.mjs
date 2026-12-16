@@ -93,6 +93,7 @@ export async function runOptimizationDesktopGate({ driver, bridge, waitForElemen
   await (await waitForElement('[data-testid="nav-Decompress"]')).click()
   await bridge('queueDesktopDialogSelections', [[archive]])
   await (await waitForElement('[data-testid="dropzone-file"]')).click()
+  await (await waitForElement('[data-testid="output-options"] > summary')).click()
   const subfolder = await waitForElement('[data-testid="global-subfolder"]')
   if ((await subfolder.findElements(By.css('.pi-check'))).length) await subfolder.click()
   const target = path.join(output, path.basename(files[0]))

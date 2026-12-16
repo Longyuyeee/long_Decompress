@@ -1,4 +1,5 @@
 import { computed, ref, watch } from 'vue'
+import { extractionRetryPolicy } from '@/utils/extractionRetry'
 import { defineStore } from 'pinia'
 import { useTaskStore, type TaskStatus } from './task'
 
@@ -17,6 +18,10 @@ const terminal = new Set<TaskStatus>(['completed', 'failed', 'cancelled'])
 export const useDecompressionBatchStore = defineStore('decompressionBatch', () => {
   const tasks = useTaskStore()
   const results = ref<BatchResult[]>([])
+  const requestedRetries = ref<string[]>([])
+  const retryableIds = computed(() => tasks.tasks
+    .filter(task => task.type === 'decompression' && task.status === 'failed' && !task.retryDraftId && !extractionRetryPolicy(task).blocked)
+    .map(task => task.id))
   const sequence = ref(0)
   const showingFailures = ref(false)
   const currentTasks = computed(() => new Map(tasks.tasks
@@ -60,5 +65,5 @@ export const useDecompressionBatchStore = defineStore('decompressionBatch', () =
     .filter(result => currentTasks.value.get(result.id)?.status === 'failed')
     .map(result => result.id))
   const completedResults = computed(() => results.value.filter(result => result.status === 'completed'))
-  return { results, sequence, showingFailures, begin, counts, visibleFailureIds, completedResults }
+  return { results, requestedRetries, retryableIds, sequence, showingFailures, begin, counts, visibleFailureIds, completedResults }
 })
