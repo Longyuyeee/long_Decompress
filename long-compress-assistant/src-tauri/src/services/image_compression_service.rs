@@ -27,6 +27,8 @@ pub enum ImageCompressionMode {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageCompressionRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_goal: Option<ImageSizeGoal>,
     pub source: PathBuf,
     pub destination: PathBuf,
     pub mode: ImageCompressionMode,
@@ -35,6 +37,14 @@ pub struct ImageCompressionRequest {
     pub max_dimensions: Option<ImageDimensions>,
     pub preserve_metadata: bool,
     pub only_if_smaller: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageSizeGoal {
+    pub bytes: u64,
+    pub minimum_quality: u8,
+    pub allow_shrink: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,7 +318,7 @@ where
         return Err(ImageCompressionError::LosslessJpegConversion);
     }
 
-    let target_visible = target_visible_dimensions(&input, request.max_dimensions);
+    let mut target_visible = target_visible_dimensions(&input, request.max_dimensions);
     let normalizes_orientation = request.target_format != input.format && input.orientation != 1;
     let source_metadata = read_metadata(&request.source, true)?;
 
@@ -319,22 +329,47 @@ where
         observe_stage(ImageCompressionStage::Resizing);
     }
     observe_stage(ImageCompressionStage::Encoding);
-    encode(request, &input, target_visible, &staged, &mut write_file)?;
-    let expected_metadata = apply_metadata_policy(
-        &staged,
-        &source_metadata,
-        request.preserve_metadata,
-        if normalizes_orientation {
-            1
+    let mut attempt = request.clone();
+    let mut rounds = 0;
+    let orientation = if normalizes_orientation { 1 } else { input.orientation };
+    let expected_metadata = loop {
+        check_cancelled(cancelled)?;
+        if rounds > 0 { fs::remove_file(&staged)?; }
+        encode(&attempt, &input, target_visible, &staged, &mut write_file)?;
+        let meta = apply_metadata_policy(&staged, &source_metadata, request.preserve_metadata, orientation)?;
+        let Some(goal) = request.size_goal else { break meta; };
+        let actual = fs::metadata(&staged)?.len();
+        if actual <= goal.bytes { break meta; }
+        rounds += 1;
+        if rounds > 8 {
+            return Err(ImageCompressionError::Encoder("未达到目标体积，请提高上限或降低最低画质。原图已保留。".into()));
+        }
+        let ratio = goal.bytes as f64 / actual as f64;
+        if attempt.mode == ImageCompressionMode::Lossy && attempt.quality > goal.minimum_quality {
+            let step = (f64::from(attempt.quality) * (1.0 - ratio) * 0.65).ceil().max(5.0) as u8;
+            attempt.quality = if rounds >= 4 { goal.minimum_quality }
+                else { attempt.quality.saturating_sub(step).max(goal.minimum_quality) };
+        } else if goal.allow_shrink && (target_visible.width > 1 || target_visible.height > 1) {
+            let scale = (ratio.sqrt() * 0.94).clamp(0.25, 0.94);
+            let limit = ImageDimensions {
+                width: ((target_visible.width as f64 * scale) as u32).max(1),
+                height: ((target_visible.height as f64 * scale) as u32).max(1),
+            };
+            target_visible = target_visible_dimensions(&input, Some(limit));
+            observe_stage(ImageCompressionStage::Resizing);
         } else {
-            input.orientation
-        },
-    )?;
+            return Err(ImageCompressionError::Encoder(format!(
+                "当前限制下得到 {actual} 字节，超过目标 {} 字节。请放宽尺寸或体积限制。原图已保留。", goal.bytes)));
+        }
+    };
     check_cancelled(cancelled)?;
 
     observe_stage(ImageCompressionStage::Validating);
     let output = decode_facts(&staged, false)
         .map_err(|error| ImageCompressionError::Verification(error.to_string()))?;
+    if request.size_goal.is_some_and(|goal| output.encoded_bytes > goal.bytes) {
+        return Err(ImageCompressionError::Verification("结果超过目标体积".into()));
+    }
     verify_output(
         &input,
         &output,
@@ -384,6 +419,9 @@ fn destination_extension_matches(path: &Path, format: ImageFileFormat) -> bool {
 }
 
 fn validate_request(request: &ImageCompressionRequest) -> Result<(), ImageCompressionError> {
+    if request.size_goal.is_some_and(|goal| goal.bytes == 0 || goal.minimum_quality == 0 || goal.minimum_quality > request.quality) {
+        return Err(ImageCompressionError::InvalidInput("请检查目标体积和最低画质".into()));
+    }
     if request.quality == 0 || request.quality > 100 {
         return Err(ImageCompressionError::InvalidQuality);
     }
@@ -857,6 +895,7 @@ mod tests {
             _ => ImageFileFormat::Jpeg,
         };
         ImageCompressionRequest {
+            size_goal: None,
             source,
             destination,
             mode: ImageCompressionMode::Lossy,
@@ -866,6 +905,33 @@ mod tests {
             preserve_metadata: true,
             only_if_smaller: false,
         }
+    }
+
+    #[test]
+    fn target_size_uses_real_bytes_and_does_not_publish_a_miss() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.png");
+        let image = image::RgbImage::from_fn(512, 384, |x,y| {
+            image::Rgb([(x * y) as u8, ((x ^ y) * 13) as u8, (x * 41 + y * 79) as u8])
+        });
+        image.save(&source).unwrap();
+        let original = fs::read(&source).unwrap();
+        let out = dir.path().join("small.jpg");
+        let mut req = request(source.clone(), out.clone());
+        req.size_goal = Some(ImageSizeGoal { bytes: 16 * 1024, minimum_quality: 70, allow_shrink: false });
+        let cancel = AtomicBool::new(false);
+        let error = compress_single_image(&req, &cancel).unwrap_err();
+        assert!(error.to_string().contains("目标"), "{error}");
+        assert!(!out.exists());
+        req.size_goal.as_mut().unwrap().allow_shrink = true;
+        let ImageCompressionOutcome::Published { input, output } = compress_single_image(&req, &cancel).unwrap() else {
+            panic!("missing output");
+        };
+        assert!(output.visible_width < input.visible_width);
+        assert_eq!(output.encoded_bytes, fs::metadata(&out).unwrap().len());
+        assert!(output.encoded_bytes <= 16 * 1024);
+        assert_eq!(fs::read(source).unwrap(), original);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
     #[test]

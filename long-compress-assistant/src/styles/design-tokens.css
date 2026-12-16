@@ -27,48 +27,64 @@
   --shadow-elevated: 0 20px 40px rgba(15, 23, 42, 0.1);
 }
 
-/* 1. Dark - 深海军蓝基调 (Production Slate) */
+/* The neutral palettes share the same surface hierarchy. */
 .dark {
-  --bg-main: #0b0e14;
-  --bg-card: #151922;
-  --bg-input: #1a1f2b;
-  --bg-modal: #191d28;
-  --border-subtle: rgba(100, 116, 139, 0.15);
-  --text-base: #f8fafc;
-  --text-secondary: #e2e8f0;  /* 新增：略暗的白色 */
-  --text-muted: #cbd5e1;      /* 提升：从 #94a3b8 提亮 */
-  --text-dim: #94a3b8;        /* 提升：从 #475569 提亮 */
-  --shadow-base: 0 20px 50px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.02);
-  --shadow-elevated: 0 25px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.03);
+  --bg-main: #101623;
+  --bg-card: #1a2334;
+  --bg-input: #1e2a3d;
+  --bg-modal: #1a2334;
+  --border-subtle: #303d53;
+  --text-base: #f0f4ff;
+  --text-secondary: #c8d5eb;
+  --text-muted: #9dafca;
+  --text-dim: #8b9ebd;
+  --shadow-base: 0 7px 28px #02081725;
+  --shadow-elevated: 0 14px 36px #02081740;
+  --work-chrome: #151d2d;
+  --work-divider: #28354a;
+  --work-backdrop: radial-gradient(ellipse at 68% -40%, #38477594, transparent 57%),
+                   radial-gradient(ellipse at 108% 3%, #12565548, transparent 42%);
+  --work-second: #79adff;
+  --work-success: #5bdbab;
+  --work-warning: #ffc06c;
+  --work-danger: #ff909b;
+  --work-violet: #b7a4ff;
 }
 
-/* 2. Light - 锐利灰白对比 (Sharp Contrast) */
 .light {
-  --bg-main: #ffffff;
-  --bg-card: #f8fafc;
-  --bg-input: #f1f5f9;
-  --bg-modal: #ffffff;
-  --border-subtle: rgba(15, 23, 42, 0.10);
-  --text-base: #0f172a;
-  --text-secondary: #1e293b;  /* 新增：深灰色 */
-  --text-muted: #475569;      /* 提升：对比度更高 */
-  --text-dim: #64748b;        /* 提升：从 #94a3b8 加深 */
-  --shadow-base: 0 10px 30px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.04);
-  --shadow-elevated: 0 20px 40px rgba(15, 23, 42, 0.1), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  --bg-main: #f0f5fb;
+  --bg-card: #fff;
+  --bg-input: #f6f9fd;
+  --bg-modal: #fff;
+  --border-subtle: #dfe7f1;
+  --text-base: #14253f;
+  --text-secondary: #344760;
+  --text-muted: #60718b;
+  --text-dim: #71839b;
+  --shadow-base: 0 7px 24px #27456d08, 0 2px 5px #27456d04;
+  --shadow-elevated: 0 12px 32px #27456d18;
+  --work-chrome: #fbfdff;
+  --work-divider: #ecf0f6;
+  --work-backdrop: radial-gradient(ellipse at 78% -32%, #b6dcfd66, transparent 59%);
+  --work-second: #00b3dd;
+  --work-success: #008365;
+  --work-warning: #ae640f;
+  --work-danger: #c54253;
+  --work-violet: #7a61c9;
 }
 
 /* 3. Cyberpunk (赛博霓虹 - 粉蓝基调) */
 .mode-cyberpunk {
-  --bg-main: #0d0221; /* 深靛紫 */
-  --bg-card: rgba(36, 11, 54, 0.6);
-  --bg-input: #1a0836;
-  --bg-modal: #1a0836;
-  --border-subtle: rgba(255, 0, 255, 0.15); /* 霓虹边框 */
-  --text-base: #00f2ff; /* 荧光青 */
-  --text-secondary: #7dd3fc; /* 新增：浅蓝 */
-  --text-muted: #fbbf24; /* 提升：改为金色，对比度更高 */
-  --text-dim: #c084fc; /* 提升：浅紫，更亮 */
-  --shadow-base: 0 0 30px rgba(0, 242, 255, 0.15);
+  --bg-main: #100920;
+  --bg-card: #1d1432;
+  --bg-input: #170e2b;
+  --bg-modal: #23163c;
+  --border-subtle: #493263;
+  --text-base: #f4f3ff;
+  --text-secondary: #d4e4ff;
+  --text-muted: #b9b1d5;
+  --text-dim: #aa9bc8;
+  --shadow-base: 0 8px 25px #11051e42;
 }
 
 /* 4. Twilight (暮色极光) */
@@ -77,25 +93,25 @@
   --bg-card: #24273a;
   --bg-input: #181926;
   --bg-modal: #24273a;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --text-base: #cad3f5;
+  --border-subtle: #40455e;
+  --text-base: #e6eaff;
   --text-secondary: #b8c0e0;  /* 新增 */
-  --text-muted: #a5adcb;      /* 提升：更亮 */
-  --text-dim: #8087a2;        /* 提升：从 #5b6078 提亮 */
+  --text-muted: #b0b9d7;
+  --text-dim: #a3aacb;
   --shadow-base: 0 15px 40px rgba(0,0,0,0.3);
 }
 
-/* 5. Sepia (纸质护眼 - 名字纠正为 Eye-Care) */
+/* 5. Sepia (纸质护眼) */
 .mode-sepia {
   --bg-main: #f4ecd8;
   --bg-card: #fdf6e3;
   --bg-input: #eee8d5;
-  --bg-modal: #fdf6e3;
-  --border-subtle: rgba(181, 137, 0, 0.12);
-  --text-base: #073642;       /* 提升：更深的蓝灰 */
-  --text-secondary: #586e75;  /* 新增 */
-  --text-muted: #657b83;      /* 提升：从 #839496 加深 */
-  --text-dim: #93a1a1;        /* 保持不变 */
+  --bg-modal: #fffaeb;
+  --border-subtle: #ddcfb1;
+  --text-base: #402e20;
+  --text-secondary: #554534;
+  --text-muted: #715f48;
+  --text-dim: #837055;
   --shadow-base: 0 8px 20px rgba(0,0,0,0.05);
 }
 

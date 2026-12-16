@@ -1,0 +1,207 @@
+/* Secondary surfaces live in body portals as well as inside the routed page. */
+:root {
+  --panel-radius: var(--frame-radius, 16px);
+  --field-radius: var(--control-radius, 10px);
+  --symbol-radius: var(--tile-radius, 9px);
+  --sheet-edge: color-mix(in srgb, var(--dynamic-accent) 21%, var(--border-subtle));
+  --sheet-accent: color-mix(in srgb, var(--dynamic-accent) 10%, var(--bg-card));
+  --sheet-shadow: var(--surface-edge, inset 0 1px transparent), 0 16px 48px #060d2129;
+  --sheet-small: clamp(12px, .8125rem, 17px);
+  --sheet-text: clamp(14px, .9375rem, 20px);
+  --sheet-x: 22px;
+  --sheet-y: 16px;
+}
+.dialog-backdrop { background: rgb(6 12 26 / 42%); }
+.dialog-overlay .app-dialog {
+  isolation: isolate;
+  border-radius: var(--panel-radius);
+  box-shadow: var(--surface-edge, inset 0 1px transparent), 0 12px 32px #01071638;
+  color: var(--text-base);
+  font-size: var(--sheet-text);
+  text-align: start;
+}
+.dialog-header, .dialog-footer { min-width: 0; padding: var(--sheet-y) var(--sheet-x); }
+.dialog-header { position: relative; isolation: isolate; border-bottom: 1px solid var(--border-subtle); }
+.dialog-heading, .dialog-title-copy { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.dialog-title-copy { gap: 8px; }
+.dialog-close + .dialog-header .dialog-heading { padding-inline-end: 34px; }
+.dialog-title-copy h3 {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  margin: 0; min-width: 0; font-weight: 700; font-size: clamp(18px, 1.18rem, 25px); line-height: 1.3; overflow-wrap: anywhere;
+}
+.dialog-header p { font-size: var(--sheet-small); line-height: 1.45; overflow-wrap: anywhere; }
+.dialog-heading .dialog-icon {
+  width: 40px; height: 40px; flex: none; border-radius: var(--symbol-radius);
+  background: var(--sheet-accent); color: var(--dynamic-accent); font-size: 19px;
+}
+.dialog-header::before {
+  content: ""; position: absolute; inset: 0 4% 0 auto; width: min(49%, 420px);
+  background: var(--frame-art) center bottom / contain no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 63%, transparent);
+  z-index: -1; opacity: .5; pointer-events: none;
+}
+.dialog-header:has(p)::before, .app-dialog[data-size="xs"] .dialog-header::before { opacity: .17; }
+.dialog-close {
+  width: 32px; height: 32px; top: calc(var(--sheet-y) + 4px); right: calc(var(--sheet-x) - 7px);
+  display: grid; place-items: center; color: var(--text-muted); transition: color 150ms, background-color 150ms;
+}
+.dialog-close i { font-size: 15px; }
+.dialog-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--sheet-y) + 3px) var(--sheet-x);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin; scrollbar-color: var(--sheet-edge) transparent;
+  scroll-padding-block: 10px; font-weight: 500;
+}
+.dialog-footer { border-top: 1px solid var(--border-subtle); }
+.dialog-actions {
+  min-width: 0; flex-wrap: wrap; gap: 10px;
+  font-size: var(--sheet-small);
+}
+.dialog-actions > * { min-width: 0; max-width: 100%; }
+.dialog-actions > button {
+  min-height: 36px; height: auto; max-width: 100%; padding: 9px 18px;
+  overflow-wrap: anywhere; white-space: normal; line-height: 1.35;
+  font-size: var(--sheet-small); font-weight: 650;
+  border-radius: var(--field-radius);
+}
+.app-dialog .dialog-body :where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea) {
+  min-width: 0; max-width: 100%; border-radius: var(--field-radius);
+}
+.app-dialog :where(input[type=checkbox],input[type=radio],input[type=range]) { accent-color: var(--dynamic-accent); }
+.app-dialog :where(button:not(.dialog-close,.help-trigger),summary) { overflow-wrap: anywhere; max-width: 100%; }
+.app-dialog :where(button,input,select,textarea,summary):focus-visible { outline: 2px solid var(--dynamic-accent); outline-offset: 2px; }
+.app-dialog .dialog-body :where(button,input,select,textarea,summary) { scroll-margin-block: 6px; }
+.app-dialog .dialog-body .help-trigger { flex: none; }
+.app-dialog :where(.rounded-xl,.rounded-2xl):not(.dialog-icon) { border-radius: var(--field-radius); }
+
+.app-dialog .dialog-footer:has(.dialog-actions:empty) { display: none; }
+.app-dialog .dialog-body .update-progress {
+  padding: 14px 16px; border-radius: var(--field-radius); border-color: var(--sheet-edge);
+  background: var(--sheet-accent); font-size: var(--sheet-small);
+}
+.app-dialog .update-progress-heading { flex-wrap: wrap; gap: 6px; }
+.app-dialog .update-progress-heading :is(strong,span) { font-size: var(--sheet-text); line-height: 1.4; }
+.app-dialog .update-progress :is(.update-progress-bytes,p) { font-size: var(--sheet-small); line-height: 1.45; }
+.app-dialog .update-progress :is(.update-progress-bytes, strong) { font-variant-numeric: tabular-nums; }
+@media (max-height: 395px) {
+  .dialog-body:has(> .archive-open-dialog) { padding-block: 6px; }
+  .dialog-footer:has(.remember-choice) { padding-block: 5px; }
+}
+
+/* Compact commands and file properties share the same focus and danger states. */
+.sheet-confirm-copy { font-size: var(--sheet-text); line-height: 1.6; color: var(--text-muted); overflow-wrap: anywhere; }
+.sheet-cancel, .sheet-input { border: 1px solid var(--border-subtle); background: var(--bg-input); color: var(--text-content); }
+.sheet-input { width: 100%; padding: 9px 12px; }
+.sheet-primary { background: var(--dynamic-accent); color: var(--accent-ink, white); }
+.sheet-danger { background: #b82840; color: #fff; }
+.sheet-cancel:hover { background: var(--sheet-accent); border-color: var(--sheet-edge); }
+:is(.sheet-primary, .sheet-danger):hover:enabled { filter: brightness(1.07); }
+.app-dialog .properties-dialog dl { margin: 0; }
+.app-dialog .properties-dialog dl div { grid-template-columns: minmax(70px, 22%) minmax(0,1fr); padding-block: 9px; font-size: var(--sheet-small); }
+.app-dialog .profile-save button { width: clamp(36px, 2.5rem, 48px); height: clamp(36px, 2.5rem, 48px); font-size: clamp(18px, 1.25rem, 26px); }
+.app-dialog .profile-save :where(label,p) { letter-spacing: normal; font-size: var(--sheet-small); }
+.app-dialog .profile-save :is(textarea,input) { height: auto; padding: 9px 12px; font-size: var(--sheet-text); }
+.app-dialog .profile-save .ring-2 { --tw-ring-color: var(--dynamic-accent); background: var(--sheet-accent); }
+.app-dialog .dialog-body:has(.conflict-container) { padding-block: min(2.1vh, 16px); }
+.dialog-overlay .app-dialog:has(.conflict-container) .dialog-footer { padding-top: 8px; border: 0; }
+.dialog-overlay .app-dialog:has(.conflict-container) .dialog-body { padding-bottom: 0; }
+
+/* One visual language for menus, select lists, hints and notifications. */
+html body :is(.help-panel,.overflow-tooltip-popover,.location-menu,.options-panel,.result-menu,
+  .select-menu,.archive-context-menu,.file-context,.event-popover,.toast-item) {
+  border-radius: var(--panel-radius);
+  border-color: var(--sheet-edge);
+  box-shadow: var(--sheet-shadow);
+  color: var(--text-base);
+  background-color: var(--bg-modal);
+  font-size: var(--sheet-small);
+  line-height: 1.5; overflow-wrap: anywhere;
+}
+html body :is(.help-panel,.location-menu,.result-menu,.select-menu,.options-panel,.file-context,.archive-context-menu) {
+  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sheet-edge) transparent;
+}
+html body :is(.options-panel, .location-menu, .result-menu, .select-menu, .archive-context-menu, .file-context) :is(button,[role=option]) {
+  min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  border-radius: var(--field-radius);
+}
+html body :is(.select-menu,.location-menu,.file-context,.archive-context-menu,.result-menu) :is(button,[role=option]):is(:hover,:focus-visible):not(:disabled) {
+  color: var(--dynamic-accent); background: var(--sheet-accent);
+}
+html body :is(.location-menu,.select-menu,.options-panel,.result-menu) i.pi { flex-shrink: 0; }
+html body .help-panel { width: clamp(280px, 19rem, 440px); padding: 13px 16px; }
+html body .help-trigger { width: clamp(16px, 1rem, 24px); height: clamp(16px, 1rem, 24px); font-size: clamp(11px, .68rem, 16px); }
+html body .toast-item { padding: 14px 16px 14px 20px; }
+html body .toast-item > div:nth-child(2) { border-radius: var(--symbol-radius); flex: none; }
+html body .toast-stack { max-width: calc(100vw - 24px); }
+
+/* The motifs reuse the workspace artwork without animating large surfaces. */
+.dark .dialog-icon { box-shadow: 0 0 15px #62e8d520; }
+.mode-cyberpunk .dialog-icon { clip-path: polygon(0 0,74% 0,100% 24%,100% 100%,0 100%); box-shadow: inset 2px 0 currentColor; }
+.mode-cyberpunk .dialog-header { box-shadow: inset 0 2px var(--dynamic-accent); }
+.mode-cyberpunk .dialog-footer { box-shadow: inset 0 -1px #ec7dc9; }
+.mode-twilight .dialog-header { background: linear-gradient(100deg,#655fa426,#77dacc0c); }
+.mode-twilight .dialog-actions > button { border-radius: 30px; }
+.mode-sepia .dialog-header { border-bottom-style: dashed; }
+.mode-sepia .dialog-title-copy h3 { font-family: "STZhongsong","Noto Serif SC",SimSun,serif; }
+.mode-sepia .dialog-header::after {
+  content: ""; position: absolute; left: 8px; top: 0; width: 8px; height: 16px; background: #b75337;
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 76%,0 100%); pointer-events: none;
+}
+.mode-glacier .dialog-icon { background: linear-gradient(120deg,#f6fcff 45%,#d3edf7 45% 70%,#e6f6fa 70%); box-shadow: inset 0 1px white,0 2px 5px #08598c13; }
+.mode-forest .dialog-icon { background-image: linear-gradient(135deg,#b6db7420,transparent 62%); }
+.mode-nebula .dialog-icon { box-shadow: inset 0 0 0 1px #c89be638,0 0 16px #b969fb16; }
+.mode-nebula .dialog-header { background: linear-gradient(110deg,#8b75fa20,transparent 43%,#f996d614); }
+.mode-obsidian .dialog-header { background: linear-gradient(110deg,#ffe1ad10,transparent 40%,#fff4c515 75%,transparent); }
+.mode-obsidian .dialog-icon { box-shadow: inset 0 0 0 1px #e3bd6b40; }
+@media (max-height: 650px), (max-width: 860px) {
+  :root { --sheet-x: 16px; --sheet-y: 10px; }
+  html .dialog-overlay .app-dialog { max-height: calc(100dvh - 2 * var(--dialog-gutter)); }
+  .dialog-heading .dialog-icon { width: 34px; height: 34px; font-size: 17px; }
+  .dialog-close { top: calc(var(--sheet-y) + 1px); }
+  .dialog-actions { gap: 7px; }
+  .dialog-actions > button { padding: 7px 13px; }
+  .dialog-header::before { opacity: .28; }
+}
+@media (max-height: 430px), (max-width: 480px) {
+  :root { --sheet-x: 12px; --sheet-y: 7px; }
+  .dialog-heading .dialog-icon { display: none; }
+  .mode-sepia .dialog-header::after { display: none; }
+  .dialog-close { top: 4px; }
+  .dialog-title-copy h3 { font-size: 18px; }
+  .dialog-header::before { display: none; }
+  .dialog-actions > button { padding: 6px 10px; min-height: 32px; font-size: clamp(12px,.8125rem,15px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Keyboard, pointer and press feedback never move the hit target. */
+  html:not(.reduce-motion) :is(.open-choice,.conflict-actions button) > i {
+    transition: transform 175ms var(--workspace-ease), color 140ms, background-color 150ms;
+  }
+  html:not(.reduce-motion) :is(.open-choice,.conflict-actions button):enabled:is(:hover,:focus-visible) > i:last-child {
+    transform: translateX(3px);
+    color: var(--dynamic-accent);
+  }
+  html:not(.reduce-motion) .open-choice:enabled:is(:hover,:focus-visible) > i:first-child {
+    background: var(--dynamic-accent);
+    color: var(--accent-ink, white);
+  }
+  html:not(.reduce-motion) :is(.options-panel,.location-menu,.result-menu,.select-menu,.file-context,.archive-context-menu) button {
+    transition: color 145ms, background-color 145ms;
+  }
+  html:not(.reduce-motion) .dialog-actions > button {
+    transition: transform 150ms var(--workspace-ease),background-color 150ms,border-color 150ms;
+  }
+  html:not(.reduce-motion) .dialog-actions > button:active:not(:disabled) { transform: scale(.98); }
+  html:not(.reduce-motion) :is(.help-panel,.location-menu,.file-context,.archive-context-menu) {
+    animation: secondary-reveal 165ms var(--workspace-ease);
+  }
+}
+.reduce-motion .dialog-overlay .app-dialog { transform: none !important; }
+@keyframes secondary-reveal { from { opacity: 0; translate: 0 -3px; } }
+.high-contrast .dialog-header::before, .high-contrast .dialog-header::after { display: none; }
+@media (forced-colors:active), (prefers-contrast:more) {
+  .dialog-header::before,.dialog-header::after { display: none; }
+}

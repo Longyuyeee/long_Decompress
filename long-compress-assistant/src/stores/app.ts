@@ -91,6 +91,7 @@ export const useAppStore = defineStore('app', () => {
   const pendingContextActions = ref<PendingContextAction[]>([])
   const pendingArchiveOpenFiles = ref<string[]>([])
   const settingsLoaded = ref(false)
+  const additionalArchivePaths = ref<string[]>([])
   const pendingArchiveBrowserPath = ref('')
   const pendingArchiveBrowserOptions = ref<ArchiveReadOptions>({})
   const pendingArchiveDiagnosis = ref<ArchiveDiagnosisRequest | null>(null)
@@ -385,7 +386,21 @@ export const useAppStore = defineStore('app', () => {
     clearError: () => { error.value = null; if (errorTimer) clearTimeout(errorTimer) },
     enqueueContextAction: (action: PendingContextAction) => pendingContextActions.value.push(action),
     takeContextActions: () => pendingContextActions.value.splice(0),
-    openArchiveInBrowser: (path: string, options: ArchiveReadOptions = {}) => { pendingArchiveBrowserOptions.value = { ...options }; pendingArchiveBrowserPath.value = path },
+    openArchiveInBrowser: (path: string, options: ArchiveReadOptions = {}, additional: string[] = []) => {
+      // Explorer may dispatch a selection in several batches before the lazy
+      // browser route mounts. An entry focus or password belongs only to its source.
+      const first = pendingArchiveBrowserPath.value
+      if (first && path && !Object.keys(pendingArchiveBrowserOptions.value).length && !Object.keys(options).length) {
+        additionalArchivePaths.value = uniqueContextPaths([
+          first, ...additionalArchivePaths.value, path, ...additional,
+        ]).slice(1)
+        return
+      }
+      additionalArchivePaths.value = [...additional]
+      pendingArchiveBrowserOptions.value = { ...options }
+      pendingArchiveBrowserPath.value = path
+    },
+    takeAdditionalArchivePaths: () => additionalArchivePaths.value.splice(0),
     takeArchiveBrowserOptions: () => { const options = pendingArchiveBrowserOptions.value; pendingArchiveBrowserOptions.value = {}; return options },
     enqueueExplorerChecksums: (request: ExplorerChecksumRequest) => {
       const previous = pendingExplorerChecksums.value.at(-1)
@@ -396,6 +411,7 @@ export const useAppStore = defineStore('app', () => {
     takeArchiveBrowserPath: () => {
       const path = pendingArchiveBrowserPath.value
       pendingArchiveBrowserPath.value = ''
+      additionalArchivePaths.value = []
       pendingArchiveBrowserOptions.value = {}
       return path
     },

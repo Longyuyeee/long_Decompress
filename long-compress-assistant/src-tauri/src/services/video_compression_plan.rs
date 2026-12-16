@@ -19,6 +19,8 @@ pub enum VideoCompressionPreset {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoCompressionPlanRequest {
+    #[serde(default, rename = "targetMiB")]
+    pub target_mib: Option<u32>,
     pub path: String,
     pub preset: VideoCompressionPreset,
     #[serde(default = "default_video_quality")]
@@ -73,6 +75,8 @@ pub struct VideoCompressionPlan {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum VideoCompressionPlanError {
+    #[error("目标体积不足以容纳音轨和视频，请提高上限或缩短时长。")]
+    InsufficientBudget,
     #[error("VIDEO_PLAN_MAX_RESOLUTION_PAIR_REQUIRED")]
     MaxResolutionPairRequired,
     #[error("VIDEO_PLAN_MAX_RESOLUTION_INVALID: width and height must each be at least 2 pixels")]
@@ -188,6 +192,29 @@ fn estimate_bytes(duration_ms: u64, total_bit_rate: u64) -> VideoSizeEstimate {
     }
 }
 
+fn budget_video_rate(
+    nominal: u64, duration_ms: u64, audio: Option<u64>, target_mib: Option<u32>,
+) -> Result<u64, VideoCompressionPlanError> {
+    let Some(mib) = target_mib else { return Ok(nominal); };
+    if duration_ms == 0 { return Err(VideoCompressionPlanError::InsufficientBudget); }
+    // Reserve 3% for MP4 muxing and rate-control drift. Only the primary AAC track is encoded.
+    let bytes = u128::from(mib) * 1_048_576;
+    let total = (bytes * 8_000 * 97 / 100 / u128::from(duration_ms)).min(u128::from(u64::MAX)) as u64;
+    let available = total.saturating_sub(audio.unwrap_or(0));
+    if available < 100_000 { return Err(VideoCompressionPlanError::InsufficientBudget); }
+    Ok(nominal.min(available))
+}
+
+#[test]
+fn target_budget_accounts_for_audio_duration_and_overhead_without_increasing_rate() {
+    assert_eq!(budget_video_rate(9_000_000, 8_000, None, Some(1)).unwrap(), 1_017_118);
+    assert_eq!(budget_video_rate(9_000_000, 8_000, Some(128_000), Some(1)).unwrap(), 889_118);
+    assert_eq!(budget_video_rate(500_000, 8_000, None, Some(1)).unwrap(), 500_000);
+    assert_eq!(budget_video_rate(500_000, 0, None, None).unwrap(), 500_000);
+    assert!(budget_video_rate(1_000_000, 120_000, Some(128_000), Some(1)).is_err());
+    assert!(budget_video_rate(1_000_000, 0, None, Some(1)).is_err());
+}
+
 pub fn build_video_compression_plan(
     probe: VideoProbeReport,
     request: &VideoCompressionPlanRequest,
@@ -218,6 +245,7 @@ pub fn build_video_compression_plan(
     let target_video_bit_rate = (raw_video_bit_rate.round() as u64)
         .clamp(preset.minimum_video_bit_rate, preset.maximum_video_bit_rate);
     let target_audio_bit_rate = (!probe.audio_streams.is_empty()).then_some(preset.audio_bit_rate);
+    let target_video_bit_rate = budget_video_rate(target_video_bit_rate, probe.duration_ms, target_audio_bit_rate, request.target_mib)?;
     let total_bit_rate = target_video_bit_rate.saturating_add(target_audio_bit_rate.unwrap_or(0));
 
     let mut stream_changes = vec![
@@ -288,6 +316,7 @@ mod tests {
 
     fn request(path: &Path, preset: VideoCompressionPreset) -> VideoCompressionPlanRequest {
         VideoCompressionPlanRequest {
+            target_mib: None,
             path: path.display().to_string(),
             preset,
             quality: 76,
@@ -344,6 +373,7 @@ mod tests {
         let plan = build_video_compression_plan(
             probe,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: "4k.mp4".to_string(),
                 preset: VideoCompressionPreset::Balanced,
                 quality: 76,
@@ -363,6 +393,7 @@ mod tests {
         let partial = build_video_compression_plan(
             probe.clone(),
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: "video.mp4".to_string(),
                 preset: VideoCompressionPreset::Clear,
                 quality: 92,
@@ -377,6 +408,7 @@ mod tests {
         let oversized = build_video_compression_plan(
             probe,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: "video.mp4".to_string(),
                 preset: VideoCompressionPreset::Clear,
                 quality: 92,

@@ -69,6 +69,7 @@ export async function runInstalledNumericZipGate({ driver, fixtureRoot, evidence
   await driver.wait(async () => (await driver.findElements(By.css('[data-testid="task-row"]')))
     .reduce(async (found, row) => (await found) || (await row.getText()).includes(archiveName), Promise.resolve(false)), 15_000)
   // Empty queues do not render queue-level controls; import before locating them.
+  await (await waitForElement('[data-testid="output-options"] > summary')).click()
   const recycle = await waitForElement('[data-testid="global-recycle-source-switch"]')
   if (await recycle.getAttribute('aria-checked') === 'true') await recycle.click()
   await start()

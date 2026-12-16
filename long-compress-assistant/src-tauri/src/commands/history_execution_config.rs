@@ -177,6 +177,21 @@ pub(super) fn sanitize(value: Value, task_type: &str, workload: &str) -> Option<
     };
     if !settings_fields.is_empty() {
         let mut settings = project(value.get("settings")?, settings_fields)?;
+        if kind == "video-compression" {
+            if let Some(size) = value.get("settings")?.get("targetMiB").and_then(Value::as_u64).filter(|n| (1..=1048576).contains(n)) {
+                settings.insert("targetMiB".into(), size.into());
+            }
+        }
+        if kind == "image-compression" {
+            let image = value.get("settings")?;
+            if let Some(kib) = image.get("targetKiB").and_then(Value::as_u64).filter(|n| *n > 0 && *n <= 524288) {
+                settings.insert("targetKiB".into(), kib.into());
+                if let Some(quality) = image.get("minimumQuality").and_then(Value::as_u64).filter(|n| (1..=100).contains(n)) {
+                    settings.insert("minimumQuality".into(), quality.into());
+                }
+                settings.insert("allowShrink".into(), image.get("allowShrink").and_then(Value::as_bool).unwrap_or(false).into());
+            }
+        }
         if kind == "archive-compression" {
             if let Some(filter)=value.get("settings")?.get("sevenZipFilter") {
                 crate::services::seven_zip_method::SevenZipFilter::from_setting(filter.as_str()?)?;

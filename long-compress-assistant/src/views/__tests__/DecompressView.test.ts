@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import DecompressView from '../DecompressView.vue'
 import { useAppStore } from '@/stores/app'
+import { useWaitingVolumes } from '@/stores/waitingVolumes'
 import { useTaskStore } from '@/stores/task'
 import { useDecompressionBatchStore } from '@/stores/decompressionBatch'
 
@@ -53,6 +54,25 @@ const mountView = (pinia = createPinia()) => mount(DecompressView, {
 })
 
 describe('DecompressView', () => {
+  it('runs a recovered volume set once when requested before the first mount, without starting other rows', async () => {
+    const pinia = createPinia()
+    const waiting = useWaitingVolumes(pinia)
+    const tasks = useTaskStore(pinia)
+    const create = (name: string) => tasks.addTask({
+      id: name, type: 'decompression', name, sourceFiles: ['C:/' + name], outputPath: 'D:/out', format: 'zip',
+    })
+    const other = create('other.zip')
+    const recovered = create('ready.zip.001')
+    waiting.requestedStarts = [recovered, recovered]
+    const view = mountView(pinia)
+    await flushPromises()
+    expect(mocks.decompressFile).toHaveBeenCalledTimes(1)
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/ready.zip.001', expect.objectContaining({ outputPath: 'D:/out' }), recovered)
+    expect(waiting.requestedStarts).toEqual([])
+    expect(tasks.tasks.find(task => task.id === other)?.status).toBe('pending')
+    view.unmount()
+  })
+
   it('queues a second Windows opening behind the running extraction and allows a completed archive to run again',async()=>{
     const view=mountView(),app=useAppStore(),store=useTaskStore()
     let finish!:()=>void

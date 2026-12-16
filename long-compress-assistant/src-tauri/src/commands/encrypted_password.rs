@@ -196,13 +196,22 @@ pub async fn get_encrypted_password(
     }
 }
 
-/// 更新密码条目
+#[derive(Serialize)]
+pub struct UpdatedArchivePassword {
+    #[serde(flatten)]
+    entry: ArchivePasswordEntry,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous: Option<ArchivePasswordEntry>,
+}
+
+/// Keep the vault lock across both writes so another edit cannot interleave.
 #[tauri::command]
 pub async fn update_encrypted_password(
     app: AppHandle,
     id: String,
     entry: ArchivePasswordEntryRequest,
-) -> Result<ArchivePasswordEntry, String> {
+    keep_previous: Option<bool>,
+) -> Result<UpdatedArchivePassword, String> {
     let state: State<'_, EncryptedPasswordServiceState> = app.state();
 
     let service_lock = state.service.lock().await;
@@ -213,11 +222,32 @@ pub async fn update_encrypted_password(
         .await
         .map_err(|error| format!("读取待更新密码失败: {}", error))?
         .ok_or_else(|| format!("密码条目不存在: {}", id))?;
-    let updated = entry.apply_to_existing(existing);
-
-    match service.update_password(&id, updated).await {
-        Ok(entry) => Ok(entry.into()),
-        Err(e) => Err(format!("更新密码失败: {}", e)),
+    let previous = if keep_previous.unwrap_or(false) && entry.password != existing.password {
+        let mut copy = PasswordEntry::new(
+            format!("{} · 旧版", existing.name),
+            existing.password.clone(),
+            existing.category.clone(),
+        );
+        copy.tags = existing.tags.clone();
+        copy.notes = existing.notes.clone();
+        Some(service.add_password(copy).await.map_err(|_| "无法保留旧密码，原条目未更改")?)
+    } else {
+        None
+    };
+    match service.update_password(&id, entry.apply_to_existing(existing)).await {
+        Ok(updated) => Ok(UpdatedArchivePassword {
+            entry: updated.into(),
+            previous: previous.map(Into::into),
+        }),
+        Err(error) => {
+            // Each encrypted file is replaced atomically. If replacing the
+            // original failed, remove only the new copy from this attempt.
+            if let Some(copy) = previous {
+                service.delete_password(&copy.id).await
+                    .map_err(|_| "原条目未更改，旧版副本未能移除，请检查保险箱")?;
+            }
+            Err(format!("更新密码失败: {}", error))
+        }
     }
 }
 
@@ -522,14 +552,29 @@ pub async fn export_passwords_command(
     };
 
     let password = export_password.as_deref().unwrap_or("");
+    if options.encrypt && password.is_empty() { return Err("请填写备份口令".into()); }
 
     match service.export_passwords(&options, password).await {
         Ok(data) => {
-            std::fs::write(file_path, data).map_err(|e| format!("写入文件失败: {}", e))?;
+            EncryptedPasswordService::write_atomically(std::path::Path::new(&file_path), &data)
+                .await.map_err(|e| format!("写入文件失败: {}", e))?;
             Ok(true)
         }
         Err(e) => Err(format!("导出失败: {}", e)),
     }
+}
+
+#[tauri::command]
+pub async fn review_password_backup(
+    app: AppHandle, file_path: String, password: Option<String>,
+    revision: Option<String>, selection: Option<Vec<usize>>,
+) -> Result<crate::services::encrypted_password_service::ImportReview, String> {
+    let data = tokio::fs::read(file_path).await.map_err(|_| "无法读取备份文件")?;
+    let state: State<'_, EncryptedPasswordServiceState> = app.state();
+    let lock = state.service.lock().await;
+    let service = lock.as_ref().ok_or("服务未初始化")?;
+    service.review_backup(&data, password.as_deref(), revision.as_deref(), selection)
+        .await.map_err(|_| "请核对备份、口令及写入权限后重新预览".to_owned())
 }
 
 /// 导入密码本

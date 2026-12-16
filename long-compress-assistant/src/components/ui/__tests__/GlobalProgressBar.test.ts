@@ -56,6 +56,29 @@ describe('GlobalProgressBar', () => {
     if (status === 'cancelled') expect(wrapper.find('[data-testid="summary-cancelled-icon"]').exists()).toBe(true)
     wrapper.unmount()
   })
+  it('separates waiting, paused and executing tasks in the compact summary', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useTaskStore()
+    for (const id of ['paused', 'busy', ...Array.from({length: 8}, (_, i) => 'waiting-' + i)]) {
+      store.addTask({ id, name: id + '.zip', type: 'decompression', sourceFiles: [], outputPath: '' })
+    }
+    store.tasks[0].status = 'paused'
+    store.tasks[1].status = 'extracting'
+    const wrapper = mount(GlobalProgressBar, {global: { plugins: [pinia] }})
+    const label = () => wrapper.get('[data-testid="task-summary-label"]').text()
+    expect(label()).toBe('1 个进行中')
+    expect(wrapper.get('.progress-summary').text()).toContain('busy.zip')
+    store.tasks[1].status = 'paused'
+    await nextTick()
+    expect(label()).toBe('2 已暂停')
+    store.tasks[0].status = 'completed'
+    store.tasks[1].status = 'completed'
+    await nextTick()
+    expect(label()).toBe('8 等待中')
+    wrapper.unmount()
+  })
+
   it('shows unsaved history in the summary and retries saving without rerunning the task', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)

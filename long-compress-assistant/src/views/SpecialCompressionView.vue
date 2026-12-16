@@ -28,6 +28,10 @@ const modes: Array<{ id: SpecialCompressionMode, label: string, icon: string }> 
       <div class="special-compression-heading">
         <div class="flex items-center gap-2"><h1 class="text-xl md:text-2xl font-black text-content tracking-tight">{{ appStore.t('nav.special_compression') }}</h1><HelpHint label="使用说明">{{ appStore.t('special_compression.subtitle') }}</HelpHint></div>
       </div>
+      <div id="special-workspace-actions" class="special-workspace-actions"/>
+    </header>
+
+    <main class="special-compression-shell workspace-panel aero-card">
       <nav class="special-compression-mode-switch" aria-label="特殊压缩类型" data-testid="special-compression-mode-switch">
         <button
           v-for="mode in modes"
@@ -42,10 +46,6 @@ const modes: Array<{ id: SpecialCompressionMode, label: string, icon: string }> 
           <span>{{ mode.label }}</span>
         </button>
       </nav>
-      <div id="special-workspace-actions" class="special-workspace-actions"/>
-    </header>
-
-    <main class="special-compression-shell aero-card">
       <div :key="activeMode" class="special-compression-stage">
         <ImageCompressionWorkspace toolbar-target="#special-workspace-actions" v-if="activeMode === 'image'" />
         <VideoCompressionWorkspace toolbar-target="#special-workspace-actions" v-else-if="activeMode === 'video'" />
@@ -80,7 +80,7 @@ const modes: Array<{ id: SpecialCompressionMode, label: string, icon: string }> 
   border: 1px solid var(--border-subtle);
   background: color-mix(in srgb, var(--bg-card) 40%, transparent);
   box-shadow: 0 20px 45px -32px rgb(0 0 0 / .35);
-  padding: .65rem;
+  padding: 0;
 }
 
 .special-compression-stage {
@@ -90,7 +90,7 @@ const modes: Array<{ id: SpecialCompressionMode, label: string, icon: string }> 
   min-height: 0;
   flex: 1;
   overflow: hidden;
-  animation: workspace-enter .2s ease both;
+  animation: workspace-enter 180ms var(--workspace-ease) both;
 }
 
 .special-compression-stage :deep(.workspace-scroll-region) {
@@ -100,7 +100,7 @@ const modes: Array<{ id: SpecialCompressionMode, label: string, icon: string }> 
 }
 
 @keyframes workspace-enter {
-  from { opacity: 0; transform: translateY(6px) scale(.997); }
+  from { opacity: .55; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -150,7 +150,7 @@ const modes: Array<{ id: SpecialCompressionMode, label: string, icon: string }> 
 @media (max-width: 640px) {
   .special-compression-header { grid-template-columns: minmax(0, 1fr) auto; gap: .65rem; }
   .special-compression-mode-switch { grid-template-columns: repeat(3, 2.4rem); }
-  .special-compression-mode-switch button span { display: none; }
+  .special-compression-mode-switch button i { display: none; }
   .special-compression-mode-switch button i { font-size: 1rem; }
 }
 

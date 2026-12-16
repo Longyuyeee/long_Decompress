@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { usePasswordStore } from '@/stores/password'
 import PasswordVaultView from '../PasswordVaultView.vue'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }))
@@ -82,7 +83,7 @@ describe('PasswordVaultView', () => {
     expect(wrapper.text()).not.toContain('密码保险箱暂时不可用')
   })
 
-  it('shows passwords by default and only masks entries explicitly locked by the user', async () => {
+  it('masks passwords by default and reveals only the requested entry', async () => {
     mocks.invoke.mockImplementation(async (command: string) => {
       if (command === 'load_app_settings') return '{}'
       if (command === 'is_encrypted_password_service_unlocked') return true
@@ -117,6 +118,8 @@ describe('PasswordVaultView', () => {
       'vault-col-actions',
     ])
     expect(wrapper.get('[data-testid="vault-usage-header"]').classes()).toContain('whitespace-nowrap')
+    expect(wrapper.text()).not.toContain('Secret!123')
+    await wrapper.find('[aria-label="显示密码"]').trigger('click')
     expect(wrapper.text()).toContain('Secret!123')
     expect(wrapper.find('[aria-label="复制密码"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="隐藏密码"]').exists()).toBe(true)
@@ -133,6 +136,38 @@ describe('PasswordVaultView', () => {
     expect(wrapper.get('[data-testid="vault-toggle-all-passwords"]').attributes('aria-label')).toBe('显示全部密码')
     await wrapper.get('[data-testid="vault-toggle-all-passwords"]').trigger('click')
     expect(wrapper.text()).toContain('Secret!123')
+  })
+
+  it('does not reveal added or replaced secrets during a temporary reveal', async () => {
+    const entry = {id:'photo',name:'作品集',password:'old-fixture',tags:[],use_count:1}
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'load_app_settings') return '{}'
+      if (command === 'is_encrypted_password_service_unlocked') return true
+      if (command === 'list_encrypted_passwords') return [entry]
+      if (command === 'update_encrypted_password') return {
+        ...entry, password:'changed-fixture', previous:{...entry,id:'backup',name:'作品集旧版'},
+      }
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    const vault = usePasswordStore()
+    const all = wrapper.get('[data-testid="vault-toggle-all-passwords"]')
+    await wrapper.get('[aria-label="显示密码"]').trigger('click')
+    await vault.updatePassword('photo', {password:'changed-fixture'}, true)
+    await flushPromises()
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    expect(wrapper.text()).not.toContain('old-fixture')
+    expect(wrapper.text()).not.toContain('changed-fixture')
+    expect(all.attributes('aria-label')).toBe('显示全部密码')
+    await all.trigger('click')
+    expect(wrapper.text()).toContain('changed-fixture')
+    vault.entries.unshift({...vault.entries[0],id:'another',name:'文档',password:'other-fixture'})
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('other-fixture')
+    window.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('changed-fixture')
+    wrapper.unmount()
   })
 
   it('refreshes backend usage and assigns it to the current local day before opening analytics', async () => {

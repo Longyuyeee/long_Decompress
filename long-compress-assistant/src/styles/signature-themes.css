@@ -27,8 +27,4 @@
   --signature-sidebar:linear-gradient(165deg,#2a2720,#191917 60%);
   --signature-backdrop:radial-gradient(ellipse at 100% 0%,rgba(173,137,65,.08),transparent 52%),repeating-linear-gradient(135deg,transparent 0 29px,rgba(206,178,117,.025) 29px 30px);
 }
-:is(.mode-glacier,.mode-forest,.mode-nebula,.mode-obsidian) .app-sidebar{background:var(--signature-sidebar)}
-:is(.mode-glacier,.mode-forest,.mode-nebula,.mode-obsidian) .app-main{background-image:var(--signature-backdrop)}
-:is(.mode-glacier,.mode-forest,.mode-nebula,.mode-obsidian) .app-main::before{background:none}
 html[data-color-scheme="dark"] .schedule-form{color-scheme:dark}
-:is(.mode-glacier,.mode-forest,.mode-nebula,.mode-obsidian) .bg-primary.text-white{color:var(--accent-ink)}

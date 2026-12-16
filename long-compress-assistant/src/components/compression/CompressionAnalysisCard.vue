@@ -147,7 +147,7 @@ const applyRecommendation = () => {
 .analysis-title { white-space: nowrap; }
 .analysis-card.is-compact .analysis-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .analysis-card.is-compact .analysis-button { min-height: 2rem; padding-inline: .6rem; white-space: nowrap; }
-.analysis-button, .analysis-apply { min-height: 2.25rem; padding: 0 .8rem; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border-radius: .7rem; background: var(--dynamic-accent); color: white; font-size: .7rem; font-weight: 900; }
+.analysis-button, .analysis-apply { min-height: 2.25rem; padding: 0 .8rem; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border-radius: .7rem; background: var(--dynamic-accent); color: var(--accent-ink, white); font-size: .7rem; font-weight: 900; }
 .analysis-button:disabled, .analysis-apply:disabled { opacity: .45; cursor: not-allowed; }
 .analysis-button.is-cancel { background: color-mix(in srgb, #ef4444 75%, var(--bg-card)); }
 .analysis-loading, .analysis-error, .analysis-stale { margin-top: .75rem; display: flex; align-items: center; gap: .5rem; border-radius: .7rem; padding: .65rem .75rem; font-size: .72rem; font-weight: 800; }

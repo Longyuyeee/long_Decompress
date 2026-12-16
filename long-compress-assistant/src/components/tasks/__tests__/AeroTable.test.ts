@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import AeroTable from '../AeroTable.vue'
+import { usePasswordStore } from '@/stores/password'
 import { useTaskStore } from '@/stores/task'
 
 vi.mock('@tauri-apps/api/dialog', () => ({ open: vi.fn() }))
@@ -170,14 +171,36 @@ describe('AeroTable', () => {
       global: { plugins: [pinia], stubs: { Teleport: true, Transition: false, TransitionGroup: false } },
     })
 
-    const nameCells = wrapper.findAll('.task-name-cell > .overflow-tooltip-anchor')
+    const nameCells = wrapper.findAll('.task-name-cell .task-title > .overflow-tooltip-anchor')
     const names = nameCells.map(item => item.text())
     expect(names).toEqual(['福建兄弟视频-2.rar', '福建兄弟视频-10.rar', '福建兄弟视频-20.rar'])
     expect(nameCells.every(item => item.attributes('title') === undefined)).toBe(true)
     expect(wrapper.findAll('[data-testid="task-row"]').every(row => row.classes().includes('grid'))).toBe(true)
   })
 
-  it('centers terminal status while reserving aligned runtime columns for active tasks', () => {
+  it('distinguishes waiting for a password from a known archive error without changing task status', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const tasks = useTaskStore()
+    tasks.addTask({ id: 'entry', name: 'demo.zip', type: 'decompression', sourceFiles: ['demo.zip'], outputPath: '', format: 'zip' })
+    const task = tasks.tasks[0]
+    task.passwordRequired = true
+    const wrapper = mount(AeroTable, {
+      props: { taskType: 'decompression' },
+      global: { plugins: [pinia], stubs: { Teleport: true, Transition: false, TransitionGroup: false } },
+    })
+    expect(wrapper.get('.task-status-primary').text()).toBe('需要密码')
+    expect(task.status).toBe('pending')
+    task.passwordRequired = false
+    task.status = 'failed'
+    task.error = '[archive-inspection:damaged] ZIP'
+    await flushPromises()
+    expect(wrapper.get('.task-status-primary').text()).toBe('文件损坏或不完整')
+    expect(task.status).toBe('failed')
+    wrapper.unmount()
+  })
+
+  it('keeps terminal status separate from active tasks with runtime details', () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const taskStore = useTaskStore()
@@ -193,6 +216,8 @@ describe('AeroTable', () => {
     const rows = wrapper.findAll('[data-testid="task-row"]')
     expect(rows[0].get('.task-status-cell').classes()).not.toContain('is-terminal')
     expect(rows[0].find('.task-status-runtime').exists()).toBe(true)
+    expect(rows[0].find('.task-action-cell .log-shortcut').exists()).toBe(true)
+    expect(rows[0].find('.task-name-meta .log-shortcut').exists()).toBe(false)
     expect(rows[1].get('.task-status-cell').classes()).toContain('is-terminal')
     expect(rows[1].find('.task-status-runtime').exists()).toBe(false)
   })
@@ -259,7 +284,7 @@ describe('AeroTable', () => {
     expect(configPanel.find('.retry-fields').exists()).toBe(true)
   })
 
-  it('shows the actual password candidate in expanded extraction details', async () => {
+  it('masks the vault password until requested and hides it on blur and timeout', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const taskStore = useTaskStore()
@@ -272,7 +297,10 @@ describe('AeroTable', () => {
       format: 'rar',
     })
     taskStore.updateTaskStatus('password-attempt', 'extracting')
-    taskStore.tasks[0].currentPassword = '保险箱「常用密码」· 密码「open-sesame」'
+    const vault = usePasswordStore()
+    vault.isUnlocked = true
+    vault.entries = [{ id: 'demo', name: '常用密码', password: 'open-sesame' } as typeof vault.entries[number]]
+    taskStore.tasks[0].currentPassword = 'vault:demo'
     taskStore.tasks[0].passwordAttemptCurrent = 2
     taskStore.tasks[0].passwordAttemptTotal = 5
 
@@ -283,8 +311,22 @@ describe('AeroTable', () => {
     await wrapper.get('[data-testid="task-row"]').trigger('click')
 
     const executionPanel = wrapper.get('[data-testid="decompression-execution-panel"]')
-    expect(executionPanel.text()).toContain('密码「open-sesame」')
-    expect(executionPanel.text()).toContain('当前实际候选密码会直接显示')
-    expect(executionPanel.text()).not.toContain('不在执行日志中记录密码明文')
+    expect(executionPanel.html()).not.toContain('open-sesame')
+    expect(executionPanel.text()).toContain('2 / 5')
+    const reveal = executionPanel.get('[aria-label="查看保险箱密码 10 秒"]')
+    await reveal.trigger('click')
+    expect(executionPanel.text()).toContain('open-sesame')
+    window.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    expect(executionPanel.html()).not.toContain('open-sesame')
+    vi.useFakeTimers()
+    try {
+      await reveal.trigger('click')
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(executionPanel.html()).not.toContain('open-sesame')
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
   })
 })

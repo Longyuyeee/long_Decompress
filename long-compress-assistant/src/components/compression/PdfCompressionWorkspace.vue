@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MediaSizeTarget from './MediaSizeTarget.vue'
 defineProps<{ toolbarTarget?: string }>()
 import ResultActions from '@/components/tasks/ResultActions.vue'
 import SavedLocationPicker from '@/components/ui/SavedLocationPicker.vue'
@@ -33,6 +34,8 @@ const { items, outputDirectory } = storeToRefs(workspace)
 const { analyze } = workspace
 onUnmounted(() => items.value.forEach(item => { item.password = '' }))
 const selectionError = ref('')
+const pdfTarget = ref<number>()
+const targetDraft = ref<number>()
 const outputDirectoryDraft = ref('')
 const showBatchSettings = ref(false)
 const { isRunning } = pdfBatch
@@ -96,6 +99,7 @@ const canStart = computed(() => !isRunning.value && runnableItems.value.length >
 
 const openBatchSettings = () => {
   outputDirectoryDraft.value = outputDirectory.value
+  targetDraft.value = pdfTarget.value
   showBatchSettings.value = true
 }
 const cancelBatchSettings = () => {
@@ -103,6 +107,7 @@ const cancelBatchSettings = () => {
   showBatchSettings.value = false
 }
 const saveBatchSettings = () => {
+  pdfTarget.value = targetDraft.value
   outputDirectory.value = outputDirectoryDraft.value
   showBatchSettings.value = false
 }
@@ -124,9 +129,11 @@ const chooseOutputDirectory = async () => {
   }
 }
 
-const startPdfOptimization = async (selected?: PdfWorkspaceItem, directory?: string) => {
-  const sources = selected ? runnableItems.value.filter(item => item.id === selected.id) : runnableItems.value
+const failedItems = computed(() => runnableItems.value.filter(item => taskFor(item)?.status === 'failed'))
+const startPdfOptimization = async (selected?: PdfWorkspaceItem, directory?: string, failedOnly = false) => {
+  const sources = selected ? runnableItems.value.filter(item => item.id === selected.id) : failedOnly ? failedItems.value : runnableItems.value
   if (!sources.length || isRunning.value) return
+  for (const item of sources) item.measuredGoal = item.targetMiB === undefined ? pdfTarget.value : item.targetMiB ?? undefined
   if (selected && directory !== undefined) selected.outputDirectory = directory
   try {
     const results = await pdfBatch.runPdfBatch(
@@ -177,6 +184,8 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
       <div class="header-actions">
         <span v-if="items.length" class="ready-summary">{{ readyCount }} / {{ items.length }} 已锁定</span>
         <button type="button" class="secondary-action" :aria-expanded="showBatchSettings" data-testid="pdf-toggle-batch-settings" @click="openBatchSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
+        <button v-if="!isRunning && failedItems.length" type="button" class="secondary-action" :disabled="!canStart"
+          @click="startPdfOptimization(undefined, undefined, true)"><i class="pi pi-replay"></i>仅重试失败项（{{ failedItems.length }}）</button>
         <button v-if="isRunning" type="button" class="danger-action" data-testid="pdf-cancel-batch" @click="pdfBatch.cancelPdfBatch()"><i class="pi pi-stop-circle"></i>取消 PDF 压缩</button>
         <button v-else type="button" class="primary-action" data-testid="pdf-start-batch" :disabled="!canStart" @click="startPdfOptimization()"><i class="pi pi-play-circle"></i>开始 PDF 压缩</button>
       </div>
@@ -222,6 +231,11 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
           </div>
 
           <template v-if="item.report.analysisComplete">
+            <MediaSizeTarget v-if="!taskFor(item) || taskFor(item)?.status === 'failed'" kind="pdf" :disabled="isRunning"
+              :model-value="item.targetMiB === undefined ? pdfTarget : item.targetMiB ?? undefined"
+              @update:model-value="item.targetMiB = $event ?? null" />
+            <button v-if="item.targetMiB !== undefined && taskFor(item)?.status !== 'completed'" type="button"
+              class="text-xs text-primary" :disabled="isRunning" @click="item.targetMiB = undefined">恢复批量目标</button>
             <div class="mode-grid" :class="{ locked: item.frozen }">
               <button type="button" data-testid="pdf-mode-lossless" :class="{ selected: item.mode === 'lossless-organization' }" :disabled="item.frozen" @click="chooseMode(item, 'lossless-organization')">
                 <span>推荐</span><strong>无损整理</strong><small>整理对象流与通用压缩，不改变可见页面内容。</small>
@@ -256,6 +270,7 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
             <div class="card-actions">
               <div v-if="taskFor(item)" class="execution-result">
                 <span>{{ taskFor(item)!.status === 'failed' ? '处理失败' : taskFor(item)!.status === 'completed' ? '已完成' : taskFor(item)!.status === 'cancelled' ? '已取消' : '处理中' }}</span>
+                <MediaSizeTarget v-if="taskFor(item)!.status === 'completed'" kind="pdf" result :model-value="item.measuredGoal" :actual="taskFor(item)!.outputBytes" />
                 <strong v-if="taskFor(item)!.outputBytes">{{ formatBytes(taskFor(item)!.outputBytes || 0) }} · {{ taskFor(item)!.metrics?.media?.pageCount ?? item.report.pageCount }} 页</strong>
                 <button v-if="taskFor(item)!.status === 'completed'" type="button" data-testid="pdf-open-default-app" @click="openPublishedPdf(item)">默认阅读器打开</button>
                 <ResultActions v-if="taskFor(item)!.status === 'completed'" :path="taskFor(item)!.outputPath" />
@@ -275,7 +290,8 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
       </article>
     </div>
 
-    <Modal :visible="showBatchSettings" size="md" title="PDF 批量设置" description="统一设置结果保存位置" description-as-help icon="pi pi-sliders-h" @update:visible="showBatchSettings = $event" @close="cancelBatchSettings">
+    <Modal :visible="showBatchSettings" size="md" title="PDF 批量设置" description="设置结果保存位置和每份 PDF 的体积目标" description-as-help icon="pi pi-sliders-h" @update:visible="showBatchSettings = $event" @close="cancelBatchSettings">
+      <MediaSizeTarget v-model="targetDraft" kind="pdf" :disabled="isRunning" />
       <SavedLocationPicker :current="outputDirectoryDraft" :disabled="isRunning" @select="outputDirectoryDraft = $event" />
       <div class="output-directory dialog-directory">
         <div><span>输出目录</span><strong :title="outputDirectoryDraft">{{ outputDirectoryDraft || '与源文件同目录' }}</strong></div>
@@ -298,7 +314,7 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
 .header-actions button,.output-directory button,.mode-grid button,.card-actions button { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease; }
 .header-actions button:not(:disabled):hover,.output-directory button:not(:disabled):hover,.card-actions button:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 8px 18px -14px rgb(0 0 0 / .55); }
 .header-actions button:not(:disabled):active,.output-directory button:not(:disabled):active,.card-actions button:not(:disabled):active { transform: scale(.98); }
-.output-directory { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border: 1px solid var(--border-subtle); border-radius: .75rem; padding: .75rem; background: var(--bg-input); }.output-directory div { min-width: 0; }.output-directory span,.output-directory strong { display: block; }.output-directory span { color: var(--text-muted); font-size: .58rem; }.output-directory strong { overflow: hidden; margin-top: .1rem; font-size: .65rem; text-overflow: ellipsis; white-space: nowrap; }.output-directory button,.execution-result button { flex: 0 0 auto; border: 1px solid var(--border-subtle); border-radius: .55rem; padding: .4rem .55rem; font-size: .6rem; font-weight: 800; }.dialog-directory{margin:0}.dialog-cancel,.dialog-save{border-radius:.7rem;padding:.58rem .9rem;font-size:.66rem;font-weight:900}.dialog-cancel{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.dialog-save{background:var(--dynamic-accent);color:white}.dialog-save:disabled{opacity:.45}
+.output-directory { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border: 1px solid var(--border-subtle); border-radius: .75rem; padding: .75rem; background: var(--bg-input); }.output-directory div { min-width: 0; }.output-directory span,.output-directory strong { display: block; }.output-directory span { color: var(--text-muted); font-size: .58rem; }.output-directory strong { overflow: hidden; margin-top: .1rem; font-size: .65rem; text-overflow: ellipsis; white-space: nowrap; }.output-directory button,.execution-result button { flex: 0 0 auto; border: 1px solid var(--border-subtle); border-radius: .55rem; padding: .4rem .55rem; font-size: .6rem; font-weight: 800; }.dialog-directory{margin:0}.dialog-cancel,.dialog-save{border-radius:.7rem;padding:.58rem .9rem;font-size:.66rem;font-weight:900}.dialog-cancel{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.dialog-save{background:var(--dynamic-accent);color:var(--accent-ink, white)}.dialog-save:disabled{opacity:.45}
 .selection-error,.analysis-error { margin-top: .5rem; color: #fb7185; font-size: .7rem; font-weight: 750; }
 .draft-list { display: grid; min-height:0; flex:1; grid-auto-rows:max-content; align-content:start; gap: .8rem; margin-top: .9rem; overflow-x:hidden;overflow-y:auto;padding-right:.25rem }.draft-card { width: 100%; border: 1px solid var(--border-subtle); border-radius: 1.1rem; padding: .9rem; background: var(--bg-card); }
 .card-title { display: flex; align-items: center; gap: .65rem; }.file-icon { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: .7rem; color: #fb7185; background: rgb(244 63 94 / .1); }
@@ -306,7 +322,7 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
 .status { border-radius: 99px; padding: .25rem .5rem; font-size: .62rem; font-weight: 850; background: var(--bg-input); }.status.ready { color: #4ade80; }.status.blocked,.status.password-required { color: #fbbf24; }.status.failed { color: #fb7185; }
 .icon-button { color: var(--text-muted); padding: .35rem; }.loading { padding: 1rem; color: var(--text-muted); font-size: .72rem; text-align: center; }
 .fact-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .45rem; margin-top: .8rem; }.fact-grid div { min-width: 0; border-radius: .7rem; padding: .55rem; background: var(--bg-input); }.fact-grid span,.output-preview span { display: block; color: var(--text-muted); font-size: .58rem; }.fact-grid strong { font-size: .67rem; overflow-wrap: anywhere; }
-.password-panel { display: grid; grid-template-columns: 1fr minmax(9rem,16rem) auto; gap: .55rem; align-items: center; margin-top: .7rem; border: 1px solid rgb(245 158 11 / .3); border-radius: .8rem; padding: .7rem; background: rgb(245 158 11 / .08); }.password-panel strong { font-size: .7rem; }.password-panel p { color: var(--text-muted); font-size: .6rem; }.password-panel input { min-width: 0; border: 1px solid var(--border-subtle); border-radius: .6rem; padding: .55rem; background: var(--bg-input); font-size: .7rem; }.password-panel button,.primary-action,.secondary-action { border-radius: .65rem; padding: .55rem .75rem; font-size: .68rem; font-weight: 850; }.password-panel button,.primary-action { background: var(--dynamic-accent); color: white; }.password-panel button:disabled,.primary-action:disabled { cursor: not-allowed; opacity: .4; }
+.password-panel { display: grid; grid-template-columns: 1fr minmax(9rem,16rem) auto; gap: .55rem; align-items: center; margin-top: .7rem; border: 1px solid rgb(245 158 11 / .3); border-radius: .8rem; padding: .7rem; background: rgb(245 158 11 / .08); }.password-panel strong { font-size: .7rem; }.password-panel p { color: var(--text-muted); font-size: .6rem; }.password-panel input { min-width: 0; border: 1px solid var(--border-subtle); border-radius: .6rem; padding: .55rem; background: var(--bg-input); font-size: .7rem; }.password-panel button,.primary-action,.secondary-action { border-radius: .65rem; padding: .55rem .75rem; font-size: .68rem; font-weight: 850; }.password-panel button,.primary-action { background: var(--dynamic-accent); color: var(--accent-ink, white); }.password-panel button:disabled,.primary-action:disabled { cursor: not-allowed; opacity: .4; }
 .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; margin-top: .7rem; }.mode-grid button { display: grid; gap: .2rem; border: 1px solid var(--border-subtle); border-radius: .8rem; padding: .7rem; text-align: left; background: var(--bg-input); }.mode-grid button.selected { border-color: var(--dynamic-accent); box-shadow: inset 0 0 0 1px var(--dynamic-accent); }.mode-grid span { width: max-content; color: var(--dynamic-accent); font-size: .57rem; font-weight: 900; }.mode-grid .risk-label { color: #fb7185; }.mode-grid strong { font-size: .74rem; }.mode-grid small { color: var(--text-muted); font-size: .61rem; line-height: 1.45; }
 .risk-confirmation { display: flex; gap: .5rem; align-items: flex-start; margin-top: .65rem; color: #fbbf24; font-size: .66rem; line-height: 1.5; }.risk-confirmation input { margin-top: .12rem; }
 .larger-output-confirmation { display: flex; gap: .5rem; align-items: flex-start; margin-top: .65rem; border: 1px solid rgb(245 158 11 / .28); border-radius: .7rem; padding: .6rem; color: #fbbf24; background: rgb(245 158 11 / .07); font-size: .62rem; line-height: 1.45; }.larger-output-confirmation input { margin-top: .12rem; }.larger-output-confirmation strong { color: var(--text-content); }

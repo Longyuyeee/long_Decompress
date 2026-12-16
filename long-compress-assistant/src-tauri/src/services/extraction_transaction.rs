@@ -699,6 +699,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     ensure_no_link_ancestors(output)?;
     let mut directories = Vec::new();
     let mut files = Vec::new();
+    let mut staged_bytes = 0u64;
     for item in walkdir::WalkDir::new(staging).follow_links(false) {
         let item = item.map_err(|error| {
             CompressionError::ExtractionFailed(format!(
@@ -718,6 +719,12 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             .into());
         }
         let relative = item.path().strip_prefix(staging)?.to_path_buf();
+        if let Some(receipt) = &options.nested_receipt {
+            if metadata.is_file() {
+                staged_bytes = staged_bytes.saturating_add(metadata.len());
+                receipt.check_limit(Some(staged_bytes))?;
+            }
+        }
         if metadata.is_dir() {
             directories.push(relative);
         } else {
@@ -873,6 +880,9 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
         return Err(error);
     }
     let _ = std::fs::remove_dir_all(&rollback_root);
+    if let Some(receipt) = &options.nested_receipt {
+        receipt.record(&created_files, published_bytes);
+    }
     Ok(published_bytes)
 }
 

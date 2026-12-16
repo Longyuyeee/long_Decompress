@@ -20,7 +20,7 @@ const animateTo = (rawTarget: number) => {
   const target = clampPercent(rawTarget)
   const start = displayed.value
   cancelAnimationFrame(frame)
-  if (props.immediate || target <= start || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+  if (props.immediate || target <= start || document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
     displayed.value = target
     return
   }

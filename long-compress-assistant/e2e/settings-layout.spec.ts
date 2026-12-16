@@ -19,9 +19,9 @@ async function openSettings(page: Page) {
       win[`_${message.callback}`]?.(result)
     }
   })
-  await page.goto('/#/settings')
+  await page.goto('/#/settings', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('.settings-view')).toBeVisible()
-  await expect(page.locator('.settings-theme-options button')).toHaveCount(6)
+  await expect(page.locator('.settings-theme-options button')).toHaveCount(10)
   await expect(page.locator('.settings-accent-options button')).toHaveCount(13)
   await page.evaluate(() => document.fonts.ready)
   await expect(page.locator('.settings-view')).toHaveCSS('opacity', '1')
@@ -47,25 +47,20 @@ for (const scenario of [
     await page.setViewportSize({ width: scenario.width, height: scenario.height })
     await openSettings(page)
     if (scenario.dark) {
-      const dark = page.locator('.settings-theme-options button').filter({ hasText: '暗色 (Dark)' })
+      const dark = page.locator('.settings-theme-options [data-theme="dark"]')
       await dark.click()
       await expect(dark).toHaveAttribute('aria-pressed', 'true')
     }
     await page.waitForTimeout(750)
     await checkLayout(page)
     await page.screenshot({ path: testInfo.outputPath('appearance.png') })
-    for (const [name, selector] of [
-      ['accessibility', '.accessibility-settings'],
-      ['performance', '.settings-performance-grid'],
-      ['behavior', '.settings-behavior'],
-      ['update', '.settings-content > section:nth-last-of-type(2)'],
-      ['formats', '.settings-content > section:last-of-type'],
-    ]) {
-      await page.locator(selector).evaluate(el => el.scrollIntoView({ block: 'start' }))
+    for (const name of ['accessibility','processing','behavior','updates','formats']) {
+      await page.locator(`[data-settings-section="${name}"]`).click()
+      await expect(page.locator(`[data-settings-panel="${name}"]`).first()).toBeVisible()
+      await checkLayout(page)
       await page.screenshot({ path: testInfo.outputPath(`${name}.png`) })
     }
-    await page.getByRole('button', { name: '重置为默认值', exact: true }).scrollIntoViewIfNeeded()
-    await expect(page.getByRole('button', { name: '重置为默认值', exact: true })).toBeInViewport()
+    await expect(page.locator('.settings-reset-action')).toBeInViewport()
     const calls = await page.evaluate(() => (window as any).__settingsCalls)
     expect(calls).not.toContain('set_auto_start')
   })
@@ -74,10 +69,11 @@ for (const scenario of [
 test('settings controls stay usable in English and at large scale', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1100, height: 760 })
   await openSettings(page)
-  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await page.locator('.settings-language button').last().click()
   await checkLayout(page)
   await page.screenshot({ path: testInfo.outputPath('english.png') })
   await page.locator('.settings-language button').first().click()
+  await page.locator('[data-settings-section="processing"]').click()
   const smart = page.getByTestId('smart-directory-switch')
   await expect(smart).toHaveAttribute('aria-checked', 'false')
   await smart.click()
@@ -88,11 +84,13 @@ test('settings controls stay usable in English and at large scale', async ({ pag
   await parallel.click()
   await expect(parallel).toHaveAttribute('aria-checked', 'true')
   await parallel.click()
+  await page.locator('[data-settings-section="accessibility"]').click()
   const reduce = page.getByRole('switch', { name: '减少动画', exact: true })
   await reduce.click()
   await expect(reduce).toHaveAttribute('aria-checked', 'true')
   await page.locator('.accessibility-font button').last().click()
   await expect(page.locator('.accessibility-font button').last()).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('[data-settings-section="appearance"]').click()
   const scale = page.locator('.settings-scale input')
   await scale.fill('200')
   await scale.dispatchEvent('change')
@@ -101,8 +99,9 @@ test('settings controls stay usable in English and at large scale', async ({ pag
   await page.screenshot({ path: testInfo.outputPath('large-scale.png') })
   await scale.fill('100')
   await scale.dispatchEvent('change')
+  await page.locator('[data-settings-section="accessibility"]').click()
   await page.locator('.accessibility-font button').first().click()
-  await page.getByRole('button', { name: '重置为默认值', exact: true }).click()
+  await page.locator('.settings-reset-action').click()
   await expect(page.locator('.modal-no-glass')).toBeVisible()
   await page.locator('.modal-no-glass button').last().click()
   await expect(page.locator('.modal-no-glass')).toHaveCount(0)

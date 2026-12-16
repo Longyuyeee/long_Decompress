@@ -17,10 +17,13 @@
   --border-subtle: rgba(0, 0, 0, 0.3) !important;
 
   /* 增强背景对比度 */
+  --bg-main: #ffffff !important;
+  --bg-modal: #ffffff !important;
   --bg-card: #ffffff !important;
   --bg-input: #f5f5f5 !important;
 }
 
+.high-contrast[data-color-scheme="dark"],
 .high-contrast.dark {
   --text-base: #ffffff !important;
   --text-secondary: #f0f0f0 !important;
@@ -29,6 +32,8 @@
 
   --border-subtle: rgba(255, 255, 255, 0.3) !important;
 
+  --bg-main: #000000 !important;
+  --bg-modal: #000000 !important;
   --bg-card: #000000 !important;
   --bg-input: #1a1a1a !important;
 }
@@ -92,7 +97,9 @@
    3. 减少动画模式
    ======================================== */
 .reduce-motion,
-.reduce-motion * {
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
@@ -109,13 +116,13 @@
 /* ========================================
    4. 增强焦点指示器
    ======================================== */
-.enhanced-focus *:focus {
+.enhanced-focus *:focus:where(:not(.app-dialog)) {
   outline: 3px solid var(--dynamic-accent) !important;
   outline-offset: 2px !important;
   border-radius: 4px;
 }
 
-.enhanced-focus *:focus-visible {
+.enhanced-focus *:focus-visible:where(:not(.app-dialog)) {
   outline: 3px solid var(--dynamic-accent) !important;
   outline-offset: 3px !important;
   box-shadow: 0 0 0 5px rgba(var(--dynamic-accent-rgb, 14, 165, 233), 0.2) !important;
@@ -211,7 +218,7 @@ html[style*="125%"] {
   top: -40px;
   left: 0;
   background: var(--dynamic-accent);
-  color: white;
+  color: var(--accent-ink, white);
   padding: 8px 16px;
   text-decoration: none;
   font-weight: bold;

@@ -1,0 +1,764 @@
+/* The eight pages share one header, inset and panel baseline. Keep the compact
+   dimensions independent of rem so zoom never consumes the working area. */
+:is(.light, .dark) .main-container {
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+:is(.light, .dark) :is(.app-sidebar, .window-titlebar) { background: var(--work-chrome); }
+:is(.light, .dark) .app-main { background: var(--work-backdrop), var(--bg-main); }
+:is(.light, .dark) .app-main::before { background: none; }
+/* Controls with their own surface (e.g. history results) also set their own ink. */
+.bg-primary.text-white { color: var(--accent-ink, white); }
+
+.main-container {
+  --work-header: 84px;
+  --work-tabs: 59px;
+  --work-inset: 24px;
+  --work-bottom: 22px;
+  --work-padding: 22px;
+  --work-button: 37px;
+  --work-radius: 16px;
+  --work-line: var(--work-divider, var(--border-subtle));
+  --work-hover: color-mix(in srgb, var(--dynamic-accent) 6%, transparent);
+  --work-selected: color-mix(in srgb, var(--dynamic-accent) 11%, transparent);
+  --work-surface: var(--bg-card);
+  --work-shadow: var(--shadow-base);
+  --work-success-color: var(--work-success, var(--dynamic-accent));
+}
+
+.main-container .window-titlebar { height: clamp(32px, 4.75vh, 38px); }
+.app-sidebar .sidebar-brand { border: 0; }
+.app-sidebar .nav-entry .sidebar-nav-label { font-weight: 500; letter-spacing: 0; }
+.app-sidebar .nav-entry[aria-current] .sidebar-nav-label { font-weight: 700; }
+.app-sidebar .nav-entry[aria-current] .sidebar-shortcut { color: inherit; }
+.app-sidebar .nav-entry[aria-current] { background: var(--work-selected); }
+.app-sidebar .sidebar-shortcut { font-family: "Segoe UI", sans-serif; letter-spacing: 0; }
+.app-sidebar .nav-entry:not([aria-current]) .sidebar-nav-label { color: var(--text-secondary); }
+
+@media (min-width: 981px) and (min-height: 741px) {
+  .main-layout .app-sidebar .sidebar-brand { height: 84px; padding-inline: 24px; gap: 11px; }
+  .app-sidebar .sidebar-brand > div:first-child, .app-sidebar .sidebar-brand img { width: 36px; height: 36px; }
+  .app-sidebar .sidebar-brand .sidebar-copy > div { font-size: 1.25rem; font-weight: 700; }
+  .main-layout .app-sidebar > nav { padding: 0 13px; grid-auto-rows: minmax(0,52px); gap: 5px; }
+  .app-sidebar .sidebar-version-row { justify-content: start; margin: 10px 24px 20px; }
+  .app-sidebar .sidebar-task-area { margin-inline: 13px; }
+  .app-sidebar .progress-summary { background: var(--bg-input); border-color: var(--border-subtle); box-shadow: none; }
+}
+
+#app .app-main :is(.decompress-view, .compression-view, .special-compression-view,
+  .file-manager, .password-vault, .tools-center, .settings-view, .history-view) {
+  padding: 0 var(--work-inset) var(--work-bottom);
+  gap: 0;
+  min-width: 0;
+  background-image: none;
+}
+
+.app-main :is(.compact-workspace-header, .special-compression-header, .tools-header,
+  .manager-header, .settings-view > .workspace-heading, .vault-header, .history-content > header) {
+  min-height: var(--work-header);
+  margin: 0;
+  padding: 8px 0;
+  flex-shrink: 0;
+  align-content: center;
+  gap: 8px 12px;
+}
+#app .app-main :is(.compact-workspace-header, .special-compression-header, .tools-header,
+  .manager-header, .settings-view > .workspace-heading, .vault-header, .history-content > header) h1 {
+  font-size: clamp(20px, 1.56rem, 30px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+  margin: 0;
+}
+.app-main .settings-view > .workspace-heading .workspace-heading-icon { display: none; }
+.app-main :is(.compact-workspace-header, .special-compression-header, .tools-header, .settings-view > .workspace-heading,
+  .manager-header, .history-content > header) .help-trigger {
+  width: 18px; height: 18px; font-size: 12px; color: var(--text-muted);
+}
+.app-main :is([data-testid="compression-workspace-shell"], [data-testid="decompression-workspace-shell"],
+  .workspace-panel, .password-vault > .aero-card, .pane-grid > .file-pane) {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--work-radius);
+  background: var(--work-surface);
+  box-shadow: var(--work-shadow);
+}
+.app-main .workspace-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.app-main .workspace-panel > :is(.tools-stage, .special-compression-stage, .settings-scroll) {
+  flex: 1 1 0; min-height: 0;
+}
+
+.app-main :is(.history-ghost-button, .tool-queue-link, .settings-reset-action, .vault-add,
+  .vault-actions summary, .special-workspace-actions button, .manager-actions button,
+  .compact-workspace-header > div:last-child > button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--work-button);
+  height: auto;
+  padding: 5px 13px;
+  font-size: clamp(12px, .84rem, 16px);
+  line-height: 1.45;
+  font-weight: 600;
+  border-radius: 10px;
+  box-shadow: 0 2px 3px #111b3005;
+  transition: color 150ms, background-color 150ms, border-color 150ms;
+}
+.app-main :is(.history-ghost-button, .tool-queue-link, .settings-reset-action, .vault-actions summary,
+  .special-workspace-actions .secondary-action, .compact-workspace-header > div:last-child > button:not(.bg-primary)) {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+.app-main :is(.history-ghost-button.text-red-500, .compact-workspace-header > div:last-child > button[class*="text-red-"]) {
+  color: var(--work-danger, #ed6675);
+  border-color: color-mix(in srgb, currentColor 25%, var(--bg-card));
+}
+.app-main :is(.history-ghost-button, .tool-queue-link, .settings-reset-action, .special-workspace-actions button,
+ .compact-workspace-header > div:last-child > button):not(:disabled):hover { border-color: var(--dynamic-accent); }
+.app-main :is(.vault-add, .special-workspace-actions .primary-action, .manager-actions > button) {
+  background: linear-gradient(115deg, var(--dynamic-accent), color-mix(in srgb, var(--dynamic-accent) 86%, var(--work-second, var(--dynamic-accent))));
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.app-main .workspace-panel > :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch),
+.app-main .task-scope-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(14px, 2.15vw, 28px);
+  padding: 0 var(--work-padding);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+}
+.app-main .queue-switches > .task-scope-bar { border-bottom: 0; }
+.app-main :is(.workspace-panel, .compression-task-region) :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) > button,
+.app-main .queue-switches > .task-scope-bar > button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--work-tabs);
+  height: auto;
+  line-height: 1.4;
+  padding: 4px 0;
+  gap: 7px;
+  font-size: clamp(12px, .875rem, 17px);
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  white-space: nowrap;
+  transition: color 150ms;
+}
+.app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) button > i { display:none; }
+.app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) button:is(.active,.selected,:hover) {
+  color: var(--dynamic-accent);
+  font-weight: 600;
+}
+.app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) button::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  border-radius: 3px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform 185ms var(--workspace-ease);
+}
+.app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) button:is(.active,.selected)::after { transform: scaleX(1); }
+
+/* A batch is a different scope from the status filter. Keep both reachable. */
+.queue-switches {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.queue-switches > .task-scope-bar { border-bottom: 0; }
+.queue-switches > .batch-shortcuts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 8px;
+}
+.queue-switches > .task-scope-bar + .batch-shortcuts { margin-left: auto; }
+.queue-switches:empty { display: none; }
+
+.app-main :is(.decompress-view .table-body, .compression-task-list) {
+  padding: 0 0 6px;
+}
+
+.app-main :is(.decompress-view .table-header, .compression-table-header, .password-vault thead) {
+  background-color: color-mix(in srgb, var(--bg-input) 55%, var(--bg-card));
+  color: var(--text-muted);
+  letter-spacing: .015em;
+  font-weight: 600;
+}
+
+.app-main :is(.task-row-container, .compression-task-list > .compression-job-card) {
+  margin-block: 0;
+  border-bottom: 1px solid var(--work-line);
+}
+
+.app-main .compression-task-list > .compression-job-card {
+  border-radius: 0;
+  border-width: 0 0 1px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-main .decompress-view .task-row {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.app-main :is(.task-row, .compression-job-row) {
+  transition: background-color 150ms, box-shadow 150ms;
+}
+.app-main :is(.task-row, .compression-job-row):hover,
+.app-main .compression-task-list > .compression-job-row:hover { background-color: var(--work-hover); }
+
+.app-main :is(.task-row, .compression-job-row):is([aria-expanded="true"], :has(.working-progress-fill)),
+.app-main .compression-task-list > .compression-job-row:is([aria-expanded="true"], :has(.working-progress-fill)) {
+  background-color: var(--work-selected);
+  box-shadow: inset 3px 0 var(--dynamic-accent);
+}
+.app-main :is(.task-row, .compression-job-row, .history-row):focus-visible {
+  outline: 2px solid var(--dynamic-accent);
+  outline-offset: -2px;
+}
+
+@media (min-width: 1050px) and (min-height: 700px) {
+  .app-main :is(.task-row, .compression-job-row) { min-height: 58px; }
+  .app-main :is(.task-row, .compression-job-row):has(.working-progress-fill) { min-height: 70px; }
+  .app-main :is(.compact-workspace-header, .special-compression-header, .manager-header, .tools-header) {
+    min-height: 44px;
+  }
+}
+
+
+.app-main .tools-stage :is(.source-card, .library-panel, .workflow-page .panel, .integrity-panel) {
+  border-radius: var(--work-radius);
+  box-shadow: var(--work-shadow);
+}
+.app-main .special-compression-stage :is(.image-task, .video-card, .draft-card) {
+  border-radius: calc(var(--work-radius) - 3px);
+  box-shadow: none;
+  transition: border-color 150ms, background-color 150ms;
+}
+.app-main .special-compression-stage :is(.image-task, .video-card, .draft-card):is(:focus-within, .expanded) {
+  border-color: color-mix(in srgb, var(--dynamic-accent) 45%, var(--border-subtle));
+}
+.app-main .image-list-summary button:not(:last-child) {
+  color: var(--dynamic-accent);
+  background: var(--work-selected);
+  border-radius: .55rem;
+  padding: .3rem .65rem;
+}
+.app-main .image-list-summary button + button { margin-left: 0; }
+
+/* Preserve measured and virtualized row heights in both directory modes. */
+.app-main .pane-grid > .file-pane {
+  border-radius: var(--work-radius);
+  box-shadow: var(--work-shadow);
+  transition: border-color 180ms, box-shadow 180ms;
+}
+.app-main .pane-grid > .file-pane.active {
+  border-color: color-mix(in srgb, var(--dynamic-accent) 65%, var(--border-subtle));
+  box-shadow: inset 0 2px var(--dynamic-accent), var(--work-shadow);
+}
+.app-main .file-pane .file-row[aria-selected="true"] {
+  background-color: var(--work-selected);
+  box-shadow: inset 3px 0 var(--dynamic-accent);
+}
+.app-main .file-pane .pane-tabs button[aria-pressed="true"] { color: var(--dynamic-accent); }
+.app-main .password-vault :is(td, th) { padding-block: clamp(7px, 1.4vh, 14px); }
+.app-main .password-vault th { font-weight: 600; letter-spacing: normal; }
+.app-main .password-vault tbody tr { transition: background-color 140ms; }
+.app-main .password-vault tbody tr:is(:hover, :focus-within) { background-color: var(--work-hover); }
+
+@media (max-width: 980px), (max-height: 640px) {
+  .app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch) > button {
+    gap: 5px;
+    padding: 5px 7px;
+    min-height: 31px;
+  }
+  .app-main .tools-tabs { max-width: 100%; }
+  .app-main .tools-tabs > button span { white-space: normal; overflow-wrap: anywhere; }
+  .app-main .special-compression-header { gap: 6px 12px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduce-motion) :is(.result-menu, .settings-theme-card[aria-pressed="true"] .pi-check) {
+    animation: reveal-control 185ms var(--workspace-ease);
+  }
+}
+@keyframes reveal-control {
+  from { opacity: 0; translate: 0 -4px; }
+  to { opacity: 1; translate: none; }
+}
+
+/* Let the drop targets use the available height, even with a wrapped toolbar. */
+.app-main .special-compression-stage :is(.image-empty, .video-empty) .drop-target {
+  min-height: 0;
+}
+.app-main .pdf-workspace > .drop-target { flex: 1; min-height: 0; }
+
+@media (max-height: 580px) {
+  .app-main .compression-intro { display: none; }
+}
+@media (max-width: 980px) {
+  .app-main .compact-workspace-header { gap: 8px; }
+  .app-main .compression-view .compact-workspace-header > div:last-child { gap: 7px; }
+  .app-main .compression-view .compact-workspace-header > div:last-child > button {
+    padding-inline: 10px;
+    font-size: clamp(12px, .75rem, 16px);
+    height: auto;
+    min-height: 34px;
+  }
+  .app-main .file-manager .transfer-bar { flex-wrap: wrap; gap: 6px; }
+  .app-main .file-manager .transfer-bar :is(button, span) {
+    white-space: nowrap;
+    font-size: clamp(12px, .7rem, 15px);
+  }
+  .app-main .file-manager .transfer-bar button {
+    height: auto;
+    min-height: 36px;
+    padding: 5px 9px;
+  }
+}
+
+
+/* Vault rows keep the reveal/copy controls. Secondary actions appear on hover or keyboard focus. */
+.app-main .vault-header .vault-search { min-width: 160px; }
+.app-main .vault-search > div { max-width: 224px; }
+.app-main .vault-search input { min-height: var(--work-button); height: auto; padding-block: 6px; border-radius: 10px; background: var(--bg-card); }
+.app-main .password-vault tbody tr:is(:hover, :focus-within) { background-color: var(--work-selected); }
+.app-main .password-vault .vault-key {
+  display: grid; place-items: center;
+  flex-shrink: 0; width: 30px; height: 30px;
+  background: var(--work-selected); color: var(--dynamic-accent); border-radius: 9px;
+}
+.app-main .vault-edit-cell { position: relative; }
+.vault-edit-cell .vault-row-hint { position: absolute; right: 45%; top: 50%; translate: 0 -50%; color: var(--text-muted); pointer-events: none; }
+tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
+.app-main .vault-footer {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--work-padding); min-height: 48px; color: var(--text-muted);
+  background: var(--bg-input); font-size: .8125rem; border-top: 1px solid var(--border-subtle);
+}
+.app-main .vault-footer .vault-stats-action {
+  color: var(--dynamic-accent); border: 0; font-size: inherit; padding: 6px 0;
+}
+@media (min-width:981px) {
+  .app-main .password-vault .vault-col-name { width: 29%; }
+  .app-main .password-vault .vault-col-password { width: 24%; }
+  .app-main .password-vault .vault-col-notes { width: 25%; }
+  .app-main .password-vault .vault-col-usage { width: 12%; }
+  .app-main .password-vault .vault-col-actions { width: 10%; }
+  .app-main .password-vault th:last-child { text-align: center; }
+  .app-main .password-vault tbody tr { height: 60px; }
+  .app-main .password-vault tbody code { background: transparent; color: var(--text-secondary); padding-left: 0; }
+  .app-main .password-vault tbody td:nth-child(3) span { font-style: normal; }
+  .app-main .password-vault tbody td:nth-child(4) button { color: var(--dynamic-accent); background: transparent; }
+}
+
+/* Settings, history and tools each have a single continuous surface. */
+.app-main .settings-view .settings-scroll { padding: 0; }
+.app-main .settings-view .settings-content > section.aero-card {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+  padding: var(--work-padding);
+}
+.app-main .settings-view .settings-content > section.aero-card:not([style*="display: none"]) ~ section.aero-card { border-top: 1px solid var(--work-line); }
+.app-main .settings-appearance .settings-group-body > .settings-option-row:not(:first-child) {
+  min-height: 68px;
+  margin-top: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--work-line);
+}
+.app-main .settings-theme-row { padding-bottom: var(--work-padding); }
+.app-main .settings-theme-row > label { font-weight: 600; margin: 0; }
+.app-main .settings-theme-name { padding: 2px 4px; font-size: .8125rem; }
+.app-main .settings-theme-name > i:first-child { display: none; }
+.app-main .settings-theme-preview { height: clamp(40px, 8.5vh, 68px); }
+.app-main .settings-theme-preview > span:first-child { width: 26%; }
+.app-main .settings-accent-options, .app-main .settings-language > div { justify-content: flex-end; }
+
+.history-content { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.app-main .history-content > .history-feed { display: block; overflow: auto; }
+.history-content .history-feed > .history-filters {
+  border: 0; border-radius: 0; box-shadow: none; background: transparent;
+  border-bottom: 1px solid var(--work-line); margin: 0; padding: 13px var(--work-padding);
+}
+.history-feed .history-day { padding: 10px var(--work-padding); background: var(--bg-input); }
+.history-feed .history-day h2 { font-weight: 500; letter-spacing: .04em; }
+.history-feed [data-testid="history-list"] > div { margin: 0; }
+.history-feed [data-testid="history-list"] .history-panel { border: none; border-radius: 0; box-shadow: none; background: transparent; }
+.app-main .history-feed .history-row { padding-inline: var(--work-padding); border-color: var(--work-line); }
+.app-main .history-feed .history-row:hover { background-color: var(--work-hover); }
+.history-feed .history-record-actions .result-button {
+  color: var(--text-secondary); background: var(--bg-input); border: 1px solid var(--border-subtle);
+}
+.history-feed .history-repeat-action { border-color: transparent; }
+.history-feed .history-record-actions .result-button:hover { color: var(--dynamic-accent); border-color: currentColor; }
+.history-feed .history-status-badge { background: transparent; border: 0; padding-inline: 0; font-weight: 600; }
+.history-feed .history-control { height: var(--work-button); border-radius: 10px; font-weight: 500; }
+@media (min-width: 981px) {
+  .history-feed .history-filters > label:first-child { flex: 0 1 38%; margin-right: auto; }
+  .history-feed .history-row { min-height: 74px; }
+}
+
+/* Image previews reuse the already authorised URL of inspected items. */
+.app-main .special-compression-stage .image-workspace { padding: 0; }
+.app-main .image-list-shell .image-list-summary {
+  flex-wrap: wrap; gap: 8px; min-height: 54px; padding: 8px var(--work-padding); font-size: .83rem;
+}
+.app-main .image-list-shell, .app-main .image-list-shell .image-list { gap: 0; }
+.app-main .image-list-shell .image-list { padding: 0; }
+.app-main .image-list-shell .image-task:not(.rejected) {
+  border: 0; border-top: 1px solid var(--work-line); background: transparent; border-radius: 0;
+}
+.app-main .image-list-shell .image-task:is(:hover, .expanded) { background-color: var(--work-hover); }
+.app-main .image-list-shell .image-row { padding-block: 8px; }
+.app-main .image-list-shell .image-task:has(input:checked) > div:first-child { background: var(--work-hover); }
+.app-main .image-list-shell .image-task input[type=checkbox] { accent-color: var(--dynamic-accent); }
+.app-main .image-list-shell .image-name strong { font-size: clamp(13px,.91rem,17px); font-weight: 600; }
+.app-main .image-list-shell .image-task > div:first-child { padding-left: var(--work-padding); }
+.image-thumbnail { width: 58px; height: 43px; object-fit: cover; flex: none; border-radius: 7px; }
+.app-main .special-compression-stage .image-workspace > .compact-drop { margin: 8px var(--work-padding); }
+.app-main .image-workspace .image-empty { margin: 12px; }
+
+#app .tools-stage > .module-page, #app .tools-stage .integrity-view {
+  padding: 14px var(--work-padding);
+  background: transparent;
+}
+/* Two compact controls leave the comparison list in view. Open panels use the full row. */
+.app-main .tools-stage .comparison-page .row-list { gap: 0; }
+.app-main .comparison-page .comparison-stats .options-panel { z-index: 30; min-width: min(14rem, 70vw); }
+.app-main .comparison-page .comparison-stats .stats {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 3px;
+}
+.app-main .comparison-page .comparison-stats .stats button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  justify-content: start;
+}
+.app-main .comparison-page .comparison-stats .stats button:hover { background: var(--work-hover); }
+.app-main .comparison-page .comparison-summary-controls { gap: 8px; margin: 0; }
+.app-main .comparison-page .comparison-summary-controls > .content-check:not([open]) { margin: 0; flex: none; }
+.app-main .comparison-page .comparison-summary-controls > .content-check[open] { flex-basis: 100%; }
+.app-main .comparison-page .content-check:not([open]) .check-summary .muted { display: none; }
+.app-main .comparison-page :is(.comparison-stats > summary, .check-summary, .source-picker > summary) {
+  min-height: var(--work-button); padding: 6px 11px; font-size: clamp(12px, .82rem, 16px);
+}
+.app-main .comparison-page .source-picker { min-width: 0; }
+@media (min-width: 741px) {
+  #app .tools-stage > .comparison-page:has(.row-list):not(:has(.source-picker[open], .content-check[open])) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-auto-rows: max-content;
+    column-gap: 10px;
+    align-content: start;
+  }
+  .app-main .comparison-page > :not(.source-picker,.comparison-summary-controls) { grid-column: 1/-1; }
+  .app-main .comparison-page .selection-bar {
+    top: -14px; margin-block: 3px;
+    padding: 6px 0;
+    border: 0;
+    border-bottom: 1px solid var(--work-line);
+    border-radius: 0;
+    background: var(--work-surface);
+    box-shadow: none;
+  }
+  .app-main .comparison-page .row-list .comparison-row .pair {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  .app-main .comparison-page .comparison-row .entry + .entry { border-top: 0; }
+  .app-main .comparison-page :is(.row-heading strong, .entry-choice strong) { font-size: clamp(12px,.82rem,15px); }
+  .app-main .comparison-page .toolbar { margin-block: 0; }
+  .app-main .comparison-page .selection-bar .actions .button { min-height: 30px; padding: 4px 10px; }
+  .app-main .comparison-page .row-list .comparison-row { padding: 5px 0; }
+  .app-main .comparison-page .comparison-row .row-heading { padding: 5px 0; min-width: 0; }
+  .app-main .comparison-page .comparison-row .pair { padding: 0; border: 0; margin: 0; }
+  .app-main .comparison-page .comparison-row .entry { background: transparent; border: 0; padding: 4px; }
+}
+@media (max-width: 1100px) {
+  #app .tools-stage > .comparison-page.module-page { padding: 8px var(--work-padding); }
+  .app-main .comparison-page .source-picker { margin: 0 0 8px; }
+  .app-main .comparison-page .selection-bar { top: -8px; }
+  .app-main .comparison-page .toolbar > .muted { display: none; }
+  .app-main .comparison-page > .selection-bar, .app-main .comparison-page .toolbar { gap: 5px; }
+  .app-main .comparison-page .selection-bar .actions { gap: 4px; }
+}
+.app-main .comparison-page .row-list .comparison-row {
+  border: 0;
+  border-top: 1px solid var(--work-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-main .comparison-page .row-list .comparison-row:hover { background: var(--work-hover); }
+@media (min-width: 1100px) {
+  .app-main .comparison-page .comparison-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(310px, 40%);
+    gap: 0 12px;
+    align-items: center;
+    padding: 8px 0;
+  }
+  .app-main .comparison-page .comparison-row .row-details { grid-column: 1/-1; }
+  .app-main .comparison-page .comparison-row .entry { padding-inline: 8px; }
+  .app-main .comparison-page .comparison-row .row-heading strong { overflow-wrap: anywhere; }
+}
+
+
+/* Queue headings line up with the same cells in every task. */
+.app-main .workspace-panel > :is(.tools-tabs,.settings-tabs,.special-compression-mode-switch) > button:is(.active,:hover),
+.app-main .queue-switches > .task-scope-bar > button:is(.selected,:hover),
+.app-main :is(.queue-switches,.compression-task-region) .task-scope-bar > button:is(.selected,:hover) {
+  color: var(--dynamic-accent);
+  font-weight: 600;
+  box-shadow: none;
+  background: transparent;
+}
+.app-main .tools-header .tool-queue-link { margin-left: auto; }
+.app-main .compression-options > summary { min-height: var(--work-button); padding-inline: 12px; font-size: .83rem; }
+.app-main .compression-options .options-panel { z-index: 45; }
+.app-main .compression-options .options-panel > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 13px;
+  background: transparent;
+  border: none;
+  font-size: .84rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.app-main .compression-options .options-panel > button:has(.pi-stop-circle) { color: var(--work-danger, #db4859); }
+.app-main .compression-options .options-panel > button:hover { color: var(--dynamic-accent); background: var(--work-hover); }
+.app-main .task-row .task-status-cell[data-password="true"]:is([data-status="failed"],[data-status="pending"]) .task-status-primary > * { color: var(--work-warning, var(--dynamic-accent)); }
+.app-main .compression-job-row .compression-status-cell[data-status="completed"] > div:first-child > *,
+.app-main .task-row .task-status-cell[data-status="completed"] .task-status-primary > * { color: var(--work-success-color); }
+.app-main .compression-job-row .compression-status-cell[data-status="failed"] > div:first-child > *,
+.app-main .task-row .task-status-cell[data-status="failed"] .task-status-primary > * { color: var(--work-danger, #ed6675); }
+.app-main .task-row .task-status-cell[data-status="pending"] .task-status-primary > * { color: var(--text-muted); }
+.app-main :is(.task-status-runtime,.compression-status-cell) .working-progress-fill {
+  background: linear-gradient(100deg, var(--work-second, var(--dynamic-accent)), var(--dynamic-accent));
+}
+.app-main .compression-task-list .compression-files > .compression-job-card {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--work-line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.app-main .compression-files > .compression-job-row:hover { background: var(--work-hover); }
+.app-main .compression-files > .compression-job-row:is([aria-expanded="true"], :has(.working-progress-fill)) {
+  background: var(--work-selected);
+  box-shadow: inset 3px 0 var(--dynamic-accent);
+}
+.app-main .task-name-header { display: flex; justify-content: space-between; }
+.app-main .task-name-header > span,
+.app-main .task-name-meta { width: 5rem; flex: none; }
+.app-main .task-name-meta > span {
+  padding: 0;
+  font-size: clamp(12px, .78rem, 16px);
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: normal;
+  background: transparent;
+  border: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.app-main .task-type-icon i { position: relative; }
+.app-main .task-type-icon i::after {
+  position: absolute;
+  content: '';
+  top: 12%;
+  left: 40%;
+  height: 60%;
+  border-left: 2px dotted currentColor;
+}
+.app-main .task-type-icon {
+  --file-color: var(--dynamic-accent);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--file-color);
+  background-color: color-mix(in srgb, var(--file-color) 12%, transparent);
+}
+.app-main :is(.task-type-icon[data-format="7z" i], [data-format="7z" i] .task-type-icon) { --file-color: var(--work-violet, var(--dynamic-accent)); }
+.app-main :is(.task-type-icon[data-format="rar" i], [data-format="rar" i] .task-type-icon) { --file-color: var(--work-warning, var(--dynamic-accent)); }
+.app-main .task-current-file { display: block; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.app-main .task-status-cell .task-status-primary span { font-weight: 500; letter-spacing: normal; }
+.app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+}
+.app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut:hover { color: var(--dynamic-accent); background: var(--work-hover); }
+.app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut .pi { display: inline-block; font-size: 13px; }
+.app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut span {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+@media (min-width: 981px) {
+  .app-main .decompress-view :is(.table-header,.task-row) {
+    grid-template-columns: 2rem minmax(0,1.72fr) minmax(0,1fr) 9rem;
+  }
+  .app-main .decompress-view .table-header > div:nth-child(3) { text-align: left; }
+  .app-main .task-status-cell .runtime-file { display: none; }
+  .app-main .decompress-view .task-row > .task-selection-cell > i,
+  .app-main .compression-job-row > div.compression-leading-cell > i { display: none; }
+  @supports (grid-template-columns: subgrid) {
+    .app-main .task-status-cell:has(.task-status-runtime) {
+      grid-template-columns: auto minmax(0,1fr) auto;
+      column-gap: 9px;
+      row-gap: 7px;
+    }
+    .app-main .task-status-cell:has(.task-status-runtime) .task-status-percent { grid-column: 3; }
+    .app-main .task-status-cell .task-status-runtime {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1/-1;
+      grid-row: 1/3;
+      align-items: center;
+      row-gap: 7px;
+    }
+    .app-main .task-status-cell .task-status-primary { z-index: 1; }
+    .app-main .task-status-cell:has(.stage-repeats-status) .task-status-primary span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+    }
+    .app-main .task-status-cell .stage-repeats-status { font-size: .875rem; color: var(--dynamic-accent); }
+    .app-main .task-status-cell:has(.stage-repeats-status) .task-status-primary .pi {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 9px color-mix(in srgb, currentColor 55%, transparent);
+    }
+    .app-main .task-status-cell:has(.stage-repeats-status) .task-status-primary .pi::before { content: none; }
+    .app-main .task-status-runtime > .flex { grid-column: 2; grid-row: 1; }
+    .app-main .task-status-runtime > .mt-1 { grid-column: 1/-1; grid-row: 2; margin: 0; }
+  }
+  .app-main .task-status-runtime .runtime-speed { color: var(--text-muted); }
+  .app-main .task-status-percent { font-size: .9rem; }
+  .app-main .compression-row-actions { flex: 0 0 9rem; }
+  .app-main .compression-job-row > [data-testid="compression-archive-name"] .mt-0\.5 { display: none; }
+  .app-main :is(.compression-job-row,.task-row) :is(.task-title > :first-child,[data-testid="compression-archive-name"] .text-content) {
+    font-size: clamp(14px,.92rem,18px); font-weight: 600; letter-spacing: 0;
+  }
+  .app-main :is(.compression-job-row,.task-row):has(.working-progress-fill) { min-height: 76px; }
+  .app-main :is(.compression-table-header, .table-header) .actions-caption { text-align: right; padding-right: 7px; }
+  .app-main .compression-add-files { display: flex; align-items: center; justify-content: flex-start; }
+  .app-main .compression-add-files > * { width: auto; min-width: 8rem; }
+  .app-main :is(.output-toolbar, .compression-add-files) { padding: 12px 20px; min-height: 64px; }
+  .app-main .output-toolbar .global-config-controls .options-disclosure { margin-left: auto; }
+  .app-main .output-toolbar .global-config-controls > button { min-height: 32px; border-radius: 9px; }
+  .app-main .output-toolbar > :last-child:not(:first-child) { flex: 0 1 auto; min-width: 8rem; }
+  .main-layout .app-sidebar .nav-entry .sidebar-nav-label { font-size: clamp(14px,.93rem,18px); }
+  .app-main .compact-workspace-header > div:last-child > button { font-size: .875rem; font-weight: 500; }
+  .app-main .task-status-cell .task-status-primary span, .app-main .compression-status-cell span {
+    font-size: .875rem; font-weight: 500;
+  }
+  .app-main .decompress-view .table-header, .app-main .compression-table-header { min-height: 42px; }
+  .app-main .decompress-view .task-row { min-height: 57px; padding-block: 9px; }
+}
+
+
+@media (max-width: 1100px), (max-height: 700px) {
+  .main-container {
+    --work-header: 54px;
+    --work-tabs: 40px;
+    --work-inset: 14px;
+    --work-padding: 12px;
+    --work-bottom: 12px;
+    --work-button: 32px;
+    --work-radius: 12px;
+  }
+  .app-main .task-scope-bar,
+  .app-main .workspace-panel > :is(.tools-tabs,.settings-tabs,.special-compression-mode-switch) {
+    gap: clamp(8px,1.55vw,18px);
+    padding: 0 10px;
+  }
+  .app-main :is(.workspace-panel, .compression-task-region, .queue-switches) :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) > button {
+    font-size: clamp(12px,.75rem,15px);
+    gap: 4px;
+  }
+  .app-main .settings-view .settings-theme-name { font-size: clamp(12px,.78rem,16px); }
+  .app-main .settings-view .settings-theme-preview { height: 38px; }
+  .app-main .vault-footer { min-height: 32px; }
+}
+@media (max-width: 980px) {
+  .app-main :is(.task-type-icon,.task-current-file,.task-name-header > span,.task-action-divider) { display: none; }
+  .app-main .task-name-meta { width: auto; }
+  .app-main .actions-caption { visibility: hidden; }
+  .app-main .compression-row-actions { gap: 1px; }
+  .app-main .compression-row-actions > button { width: 22px; flex: 0 0 22px; }
+  .app-main .task-action-cell { gap: 1px; }
+  .app-main .password-vault .vault-key { display: none; }
+  .app-main .task-action-cell :is(.task-row-action, .log-shortcut) { flex: 0 0 22px; width: 22px; }
+  .app-main .vault-header .vault-search { min-width: 0; }
+}
+@media (max-width: 840px), (max-height: 580px) {
+  .main-container {
+    --work-header: 52px;
+    --work-tabs: 36px;
+    --work-inset: 8px;
+    --work-bottom: 7px;
+    --work-padding: 9px;
+  }
+  .app-main .image-list-shell .image-thumbnail { width: 36px; height: 31px; }
+  .app-main .image-list-shell .image-list-summary { min-height: 42px; padding-block: 4px; }
+}

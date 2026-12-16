@@ -26,50 +26,63 @@ const completedLocations = computed(() => taskStore.tasks.flatMap(task => {
 }))
 
 const ACTIVE_STATUSES = new Set(['preparing', 'running', 'extracting', 'compressing', 'finalizing', 'paused', 'cancelling'])
-const FINISHED_STATUSES = new Set(['completed', 'failed', 'cancelled'])
 const STATUS_ORDER: Record<string, number> = {
   preparing: 0, running: 0, extracting: 0, compressing: 0, finalizing: 0, paused: 0, cancelling: 0,
   pending: 1, failed: 2, completed: 3, cancelled: 4
 }
 
 const taskStats = computed(() => {
-  let activeCount = 0
+  let runningCount = 0
+  let pausedCount = 0
+  let pendingCount = 0
   let completedCount = 0
+  let failedCount = 0
+  let cancelledCount = 0
   let progressTotal = 0
   let runningTask: Task | undefined
+  let pausedTask: Task | undefined
 
   for (const task of taskStore.tasks) {
     progressTotal += task.status === 'completed' ? 100 : task.progress
-    if (!FINISHED_STATUSES.has(task.status)) activeCount++
-    if (task.status === 'completed') completedCount++
-    if (!runningTask && ACTIVE_STATUSES.has(task.status)) runningTask = task
+    switch (task.status) {
+      case 'pending': pendingCount++; break
+      case 'completed': completedCount++; break
+      case 'failed': failedCount++; break
+      case 'cancelled': cancelledCount++; break
+      case 'paused':
+        pausedCount++
+        pausedTask ??= task
+        break
+      default:
+        runningCount++
+        runningTask ??= task
+    }
   }
 
   const totalCount = taskStore.tasks.length
   return {
-    activeCount,
+    runningCount, pausedCount, pendingCount, failedCount, cancelledCount,
     completedCount,
     totalCount,
     overallProgress: totalCount === 0 ? 0 : Math.round(progressTotal / totalCount),
-    runningTask
+    runningTask: runningTask ?? pausedTask
   }
 })
 
-const activeCount = computed(() => taskStats.value.activeCount)
-const hasActiveTasks = computed(() => activeCount.value > 0)
-const failedCount = computed(() => taskStore.tasks.filter(task => task.status === 'failed').length)
-const cancelledCount = computed(() => taskStore.tasks.filter(task => task.status === 'cancelled').length)
+const hasRunningTasks = computed(() => taskStats.value.runningCount > 0)
+const hasPausedTasks = computed(() => taskStats.value.pausedCount > 0)
+const hasActiveTasks = computed(() => hasRunningTasks.value || hasPausedTasks.value || taskStats.value.pendingCount > 0)
+const failedCount = computed(() => taskStats.value.failedCount)
+const cancelledCount = computed(() => taskStats.value.cancelledCount)
 const summaryLabel = computed(() => {
-  if (hasActiveTasks.value && !taskStats.value.runningTask) return `${activeCount.value} ${appStore.t('tasks.status.pending')}`
-  if (hasActiveTasks.value) return `${activeCount.value} ${appStore.t('tasks.active')}`
+  const { runningCount, pausedCount, pendingCount } = taskStats.value
+  if (runningCount) return runningCount + ' ' + appStore.t('tasks.active')
+  if (pausedCount) return pausedCount + ' ' + appStore.t('tasks.status.paused')
+  if (pendingCount) return pendingCount + ' ' + appStore.t('tasks.status.pending')
   if (failedCount.value) return appStore.t('tasks.finished_failed').replace('{count}', String(failedCount.value))
   if (cancelledCount.value) return appStore.t('tasks.finished_cancelled').replace('{count}', String(cancelledCount.value))
   return appStore.t('tasks.all_done')
 })
-const hasRunningTasks = computed(() => taskStore.tasks.some(task =>
-  ['preparing', 'running', 'extracting', 'compressing', 'finalizing', 'cancelling'].includes(task.status)
-))
-const hasPausedTasks = computed(() => taskStore.tasks.some(task => task.status === 'paused'))
 const completedCount = computed(() => taskStats.value.completedCount)
 const totalCount = computed(() => taskStats.value.totalCount)
 const overallProgress = computed(() => taskStats.value.overallProgress)
@@ -206,6 +219,9 @@ const copyToClipboard = async (text: string) => {
       <div
            @click="isExpanded = !isExpanded"
            data-testid="global-progress-summary"
+        tabindex="0" role="button" :aria-expanded="isExpanded"
+        @keydown.enter.self.prevent="isExpanded = !isExpanded"
+        @keydown.space.self.prevent="isExpanded = !isExpanded"
            :title="summaryLabel"
            class="progress-summary flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-br from-card via-card/95 to-card/90 backdrop-blur-3xl border border-primary/40 shadow-lg cursor-pointer hover:border-primary/70 transition-all duration-300 w-full min-w-0">
         <!-- 环形进度 -->
@@ -223,30 +239,30 @@ const copyToClipboard = async (text: string) => {
         </div>
 
         <!-- 摘要信息 -->
-        <div class="progress-copy flex min-w-0 flex-1 flex-col gap-1 pr-12">
+        <div class="progress-copy flex min-w-0 flex-1 flex-col gap-1">
           <span v-if="unsavedHistoryCount" role="status" class="text-xs text-amber-500">
             {{ unsavedHistoryCount }} 条历史未保存，展开重试
           </span>
-          <div class="flex min-w-0 items-center gap-2 whitespace-nowrap">
+          <div class="summary-heading flex min-w-0 items-center gap-1 whitespace-nowrap">
             <i v-if="hasRunningTasks" class="pi pi-spin pi-spinner text-[0.75rem] text-primary"></i>
             <i v-else-if="hasPausedTasks" class="pi pi-pause-circle text-[0.75rem] text-amber-400"></i>
             <i v-else-if="hasActiveTasks" class="pi pi-clock text-[0.75rem] text-muted"></i>
             <i v-else-if="failedCount" data-testid="summary-failed-icon" class="pi pi-exclamation-circle text-[0.75rem] text-red-400"></i>
             <i v-else-if="cancelledCount" data-testid="summary-cancelled-icon" class="pi pi-ban text-[0.75rem] text-muted"></i>
             <i v-else class="pi pi-check-circle text-[0.75rem] text-green-400"></i>
-            <span data-testid="task-summary-label" class="text-[0.75rem] font-bold text-content whitespace-nowrap">
+            <span data-testid="task-summary-label" class="truncate text-[0.75rem] font-bold text-content whitespace-nowrap">
               {{ summaryLabel }}
             </span>
           </div>
           <div v-if="runningTask" class="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs">
             <span v-if="currentTaskName" class="min-w-0 flex-1 truncate text-muted" :title="currentTaskName">{{ currentTaskName }}</span>
-            <span v-if="runningTask.stage" class="shrink-0 text-dim">· {{ stageLabel(runningTask.stage) }}</span>
+            <span v-if="runningTask.stage" class="shrink-0 max-w-full truncate text-dim" :title="stageLabel(runningTask.stage)">· {{ stageLabel(runningTask.stage) }}</span>
             <i v-if="runningTask.password" class="pi pi-lock text-xs text-amber-400" :title="appStore.t('progress.password_used')"></i>
             <i v-if="runningTask.passwordRequired" class="pi pi-exclamation-triangle text-xs text-rose-400" :title="appStore.t('progress.password_needed')"></i>
           </div>
           <div v-if="runningTask" class="flex min-w-0 items-center gap-2 whitespace-nowrap text-xs font-mono">
             <SmoothProgressValue :value="runningTask.progress" class="font-black text-primary" />
-            <span v-if="runningTask.speed" class="shrink-0 text-primary/70">{{ runningTask.speed }}</span>
+            <span v-if="runningTask.speed" class="min-w-0 truncate text-primary/70" :title="runningTask.speed">{{ runningTask.speed }}</span>
             <span v-if="runningTask.currentFile" class="min-w-0 flex-1 truncate text-dim" :title="runningTask.currentFile">{{ runningTask.currentFile.split(/[\\/]/).pop() }}</span>
           </div>
         </div>
@@ -282,8 +298,9 @@ const copyToClipboard = async (text: string) => {
             <!-- 总进度条 -->
             <div class="h-2 bg-input rounded-full overflow-hidden relative">
               <div class="h-full bg-primary rounded-full transition-all duration-1000 progress-bar-fill"
-                   :style="{ width: `${overallProgress}%`, transitionDuration: hasActiveTasks ? undefined : '0s' }"></div>
-              <div v-if="hasRunningTasks" class="absolute inset-0 shimmer-overlay"></div>
+                   :style="{ width: `${overallProgress}%`, transitionDuration: hasActiveTasks ? undefined : '0s' }">
+                <div v-if="hasRunningTasks" class="absolute inset-0 shimmer-overlay"></div>
+              </div>
             </div>
             <!-- 实时信息摘要栏 -->
             <div v-if="runningTask" class="flex items-center gap-4 mt-2 text-xs text-dim">
@@ -335,15 +352,16 @@ const copyToClipboard = async (text: string) => {
                   <div v-if="['preparing', 'running', 'extracting', 'compressing', 'finalizing', 'paused', 'cancelling'].includes(task.status)"
                        class="h-1 bg-input rounded-full mt-1.5 overflow-hidden relative">
                     <div class="h-full bg-primary rounded-full transition-all duration-700 progress-bar-fill"
-                         :style="{ width: `${task.progress}%` }"></div>
-                    <div v-if="task.status !== 'paused'" class="absolute inset-0 shimmer-overlay"></div>
+                         :style="{ width: `${task.progress}%` }">
+                      <div v-if="task.status !== 'paused'" class="absolute inset-0 shimmer-overlay"></div>
+                    </div>
                   </div>
                   <!-- 当前处理文件 + 阶段 -->
                   <div v-if="task.currentFile" class="text-xs text-dim font-mono mt-1 truncate opacity-90" :title="task.currentFile">
                     {{ task.currentFile.split(/[\\/]/).pop() }}
                   </div>
-                  <div v-if="task.currentPassword" class="text-xs text-primary font-mono mt-1 truncate opacity-90" :title="task.currentPassword">
-                    正在验证 {{ task.currentPassword }}
+                  <div v-if="task.currentPassword" class="text-xs text-primary font-mono mt-1 truncate opacity-90">
+                    正在验证解压密码
                     <template v-if="task.passwordAttemptCurrent">
                       · {{ task.passwordAttemptCurrent }}<template v-if="task.passwordAttemptTotal">/{{ task.passwordAttemptTotal }}</template>
                     </template>
@@ -448,7 +466,24 @@ const copyToClipboard = async (text: string) => {
   transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.progress-summary { min-height: 4.5rem; }
+.progress-summary {
+  position: relative;
+  min-height: 4.5rem;
+  padding: 10px;
+  gap: 8px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / .05);
+}
+.progress-ring-wrap { display: grid; place-items: center; width: 38px; height: 38px; }
+.progress-ring-wrap svg { width: 38px; height: 38px; }
+.progress-ring-wrap > span { font-size: 11px; }
+.progress-summary-actions { top: 6px; right: 5px; gap: 0; }
+.progress-summary-actions > * { width: 21px; height: 24px; }
+.summary-heading { padding-right: 39px; }
+.progress-copy > div, .progress-copy span { font-size: clamp(11px, .72rem, 14px); }
+.progress-copy > div { gap: 4px; }
+.progress-summary-actions i, .summary-heading > i { font-size: 11px; }
+.progress-summary:focus-visible { outline: 2px solid var(--dynamic-accent); }
+
 
 .progress-panel {
   left: calc(100% + 0.75rem);
@@ -458,25 +493,25 @@ const copyToClipboard = async (text: string) => {
   max-height: min(65vh, 32rem);
 }
 
-@media (max-width: 840px) {
+@media (max-width: 980px), (max-height: 640px) {
   .progress-summary {
     justify-content: center;
-    padding: 0.35rem;
+    min-height: 48px;
+    padding: 3px 24px 3px 3px;
   }
   .progress-copy,
-  .progress-chevron,
-  .progress-summary > button {
+  .progress-summary-actions > span {
     display: none;
   }
   .progress-panel {
-    width: calc(100vw - 7rem);
-    min-width: 18rem;
+    width: min(30rem, calc(100vw - clamp(118px, 7.6rem, 164px) - 2rem));
+    min-width: 0;
   }
 }
 
 .progress-slide-enter-active,
 .progress-slide-leave-active {
-  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: opacity 160ms, transform 185ms var(--workspace-ease);
 }
 
 .progress-slide-enter-from,
@@ -487,71 +522,26 @@ const copyToClipboard = async (text: string) => {
 
 .panel-slide-enter-active,
 .panel-slide-leave-active {
-  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: opacity 160ms, transform 185ms var(--workspace-ease);
 }
 
 .panel-slide-enter-from,
 .panel-slide-leave-to {
   opacity: 0;
-  transform: translateY(10px) scale(0.97);
+  transform: translateY(5px);
 }
 
-/* 进度条流光动效 */
-.progress-bar-fill {
-  position: relative;
-  background: linear-gradient(90deg,
-    rgb(14, 165, 233) 0%,
-    rgb(59, 130, 246) 50%,
-    rgb(14, 165, 233) 100%);
-  background-size: 200% 100%;
-  animation: progress-shimmer 2s ease-in-out infinite;
-}
-
-@keyframes progress-shimmer {
-  0%, 100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
+/* The overlay exists only while work is in flight. */
+.progress-bar-fill { position: relative; overflow: hidden; }
+.shimmer-overlay { overflow: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reduce-motion) [data-window-focused="true"] .shimmer-overlay::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent 25%, rgb(255 255 255 / .35), transparent 75%);
+    animation: summary-flow 3.2s ease-in-out infinite;
   }
 }
-
-/* 流光遮罩 */
-.shimmer-overlay {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.3) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: shimmer-move 1.5s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes shimmer-move {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-/* 环形进度脉冲 */
-.progress-ring {
-  filter: drop-shadow(0 0 6px rgba(14, 165, 233, 0.6));
-  animation: ring-pulse 2s ease-in-out infinite;
-}
-
-@keyframes ring-pulse {
-  0%, 100% {
-    filter: drop-shadow(0 0 6px rgba(14, 165, 233, 0.6));
-  }
-  50% {
-    filter: drop-shadow(0 0 12px rgba(14, 165, 233, 0.9));
-  }
-}
+@keyframes summary-flow { 0% { transform: translateX(-100%); } 65%, 100% { transform: translateX(100%); } }
 
 /* 最小化圆点淡入淡出 */
 .dot-fade-enter-active,

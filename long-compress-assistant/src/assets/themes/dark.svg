@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 112" fill="none">
+<defs>
+  <linearGradient id="tide"><stop stop-color="#5085fe"/><stop offset=".55" stop-color="#68eadd"/><stop offset="1" stop-color="#64a5e8"/></linearGradient>
+</defs>
+<g stroke="url(#tide)" stroke-width="1">
+  <path opacity=".48" d="M0 52C137 148 236 -12 382 54S620 124 760 20"/>
+  <path opacity=".16" d="M0 58C137 151 236 -4 382 58S620 118 760 26"/>
+  <path opacity=".16" d="M0 64C137 154 236 4 382 62S620 112 760 32"/>
+  <path opacity=".16" d="M0 70C137 157 236 12 382 66S620 106 760 38"/>
+  <path opacity=".16" d="M0 76C137 160 236 20 382 70S620 100 760 44"/>
+  <path opacity=".16" d="M0 82C137 163 236 28 382 74S620 94 760 50"/>
+  <path opacity=".16" d="M0 88C137 166 236 36 382 78S620 88 760 56"/>
+  <path opacity=".16" d="M0 94C137 169 236 44 382 82S620 82 760 62"/>
+  <path opacity=".16" d="M0 100C137 172 236 52 382 86S620 76 760 68"/>
+  <path opacity=".16" d="M0 106C137 175 236 60 382 90S620 70 760 74"/>
+  <path opacity=".16" d="M0 112C137 178 236 68 382 94S620 64 760 80"/>
+  <path opacity=".16" d="M0 118C137 181 236 76 382 98S620 58 760 86"/>
+  <path opacity=".16" d="M0 124C137 184 236 84 382 102S620 52 760 92"/>
+</g>
+</svg>

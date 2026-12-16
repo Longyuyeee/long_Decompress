@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { linkArchive, linkedEntryId } from '@/utils/linkedArchive'
 import { createPinia, setActivePinia } from 'pinia'
 import {
   PasswordCategory,
@@ -29,6 +30,7 @@ const entry = (overrides: Partial<PasswordEntry> = {}): PasswordEntry => ({
 describe('Password Store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    localStorage.clear()
     mocks.invoke.mockReset()
     mocks.invoke.mockImplementation(async (command: string, args?: Record<string, any>) => {
       if (command === 'update_encrypted_password') return entry({ id: args?.id, ...args?.entry })
@@ -136,6 +138,35 @@ describe('Password Store', () => {
     ]
 
     expect(store.findCandidatePasswords('project.zip')).toEqual(['project-pass', 'same'])
+  })
+
+  it('moves archive links only after the vault confirms the old version was saved', async () => {
+    const store = usePasswordStore()
+    store.entries = [entry()]
+    const previous = entry({ id: 'previous', name: 'Work archive · 旧版' })
+    linkArchive('fixture', 'entry-1')
+    mocks.invoke.mockRejectedValueOnce(new Error('write failed'))
+    await expect(store.updateEntry('entry-1', { password: 'replacement' }, true)).rejects.toThrow('write failed')
+    expect(store.entries).toEqual([entry()])
+    expect(linkedEntryId('fixture')).toBe('entry-1')
+    const changed = entry({ password: 'replacement' })
+    mocks.invoke.mockResolvedValueOnce({ ...changed, previous })
+    await store.updateEntry('entry-1', { password: 'replacement' }, true)
+    expect(store.entries).toEqual([previous, changed])
+    expect(linkedEntryId('fixture')).toBe('previous')
+    expect(mocks.invoke.mock.calls.map(call => call[0])).toEqual(['update_encrypted_password', 'update_encrypted_password'])
+    expect(mocks.invoke.mock.calls[1][1]).toMatchObject({ keepPrevious: true })
+  })
+
+  it('keeps references on a rename and detaches them when replacing without a copy', async () => {
+    const store = usePasswordStore()
+    store.entries = [entry()]
+    linkArchive('fixture', 'entry-1')
+    await store.updateEntry('entry-1', { name: 'New name' }, true)
+    expect(linkedEntryId('fixture')).toBe('entry-1')
+    await store.updateEntry('entry-1', { password: 'replacement' })
+    expect(store.entries).toHaveLength(1)
+    expect(linkedEntryId('fixture')).toBeUndefined()
   })
 
   it('does not send lifecycle or traditional password-manager fields when editing', async () => {

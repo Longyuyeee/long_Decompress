@@ -1,18 +1,29 @@
 <script setup lang="ts">
-import { provide } from 'vue'
+import HelpHint from '@/components/ui/HelpHint.vue'
+import { computed, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
-import { TOOL_NAVIGATION, TOOLS_CENTER_EMBEDDED } from '@/utils/navigation'
+import { TOOL_DESCRIPTIONS, TOOL_NAVIGATION, TOOLS_CENTER_EMBEDDED } from '@/utils/navigation'
 
 const app = useAppStore(), route = useRoute(), router = useRouter()
 provide(TOOLS_CENTER_EMBEDDED, true)
+const activeTool = computed(() => TOOL_NAVIGATION.find(tool => tool.name === route.name))
+const help = computed(() => TOOL_DESCRIPTIONS[route.name as keyof typeof TOOL_DESCRIPTIONS])
 function open(name: string) { void router.push({ name }) }
 </script>
 
 <template>
   <div class="tools-center" data-testid="tools-center">
     <header class="tools-header">
-      <h1><i class="pi pi-th-large" aria-hidden="true" />{{ app.t('nav.tools') }}</h1>
+      <div class="tools-title">
+        <h1>{{ app.t('nav.tools') }}</h1>
+        <HelpHint v-if="activeTool && help" :key="activeTool.name" :label="app.t(activeTool.label) + '使用说明'">{{ help }}</HelpHint>
+      </div>
+      <button v-if="activeTool?.name === 'SourceComparison'" type="button" class="tool-queue-link" @click="router.push('/decompress')">
+        <i class="pi pi-list" aria-hidden="true" />取回任务
+      </button>
+    </header>
+    <div class="workspace-panel">
       <nav class="tools-tabs" :aria-label="app.t('nav.tools')" data-testid="tools-mode-switch">
         <button v-for="tool in TOOL_NAVIGATION" :key="tool.name" type="button"
           :data-testid="`tool-${tool.name}`" :title="`${app.t(tool.label)} (${tool.shortcut})`"
@@ -21,17 +32,18 @@ function open(name: string) { void router.push({ name }) }
           <i :class="tool.icon" aria-hidden="true" /><span>{{ app.t(tool.label) }}</span>
         </button>
       </nav>
-    </header>
-    <section class="tools-stage" :aria-label="app.t(TOOL_NAVIGATION.find(tool => tool.name === route.name)?.label || 'nav.tools')">
+    <section class="tools-stage" :aria-label="app.t(activeTool?.label || 'nav.tools')">
       <RouterView v-slot="{ Component }">
         <KeepAlive><component :is="Component" :key="route.name" /></KeepAlive>
       </RouterView>
     </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .tools-center{height:100%;min-width:0;min-height:0;display:flex;flex-direction:column;gap:10px;padding:12px 16px;overflow:hidden;container:tools / inline-size}
+.tools-title { display:flex; align-items:center; gap:8px; }
 .tools-header{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;flex-shrink:0;min-width:0}
 h1{display:flex;align-items:center;gap:9px;font-size:22px;line-height:1.3;font-weight:900;letter-spacing:-.035em;color:var(--text-content);white-space:nowrap}
 h1>i{font-size:19px;color:var(--dynamic-accent)}

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PasswordAttemptStatus from './PasswordAttemptStatus.vue'
+import ArchivePasswordLink from '@/components/passwords/ArchivePasswordLink.vue'
+import TaskLogLink from '@/components/tasks/TaskLogLink.vue'
 import {archiveSourceDirectory} from '@/utils/zpaqMultipart'
 import SavedLocationPicker from '@/components/ui/SavedLocationPicker.vue'
 import { useSavedLocations } from '@/composables/useSavedLocations'
@@ -23,7 +26,7 @@ import { open } from '@tauri-apps/api/dialog'
 import { formatProgressPercent } from '@/utils/progress'
 import { formatFileSize } from '@/utils'
 import { sortTasksByName } from '@/utils/taskOrdering'
-import { archiveInspectionMessageForDisplay } from '@/utils/taskFailure'
+import { archiveInspectionMessageForDisplay, describeTaskFailure } from '@/utils/taskFailure'
 import ZipPasswordEncodingField from '@/components/ui/ZipPasswordEncodingField.vue'
 import { supportsZipPasswordEncoding, zipPasswordEncodingForSource } from '@/utils/zipPasswordSource'
 
@@ -166,30 +169,22 @@ const handleSetSameDir = async (task: Task) => {
   }catch(error){appStore.setError(String(error))}
 }
 
-const getStatusIcon = (status: string) => {
-  switch (status) {
-    case 'pending': return '🕒'
-    case 'preparing': return '⚙️'
-    case 'running': return '▶️'
-    case 'extracting': return '📦'
-    case 'compressing': return '🗜️'
-    case 'cancelling': return '⏳'
-    case 'paused': return '⏸️'
-    case 'completed': return '✅'
-    case 'failed': return '❌'
-    case 'cancelled': return '⛔'
-    default: return '❓'
-  }
+const statusIcons: Record<string, string> = {
+  pending: 'pi-clock', preparing: 'pi-cog', running: 'pi-play-circle',
+  extracting: 'pi-folder-open', compressing: 'pi-box', finalizing: 'pi-save',
+  cancelling: 'pi-hourglass', paused: 'pi-pause-circle', completed: 'pi-check-circle',
+  failed: 'pi-exclamation-circle', cancelled: 'pi-ban',
 }
 
 const getStatusColor = (status: string) => {
   switch (status) {
-    case 'pending': return 'text-gray-500'
-    case 'preparing': return 'text-blue-400'
-    case 'running': return 'text-blue-500 animate-pulse'
-    case 'extracting': return 'text-blue-500 animate-pulse'
-    case 'compressing': return 'text-blue-500 animate-pulse'
-    case 'cancelling': return 'text-orange-400 animate-pulse'
+    case 'pending': return 'text-muted'
+    case 'preparing':
+    case 'running':
+    case 'extracting':
+    case 'compressing':
+    case 'finalizing': return 'text-primary'
+    case 'cancelling': return 'text-orange-400'
     case 'paused': return 'text-amber-400'
     case 'completed': return 'text-green-500'
     case 'failed': return 'text-red-500'
@@ -200,6 +195,18 @@ const getStatusColor = (status: string) => {
 
 const getStatusText = (status: string) => {
   return appStore.t(`decompress.status.${status}`) || status
+}
+
+function rowStatus(task: Task) {
+  if (task.sourceIssue || task.draftPasswordRequired) return '需要调整'
+  if (task.passwordRequired && (task.status === 'pending' || task.status === 'failed')) {
+    return appStore.language === 'zh-CN' ? '需要密码' : 'Password required'
+  }
+  if (task.status === 'failed' && appStore.language === 'zh-CN') {
+    const reason = describeTaskFailure({ status: 'failed', errorMessage: task.error })
+    if (reason && reason.category !== 'unknown') return reason.categoryLabel
+  }
+  return getStatusText(task.status)
 }
 
 const getStageText = (task: Task) => {
@@ -274,7 +281,7 @@ async (tasks, _, onCleanup) => {
     <!-- 智慧表格 (重构为极简列表模式) -->
     <div class="glass-table w-full max-w-full flex-1 flex flex-col min-h-0 min-w-0 overflow-x-hidden">
       <!-- 表头 (高度压缩，字体减小) -->
-      <div class="table-header sticky top-0 z-20 grid min-w-0 max-w-full items-center px-6 py-2.5 border-b border-subtle bg-card/95 backdrop-blur-xl text-dim text-xs font-bold tracking-[0.1em] uppercase shrink-0">
+      <div class="table-header sticky top-0 z-20 grid min-w-0 max-w-full items-center px-4 py-2.5 border-b border-subtle bg-card/95 backdrop-blur-xl text-dim text-xs font-bold tracking-[0.1em] uppercase shrink-0">
         <!-- 复选框列 -->
         <div class="w-8 shrink-0 flex items-center justify-center">
           <button
@@ -287,16 +294,16 @@ async (tasks, _, onCleanup) => {
             <i v-if="pendingDisplayTasks.every(t => isSelected(t.id))" class="pi pi-check text-sm text-white"></i>
           </button>
         </div>
-        <div class="min-w-0">{{ appStore.t('decompress.column.name') }}</div>
+        <div class="task-name-header min-w-0">{{ appStore.t('decompress.column.name') }}<span>{{ appStore.language === 'zh-CN' ? '格式' : 'Format' }}</span></div>
         <div class="min-w-0 text-center">{{ appStore.t('decompress.column.status') }}</div>
-        <div aria-hidden="true"></div>
+        <div class="actions-caption">{{ appStore.language === 'zh-CN' ? '操作' : 'Actions' }}</div>
       </div>
 
       <!-- 表格内容 (高密度布局 + 物理隔断) -->
       <div class="table-body flex-1 min-w-0 max-w-full overflow-y-auto overflow-x-hidden custom-scrollbar p-3">
         <slot name="before-tasks"></slot>
         <TransitionGroup name="task-depart">
-        <div v-for="task in displayTasks" :key="task.id" class="task-row-container mb-1.5 last:mb-0 group/row">
+        <div v-for="task in displayTasks" :key="task.id" data-log-owner class="task-row-container mb-1.5 last:mb-0 group/row">
           <div
             class="task-row grid min-w-0 max-w-full items-center px-4 py-2 bg-card/40 border border-subtle/40 rounded-lg hover:border-primary/30 hover:bg-card/60 transition-all duration-200 cursor-pointer relative overflow-hidden shadow-sm"
             :class="{ 'has-password-input': task.passwordRequired }"
@@ -313,7 +320,7 @@ async (tasks, _, onCleanup) => {
             <div class="absolute left-0 top-0 bottom-0 w-1 bg-primary opacity-0 group-hover/row:opacity-100 transition-opacity duration-200"></div>
 
             <!-- 复选框 -->
-            <div class="w-8 shrink-0 flex items-center justify-center" @click.stop>
+            <div class="task-selection-cell w-8 shrink-0 flex items-center justify-center" @click.stop>
               <button
                 v-if="props.selectedTaskIds && task.status === 'pending'"
                 type="button" role="checkbox" :aria-checked="isSelected(task.id)" :aria-label="`选择 ${task.name}`" data-testid="task-select"
@@ -333,40 +340,48 @@ async (tasks, _, onCleanup) => {
 
             <!-- 文件识别区 (极致紧凑) -->
             <div class="task-name-cell min-w-0 overflow-hidden flex flex-wrap items-center gap-x-3 gap-y-1">
-              <OverflowTooltip
-                :text="task.name"
-                class="min-w-0 flex-1 text-content font-bold text-sm tracking-tight group-hover/row:text-primary transition-colors leading-tight"
-              >
-                {{ task.name }}
-              </OverflowTooltip>
-              <span class="text-dim text-sm uppercase font-black tracking-widest bg-input/50 px-1 py-0 rounded border border-subtle/20 shrink-0">
-                {{ task.format?.toUpperCase() }}<template v-if="task.zpaqSnapshot"> · 快照 {{ task.zpaqSnapshot.version }}</template>
-              </span>
-
+              <span class="task-type-icon" :data-format="task.format?.toLowerCase()" aria-hidden="true"><i class="pi pi-file" /></span>
+              <div class="task-title min-w-0 flex-1">
+                <OverflowTooltip
+                  :text="task.name"
+                  class="min-w-0 flex-1 text-content font-bold text-sm tracking-tight group-hover/row:text-primary transition-colors leading-tight"
+                >
+                  {{ task.name }}
+                </OverflowTooltip>
+                <small v-if="task.currentFile && ['running','preparing','extracting','compressing','finalizing','cancelling'].includes(task.status)"
+                  class="task-current-file truncate" :title="task.currentFile">{{ task.currentFile.split(/[\\/]/).pop() }}</small>
+              </div>
+              <div class="task-name-meta">
+                <span class="text-dim text-sm uppercase font-black tracking-widest bg-input/50 px-1 py-0 rounded border border-subtle/20 shrink-0">
+                  {{ task.format?.toUpperCase() }}<template v-if="task.zpaqSnapshot"> · 快照 {{ task.zpaqSnapshot.version }}</template>
+                </span>
+              </div>
             </div>
 
             <!-- 状态与执行进度 -->
             <div
-              class="task-status-cell min-w-0 grid items-center gap-2"
+              class="task-status-cell min-w-0 grid items-center gap-2" :data-status="task.status"
+              :data-password="task.passwordRequired || undefined"
               :class="{ 'is-terminal': !['running', 'extracting', 'compressing', 'preparing', 'finalizing', 'paused', 'cancelling'].includes(task.status) }"
             >
               <!-- 状态图标和文字 -->
               <div class="task-status-primary flex min-w-0 items-center justify-center gap-1.5">
-                <span class="shrink-0 text-lg">{{ getStatusIcon(task.status) }}</span>
+                <i class="pi shrink-0 text-sm" :class="[task.passwordRequired ? 'pi-key' : statusIcons[task.status] || 'pi-question-circle', getStatusColor(task.status)]" aria-hidden="true"></i>
                 <span
                   class="min-w-0 truncate text-xs font-black uppercase tracking-widest transition-all"
                   :class="getStatusColor(task.status)"
-                  :title="task.sourceIssue || task.draftPasswordRequired ? '需要调整' : getStatusText(task.status)"
+                  :title="rowStatus(task)"
                 >
-                  {{ task.sourceIssue || task.draftPasswordRequired ? '需要调整' : getStatusText(task.status) }}
+                  {{ rowStatus(task) }}
                 </span>
               </div>
 
               <div v-if="['running', 'extracting', 'compressing', 'preparing', 'finalizing', 'cancelling'].includes(task.status)" class="task-status-runtime min-w-0">
                 <div class="flex min-w-0 items-center gap-2 whitespace-nowrap text-xs">
-                  <span class="task-runtime-stage font-bold text-muted" :title="getStageText(task)">{{ getStageText(task) }}</span>
-                  <span v-if="task.currentFile" class="min-w-0 flex-1 truncate font-mono text-dim" :title="task.currentFile">{{ task.currentFile.split(/[\\/]/).pop() }}</span>
-                  <span v-if="task.speed" class="shrink-0 font-mono text-dim">{{ task.speed }}</span>
+                  <span class="task-runtime-stage font-bold text-muted"
+                    :class="{ 'stage-repeats-status': task.stage === 'Extracting' && task.status === 'extracting' || getStageText(task) === getStatusText(task.status) }" :title="getStageText(task)">{{ getStageText(task) }}</span>
+                  <span v-if="task.currentFile" class="runtime-file min-w-0 flex-1 truncate font-mono text-dim" :title="task.currentFile">{{ task.currentFile.split(/[\\/]/).pop() }}</span>
+                  <span v-if="task.speed" class="runtime-speed shrink-0 font-mono text-dim">{{ task.speed }}</span>
                 </div>
 
               <!-- 进度条（仅运行时显示） -->
@@ -374,7 +389,7 @@ async (tasks, _, onCleanup) => {
                 class="mt-1 h-1.5 bg-input/50 rounded-full overflow-hidden"
               >
                 <div
-                  class="archive-progress-fill h-full bg-primary transition-all duration-300 rounded-full"
+                  class="archive-progress-fill working-progress-fill h-full bg-primary transition-all duration-300 rounded-full"
                   :style="{ width: `${task.progress || 0}%` }"
                 ></div>
               </div>
@@ -411,8 +426,9 @@ async (tasks, _, onCleanup) => {
               ><i class="pi pi-play text-xs"></i></button>
             </div>
 
-            <!-- 行级操作：运行控制在前，展开/收起固定在最右侧 -->
+            <!-- 行级操作保留日志快捷入口，展开和收起固定在最右侧 -->
             <div class="task-action-cell" data-testid="task-action-cell" @click.stop>
+              <TaskLogLink v-if="task.status !== 'pending'" @expand="expandedTasks.add(task.id)" />
               <button
                 v-if="task.status === 'pending'"
                 type="button"
@@ -483,6 +499,10 @@ async (tasks, _, onCleanup) => {
                         <i class="pi pi-cog text-sm"></i>
                         {{ appStore.t('decompress.column.config') }}
                       </h4>
+                      <ArchivePasswordLink v-if="task.type === 'decompression' && task.sourceFiles[0] && ['pending', 'completed'].includes(task.status)"
+                        :path="task.sourceFiles[0]" :batch="isSelected(task.id) && (props.selectedTaskIds?.size || 0) > 1"
+                        :encoding="task.zipPasswordEncoding" :can-apply="task.status === 'pending' && !task.password"
+                        @apply="value => { if (task.status === 'pending' && !task.password) { task.password = value; task.draftPasswordRequired = false } }" />
                     </div>
 
                     <div v-if="task.type === 'decompression'" class="space-y-3.5">
@@ -606,16 +626,7 @@ async (tasks, _, onCleanup) => {
                         <div class="execution-metric"><dt>预计总量</dt><dd :title="(task.totalBytes || 0) + ' B'">{{ task.totalBytes ? formatFileSize(task.totalBytes) : '计算中' }}</dd></div>
                       </dl>
                       <template #extra>
-                        <div v-if="task.currentPassword" class="execution-password">
-                          <div class="flex min-w-0 items-center justify-between gap-3">
-                            <span class="text-muted">正在验证</span>
-                            <span v-if="task.passwordAttemptCurrent" class="shrink-0 font-mono font-black text-primary">
-                              {{ task.passwordAttemptCurrent }}<template v-if="task.passwordAttemptTotal"> / {{ task.passwordAttemptTotal }}</template>
-                            </span>
-                          </div>
-                          <div class="execution-password-value mt-1 min-w-0 break-words [overflow-wrap:anywhere] font-mono text-content" :title="task.currentPassword">{{ task.currentPassword }}</div>
-                          <div class="mt-1 text-xs text-dim">当前实际候选密码会直接显示；匹配成功后会记录本次解压使用的密码</div>
-                        </div>
+                        <PasswordAttemptStatus v-if="task.currentPassword" :task="task" />
                       </template>
                     </TaskExecutionOverview>
                     <h4 class="task-log-heading text-muted text-xs font-black uppercase tracking-[0.2em] mb-3 flex items-center justify-between opacity-90">
@@ -624,7 +635,7 @@ async (tasks, _, onCleanup) => {
                         {{ appStore.t('decompress.config.logs_title') }}
                       </span>
                     </h4>
-                    <div data-testid="decompression-log-viewport" class="log-viewport flex-1 min-w-0 overflow-y-auto overflow-x-hidden pr-2 space-y-1.5 custom-scrollbar">
+                    <div tabindex="-1" data-task-log role="region" aria-label="解压执行日志" data-testid="decompression-log-viewport" class="log-viewport flex-1 min-w-0 overflow-y-auto overflow-x-hidden pr-2 space-y-1.5 custom-scrollbar">
                       <div v-for="(log, idx) in task.logs" :key="idx" class="task-log-entry flex min-w-0 gap-3 items-start group/log border-l-2 border-subtle/20 pl-3 py-0.5">
                         <span class="task-log-time text-dim font-mono text-xs mt-0.5 opacity-80 shrink-0">{{ new Date(log.timestamp).toLocaleTimeString([], {hour12: false}) }}</span>
                         <div class="task-log-message min-w-0 flex-1 truncate whitespace-nowrap text-sm leading-relaxed font-mono" :class="getSeverityClass(log.severity)" :title="archiveInspectionMessageForDisplay(log.message)">
@@ -666,17 +677,14 @@ async (tasks, _, onCleanup) => {
   </Modal>
 
   <!-- 删除确认弹窗 -->
-  <transition name="pop">
-    <div v-if="taskToRemove" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm" @click.self="taskToRemove = null">
-      <div class="modal-no-glass rounded-2xl p-6 w-full max-w-xs text-center shadow-2xl text-content">
-        <p class="text-xs font-black mb-4 uppercase tracking-widest">{{ appStore.t('tasks.confirm_delete') }}</p>
-        <div class="flex gap-2">
-          <button @click="taskToRemove = null" class="flex-1 py-2 rounded-xl bg-input text-muted text-xs font-bold border border-subtle">{{ appStore.t('vault.confirm.cancel') }}</button>
-          <button @click="confirmRemoveTask" class="flex-1 py-2 rounded-xl bg-red-500 text-white text-xs font-black">{{ appStore.t('vault.confirm.delete_btn') }}</button>
-        </div>
-      </div>
-    </div>
-  </transition>
+  <Modal :visible="!!taskToRemove" :title="appStore.t('tasks.confirm_delete')" size="xs"
+    icon="pi pi-trash" @close="taskToRemove = null">
+    <p class="sheet-confirm-copy">{{ taskStore.tasks.find(t => t.id === taskToRemove)?.name }}</p>
+    <template #footer>
+      <button type="button" class="sheet-cancel" @click="taskToRemove = null">{{ appStore.t('vault.confirm.cancel') }}</button>
+      <button type="button" class="sheet-danger" @click="confirmRemoveTask">{{ appStore.t('vault.confirm.delete_btn') }}</button>
+    </template>
+  </Modal>
 </template>
 
 <style scoped>
@@ -728,7 +736,8 @@ async (tasks, _, onCleanup) => {
   max-width: 100%;
   background-image: linear-gradient(to bottom, rgba(var(--color-card-rgb), 0.92), rgba(var(--color-card-rgb), 0.98));
   transition: border-color 0.3s ease, box-shadow 0.3s ease;
-  border: 1px dashed color-mix(in srgb, var(--dynamic-accent) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dynamic-accent) 24%, var(--border-subtle));
+  box-shadow: none;
 }
 
 .task-detail-layout {
@@ -790,21 +799,7 @@ async (tasks, _, onCleanup) => {
   max-width: 100%;
 }
 
-.archive-progress-fill {
-  background-image: linear-gradient(
-    100deg,
-    var(--dynamic-accent) 0%,
-    color-mix(in srgb, var(--dynamic-accent) 68%, white) 48%,
-    var(--dynamic-accent) 100%
-  );
-  background-size: 220% 100%;
-  animation: archive-progress-flow 1.35s linear infinite;
-}
 
-@keyframes archive-progress-flow {
-  from { background-position: 100% 0; }
-  to { background-position: -120% 0; }
-}
 
 .task-current-file {
   display: block;
@@ -831,8 +826,6 @@ async (tasks, _, onCleanup) => {
   background: var(--bg-card);
 }
 
-.execution-password { border-left: 2px solid var(--dynamic-accent); padding: .5rem .75rem; background: color-mix(in srgb, var(--dynamic-accent) 5%, transparent); font-size: .75rem; }
-.execution-password-value { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 @container extraction-settings (max-width: 24rem) {
   .task-output-row { flex-direction: column; align-items: stretch; }
@@ -852,30 +845,8 @@ async (tasks, _, onCleanup) => {
   }
 }
 
-.task-detail-card:hover {
-  border-color: var(--dynamic-accent);
-  border-style: solid;
-  box-shadow: 
-    0 25px 50px -12px rgba(0, 0, 0, 0.5),
-    0 0 15px color-mix(in srgb, var(--dynamic-accent) 30%, transparent),
-    inset 0 0 20px color-mix(in srgb, var(--dynamic-accent) 10%, transparent);
-}
-
-/* 虚线流动增强层 */
-.task-detail-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 1px dashed var(--dynamic-accent);
-  border-radius: 1.1rem;
-  opacity: 0.1;
-  pointer-events: none;
-  transition: all 0.3s ease;
-}
-
-.task-detail-card:hover::after {
-  opacity: 0.6;
-  inset: 0;
+.task-detail-card:focus-within {
+  border-color: color-mix(in srgb, var(--dynamic-accent) 58%, var(--border-subtle));
 }
 
 .aero-drawer-enter-active, .aero-drawer-leave-active {
@@ -989,10 +960,15 @@ async (tasks, _, onCleanup) => {
 }
 
 .task-status-cell.is-terminal .task-status-primary {
-  justify-self: center;
+  justify-self: start;
+}
+@media (max-width: 980px) {
+  .task-status-cell.is-terminal .task-status-primary { justify-self: center; }
 }
 
+.task-name-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; min-width: 0; }
 @media (max-width: 980px) {
+  .task-name-cell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .task-detail-layout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table-header,
   .task-row { grid-template-columns: 2rem minmax(0, .9fr) minmax(0, 1.1fr) 5.75rem; }

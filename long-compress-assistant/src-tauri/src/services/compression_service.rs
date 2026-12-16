@@ -465,7 +465,7 @@ impl CompressionService {
         task_id: &str,
         resolutions: Vec<FileConflictResolution>,
         fallback_action: Option<String>,
-    ) -> Result<String> {
+    ) -> Result<(String, Option<Arc<crate::services::nested_extraction::Receipt>>)> {
         let (_, mut pending) = PENDING_EXTRACTIONS
             .remove(task_id)
             .ok_or_else(|| anyhow::anyhow!("No pending extraction conflict for task: {task_id}"))?;
@@ -531,11 +531,12 @@ impl CompressionService {
             "冲突策略已应用，直接提交既有解压暂存结果",
             TaskLogSeverity::Success,
         );
-        self.finish_committed_extraction(
+        let path = self.finish_committed_extraction(
             window, task_id, &pending.source_archive, &pending.final_output,
             &pending.options, pending.expected_expanded_bytes,
             published_bytes, &pending.directory_times,
-        ).await
+        ).await?;
+        Ok((path, pending.options.nested_receipt))
     }
 
     #[cfg(test)]
@@ -1691,11 +1692,11 @@ impl CompressionService {
         task_id: &str,
         current: usize,
         total: Option<usize>,
-        candidate: String,
+        source: String,
     ) {
         let _ = window.emit(
             "task-progress",
-            Self::password_attempt_progress_payload(task_id, current, total, candidate),
+            Self::password_attempt_progress_payload(task_id, current, total, source),
         );
     }
 
@@ -1710,12 +1711,13 @@ impl CompressionService {
         task_id: &str,
         current: usize,
         total: Option<usize>,
-        candidate: String,
+        source: String,
     ) -> TaskProgress {
         TaskProgress {
             task_id: task_id.to_string(),
             stage: Some("password-attempt".to_string()),
-            current_password: Some(candidate),
+            // Only the source or opaque vault identifier crosses the progress channel.
+            current_password: Some(source),
             // Password candidate position is diagnostic metadata, not extraction
             // progress. Extraction has not started yet, so the task must remain
             // at exactly zero regardless of how many candidates were attempted.
@@ -1750,7 +1752,7 @@ impl CompressionService {
             window,
             task_id,
             &format!(
-                "内置密码字典准备完成：共 {} 个候选；实时显示正在验证的密码",
+                "内置密码字典准备完成：共 {} 个候选",
                 total
             ),
             TaskLogSeverity::Info,
@@ -1764,7 +1766,7 @@ impl CompressionService {
                 task_id,
                 current,
                 Some(total),
-                format!("内置字典 #{} · 密码「{}」", current, password),
+                "内置字典".to_string(),
             );
             let attempt_started_at = Instant::now();
             *attempts += 1;
@@ -1774,10 +1776,9 @@ impl CompressionService {
                         window,
                         task_id,
                         &format!(
-                            "内置字典候选 [{}/{}] · 密码「{}」→ 匹配成功（{}）",
+                            "内置字典候选 [{}/{}] → 匹配成功（{}）",
                             current,
                             total,
-                            password,
                             Self::elapsed_label(attempt_started_at)
                         ),
                         TaskLogSeverity::Success,
@@ -1785,7 +1786,7 @@ impl CompressionService {
                     return Ok(Some(password));
                 }
                 PasswordCandidateOutcome::Mismatch => {
-                    // The live progress payload already exposes every candidate.
+                    // Report progress separately from the sampled task log.
                     // Keep the permanent task log readable by sampling routine
                     // misses instead of appending hundreds of near-identical rows.
                     if Self::should_log_password_attempt(current, total) {
@@ -1793,10 +1794,9 @@ impl CompressionService {
                             window,
                             task_id,
                             &format!(
-                                "内置字典进度 [{}/{}] · 密码「{}」未匹配（{}）",
+                                "内置字典进度 [{}/{}] 未匹配（{}）",
                                 current,
                                 total,
-                                password,
                                 Self::elapsed_label(attempt_started_at)
                             ),
                             TaskLogSeverity::Info,
@@ -1904,13 +1904,13 @@ impl CompressionService {
             window,
             task_id,
             &format!(
-                "密码保险箱已载入 {} 个候选，按收藏、使用频率和最近使用排序；实时显示正在验证的密码",
+                "密码保险箱已载入 {} 个候选，按收藏、使用频率和最近使用排序",
                 total
             ),
             TaskLogSeverity::Info,
         );
 
-        for (idx, (_entry_id, entry_name, pwd)) in passwords.iter().enumerate() {
+        for (idx, (entry_id, _, pwd)) in passwords.iter().enumerate() {
             self.check_cancellation()?;
             let current = idx + 1;
             self.emit_password_attempt_progress(
@@ -1918,7 +1918,7 @@ impl CompressionService {
                 task_id,
                 current,
                 Some(total),
-                format!("保险箱「{}」· 密码「{}」", entry_name, pwd),
+                format!("vault:{}", entry_id),
             );
             let attempt_started_at = Instant::now();
 
@@ -1929,11 +1929,9 @@ impl CompressionService {
                         window,
                         task_id,
                         &format!(
-                            "保险箱候选 [{}/{}]「{}」· 密码「{}」→ 匹配成功（{}）",
+                            "保险箱候选 [{}/{}] → 匹配成功（{}）",
                             current,
                             total,
-                            entry_name,
-                            pwd,
                             Self::elapsed_label(attempt_started_at)
                         ),
                         TaskLogSeverity::Success,
@@ -1944,11 +1942,9 @@ impl CompressionService {
                     window,
                     task_id,
                     &format!(
-                        "保险箱候选 [{}/{}]「{}」· 密码「{}」→ 未匹配（{}）",
+                        "保险箱候选 [{}/{}] → 未匹配（{}）",
                         current,
                         total,
-                        entry_name,
-                        pwd,
                         Self::elapsed_label(attempt_started_at)
                     ),
                     TaskLogSeverity::Info,
@@ -2009,7 +2005,7 @@ impl CompressionService {
             window,
             task_id,
             &format!(
-                "开始尝试 {} 个导入密码词表；实时显示正在验证的密码",
+                "开始尝试 {} 个导入密码词表",
                 wordlists.len()
             ),
             TaskLogSeverity::Info,
@@ -2059,7 +2055,7 @@ impl CompressionService {
                     task_id,
                     attempted,
                     None,
-                    format!("导入词表 #{} · 密码「{}」", attempted, password),
+                    "导入词表".to_string(),
                 );
                 let attempt_started_at = Instant::now();
                 *attempts += 1;
@@ -2069,9 +2065,8 @@ impl CompressionService {
                             window,
                             task_id,
                             &format!(
-                                "导入词表候选 #{} · 密码「{}」→ 匹配成功（{}）",
+                                "导入词表候选 #{} → 匹配成功（{}）",
                                 attempted,
-                                password,
                                 Self::elapsed_label(attempt_started_at)
                             ),
                             TaskLogSeverity::Success,
@@ -2084,9 +2079,8 @@ impl CompressionService {
                                 window,
                                 task_id,
                                 &format!(
-                                    "导入词表已验证 {} 个候选；密码「{}」未匹配（{}）",
+                                    "导入词表已验证 {} 个候选，未匹配（{}）",
                                     attempted,
-                                    password,
                                     Self::elapsed_label(attempt_started_at)
                                 ),
                                 TaskLogSeverity::Info,
@@ -2429,7 +2423,7 @@ impl CompressionService {
                     service.emit_log(
                         &window,
                         &task_id,
-                        &format!("已取得有效解压凭据：密码「{}」，准备执行安全预检", smart_pwd),
+                        "已取得有效解压凭据，准备执行安全预检",
                         TaskLogSeverity::Success,
                     );
                     final_password = Some(smart_pwd);
@@ -2465,10 +2459,7 @@ impl CompressionService {
             service.emit_log(
                 &window,
                 &task_id,
-                &format!(
-                    "已收到手动输入的解压密码「{}」，正在安全预检",
-                    final_password.as_deref().unwrap_or_default()
-                ),
+                "已收到手动输入的解压密码，正在安全预检",
                 TaskLogSeverity::Info,
             );
         }
@@ -2519,14 +2510,14 @@ impl CompressionService {
             service.preflight_extraction(path, &format, final_password.as_deref(), &final_out_dir, &options).await?
         };
         let expected_expanded_bytes = preflight_stats.map(|(_, expanded_bytes)| expanded_bytes);
+        if let Some(receipt) = &options.nested_receipt {
+            receipt.check_limit(expected_expanded_bytes)?;
+        }
         if password_required == Some(true) && password_verified {
             service.emit_log(
                 &window,
                 &task_id,
-                &format!(
-                    "密码验证通过：本次解压使用密码「{}」",
-                    final_password.as_deref().unwrap_or_default()
-                ),
+                "密码验证通过，开始解压",
                 TaskLogSeverity::Success,
             );
         }
@@ -4210,7 +4201,7 @@ mod tests {
             "task-1",
             2,
             Some(2),
-            "保险箱「常用密码」· 密码「open-sesame」".to_string(),
+            "vault:test-entry".to_string(),
         );
 
         assert_eq!(payload.stage.as_deref(), Some("password-attempt"));
@@ -4221,7 +4212,7 @@ mod tests {
         assert_eq!(payload.password_attempt_total, Some(2));
         assert_eq!(
             payload.current_password.as_deref(),
-            Some("保险箱「常用密码」· 密码「open-sesame」")
+            Some("vault:test-entry")
         );
     }
 

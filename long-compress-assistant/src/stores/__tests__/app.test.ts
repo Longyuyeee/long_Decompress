@@ -17,6 +17,31 @@ describe('App Store Explorer context menu synchronization', () => {
     expect(store.takeArchiveBrowserOptions()).toEqual({})
     expect(localStorage.getItem('app-settings') || '').not.toContain('session-only-secret')
   })
+  it('keeps successive browse selections until the file browser mounts', () => {
+    const store = useAppStore()
+    store.openArchiveInBrowser('D:/第一 包.zip', {}, ['D:/第二.zipx'])
+    store.openArchiveInBrowser('d:\\第二.zipx', {}, ['D:/第三.7z', 'D:/第一 包.zip'])
+    expect(store.pendingArchiveBrowserPath).toBe('D:/第一 包.zip')
+    expect(store.takeAdditionalArchivePaths()).toEqual(['D:/第二.zipx', 'D:/第三.7z'])
+    expect(store.takeArchiveBrowserPath()).toBe('D:/第一 包.zip')
+    store.openArchiveInBrowser('D:/new.rar')
+    expect(store.takeAdditionalArchivePaths()).toEqual([])
+    expect(store.takeArchiveBrowserPath()).toBe('D:/new.rar')
+  })
+
+  it('never merges plain selections with a pending password or focused entry', () => {
+    const store = useAppStore()
+    store.openArchiveInBrowser('D:/secret.zip', { password: 'session-only' })
+    store.openArchiveInBrowser('D:/public.zip')
+    expect(store.takeArchiveBrowserOptions()).toEqual({})
+    expect(store.takeAdditionalArchivePaths()).toEqual([])
+    expect(store.pendingArchiveBrowserPath).toBe('D:/public.zip')
+    store.openArchiveInBrowser('D:/book.zip', { focusEntryPath: '001.jpg' })
+    expect(store.takeArchiveBrowserOptions()).toEqual({ focusEntryPath: '001.jpg' })
+    expect(store.takeAdditionalArchivePaths()).toEqual([])
+    expect(store.takeArchiveBrowserPath()).toBe('D:/book.zip')
+  })
+
   let registered = false
 
   beforeEach(() => {

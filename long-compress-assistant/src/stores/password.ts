@@ -2,6 +2,9 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
 import { translations } from '@/i18n'
+import { visibleTags } from '@/utils/vaultScope'
+import { discardEntryLinks } from '@/utils/linkedArchive'
+import { backupBeforeChange, stopBackup } from '@/utils/vaultBackup'
 
 const lang = () => localStorage.getItem('app-language') || 'zh-CN'
 const t = (key: string) => translations[lang()]?.[key] || translations['zh-CN']?.[key] || key
@@ -49,6 +52,7 @@ export interface UpdatePasswordRequest extends Partial<AddPasswordRequest> {
 export const usePasswordStore = defineStore('password', () => {
   // 状态
   const entries = ref<PasswordEntry[]>([])
+  const pendingProfileId = ref('')
   const isUnlocked = ref(false) // 默认未解锁
   const isLoading = ref(false)
   const isInitialized = ref(false)
@@ -79,7 +83,7 @@ export const usePasswordStore = defineStore('password', () => {
       result = result.filter(e => 
         e.name.toLowerCase().includes(q) || 
         (e.notes && e.notes.toLowerCase().includes(q)) ||
-        e.tags.some(t => t.toLowerCase().includes(q))
+        visibleTags(e.tags).some(t => t.toLowerCase().includes(q))
       )
     }
 
@@ -147,6 +151,7 @@ export const usePasswordStore = defineStore('password', () => {
   }
 
   const retryInitialization = async () => {
+    stopBackup()
     isInitialized.value = false
     isUnlocked.value = false
     errorMessage.value = ''
@@ -173,6 +178,7 @@ export const usePasswordStore = defineStore('password', () => {
     isSaving.value = true
     try {
       // console.log('Invoke: add_encrypted_password')
+      await backupBeforeChange()
       const newEntry = await invoke<PasswordEntry>('add_encrypted_password', { entry: entryRequest })
       entries.value.unshift(newEntry)
       return newEntry
@@ -185,10 +191,12 @@ export const usePasswordStore = defineStore('password', () => {
   }
 
   // 删除
-  const deleteEntry = async (id: string) => {
+  const deleteEntry = async (id: string, moveLinksTo?: string) => {
     try {
       // console.log('Invoke: delete_encrypted_password', id)
+      await backupBeforeChange()
       await invoke('delete_encrypted_password', { id })
+      discardEntryLinks(id, moveLinksTo)
       entries.value = entries.value.filter(e => e.id !== id)
     } catch (e) {
       console.error('Delete failed:', e)
@@ -200,7 +208,9 @@ export const usePasswordStore = defineStore('password', () => {
   const clearAll = async () => {
     try {
       // console.log('Invoke: clear_encrypted_passwords')
+      await backupBeforeChange()
       await invoke('clear_encrypted_passwords')
+      discardEntryLinks()
       entries.value = []
     } catch (e) {
       console.error('Clear failed:', e)
@@ -209,7 +219,7 @@ export const usePasswordStore = defineStore('password', () => {
   }
 
   // 更新
-  const updateEntry = async (id: string, entryRequest: Partial<AddPasswordRequest>) => {
+  const updateEntry = async (id: string, entryRequest: Partial<AddPasswordRequest>, keepPrevious = false) => {
     try {
       // console.log('Invoke: update_encrypted_password', id)
       const originalEntry = entries.value.find(e => e.id === id)
@@ -224,7 +234,13 @@ export const usePasswordStore = defineStore('password', () => {
         category: entryRequest.category,
         favorite: entryRequest.favorite ?? originalEntry.favorite,
       }
-      const updated = await invoke<PasswordEntry>('update_encrypted_password', { id, entry: payload })
+      await backupBeforeChange()
+      const { previous, ...updated } = await invoke<PasswordEntry & { previous?: PasswordEntry }>(
+        'update_encrypted_password', { id, entry: payload, keepPrevious },
+      )
+      // The backend only returns an old version after both writes have succeeded.
+      if (previous) entries.value.unshift(previous)
+      if (originalEntry.password !== updated.password) discardEntryLinks(id, previous?.id)
       
       // console.log('Update success:', updated)
       const index = entries.value.findIndex(e => e.id === id)
@@ -263,7 +279,7 @@ export const usePasswordStore = defineStore('password', () => {
     const unmatched: PasswordEntry[] = []
 
     entries.value.forEach(e => {
-      if (e.name.toLowerCase().includes(stem) || e.tags.some(t => t.toLowerCase().includes(stem))) {
+      if (e.name.toLowerCase().includes(stem) || visibleTags(e.tags).some(t => t.toLowerCase().includes(stem))) {
         matched.push(e)
       } else {
         unmatched.push(e)
@@ -288,7 +304,7 @@ export const usePasswordStore = defineStore('password', () => {
   const filteredPasswords = computed(() => filteredEntries.value)
   const availableTags = computed(() => {
     const tags = new Set<string>()
-    entries.value.forEach(e => e.tags.forEach(t => tags.add(t)))
+    entries.value.forEach(e => visibleTags(e.tags).forEach(t => tags.add(t)))
     return Array.from(tags)
   })
 
@@ -385,6 +401,7 @@ export const usePasswordStore = defineStore('password', () => {
     favoriteEntries,
     filteredPasswords,
     availableTags,
+    pendingProfileId,
     statistics,
     isAllSelected,
     totalPages,

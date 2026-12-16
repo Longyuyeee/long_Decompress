@@ -49,6 +49,16 @@ it('a saved browse action enters the dual-pane browser without asking or extract
  expect(app.pendingArchiveBrowserPath).toBe('C:/Downloads/资料.zip');expect(mocks.push).toHaveBeenCalledWith('/browser')
  expect(app.pendingContextActions).toHaveLength(0);expect(mocks.open).not.toHaveBeenCalled();view.unmount()
 })
+it('hands every selected package to browser tabs when choosing browse', async () => {
+  const {app,view}=await setup()
+  app.enqueueArchiveOpen(['D:/Other/照片.zip'])
+  app.updateSettings({archiveOpenBehavior:'browse'})
+  await flushPromises()
+  expect(app.takeAdditionalArchivePaths()).toEqual(['D:/Other/照片.zip'])
+  expect(app.takeArchiveBrowserPath()).toBe('C:/Downloads/资料.zip')
+  expect(app.takeAdditionalArchivePaths()).toEqual([])
+  view.unmount()
+})
 it('groups batch extraction under the chosen directory while allowing a single shared operation choice',async()=>{
  const {app,view}=await setup();app.enqueueArchiveOpen(['D:/Other/照片.zip']);mocks.open.mockResolvedValueOnce('E:/取回')
  await view.get('[data-testid="archive-open-choose-folder"]').trigger('click');await flushPromises()

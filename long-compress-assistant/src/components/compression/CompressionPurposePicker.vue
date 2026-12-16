@@ -74,7 +74,7 @@ button:focus-visible,input:focus-visible { outline:2px solid var(--dynamic-accen
 .purpose-field input { width:100%; min-width:0; padding:.5rem .65rem; border:1px solid var(--border-subtle); border-radius:.6rem; background:var(--bg-input); }
 .purpose-reuse { display:flex; align-items:center; gap:.4rem; }
 .purpose-footer { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.5rem; margin-top:.2rem; }
-.purpose-apply { flex-shrink:0; margin-left:auto; padding:.4rem .85rem; border-radius:.6rem; background:var(--dynamic-accent); color:white; font-weight:600; }
+.purpose-apply { flex-shrink:0; margin-left:auto; padding:.4rem .85rem; border-radius:.6rem; background:var(--dynamic-accent); color:var(--accent-ink, white); font-weight:600; }
 .purpose-message { margin-top:.5rem; line-height:1.5; overflow-wrap:anywhere; }
 @container (max-width:460px) { .purpose-choices { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .purpose-picker { container-type:inline-size; }

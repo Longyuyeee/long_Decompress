@@ -1,0 +1,158 @@
+/* Size the controls against the open panel, including when the app font grows. */
+.app-dialog .dialog-body { container: sheet / inline-size; }
+.app-dialog :is(.dialog-body, .dialog-actions) .tracking-widest { letter-spacing: .025em; }
+.app-dialog .dialog-body :where(.rounded-xl, .rounded-2xl, .rounded-3xl) { border-radius: var(--field-radius); }
+.app-dialog .dialog-body :is(fieldset, label, .grid, .grid > *) { min-width: 0; }
+.app-dialog .dialog-body :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]), select, textarea) {
+  font-size: var(--sheet-small);
+}
+.app-dialog .dialog-actions > .flex { flex-wrap: wrap; gap: 8px; }
+.app-dialog .dialog-actions > .flex > button {
+  max-width: 100%; height: auto; min-height: 34px; white-space: normal; overflow-wrap: anywhere;
+  padding: 8px 13px; border-radius: var(--field-radius); font-size: var(--sheet-small);
+}
+.app-dialog .dialog-actions button:disabled { opacity: .55; }
+.app-dialog .dialog-actions .bg-primary { color: var(--accent-ink, white); }
+.app-dialog .dialog-body :is(.text-xs, .text-sm) { font-size: var(--sheet-small); }
+.app-dialog .dialog-body :is(.max-h-64, .max-h-96) { max-height: min(38dvh, 350px); }
+
+/* Extraction, compression and conversions */
+.app-dialog .dialog-body :is(.advanced-toggle, .batch-input, .profile-option, .conversion-input, .conversion-button, .batch-button) {
+  border-radius: var(--field-radius); font-size: var(--sheet-small); max-width: 100%;
+}
+.app-dialog .dialog-body :is(.advanced-toggle,.profile-option,.conversion-button,.batch-button) {
+  min-height: 34px; padding: 8px 12px; white-space: normal;
+}
+.app-dialog :is(.batch-input,.conversion-input) { height: auto; min-height: 36px; padding: 8px 10px; }
+.app-dialog .dialog-body :is(.profile-option,.advanced-toggle):hover { background: var(--sheet-accent); }
+.app-dialog .dialog-body :is(.special-settings-dialog,.output-directory,.profile-dialog-scroll) { min-width: 0; max-width: 100%; }
+.app-dialog .dialog-body .output-directory { flex-wrap: wrap; gap: 8px; }
+.app-dialog .dialog-body .output-directory > :is(div, input) { min-width: 0; flex: 1 1 180px; }
+.app-dialog .dialog-body .profile-dialog-scroll { overflow: visible; }
+
+.app-dialog .dialog-body .purpose-picker {
+  padding: 10px; font-size: var(--sheet-small); border-radius: var(--field-radius);
+}
+.app-dialog .purpose-picker .purpose-heading { margin-bottom: 8px; gap: 4px 10px; }
+.app-dialog .purpose-picker .purpose-choices { gap: 6px; }
+.app-dialog .purpose-picker .purpose-choices button {
+  min-height: 36px; gap: 5px; padding: 6px; border-radius: var(--field-radius);
+}
+.app-dialog .horizontal-settings.compact .password-vault-menu { min-width: 0; }
+.app-dialog .horizontal-settings .themed-select { width: 100%; }
+.app-dialog .horizontal-settings .select-trigger { padding: 8px 10px; min-height: 38px; }
+.app-dialog .horizontal-settings .select-trigger strong { font-size: var(--sheet-small); }
+.app-dialog .dialog-actions :is(.generator-primary,.generator-secondary) {
+  height: auto; min-height: 38px; min-width: min(112px, 45%); gap: 6px; padding: 8px 13px;
+  font-size: var(--sheet-small); border-radius: var(--field-radius);
+}
+.app-dialog .password-entry-body :is(input[type=text],input[type=password],textarea) {
+  padding-block: 10px; padding-left: 12px; line-height: 1.5;
+}
+.app-dialog .password-entry-body .relative input { padding-right: 44px; }
+.app-dialog .password-entry-body .relative > button { right: 5px; max-width: 36px; }
+@container sheet (max-width: 35rem) {
+  .app-dialog .dialog-body .horizontal-settings.compact .settings-core-grid { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .app-dialog .purpose-picker .purpose-choices { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container sheet (max-width: 340px) {
+  .app-dialog .purpose-choices button i { display: none; }
+}
+
+/* File previews and archive details use the same frame but keep their full reading area. */
+html body :is(.preview-dialog,.archive-details-dialog,.dangerous-open-dialog,.vault-analytics-panel) {
+  border-radius: var(--panel-radius); border-color: var(--sheet-edge); box-shadow: var(--sheet-shadow);
+  max-height: calc(100dvh - 32px); overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+html body :is(.preview-backdrop,.archive-details-backdrop,.vault-analytics-backdrop) { padding: min(2vmin,16px); }
+html body :is(.preview-header,.archive-details-header,.reader-header,.history-detail-heading,.event-header) {
+  background-image: var(--frame-art);
+  background-size: auto 100%; background-repeat: no-repeat; background-position: right 9% bottom;
+}
+html body :is(.preview-header,.archive-details-header) {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: var(--sheet-y) var(--sheet-x);
+}
+html body :is(.preview-header,.archive-details-header) h2 { font-size: var(--sheet-text); }
+html body .preview-close { width: 32px; height: 32px; flex: none; border-radius: var(--symbol-radius); }
+html body .preview-stage { padding: min(2.8vmin,20px); }
+.app-dialog .local-preview :is(.preview-location,.preview-meta) { font-size: var(--sheet-small); }
+html body .dangerous-open-dialog { overflow: auto; padding: var(--sheet-x); gap: 12px; }
+html body .dangerous-open-dialog footer { flex-wrap: wrap; gap: 8px; }
+html body .dangerous-open-dialog footer button { min-height: 36px; padding: 7px 14px; font-size: var(--sheet-small); }
+html body .image-reader :is(.reader-toolbar,.reader-footer,.reader-header) { gap: 8px; padding: 10px 14px; }
+html body .image-reader :is(.reader-button,.reader-thumbnail,.reader-message) { border-radius: var(--field-radius); }
+
+/* ZIP editing, snapshots, comparison and retrieval */
+.app-dialog :is(.organize-button,.recovery-button,.edit-button,.password-button,.reading-open,.block-tabs button) {
+  max-width: 100%; min-width: 0; white-space: normal; border-radius: var(--field-radius);
+}
+.app-dialog :is(.block-tools,.block-tabs,.mode-tabs,.retrieval-pagination,.library-actions,.source-heading) { flex-wrap: wrap; gap: 7px; }
+.app-dialog :is(.recovery-notice,.group-summary,.recovery-scope,.retrieval-card,.retrieval-panel,.package-card,
+  .retrieval-grid > .card,.run-card,.generator-section,.password-result,.template-choice,.source-reason) {
+  min-width: 0; border-radius: var(--field-radius); padding: clamp(10px,1.25vw,16px);
+}
+.app-dialog :is(.retrieval-grid,.reader-retrieval,.workflow-run-grid,.form-grid) { gap: 12px; align-items: start; }
+.app-dialog :is(.retrieval-list,.selection-list,.retrieval-paths,.source-list,.template-list,.saved-plans) {
+  min-width: 0; scrollbar-width: thin; scrollbar-color: var(--sheet-edge) transparent;
+}
+.app-dialog :is(.field,.path-field,.run-card,.rule-form,.schedule-form,.retrieval-card,.retrieval-output,.recovery-output) {
+  min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+}
+.app-dialog .dialog-body :is(.control,.organize-control,.password-input,.library-password,.diff-input) {
+  border-radius: var(--field-radius); max-width: 100%; font-size: var(--sheet-small);
+}
+.app-dialog .dialog-body :is(.template-choice,.candidate-row,.reading-open):hover {
+  background-color: var(--sheet-accent); border-color: var(--sheet-edge);
+}
+
+.app-dialog .dialog-body :is(.schedule-form,.rule-form,.workflow-run-grid) :is(label,.note,.button,select,input:not([type=checkbox],[type=radio])) {
+  font-size: var(--sheet-small); line-height: 1.45;
+}
+.app-dialog .dialog-body :is(.schedule-form,.rule-form,.workflow-run-grid) :is(.button,select,input:not([type=checkbox],[type=radio])) {
+  border-radius: var(--field-radius); padding: 8px 10px;
+}
+.app-dialog .dialog-body :is(.schedule-form,.rule-form) .form-grid > * { min-width: 0; }
+/* Vault, history, system integration and update */
+.app-dialog .password-result { background-color: var(--sheet-accent); border-color: var(--sheet-edge); }
+.app-dialog .password-entry-body label { font-weight: 650; margin-inline-start: 0; }
+.app-dialog .password-generator :is(.mode-grid,.charset-grid,.strength-grid) { gap: 7px; }
+.app-dialog .password-generator :is(.result-value,.mode-grid button,.charset-grid label) { min-width: 0; border-radius: var(--field-radius); }
+.app-dialog .password-generator .mode-grid button { padding: 8px; white-space: normal; }
+html body .history-detail-solid {
+  --detail-pad: clamp(14px,2.4vw,24px);
+  padding: 0 var(--detail-pad) var(--detail-pad); box-shadow: var(--sheet-shadow);
+  border-start-start-radius: var(--panel-radius); border-end-start-radius: var(--panel-radius);
+}
+html body .history-detail-heading {
+  position: sticky; top: 0; z-index: 1; margin: 0 calc(-1 * var(--detail-pad)) 14px;
+  padding: 12px var(--detail-pad); border-bottom: 1px solid var(--border-subtle); background-color: var(--bg-modal);
+}
+html body .history-detail-heading h2 { font-size: clamp(17px,1.15rem,23px); margin-top: 0; }
+html body .history-detail-solid :is(.detail-section,.detail-metric,.detail-log) { border-radius: var(--field-radius); padding: 12px; }
+html body .history-detail-solid :is(.detail-section,.detail-metric) { overflow-wrap: anywhere; font-size: var(--sheet-small); }
+.app-dialog .association-toolbar { flex-wrap: wrap; }
+.app-dialog .association-formats { grid-template-columns: repeat(auto-fit,minmax(min(142px,100%),1fr)); }
+.app-dialog .association-formats label { min-width: 0; border-radius: var(--field-radius); }
+.app-dialog .association-formats label:has(input:checked) { border-color: var(--sheet-edge); background-color: var(--sheet-accent); }
+.app-dialog .association-formats label:focus-within { outline: 2px solid var(--dynamic-accent); outline-offset: 1px; }
+.app-dialog .dialog-body .max-h-52 { max-height: min(30dvh, 220px); }
+
+@container sheet (max-width: 35rem) {
+  .app-dialog .dialog-body :is(.retrieval-grid,.reader-retrieval,.workflow-run-grid,.form-grid,.grid.sm\:grid-cols-2,.grid.md\:grid-cols-2,.grid.lg\:grid-cols-2) {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .app-dialog .dialog-body :is(.grid.sm\:grid-cols-4,.grid.lg\:grid-cols-4) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .app-dialog .dialog-body :is(.run-card,.schedule-form,.rule-form) :is(.actions,.buttons,.path-field) { flex-wrap: wrap; }
+  .app-dialog .dialog-body :is(.retrieval-panel,.retrieval-card,.run-card,.package-card) { padding: 10px; }
+  .app-dialog .dialog-body .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 12px; }
+}
+@container sheet (max-width: 20rem) {
+  .app-dialog .dialog-body :is(.mode-grid,.strength-grid,.charset-grid,.grid.grid-cols-3) { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-height: 620px), (max-width: 560px) {
+  html body .image-reader :is(.reader-toolbar,.reader-footer,.reader-header) { padding: 5px 9px; gap: 5px; }
+  html body .reader-controls { flex-wrap: wrap; }
+  .app-dialog .dialog-actions > .flex > button { padding: 6px 10px; min-height: 32px; }
+  .app-dialog .dialog-body :is(.p-4,.p-5,.p-6) { padding: 10px; }
+  .app-dialog .dialog-body :is(.space-y-4,.space-y-5) > :not([hidden]) ~ :not([hidden]) { margin-top: 10px; }
+}

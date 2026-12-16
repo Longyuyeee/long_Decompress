@@ -229,7 +229,7 @@ const handleFiles = (files: File[]) => {
     class="drop-area group"
     :class="{
       'is-dragging': isDragging,
-      'p-12 rounded-[2.5rem]': !compact,
+      'drop-target': !compact,
       'compact-drop px-3 py-1.5 rounded-xl border-dashed opacity-80 hover:opacity-100': compact
     }"
     role="button"
@@ -252,9 +252,9 @@ const handleFiles = (files: File[]) => {
       @change="onFileChange"
     >
     
-    <div v-if="!compact" class="flex flex-col items-center justify-center space-y-6">
+    <div v-if="!compact" class="drop-content flex flex-col items-center">
       <div class="relative pointer-events-none">
-        <div class="w-24 h-24 rounded-3xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center text-primary group-hover:scale-110 group-hover:shadow-xl group-hover:shadow-primary/25 transition-all duration-400">
+        <div class="drop-glyph rounded-3xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center text-primary group-hover:scale-110 group-hover:shadow-xl group-hover:shadow-primary/25 transition-all duration-400">
           <i :class="props.mode === 'folder' ? 'pi pi-folder-open' : 'pi pi-cloud-upload'" class="text-4xl"></i>
         </div>
         <div class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 shadow-lg animate-pulse">
@@ -262,12 +262,12 @@ const handleFiles = (files: File[]) => {
         </div>
       </div>
 
-      <div class="text-center space-y-2 pointer-events-none">
+      <div class="drop-prompt text-center space-y-2 pointer-events-none">
         <p class="text-lg font-bold text-content tracking-tight">{{ displayHint }}</p>
         <p class="text-sm text-muted/90 font-medium tracking-wide leading-relaxed">{{ displaySubHint }}</p>
       </div>
 
-      <div class="pt-3 pointer-events-none">
+      <div class="drop-browse pointer-events-none">
         <span class="inline-flex items-center gap-2.5 px-6 py-2.5 rounded-xl bg-gradient-to-r from-primary/15 to-primary/10 border border-primary/30 text-primary text-sm font-bold tracking-wide group-hover:from-primary group-hover:to-primary/90 group-hover:text-white group-hover:shadow-lg group-hover:scale-105 transition-all duration-300">
           <i class="pi pi-folder-open text-base"></i>
           {{ appStore.t('dropzone.browse') }}
@@ -289,9 +289,41 @@ const handleFiles = (files: File[]) => {
   @apply relative border-2 border-dashed border-subtle cursor-pointer;
   background:
     linear-gradient(145deg, color-mix(in srgb, var(--bg-input) 55%, transparent), color-mix(in srgb, var(--bg-card) 82%, transparent));
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 180ms, box-shadow 180ms, transform 185ms var(--workspace-ease);
   isolation: isolate;
   overflow: hidden;
+}
+
+.drop-target {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: clamp(12px, 3vmin, 30px);
+  border-radius: clamp(14px, 2vmin, 24px);
+}
+.drop-content {
+  min-width: 0;
+  max-height: 100%;
+  gap: clamp(12px, 2.5vh, 22px);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.drop-glyph { width: 5rem; height: 5rem; }
+.drop-browse { text-align: center; }
+@media (max-height: 740px), (max-width: 980px) {
+  .drop-target { padding: 10px; }
+  .drop-content { gap: 10px; }
+  .drop-glyph { width: 50px; height: 50px; border-radius: 15px; }
+  .drop-glyph .pi { font-size: 23px; }
+  .drop-prompt p:first-child { font-size: clamp(15px, .9rem, 20px); }
+  .drop-prompt p + p { font-size: clamp(12px, .72rem, 16px); line-height: 1.45; }
+  .drop-browse span { font-size: clamp(12px, .75rem, 16px); padding: 7px 14px; }
+}
+@media (max-height: 470px) {
+  .drop-content { gap: 6px; }
+  .drop-glyph { height: 32px; width: 32px; border-radius: 10px; }
+  .drop-glyph .pi { font-size: 17px; }
 }
 
 .drop-area::before {

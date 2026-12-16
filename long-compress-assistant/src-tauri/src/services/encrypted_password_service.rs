@@ -23,6 +23,20 @@ use zeroize::Zeroize;
 const DPAPI_KEY_PREFIX: &str = "long-dpapi:v1:";
 const PASSWORD_CIPHERTEXT_PREFIX: &str = "long-vault:v2:";
 
+#[derive(Debug, Serialize)]
+pub struct ImportRow {
+    pub index: usize,
+    pub name: String,
+    pub status: &'static str,
+}
+
+#[derive(Serialize)]
+pub struct ImportReview {
+    pub revision: String,
+    pub rows: Vec<ImportRow>,
+    pub imported: usize,
+}
+
 /// 加密密码服务
 pub struct EncryptedPasswordService {
     pub key_manager: Arc<RwLock<Option<KeyManager>>>,
@@ -108,7 +122,7 @@ impl EncryptedPasswordService {
         Self::write_atomically(key_path, stored.as_bytes()).await
     }
 
-    async fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+    pub(crate) async fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
         let parent = path.parent().context("目标文件缺少父目录")?;
         fs::create_dir_all(parent).await?;
         let file_name = path
@@ -116,7 +130,10 @@ impl EncryptedPasswordService {
             .and_then(|value| value.to_str())
             .context("目标文件名无效")?;
         let temporary = parent.join(format!(".{}.{}.tmp", file_name, Uuid::new_v4()));
-        fs::write(&temporary, bytes).await?;
+        if let Err(error) = fs::write(&temporary, bytes).await {
+            let _ = fs::remove_file(&temporary).await;
+            return Err(error.into());
+        }
 
         #[cfg(windows)]
         let replace_result = {
@@ -462,11 +479,19 @@ impl EncryptedPasswordService {
         options: &PasswordImportExportOptions,
         import_password: Option<&str>,
     ) -> Result<usize> {
+        let entries = self.read_backup(import_data, options.encrypt, import_password).await?;
+        let rows = self.classify_backup(&entries).await?;
+        self.insert_backup_entries(entries, &rows, None).await
+    }
+
+    async fn read_backup(
+        &self, import_data: &[u8], encrypted: bool, import_password: Option<&str>,
+    ) -> Result<Vec<PasswordEntry>> {
         if !self.is_unlocked().await {
             return Err(anyhow::anyhow!("密码服务未解锁"));
         }
 
-        let data = if options.encrypt {
+        let data = if encrypted {
             let password = import_password.ok_or_else(|| anyhow::anyhow!("需要导入密码"))?;
             let encrypted_data: EncryptedData = serde_json::from_slice(import_data)?;
             // 从导出数据中恢复盐值，若无则使用空盐值（向后兼容）
@@ -486,17 +511,62 @@ impl EncryptedPasswordService {
 
         let export_data: ExportData = serde_json::from_slice(&data)?;
 
-        let mut imported_count = 0;
-        for entry in export_data.entries {
-            // 检查是否已存在
-            let existing_entry = self.get_password(&entry.id).await?;
-            if existing_entry.is_none() {
-                self.add_password(entry).await?;
-                imported_count += 1;
+        Ok(export_data.entries)
+    }
+
+    async fn classify_backup(&self, entries: &[PasswordEntry]) -> Result<Vec<ImportRow>> {
+        use std::collections::HashSet;
+        let current = self.list_passwords().await?;
+        let mut known = HashSet::new();
+        let mut names = HashSet::new();
+        let mut ids = HashSet::new();
+        let mut rows = Vec::with_capacity(entries.len());
+        // add_password allocates a new UUID. Matching only backup IDs would duplicate every restore.
+        for (position, item) in current.iter().chain(entries).enumerate() {
+            let status = if item.password.is_empty() || item.name.trim().is_empty() {
+                "invalid"
+            } else {
+                let duplicate = !known.insert((&item.name, &item.password, &item.notes, &item.tags, &item.category, item.favorite));
+                let same_id = !ids.insert(&item.id);
+                let same_name = !names.insert(item.name.trim().to_lowercase());
+                if duplicate { "duplicate" } else if same_id || same_name { "conflict" } else { "new" }
+            };
+            if position >= current.len() {
+                rows.push(ImportRow { index: position - current.len(), name: item.name.clone(), status });
             }
         }
+        Ok(rows)
+    }
 
-        Ok(imported_count)
+    async fn insert_backup_entries(
+        &self, entries: Vec<PasswordEntry>, rows: &[ImportRow],
+        selection: Option<&std::collections::HashSet<usize>>,
+    ) -> Result<usize> {
+        let mut count = 0;
+        for (entry, row) in entries.into_iter().zip(rows) {
+            if matches!(row.status, "invalid" | "duplicate") { continue; }
+            if selection.is_some_and(|indices| !indices.contains(&row.index)) { continue; }
+            self.add_password(entry).await?;
+            count += 1;
+        }
+        Ok(count)
+    }
+
+    pub async fn review_backup(
+        &self, data: &[u8], password: Option<&str>, expected: Option<&str>, selected: Option<Vec<usize>>,
+    ) -> Result<ImportReview> {
+        let entries = self.read_backup(data, password.is_some(), password).await?;
+        let rows = self.classify_backup(&entries).await?;
+        let mut digest = Sha256::new();
+        digest.update(data);
+        digest.update(serde_json::to_vec(&rows)?);
+        let revision = hex::encode(digest.finalize());
+        let imported = if let Some(indices) = selected {
+            anyhow::ensure!(expected == Some(&revision), "备份或保险箱已变化，请重新预览");
+            let indices = indices.into_iter().collect();
+            self.insert_backup_entries(entries, &rows, Some(&indices)).await?
+        } else { 0 };
+        Ok(ImportReview { revision, rows, imported })
     }
 
     async fn encrypt_password_for_storage(&self, password: &str) -> Result<String> {
@@ -780,6 +850,34 @@ mod tests {
     use crate::services::password_strength_service::ImportExportFormat;
 
     #[tokio::test]
+    async fn review_backup_is_read_only_and_selective_even_after_source_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = EncryptedPasswordService::new(dir.path());
+        vault.initialize("fixture-test").await.unwrap();
+        let row = PasswordEntry::new("资料".into(), "sample-a".into(), PasswordCategory::Work);
+        vault.add_password(row.clone()).await.unwrap();
+        let mut second = row.clone();
+        second.password = "sample-b".into();
+        let third = PasswordEntry::new("资料三".into(), "sample-c".into(), PasswordCategory::Work);
+        let data = serde_json::to_vec(&ExportData {
+            version: "1.0".into(), export_date: Utc::now(), entry_count: 3,
+            entries: vec![row, second, third], metadata: None,
+        }).unwrap();
+        let preview = vault.review_backup(&data, None, None, None).await.unwrap();
+        assert_eq!(preview.rows.iter().map(|r| r.status).collect::<Vec<_>>(), ["duplicate", "conflict", "new"]);
+        assert!(!serde_json::to_string(&preview).unwrap().contains("sample-"));
+        assert_eq!(vault.list_passwords().await.unwrap().len(), 1);
+        assert!(vault.review_backup(&data, None, Some("stale"), Some(vec![1])).await.is_err());
+        let result = vault.review_backup(&data, None, Some(&preview.revision), Some(vec![0, 2])).await.unwrap();
+        assert_eq!(result.imported, 1);
+        assert_eq!(vault.list_passwords().await.unwrap().len(), 2);
+        assert!(vault.review_backup(&data, None, Some(&preview.revision), Some(vec![1])).await.is_err());
+        let mut changed = data;
+        changed.push(b' ');
+        assert!(vault.review_backup(&changed, None, Some(&preview.revision), Some(vec![2])).await.is_err());
+    }
+
+    #[tokio::test]
     async fn imports_plain_and_encrypted_backups_with_the_same_entries() {
         let source_dir = tempfile::tempdir().unwrap();
         let mut source = EncryptedPasswordService::new(source_dir.path());
@@ -820,6 +918,7 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(count, 1);
+            assert_eq!(target.import_passwords(&backup, &options, encrypt.then_some(export_password)).await.unwrap(), 0);
             let entries = target.list_passwords().await.unwrap();
             assert_eq!(entries.len(), 1);
             assert_eq!(entries[0].name, entry.name);

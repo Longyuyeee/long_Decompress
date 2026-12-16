@@ -28,6 +28,7 @@ const close = () => {
     :visible="updateStore.dialogVisible"
     :title="title"
     :description="description"
+    description-as-help
     icon="pi pi-cloud-download"
     size="lg"
     :show-close-button="updateStore.status !== 'installing'"

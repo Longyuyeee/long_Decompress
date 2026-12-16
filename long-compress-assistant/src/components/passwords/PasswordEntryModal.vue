@@ -3,6 +3,7 @@ import { ref, reactive, watch } from 'vue'
 import { PasswordCategory, usePasswordStore } from '@/stores/password'
 import { useAppStore } from '@/stores/app'
 import Modal from '@/components/ui/Modal.vue'
+import { applyScope, emptyScope, entryScope } from '@/utils/vaultScope'
 
 const props = defineProps<{
   visible: boolean
@@ -15,6 +16,8 @@ const passwordStore = usePasswordStore()
 const appStore = useAppStore()
 const isSaving = ref(false)
 const showPassword = ref(false)
+const scope = ref(emptyScope())
+const keepOld = ref(false)
 
 const form = reactive({
   name: '',
@@ -23,6 +26,10 @@ const form = reactive({
 })
 
 watch(() => props.visible, (isOpening) => {
+  showPassword.value = false
+  keepOld.value = false
+  scope.value = entryScope(props.entry?.tags || [])
+  if (!isOpening) form.password = ''
   if (isOpening) {
     if (props.entry) {
       Object.assign(form, {
@@ -44,25 +51,26 @@ const handleSave = async () => {
   if (!form.name || !form.password) return
   isSaving.value = true
   try {
+    const tags = applyScope(props.entry?.tags || [], scope.value)
     if (props.entry) {
       await passwordStore.updateEntry(props.entry.id, {
         name: form.name,
         password: form.password,
-        notes: form.notes,
-      })
+        notes: form.notes, tags,
+      }, keepOld.value)
     } else {
       await passwordStore.addEntry({
         name: form.name,
         password: form.password,
         notes: form.notes,
         category: PasswordCategory.Other,
-        tags: [],
+        tags,
       })
     }
     emit('saved')
     emit('update:visible', false)
   } catch (e) {
-    console.error(e)
+    appStore.setError('保存失败，请检查保险箱后重试。')
   } finally {
     isSaving.value = false
   }
@@ -77,7 +85,7 @@ const handleSave = async () => {
     :icon="entry ? 'pi pi-pencil' : 'pi pi-shield'"
     size="sm"
   >
-    <div class="modal-content space-y-4 bg-modal text-content p-1">
+    <div class="password-entry-body space-y-4 bg-modal text-content p-1">
       <!-- 密码名称 -->
       <div class="space-y-1.5">
         <label class="text-xs font-black text-muted uppercase tracking-widest ml-1">{{ appStore.t('vault.column.name') }} *</label>
@@ -99,14 +107,26 @@ const handleSave = async () => {
         <textarea v-model="form.notes" rows="2" :placeholder="appStore.t('vault.placeholder.notes')" class="w-full bg-input border border-subtle rounded-xl px-4 py-2.5 text-sm text-muted focus:border-primary transition-all resize-none shadow-sm"></textarea>
       </div>
 
-      <!-- 交互按钮 -->
-      <div class="pt-2 flex gap-2">
-        <button @click="emit('update:visible', false)" class="flex-1 py-2.5 rounded-xl bg-input border border-subtle text-muted text-xs font-black uppercase hover:text-content transition-all tracking-widest">{{ appStore.t('vault.confirm.cancel') }}</button>
-        <button data-testid="password-entry-save" @click="handleSave" :disabled="isSaving || !form.name || !form.password" class="flex-[2] py-2.5 rounded-xl bg-primary text-white text-xs font-black shadow-lg shadow-primary/20 hover:brightness-110 flex items-center justify-center gap-2 transition-all tracking-widest">
+      <label v-if="entry && entry.password !== form.password" class="flex items-center gap-2 text-sm text-content">
+        <input type="checkbox" v-model="keepOld">保留旧密码及其归档关联
+      </label>
+      <details v-if="visible" class="rounded-xl border border-subtle px-3 py-2 text-sm">
+        <summary class="cursor-pointer font-bold text-content">适用范围</summary>
+        <div class="mt-3 grid gap-2 text-muted">
+          <label>来源目录及子目录<input v-model="scope.folder" placeholder="可选" class="w-full rounded-lg bg-input p-2"></label>
+          <label>文件名包含<input v-model="scope.name" placeholder="可选" class="w-full rounded-lg bg-input p-2"></label>
+          <label>工作流名称<input v-model="scope.workflow" placeholder="可选" class="w-full rounded-lg bg-input p-2"></label>
+          <label><input v-model="scope.batch" type="checkbox"> 仅在多选时推荐</label>
+          <span class="text-xs">满足全部条件时标记为推荐。由你选择使用，保留原有解压设置。</span>
+        </div>
+      </details>
+    </div>
+    <template #footer>
+        <button @click="emit('update:visible', false)" class="sheet-cancel">{{ appStore.t('vault.confirm.cancel') }}</button>
+        <button data-testid="password-entry-save" @click="handleSave" :disabled="isSaving || !form.name || !form.password" class="sheet-primary inline-flex items-center justify-center gap-2">
           <i v-if="isSaving" class="pi pi-spin pi-spinner text-xs"></i>
           <span>{{ isSaving ? appStore.t('form.sync') : (entry ? appStore.t('form.update') : appStore.t('form.commit')) }}</span>
         </button>
-      </div>
-    </div>
+    </template>
   </Modal>
 </template>

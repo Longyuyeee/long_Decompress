@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, onDeactivated, ref, useId } from 'vue'
+import { nextTick, watch, onUnmounted, onDeactivated, ref, useId } from 'vue'
 
 defineProps<{ label: string }>()
 const id = useId()
@@ -45,20 +45,21 @@ function dismiss(event: Event) {
   close()
 }
 onDeactivated(() => close())
-onMounted(() => {
+onUnmounted(keepOpen)
+watch(open, (visible, _, onCleanup) => {
+  if (!visible) return
   document.addEventListener('pointerdown', outside)
   document.addEventListener('keydown', key)
   document.addEventListener('focusin', outside)
   window.addEventListener('resize', dismiss)
   window.addEventListener('scroll', dismiss, true)
-})
-onUnmounted(() => {
-  keepOpen()
-  document.removeEventListener('pointerdown', outside)
-  document.removeEventListener('keydown', key)
-  document.removeEventListener('focusin', outside)
-  window.removeEventListener('resize', dismiss)
-  window.removeEventListener('scroll', dismiss, true)
+  onCleanup(() => {
+    document.removeEventListener('pointerdown', outside)
+    document.removeEventListener('keydown', key)
+    document.removeEventListener('focusin', outside)
+    window.removeEventListener('resize', dismiss)
+    window.removeEventListener('scroll', dismiss, true)
+  })
 })
 </script>
 

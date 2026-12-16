@@ -1,0 +1,417 @@
+// Run with node scripts/test-roadmap-desktop.mjs on Windows.
+// Uses only a hidden desktop-e2e instance, generated fixtures and local resources.
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import assert from 'node:assert/strict'
+import zlib, { deflateSync } from 'node:zlib'
+import { build, preview } from 'vite'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+process.chdir(root)
+assert.equal(process.platform, 'win32')
+const port = 17649
+const origin = 'http://127.0.0.1:' + port
+const optimized = process.argv.includes('--optimized')
+const runtime = join(root, 'src-tauri', 'target', optimized ? 'release' : 'debug')
+const exe = join(runtime, 'long-compress-assistant.exe')
+const engine = join(root, 'src-tauri/resources/archive-engine/7z.exe')
+const token = randomUUID()
+const env = { ...process.env, TAURI_CONFIG: JSON.stringify({ build: { devPath: origin } }) }
+if (!process.argv.includes('--built')) {
+  // The unoptimized Tauri dispatcher exceeds the MSVC default main-thread stack.
+  // Increase the reservation only on the test executable, leaving release builds alone.
+  execFileSync('cargo', ['rustc', ...(optimized ? ['--release'] : []), '--locked', '--manifest-path', 'src-tauri/Cargo.toml',
+    '--features', 'desktop-e2e', '--bin', 'long-compress-assistant', '-j', '3', ...(optimized ? [] : ['--', '-C', 'link-arg=/STACK:16777216'])],
+    { env, stdio: 'inherit', windowsHide: true })
+}
+assert(existsSync(exe) && existsSync(engine))
+function checkTestBinary() {
+  const binary=readFileSync(exe)
+  assert(binary.includes(origin) && binary.includes('LONG_DECOMPRESS_E2E_DATA_DIR'),
+    'Rebuild the isolated desktop test binary first (omit --built)')
+}
+checkTestBinary()
+mkdirSync('test-results', {recursive:true})
+const dir = mkdtempSync(join(root, 'test-results/roadmap-'))
+const path = (...parts) => join(dir, ...parts)
+const home = path('app')
+const marker = path('visibility.txt')
+const dist = path('web')
+for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
+const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
+const secret = 'sample-' + randomUUID()
+const data = randomBytes(220000)
+const digest = input => createHash('sha256').update(input).digest('hex')
+writeFileSync(path('资料.bin'), data)
+function pack(name, files, flags = []) {
+  execFileSync(engine, ['a', '-tzip', '-mx=0', ...flags, name, ...files], {cwd:dir,windowsHide:true,stdio:'pipe'})
+}
+pack('工作.zip', ['资料.bin'], ['-p'+secret, '-mem=AES256', '-v64k'])
+const parts = readdirSync(dir).filter(name=>name.startsWith('工作.zip.')).sort()
+assert(parts.length >= 3)
+for (const file of parts) {
+  copyFileSync(path(file), path('改名', file.replace('工作','项目')))
+  if (!file.endsWith('.002')) copyFileSync(path(file), path('补齐', file))
+}
+pack('资料.zip', ['资料.bin'], ['-p'+secret, '-mem=AES256'])
+pack('内层.zip', ['资料.zip'])
+pack('外层.zip', ['内层.zip'])
+const launchFiles = ['带 空格 外层.zip', '目标.zipx', '内层.zip', '带 空格 外层.zip']
+copyFileSync(path('外层.zip'), path(launchFiles[0]))
+writeFileSync(path('嵌套','内层.zip'), 'old')
+pack('保留.zip', ['资料.bin'], ['-p'+randomUUID(), '-mem=AES256'])
+pack('含锁定包.zip', ['保留.zip'])
+writeFileSync(path('未展开','保留.zip'),'old')
+if (!selected.length || selected.includes('cancel')) {
+  const children = Array.from({length:8},(_,i)=>'子包-'+i+'.zip')
+  for (const file of children) copyFileSync(path('内层.zip'),path(file))
+  pack('可中止.zip',children)
+}
+writeFileSync(path('说明.txt'), 'original')
+pack('目标.zipx', ['说明.txt'])
+copyFileSync(join(root,'src-tauri/icons/icon.png'),path('透明.png'))
+copyFileSync(join(root,'tests/fixtures/media/videos/h264-vfr-audio-rotation-subtitles.mp4'),path('字幕.mp4'))
+if (!selected.length || selected.includes('multi-audio')) {
+  execFileSync(join(root,'src-tauri/resources/video-engine/ffmpeg.exe'),[
+    '-v','error','-nostdin','-i',path('字幕.mp4'),'-t','0.23','-i',path('字幕.mp4'),
+    '-map','0:v:0','-map','1:a:0','-map','0:a:0',
+    '-c','copy','-disposition:a:0','0','-disposition:a:1','default',path('双音轨.mp4'),
+  ],{windowsHide:true,stdio:'pipe'})
+}
+mkdirSync(path('批量输出'))
+const imageNames=Array.from({length:24},(_,i)=>'批量-'+i+'.png')
+if (!selected.length || selected.includes('image-batch')) {
+  for (const name of imageNames) copyFileSync(path('透明.png'),path(name))
+}
+function signFixture(pdf) {
+  // Sign the two ranges around a fixed-size Contents placeholder. The test
+  // certificate and key stay in memory and are never added to a trust store.
+  const marker='/Contents <'+'0'.repeat(16384)+'>'
+  const start=pdf.indexOf(marker)+'/Contents '.length
+  const end=start+16386
+  assert(pdf.includes(marker))
+  const lengths=[start,end,pdf.length-end].map(size=>String(size).padStart(10,'0')).join(' ')
+  pdf=pdf.replace('0000000000 0000000000 0000000000',lengths)
+  const payload=Buffer.from(pdf.slice(0,start)+pdf.slice(end),'ascii')
+  const script=[
+    "$ErrorActionPreference='Stop'",
+    'Add-Type -AssemblyName System.Security',
+    '$key=[System.Security.Cryptography.RSACng]::new(2048)',
+    '$req=[System.Security.Cryptography.X509Certificates.CertificateRequest]::new("CN=Long Local PDF Fixture",$key,[System.Security.Cryptography.HashAlgorithmName]::SHA256,[System.Security.Cryptography.RSASignaturePadding]::Pkcs1)',
+    '$now=[DateTimeOffset]::UtcNow',
+    '$cert=$req.CreateSelfSigned($now.AddMinutes(-1),$now.AddHours(1))',
+    '$content=[System.Security.Cryptography.Pkcs.ContentInfo]::new([Convert]::FromBase64String([Console]::In.ReadToEnd()))',
+    '$cms=[System.Security.Cryptography.Pkcs.SignedCms]::new($content,$true)',
+    '$signer=[System.Security.Cryptography.Pkcs.CmsSigner]::new($cert)',
+    '$cms.ComputeSignature($signer,$true)',
+    '$cms.CheckSignature($true)',
+    '[Console]::Write([Convert]::ToBase64String($cms.Encode()))',
+    '$cert.Dispose()',
+    '$key.Dispose()',
+  ].join('\n')
+  const encoded=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],
+    {input:payload.toString('base64'),windowsHide:true,encoding:'utf8',timeout:30000})
+  const signature=Buffer.from(encoded,'base64').toString('hex')
+  assert(signature.length>0 && signature.length<=16384)
+  return pdf.slice(0,start+1)+signature.padEnd(16384,'0')+pdf.slice(end-1)
+}
+function samplePdf(kind) {
+  const stream = '0.2 0.4 0.6 rg 50 50 100 100 re f\n'
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << >> /Contents 4 0 R >>',
+    '<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream',
+  ]
+  if (kind==='signature' || kind==='signed') {
+    // An actual PDF signature field, no signing certificate or signed personal data.
+    objects[0]='<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] /SigFlags 3 >> >>'
+    objects[2]=objects[2].replace('/Contents','/Annots [5 0 R] /Contents')
+    objects.push('<< /Type /Annot /Subtype /Widget /FT /Sig /T (Approval) /Rect [10 10 100 50] /P 3 0 R >>')
+    if (kind==='signed') {
+      objects[4]=objects[4].replace('/FT /Sig','/FT /Sig /V 6 0 R')
+      objects.push('<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 0000000000 0000000000 0000000000] /Contents <'+'0'.repeat(16384)+'> >>')
+    }
+  } else if (kind==='scan') {
+    const pixels=Buffer.alloc(512*768,255)
+    for(let y=40;y<720;y+=24) pixels.fill(32,y*512+30,y*512+485)
+    const image=deflateSync(pixels).toString('latin1')
+    objects[2]=objects[2].replace('/Resources << >>','/Resources << /XObject << /Im0 5 0 R >> >>')
+    const page='q 600 0 0 800 0 0 cm /Im0 Do Q\n'
+    objects[3]='<< /Length '+page.length+' >>\nstream\n'+page+'endstream'
+    objects.push('<< /Type /XObject /Subtype /Image /Width 512 /Height 768 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length '+image.length+' >>\nstream\n'+image+'\nendstream')
+  }
+  let pdf = '%PDF-1.4\n'
+  let xref = 'xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'
+  objects.forEach((obj,i)=>{
+    xref += String(pdf.length).padStart(10,'0')+' 00000 n \n'
+    pdf += (i+1)+' 0 obj\n'+obj+'\nendobj\n'
+  })
+  return pdf+xref+'trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+pdf.length+'\n%%EOF\n'
+}
+writeFileSync(path('单页.pdf'),samplePdf(),'ascii')
+writeFileSync(path('签名栏.pdf'),samplePdf('signature'),'ascii')
+if (!selected.length || selected.includes('signed-pdf')) {
+  writeFileSync(path('已签署.pdf'),signFixture(samplePdf('signed')),'ascii')
+}
+writeFileSync(path('扫描页.pdf'),samplePdf('scan'),'latin1')
+// Small generated PNG fixtures with distinct dimensions let the desktop test
+// catch a stale preview even if the file name has already changed.
+function previewPattern(index) {
+  const width = 960 + index, height = 640
+  function chunk(type, payload) {
+    const bytes = Buffer.concat([Buffer.from(type), payload])
+    const result = Buffer.alloc(bytes.length + 8)
+    result.writeUInt32BE(payload.length)
+    bytes.copy(result, 4)
+    result.writeUInt32BE(zlib.crc32(bytes), bytes.length + 4)
+    return result
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width)
+  header.writeUInt32BE(height, 4)
+  header[8] = 8 // 8-bit grayscale
+  const pixels = Buffer.alloc((width + 1) * height)
+  for (let y=0; y<height; y++) {
+    const start = y * (width + 1) + 1
+    pixels.fill((index * 13 + y) % 256, start, start + width)
+  }
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'), chunk('IHDR',header),
+    chunk('IDAT',deflateSync(pixels)), chunk('IEND',Buffer.alloc(0))])
+}
+const variedPreviews = process.argv.includes('--varied-previews')
+const previewStress = variedPreviews || process.argv.includes('--preview-stress')
+const previewRows = Array.from({length:18}, (_,i)=>i*112)
+if (!selected.length || selected.includes('browser')) {
+  mkdirSync(path('目录'))
+  for (let i=0; i<2048; i++) {
+    const file=String(i).padStart(4,'0')
+    const index=previewRows.indexOf(i)
+    if (variedPreviews && index!==-1) writeFileSync(path('目录',file+'.png'),previewPattern(index))
+    else if (i===0) copyFileSync(path('透明.png'),path('目录','0000.png'))
+    else writeFileSync(path('目录',file+'.txt'),'row-'+i)
+  }
+}
+const originals = ['单页.pdf','透明.png','字幕.mp4','签名栏.pdf','扫描页.pdf','已签署.pdf','双音轨.mp4',...imageNames]
+  .filter(name=>existsSync(path(name))).map(name=>[name,digest(readFileSync(path(name)))])
+const sourceBefore = digest(readFileSync(path('资料.zip')))
+const targetBefore = digest(readFileSync(path('目标.zipx')))
+const config = { dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
+process.env.VITE_DESKTOP_E2E = '1'
+const testPlugin = {
+  name:'roadmap-desktop',
+  enforce:'pre',
+  transform(source, id) {
+    if (id.replaceAll('\\','/').endsWith('/src/main.ts')) {
+      return source + '\nimport { runChecks } from "../scripts/roadmap-desktop-cases.js";\nrunChecks(' + JSON.stringify(config) + ')\n'
+    }
+  },
+}
+await build({plugins:[testPlugin], build:{outDir:dist,minify:optimized},logLevel:'error'})
+let finish
+let reopening = false
+let launchingArchives = !selected.length || selected.includes('explorer-open')
+let originalEntryFile
+const planned = selected.length ? selected : [
+  'vault','protection','identity','volumes','nested','retained','cancel','image','image-batch','pdf','pdf-guard','signed-pdf','video','multi-audio','transfer','browser','rotation',
+]
+const results = []
+let writing
+// Measure only this isolated process and its WebView descendants.
+function desktopFootprint(pid) {
+  assert(Number.isInteger(pid) && pid>0)
+  const script = [
+    '$rows = Get-CimInstance Win32_Process -Filter "Name = \'msedgewebview2.exe\' OR ProcessId = '+pid+'"',
+    // The browser can exit before its renderer. Find orphaned children by
+    // this run's unique WebView2 profile as well as by the live parent chain.
+    '$ids = @('+pid+') + @($rows | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($env:ROADMAP_PROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -ExpandProperty ProcessId)',
+    'do { $count = $ids.Count; $ids += @($rows | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | Select-Object -ExpandProperty ProcessId) } while ($ids.Count -gt $count)',
+    '$own = @($rows | Where-Object { $_.ProcessId -in $ids })',
+    '$bytes = @{app=0L;browser=0L;renderer=0L;gpu=0L;utility=0L;other=0L}',
+    'foreach ($row in $own) {',
+    '  $role = if ($row.ProcessId -eq '+pid+') { "app" }',
+    '    elseif ($row.CommandLine -match "--type=gpu-process") { "gpu" }',
+    '    elseif ($row.CommandLine -match "--type=renderer") { "renderer" }',
+    '    elseif ($row.CommandLine -match "--type=utility") { "utility" }',
+    '    elseif (!$row.CommandLine -or $row.CommandLine -match "--type=") { "other" }',
+    '    else { "browser" }',
+    '  $bytes[$role] += [long]$row.PrivatePageCount',
+    '}',
+    '$groups = @{}',
+    'foreach ($key in $bytes.Keys) { $groups[$key] = [math]::Round($bytes[$key]/1MB,1) }',
+    '[pscustomobject]@{processes=$own.Count; privateMiB=[math]::Round(($bytes.Values | Measure-Object -Sum).Sum/1MB,1); byRoleMiB=$groups} | ConvertTo-Json -Compress',
+  ].join('\n')
+  return JSON.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],
+    {windowsHide:true,encoding:'utf8',timeout:30000,env:{...process.env,ROADMAP_PROFILE:path('webview')}}))
+}
+const samples=[]
+const shutdowns=[]
+const control = {
+  name:'roadmap-report',
+  configurePreviewServer(server) {
+    server.middlewares.use((req,res,next) => {
+      if (req.url !== '/'+token) return next()
+      if (req.method !== 'POST' || req.headers.origin !== origin) { res.writeHead(403); res.end(); return }
+      let input = ''
+      req.on('data', b=>{ input += b; if(input.length>8192) req.destroy() })
+      req.on('end', () => {
+        try {
+          const event = JSON.parse(input)
+          const response = text => res.end(JSON.stringify(text))
+          if (event.step === 'init') {
+            assert.equal(readFileSync(marker,'utf8'), 'hidden')
+            assert(existsSync(join(home, 'data.db')))
+            response(launchingArchives ? 'explorer-open' : reopening ? 'reopen' : 'init')
+          } else if (event.step === 'memory') {
+            const sample={stage:event.stage,optimized,variedPreviews,...desktopFootprint(child.pid)}
+            assert(sample.byRoleMiB.app>0 && sample.byRoleMiB.renderer>0,'Missing app or renderer in process snapshot')
+            if (event.timings) {
+              for (const values of Object.values(event.timings)) assert(values.every(ms=>Number.isFinite(ms) && ms>=0))
+              sample.timingsMs=event.timings
+            }
+            samples.push(sample)
+            console.log(JSON.stringify(sample))
+            response('ok')
+          } else if (event.step === 'readonly-entry') {
+            assert.match(event.id, /^[a-f0-9-]{36}$/i)
+            originalEntryFile = join(home,'passwords',event.id+'.json')
+            chmodSync(originalEntryFile,0o444)
+            response('ok')
+          } else if (event.step === 'unlock-entry') {
+            chmodSync(originalEntryFile,0o600)
+            originalEntryFile = undefined
+            response('ok')
+          } else if (event.step === 'complete-parts') {
+            clearInterval(writing)
+            copyFileSync(path(parts[1]), path('补齐',parts[1]))
+            response('ok')
+          } else if (event.step === 'write-part') {
+            const partial=path('补齐',parts[1])
+            writeFileSync(partial,Buffer.alloc(128))
+            writing=setInterval(()=>appendFileSync(partial,'a'),100)
+            response('ok')
+          } else if (event.step === 'done') {
+            response('ok')
+            const expected = launchingArchives ? ['explorer-open'] : reopening ? ['reopened'] : planned
+            finish(results.every(row=>row.ok) && expected.every(name => results.some(row=>row.name===name)))
+          } else {
+            const row = { name:event.step, ok:event.ok === true, ...(event.error ? {error:String(event.error).replaceAll(secret,'[sample]').slice(0,450)} : {}) }
+            results.push(row)
+            console.log(JSON.stringify(row))
+            response('ok')
+          }
+        } catch (error) {
+          res.writeHead(500); res.end('invalid fixture state'); console.error(error.message); finish(false)
+        }
+      })
+    })
+  },
+}
+const server = await preview({build:{outDir:dist}, preview:{port,host:'127.0.0.1',strictPort:true,open:false},
+  plugins:[control],logLevel:'error'})
+async function runDesktop() {
+  const completed = new Promise(resolve => { finish = resolve })
+  const args = ['--autostart', '--desktop-e2e-autostart-probe',marker]
+  if (launchingArchives) args.push('--browse-archive', ...launchFiles.map(name => path(name)))
+  child = spawn(exe,args,{
+    cwd:root, windowsHide:true, stdio:['ignore','ignore','pipe'],
+    env:{...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token},
+  })
+  console.log('Testing isolated desktop in '+dir)
+  let stderrTail = ''
+  child.stderr.on('data', b => {
+    stderrTail = (stderrTail + b).slice(-4096)
+    console.log(String(b).replaceAll(secret,'[sample]').slice(-250))
+  })
+  const exited = new Promise(resolve => {
+    child.once('close',(code,signal)=>{console.log('exit',code,signal);resolve(false)})
+    child.once('error',err=>{console.error(err.message);resolve(false)})
+  })
+  const timeout = ms => new Promise(resolve => {const t=setTimeout(()=>resolve(false),ms);t.unref()})
+  const success = await Promise.race([completed, exited, timeout(420000)])
+  await Promise.race([exited,timeout(10000)])
+  assert.equal(child.exitCode,0,'Desktop instance did not exit cleanly')
+  // Report a leftover separately from the WebView unregister warning.
+  let remaining=desktopFootprint(child.pid)
+  if (remaining.processes) {
+    await new Promise(resolve => setTimeout(resolve,2000))
+    remaining=desktopFootprint(child.pid)
+  }
+  const shutdown={optimized,stage:launchingArchives?'explorer-open':reopening?'reopen':'main',
+    exitCode:child.exitCode,warning1412:/Chrome_WidgetWin_0.*1412/.test(stderrTail),remaining:remaining.processes}
+  shutdowns.push(shutdown)
+  console.log(JSON.stringify(shutdown))
+  assert.equal(remaining.processes,0,'WebView process still present after closing the app')
+  return success
+}
+let child
+try {
+  let success = await runDesktop()
+  if (success && launchingArchives && planned.some(name => name !== 'explorer-open')) {
+    launchingArchives = false
+    writeFileSync(marker, 'waiting')
+    success = await runDesktop()
+  }
+  if (success && planned.includes('rotation')) {
+    reopening = true
+    writeFileSync(marker, 'waiting')
+    success = await runDesktop()
+  }
+  assert.equal(readFileSync(marker,'utf8'),'hidden')
+  for (const [name, original] of originals) assert.equal(digest(readFileSync(path(name))),original)
+  assert.equal(digest(readFileSync(path(launchFiles[0]))),digest(readFileSync(path('外层.zip'))))
+  assert.equal(digest(readFileSync(path('资料.zip'))),sourceBefore)
+  assert.equal(digest(readFileSync(path('目标.zipx'))),targetBefore)
+  assert.equal(readFileSync(path('嵌套','内层.zip'),'utf8'),'old')
+  assert.equal(readFileSync(path('未展开','保留.zip'),'utf8'),'old')
+  if (results.some(row=>row.name==='image-batch' && row.ok)) {
+    assert.equal(readdirSync(path('批量输出')).length,1,'Unpublished images or staging files remain')
+  }
+  if (results.some(row=>row.name==='signed-pdf' && row.ok)) {
+    assert(!existsSync(path('交付','已签署.pdf')))
+  }
+  if (results.some(row=>row.name==='pdf-guard' && row.ok)) {
+    assert(!existsSync(path('交付','签名栏.pdf')))
+  }
+  if (results.some(row=>row.name==='multi-audio' && row.ok)) {
+    const probe=file=>JSON.parse(execFileSync(join(root,'src-tauri/resources/video-engine/ffprobe.exe'),
+      ['-v','error','-show_streams','-of','json',file],{windowsHide:true,encoding:'utf8'}))
+      .streams.filter(stream=>stream.codec_type==='audio')
+    const input=probe(path('双音轨.mp4'))
+    const [audio]=probe(path('交付','单音轨.mp4'))
+    console.log('Audio seconds',input.map(track=>track.duration),'->',audio.duration)
+    assert(input.length===2 && input[1].disposition.default===1 && Number(input[0].duration)<0.4)
+    assert(Math.abs(Number(audio.duration)-Number(input[1].duration))<0.15,'Wrong audio track retained')
+  }
+  for (const [name, limit] of [['image',32768],['video',1048576]]) {
+    if (!results.some(row=>row.name===name && row.ok)) continue
+    const bytes = readFileSync(path('交付',name==='image'?'缩小.png':'视频.mp4')).length
+    assert(bytes>0 && bytes<=limit)
+    console.log(name+' output bytes',bytes)
+  }
+  if (results.some(row => row.name==='rotation' && row.ok)) {
+    for (const name of readdirSync(join(home,'passwords'))) {
+      assert(!readFileSync(join(home,'passwords',name)).includes(secret))
+    }
+  }
+  if (results.some(row => ['vault','protection','rotation'].includes(row.name) && row.ok)) {
+    const files = readdirSync(path('backups'))
+    assert(files.length >= 2)
+    for(const file of files) assert(!readFileSync(path('backups',file)).includes(secret))
+  }
+  assert(success, 'Desktop checks did not complete successfully')
+} catch (error) {
+  if (!results.some(row=>!row.ok)) results.push({name:'desktop-checks',ok:false})
+  throw error
+} finally {
+  clearInterval(writing)
+  if (originalEntryFile) chmodSync(originalEntryFile,0o600)
+  if (child && child.exitCode === null && child.pid) child.kill()
+  await server.close()
+  if (shutdowns.length) writeFileSync(path('desktop-shutdown.json'),JSON.stringify(shutdowns,null,2))
+  if (samples.length) writeFileSync(path('browser-memory.json'),JSON.stringify(samples,null,2))
+  writeFileSync(path('report.json'),JSON.stringify(results,null,2))
+}

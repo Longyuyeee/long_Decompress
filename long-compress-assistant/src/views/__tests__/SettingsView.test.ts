@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import SettingsView from '../SettingsView.vue'
+import { useAppStore } from '@/stores/app'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }))
 
@@ -9,6 +10,39 @@ vi.mock('@tauri-apps/api/tauri', () => ({ invoke: mocks.invoke }))
 
 describe('SettingsView archive engine diagnostics', () => {
   let autoStartEnabled = false
+
+  it('matches the neutral theme swatches while retaining a chosen accent', async () => {
+    const pinia = createPinia()
+    const wrapper = mount(SettingsView, { global: { plugins: [pinia] } })
+    await flushPromises()
+    const app = useAppStore(pinia)
+    app.accentColor = '#0ea5e9'
+    await wrapper.get('.settings-theme-card[data-theme="dark"]').trigger('click')
+    expect(app.accentColor).toBe('#67dace')
+    await wrapper.get('.settings-theme-card[data-theme="light"]').trigger('click')
+    expect(app.accentColor).toBe('#1368ce')
+    await wrapper.get('.settings-accent-options [title="rose"]').trigger('click')
+    await wrapper.get('.settings-theme-card[data-theme="dark"]').trigger('click')
+    expect(app.accentColor).toBe('#f43f5e')
+    wrapper.unmount()
+  })
+
+  it('uses the theme swatch and still accepts an explicit accent after selection', async () => {
+    const pinia = createPinia()
+    const wrapper = mount(SettingsView, { global: { plugins: [pinia] } })
+    await flushPromises()
+    const app = useAppStore(pinia)
+    for (const [theme, color] of Object.entries({ cyberpunk: '#43e8fb', twilight: '#b4befe', sepia: '#88502d' })) {
+      const choice = wrapper.get('.settings-theme-card[data-theme="' + theme + '"]')
+      await choice.trigger('click')
+      expect(choice.attributes('aria-pressed')).toBe('true')
+      expect(app.accentColor).toBe(color)
+      await wrapper.get('.settings-accent-options [title="rose"]').trigger('click')
+      expect(app.theme).toBe(theme)
+      expect(app.accentColor).toBe('#f43f5e')
+    }
+    wrapper.unmount()
+  })
 
   it('repairs the Windows file menu without toggling the saved preference and shows its actual location', async () => {
     const fallback = mocks.invoke.getMockImplementation()!

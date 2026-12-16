@@ -21,8 +21,8 @@ let routeAnimation: Animation | undefined
 // while the extraction component must remain mounted when navigating away.
 watch(()=>route.fullPath,async()=>{
   await nextTick();routeAnimation?.cancel()
-  if(appStore.settings.accessibility?.reduceMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches)return
-  routeAnimation=routeContent.value?.animate?.([{opacity:.45,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'cubic-bezier(.4,0,.2,1)'})
+  if(!isFocused.value || document.hidden || appStore.settings.accessibility?.reduceMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  routeAnimation=routeContent.value?.animate?.([{opacity:.68,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:180,easing:'cubic-bezier(.4,0,.2,1)'})
 })
 let unlistenFocus: any = null
 let isUnmounted = false
@@ -36,6 +36,7 @@ onMounted(async () => {
   try {
     const unlisten = await appWindow.onFocusChanged(({ payload: focused }) => {
       isFocused.value = focused
+      if (!focused) routeAnimation?.cancel()
     })
     if (isUnmounted) unlisten()
     else unlistenFocus = unlisten
@@ -73,6 +74,7 @@ const navigateTo = (name: string) => {
   <!-- 无系统装饰窗口直接贴合 WebView 边界，避免透明缓冲带露出白边。 -->
   <div 
     class="main-container flex flex-col h-screen w-screen bg-base overflow-hidden"
+    :data-window-focused="isFocused"
     style="box-sizing: border-box;"
   >
     <div v-for="edge in resizeEdges" :key="edge" class="window-resize-handle" :class="`resize-${edge}`" :data-resize-edge="edge" @pointerdown="startResize(edge, $event)"></div>
@@ -88,8 +90,7 @@ const navigateTo = (name: string) => {
               <img :src="brandIcon" alt="" class="w-10 h-10 object-contain" aria-hidden="true">
             </div>
             <div class="sidebar-copy min-w-0">
-              <div class="text-sm font-black text-content tracking-tight">Long解压</div>
-              <div class="text-xs text-muted tracking-wider mt-0.5">Archive Studio</div>
+              <div class="text-base font-bold text-content tracking-tight">Long解压</div>
             </div>
           </div>
           <nav class="flex-1 min-h-0 flex flex-col gap-2 w-full p-3 overflow-y-auto overflow-x-hidden custom-scrollbar">
@@ -100,18 +101,15 @@ const navigateTo = (name: string) => {
                   :aria-label="item.shortcut ? `${appStore.t(item.label)} (${item.shortcut})` : appStore.t(item.label)"
                  :title="`${appStore.t(item.label)} (${item.shortcut})`"
                  :aria-current="isActive(item.name) ? 'page' : undefined"
-                 class="nav-entry group relative w-full h-12 flex items-center gap-3 px-3 rounded-xl cursor-pointer transition-all duration-200 text-left"
-                 :class="isActive(item.name) ? 'bg-primary/20 shadow-sm text-primary' : 'text-muted hover:bg-primary/8 hover:text-content'">
+                 class="nav-entry group relative w-full h-12 flex items-center gap-3 px-3 rounded-xl cursor-pointer transition-colors duration-150 text-left"
+                 :class="isActive(item.name) ? 'bg-primary/10 text-primary' : 'text-muted hover:bg-primary/8 hover:text-content'">
 
-              <div class="absolute left-0 w-1 h-7 rounded-full bg-gradient-to-b from-primary to-primary/50 transition-all duration-300 shadow-[0_0_8px_var(--dynamic-accent)]"
-                   :class="isActive(item.name) ? 'scale-y-100 opacity-100' : 'scale-y-0 opacity-0'"></div>
-
-              <div class="sidebar-nav-icon w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors"
-                   :class="isActive(item.name) ? 'bg-primary/15' : 'bg-input/70 group-hover:bg-primary/10'">
+              <span class="nav-indicator" aria-hidden="true"></span>
+              <div class="sidebar-nav-icon flex items-center justify-center shrink-0">
                 <i :class="[item.icon, 'text-base transition-all duration-200', isActive(item.name) ? 'text-primary' : 'text-muted group-hover:text-content']"></i>
               </div>
               <div class="sidebar-copy flex-1 min-w-0">
-                <div class="sidebar-nav-label text-xs font-extrabold truncate">{{ appStore.t(item.label) }}</div>
+                <div class="sidebar-nav-label text-sm font-semibold truncate">{{ appStore.t(item.label) }}</div>
                 <div v-if="item.shortcut" class="sidebar-shortcut text-xs text-dim font-mono mt-0.5">{{ item.shortcut }}</div>
               </div>
             </button>
@@ -121,11 +119,10 @@ const navigateTo = (name: string) => {
           </div>
           <div
             v-if="appVersion"
-            class="sidebar-version-row mx-3 mb-3 px-2.5 py-2 rounded-xl border border-primary/15 bg-primary/5 flex items-center justify-between gap-2"
+            class="sidebar-version-row mx-3 mb-3 flex justify-center text-dim"
             :title="`Long解压 v${appVersion}`"
           >
-            <span class="sidebar-version-label text-[10px] font-black tracking-[0.12em] text-dim uppercase">Long解压</span>
-            <span data-testid="sidebar-version-badge" class="sidebar-version-badge rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-black text-primary tabular-nums whitespace-nowrap">v{{ appVersion }}</span>
+            <span data-testid="sidebar-version-badge" class="sidebar-version-badge text-xs tabular-nums">v{{ appVersion }}</span>
           </div>
         </aside>
 
@@ -212,12 +209,28 @@ html, body, #app {
 
 <style scoped>
 .app-sidebar {
-  width: 13.5rem;
-  transition: width 0.25s ease;
+  width: clamp(184px, 13rem, 244px);
 }
 
-.nav-entry { flex-shrink: 0; }
-.app-sidebar > nav { scrollbar-width: none; -ms-overflow-style: none; }
+.nav-entry { flex-shrink: 0; height: 100%; min-height: 0; }
+.sidebar-nav-icon { width: 1.35rem; }
+.sidebar-nav-icon i { font-size: 1.1rem; }
+.sidebar-shortcut { font-size: .6875rem; line-height: 1.25; }
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: min(52%, 25px);
+  background: currentColor;
+  border-radius: 4px;
+  opacity: 0;
+  transform: scaleY(.3);
+  transition: transform 185ms var(--workspace-ease), opacity 150ms;
+}
+.nav-entry[aria-current] .nav-indicator { opacity: 1; transform: scaleY(1); }
+.nav-entry:focus-visible { outline: 2px solid var(--dynamic-accent); outline-offset: -2px; }
+
+.app-sidebar > nav { display: grid; grid-auto-rows: minmax(0, 3rem); align-content: start; scrollbar-width: none; -ms-overflow-style: none; }
 .app-sidebar > nav::-webkit-scrollbar,
 .app-sidebar > nav::-webkit-scrollbar-thumb,
 .app-sidebar > nav::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
@@ -239,42 +252,32 @@ html, body, #app {
   z-index: -1;
 }
 
-@media (max-width: 840px) {
-  .app-sidebar { width: 5.5rem; }
-  .sidebar-brand .sidebar-copy { display: none; }
-  .sidebar-brand { justify-content: center; padding-inline: 0.75rem; }
-  .app-sidebar > nav { padding-inline: .375rem; gap: .25rem; }
-  .app-sidebar .nav-entry { flex-direction: column; justify-content: center; gap: 3px; height: 4rem; min-height: 4rem; padding: .375rem .125rem; }
-  .nav-entry .sidebar-copy { flex: none; width: 100%; text-align: center; }
-  .sidebar-nav-label { font-size: 10px; line-height: 1.5; }
-  .sidebar-shortcut { display: none; }
-  .sidebar-task-area { margin-inline: 0.5rem; min-height: 3rem; }
-  .sidebar-version-row { margin-inline: 0.5rem; padding-inline: 0.25rem; justify-content: center; }
-  .sidebar-version-label { display: none; }
-  .sidebar-version-badge { padding-inline: 0.35rem; font-size: 0.55rem; letter-spacing: -0.02em; }
+@media (max-width: 980px), (max-height: 640px) {
+  .app-sidebar { width: clamp(118px, 7.6rem, 164px); }
+  .sidebar-brand { justify-content:center; padding-inline:4px; gap:6px; }
+  .sidebar-brand .sidebar-copy > div { font-size: clamp(12px, .8rem, 17px); }
+  .sidebar-task-area, .sidebar-version-row { margin-inline: 5px; }
 }
-
 @media (min-width: 841px) and (min-height: 641px) and (max-height: 720px) {
   .app-sidebar > nav { gap: .25rem; }
   .app-sidebar .nav-entry { height: 2.75rem; }
 }
 
-@media (max-height: 640px) {
-  .app-sidebar .sidebar-brand { height: 3.5rem; }
-  .app-sidebar .sidebar-brand img,
-  .app-sidebar .sidebar-brand > div:first-child { width: 2rem; height: 2rem; }
-  .app-sidebar > nav { gap: .125rem; padding: .375rem .625rem; scrollbar-width: none; }
-  .app-sidebar > nav::-webkit-scrollbar { display: none; width: 0; }
-  .app-sidebar .nav-entry { height: 2.5rem; min-height: 2.5rem; padding-inline: .5rem; }
-  .app-sidebar .nav-entry > div:nth-of-type(2) { width: 1.75rem; height: 1.75rem; }
-  .app-sidebar .sidebar-shortcut { display: none; }
-  .app-sidebar .sidebar-version-row { min-height: 1.5rem; margin-bottom: .25rem; padding-block: .125rem; }
-  .app-sidebar .sidebar-task-area { min-height: 3.5rem; margin-bottom: .25rem; }
+/* Reserve a row for each destination even with enlarged interface text. */
+@media (max-height: 740px), (max-width: 980px) {
+  .app-sidebar > nav { grid-auto-rows: minmax(0, 48px); gap: 2px; padding-block: 6px; }
+  .app-sidebar .nav-entry { height: 100%; min-height: 0; max-height: 48px; }
+  .app-sidebar .sidebar-brand { height: 44px; }
+  .app-sidebar .sidebar-brand img, .app-sidebar .sidebar-brand > div:first-child { width: 28px; height: 28px; }
+  .app-sidebar .sidebar-task-area { min-height: 0; margin-bottom: 4px; }
+  .app-sidebar .sidebar-version-row { margin-block: 0 6px; padding-block: 2px; }
 }
-
-@media (max-width: 840px) and (max-height: 640px) {
-  .app-sidebar > nav { padding-inline: .375rem; gap: 0; }
-  .app-sidebar .nav-entry { height: 2.5rem; min-height: 2.5rem; padding: .125rem; gap: 2px; }
-  .app-sidebar .sidebar-nav-icon { width: 1.125rem; height: 1.125rem; }
+@media (max-height: 640px), (max-width: 980px) {
+  .app-sidebar > nav { padding-inline: 5px; }
+  .app-sidebar .nav-entry { gap: 7px; padding: 2px 7px; }
+  .app-sidebar .sidebar-shortcut { display: none; }
+  .app-sidebar .sidebar-nav-icon { width: 17px; }
+  .app-sidebar .sidebar-nav-icon i { font-size: 15px; }
+  .app-sidebar .sidebar-nav-label { font-size: clamp(12px, .75rem, 17px); line-height: 1.35; }
 }
 </style>

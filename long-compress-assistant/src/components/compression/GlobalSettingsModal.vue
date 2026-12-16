@@ -72,22 +72,20 @@ const handleTemplateDraftCreated = () => {
     </div>
 
     <template #footer>
-      <div class="flex gap-3 justify-end">
-        <button
-          data-testid="cancel-global-compression-settings"
-          @click="handleCancel"
-          class="px-6 py-2.5 rounded-xl bg-input border border-subtle text-content text-sm font-bold uppercase tracking-wider hover:border-primary transition-all"
-        >
-          取消
-        </button>
-        <button
-          data-testid="save-global-compression-settings"
-          @click="handleSave"
-          class="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-bold uppercase tracking-wider hover:bg-primary/90 transition-all shadow-lg shadow-primary/25"
-        >
-          保存设置
-        </button>
-      </div>
+      <button
+        data-testid="cancel-global-compression-settings"
+        @click="handleCancel"
+        class="px-6 py-2.5 rounded-xl bg-input border border-subtle text-content text-sm font-bold uppercase tracking-wider hover:border-primary transition-all"
+      >
+        取消
+      </button>
+      <button
+        data-testid="save-global-compression-settings"
+        @click="handleSave"
+        class="px-6 py-2.5 rounded-xl bg-primary text-white text-sm font-bold uppercase tracking-wider hover:bg-primary/90 transition-all shadow-lg shadow-primary/25"
+      >
+        保存设置
+      </button>
     </template>
   </Modal>
 </template>

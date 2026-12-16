@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { reactive } from 'vue'
+import { useTaskStore } from '@/stores/task'
+import { useDecompressionBatchStore } from '@/stores/decompressionBatch'
 import EventCenter from '../EventCenter.vue'
 import { useUIStore } from '@/stores/ui'
 
@@ -23,6 +25,7 @@ async function setup() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/decompress', name: 'Decompress', component: { template: '<div/>' } },
       { path: '/', component: { template: '<div/>' } },
       { path: '/tools/integrity', name: 'FileIntegrity', component: { template: '<div/>' } },
     ],
@@ -135,6 +138,26 @@ describe('EventCenter', () => {
     expect(pageAction).toHaveBeenCalledOnce()
     expect(trigger.attributes('aria-expanded')).toBe('false')
     outside.remove()
+    wrapper.unmount()
+  })
+
+  it('routes only unresolved archive failures to the existing retry dialog', async () => {
+    const { wrapper, router } = await setup()
+    const tasks = useTaskStore()
+    for (const id of ['first', 'second']) {
+      tasks.addTask({ id, type: 'decompression', name: id, sourceFiles: ['D:/test.zip'], outputPath: 'D:/output' })
+      tasks.tasks.find(t => t.id === id)!.status = 'failed'
+    }
+    tasks.tasks.find(t => t.id === 'first')!.retryDraftId = 'already-retried'
+    await wrapper.get(find('event-center-open')).trigger('click')
+    expect(wrapper.get(find('event-retry-extractions')).text()).toContain('1 项')
+    await wrapper.get(find('event-retry-extractions')).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('Decompress')
+    expect(useDecompressionBatchStore().requestedRetries).toEqual(['second'])
+    tasks.tasks.length = 0
+    await wrapper.get(find('event-center-open')).trigger('click')
+    expect(wrapper.find(find('event-retry-extractions')).exists()).toBe(false)
     wrapper.unmount()
   })
 })

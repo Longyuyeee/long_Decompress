@@ -359,6 +359,7 @@ mod tests {
         let plan = build_video_compression_plan(
             report,
             &VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string_lossy().into_owned(),
                 preset: VideoCompressionPreset::Balanced,
                 quality: 76,

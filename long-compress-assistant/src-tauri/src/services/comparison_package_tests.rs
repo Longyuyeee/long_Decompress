@@ -29,3 +29,30 @@ fn noop()->edit::Observer{Arc::new(|_|{})}
 #[test]fn comparison1556_existing_output_and_missing_selection_are_not_silently_replaced(){
  let dir=tempfile::tempdir().unwrap();let zip=dir.path().join("source.zip");write_zip(&zip,None);assert!(prepare(&[part(&zip,Some(vec!["missing.txt"]))],&dir.path().join("seeds"),flag()).is_err());let prepared=prepare(&[part(&zip,None)],&dir.path().join("seeds"),flag()).unwrap();let out=dir.path().join("out.zip");fs::write(&out,b"existing").unwrap();assert!(save_test(&prepared,&out,&[],flag(),noop()).is_err());assert_eq!(fs::read(out).unwrap(),b"existing");
 }
+
+#[test]
+fn browser_transfer_preserves_both_archives_and_adds_only_selected_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.zip");
+    let target = dir.path().join("target.zip");
+    write_zip(&source, None);
+    write_zip(&target, None);
+    let before = [fs::read(&source).unwrap(), fs::read(&target).unwrap()];
+    let mut transfer = prepare(
+        &[part(&source, Some(vec!["nested/secret.txt"]))],
+        &dir.path().join("seeds"), flag(),
+    ).unwrap();
+    transfer.source_path = target.to_string_lossy().into_owned();
+    transfer.inputs.retain(|input| !input.is_dir);
+    transfer.inputs[0].target_path = "incoming/selected.txt".to_owned();
+    let output = dir.path().join("new.zip");
+    save_test(&transfer, &output, &[], flag(), noop()).unwrap();
+    let mut result = zip_aes::ZipArchive::new(fs::File::open(&output).unwrap()).unwrap();
+    let mut text = String::new();
+    result.by_name("incoming/selected.txt").unwrap().read_to_string(&mut text).unwrap();
+    assert_eq!(text, "selected private bytes");
+    assert!(result.by_name("nested/secret.txt").is_ok());
+    assert!(result.by_name("unselected.txt").is_ok());
+    assert!(result.by_name("incoming/unselected.txt").is_err());
+    assert_eq!(before, [fs::read(&source).unwrap(), fs::read(&target).unwrap()]);
+}

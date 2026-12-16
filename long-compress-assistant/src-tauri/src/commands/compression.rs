@@ -206,19 +206,141 @@ pub async fn extract_file(
     result
 }
 
+#[derive(Serialize)]
+pub struct NestedResult {
+    path: String,
+    completed: usize,
+    skipped: usize,
+    bytes: u64,
+}
+
+#[command]
+pub async fn extract_nested(
+    window: Window, task_id: String, file_path: String, output_path: String,
+    password: Option<String>, mut options: DecompressOptions, depth: u8, recycle_nested: bool,
+) -> Result<NestedResult, String> {
+    use crate::services::nested_extraction::{Receipt, MAX_DEPTH};
+    if !(1..=MAX_DEPTH).contains(&depth) || options.library_source_id.is_some()
+        || options.reader_selection.is_some() || options.zpaq_retrieval.is_some()
+        || options.zpaq_snapshot.is_some() || !options.selected_entries.is_empty()
+        || options.file_filter.as_ref().is_some_and(|filter| !filter.is_empty()) {
+        return Err("嵌套解压仅适用于完整归档任务".into());
+    }
+    let service = service_for_task(&task_id).await?;
+    let _task_guard = TaskCancellationGuard::new(&task_id);
+    let receipt = Arc::new(Receipt::root(depth, recycle_nested, options.preserve_mark_of_web));
+    options.nested_receipt = Some(receipt.clone());
+    let path = service.extract(window.clone(), task_id.clone(), file_path, Some(output_path), password, options)
+        .await.map_err(|e| crate::services::archive_io::message(&e))?;
+    continue_nested(&service, window, task_id, path, receipt).await
+}
+
+async fn continue_nested(
+    service: &CompressionService, window: Window, task_id: String, path: String,
+    receipt: Arc<crate::services::nested_extraction::Receipt>,
+) -> Result<NestedResult, String> {
+    use crate::services::nested_extraction::{Receipt, RecycleOutcome, MAX_BYTES, MAX_CHILDREN};
+    use std::collections::VecDeque;
+    let plan = receipt.continuation.as_ref().ok_or("缺少内层解压计划")?;
+    let (depth, recycle_nested, mark) = (plan.depth, plan.recycle, plan.mark);
+    let root = receipt.take();
+    let mut result = NestedResult { path, completed: 0, skipped: root.skipped, bytes: 0 };
+    let mut queue = VecDeque::from_iter(root.children.into_iter().map(|child| (child, 1)));
+    let mut count = 0;
+    while let Some((child, level)) = queue.pop_front() {
+        if service.cancellation_flag.load(Ordering::SeqCst) {
+            return Err("已停止嵌套解压，已完成的文件仍保留。".into());
+        }
+        if count >= MAX_CHILDREN || result.bytes >= MAX_BYTES {
+            result.skipped += queue.len() + 1;
+            break;
+        }
+        count += 1;
+        if !child.unchanged() {
+            result.skipped += 1;
+            continue;
+        }
+        let name = child.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let target = child.path.parent().ok_or("内层目录不可用")?.to_string_lossy().into_owned();
+        let next = Arc::new(Receipt::new(Some(MAX_BYTES - result.bytes), level < depth));
+        let opts = DecompressOptions {
+            nested_receipt: Some(next.clone()), preserve_paths: true, preserve_timestamps: true,
+            preserve_mark_of_web: mark, create_subdirectory: true, conflict_policy: "rename".into(),
+            ..Default::default()
+        };
+        service.emit_log(&window, &task_id, &format!("继续解压第 {level} 层 · {name}"), TaskLogSeverity::Info);
+        let outcome = service.extract(window.clone(), task_id.clone(), child.path.to_string_lossy().into_owned(),
+            Some(target), None, opts).await;
+        if service.cancellation_flag.load(Ordering::SeqCst) {
+            return Err("已停止嵌套解压，已完成的文件仍保留。".into());
+        }
+        match outcome {
+            Ok(_) => {
+                let published = next.take();
+                result.bytes += published.bytes;
+                result.completed += 1;
+                result.skipped += published.skipped;
+                queue.extend(published.children.into_iter().map(|file| (file, level + 1)));
+                if recycle_nested {
+                    let cancelled = service.cancellation_flag.clone();
+                    let outcome = tokio::task::spawn_blocking(move || {
+                        child.recycle(&cancelled, crate::services::source_recycle::move_paths_to_system_recycle_bin)
+                    }).await;
+                    match outcome {
+                        Ok(RecycleOutcome::Moved) => {}
+                        Ok(RecycleOutcome::Cancelled) => {
+                            return Err("已停止嵌套解压，已完成的文件仍保留。".into());
+                        }
+                        Ok(RecycleOutcome::Changed) => {
+                            service.emit_log(&window, &task_id, &format!("文件已变化，跳过回收 {name}"), TaskLogSeverity::Warning);
+                        }
+                        Ok(RecycleOutcome::Failed) | Err(_) => {
+                            service.emit_log(&window, &task_id, &format!("未能移入回收站，请检查原文件 {name}"), TaskLogSeverity::Warning);
+                        }
+                    }
+                }
+            }
+            Err(error) => {
+                result.skipped += 1;
+                let detail = crate::services::archive_io::message(&error);
+                service.emit_log(&window, &task_id, &format!("已保留内层文件 {name} · {detail}"), TaskLogSeverity::Warning);
+            }
+        }
+    }
+    service.emit_log(&window, &task_id,
+        &format!("内层解压完成 {} 项，未处理 {} 项", result.completed, result.skipped),
+        if result.skipped > 0 { TaskLogSeverity::Warning } else { TaskLogSeverity::Success });
+    Ok(result)
+}
+
+// Keep the ordinary extraction response as a path. A resumed nested job also
+// needs its counts so the caller can flag retained, unopened archives.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum ResolvedExtraction {
+    Path(String),
+    Nested(NestedResult),
+}
+
 #[command]
 pub async fn resolve_extraction_conflict(
     window: Window,
     task_id: String,
     resolutions: Vec<FileConflictResolution>,
     fallback_action: Option<String>,
-) -> Result<String, String> {
+) -> Result<ResolvedExtraction, String> {
     let service = service_for_task(&task_id).await?;
     let _task_guard = TaskCancellationGuard::new(&task_id);
-    service
+    let (path, receipt) = service
         .resolve_pending_extraction(&window, &task_id, resolutions, fallback_action)
         .await
-        .map_err(|error| crate::services::archive_io::message(&error))
+        .map_err(|error| crate::services::archive_io::message(&error))?;
+    if let Some(receipt) = receipt {
+        return continue_nested(&service, window, task_id, path, receipt)
+            .await
+            .map(ResolvedExtraction::Nested);
+    }
+    Ok(ResolvedExtraction::Path(path))
 }
 
 #[command]
@@ -1890,6 +2012,7 @@ pub async fn open_archive_entry(
         conflict_policy: "rename".to_string(),
         enable_bruteforce: false,
         bruteforce_wordlists: Vec::new(),
+        nested_receipt: None,
     };
     let task_id = format!("archive-open-{}", uuid::Uuid::new_v4());
     if let Err(error) = service
@@ -2176,6 +2299,7 @@ mod cancellation_tests {
         let outcome = run_image_compression(
             task_id.clone(),
             ImageCompressionRequest {
+                size_goal: None,
                 source,
                 destination: destination.clone(),
                 mode: ImageCompressionMode::Lossless,
@@ -2279,6 +2403,7 @@ mod cancellation_tests {
             return;
         }
         let plan_request = VideoCompressionPlanRequest {
+            target_mib: None,
             path: source.to_string_lossy().into_owned(),
             preset: VideoCompressionPreset::Balanced,
             quality: 76,
@@ -2417,6 +2542,7 @@ mod cancellation_tests {
                 VideoCompressionPreset::Small => (854, 480),
             };
             let plan_request = VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string_lossy().into_owned(),
                 preset,
                 quality: 76,
@@ -2523,6 +2649,7 @@ mod cancellation_tests {
                 VideoCompressionPreset::Small => (854, 480),
             };
             let plan_request = VideoCompressionPlanRequest {
+                target_mib: None,
                 path: source.to_string_lossy().into_owned(),
                 preset,
                 quality: 76,

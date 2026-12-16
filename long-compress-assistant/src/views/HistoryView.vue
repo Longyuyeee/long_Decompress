@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
+import ArchivePasswordLink from '@/components/passwords/ArchivePasswordLink.vue'
 import {recoveryTimeDescription} from '@/types/lzopRecovery'
 import CompletedExtractionOutput from '@/components/tasks/CompletedExtractionOutput.vue'
 import ArchiveOutputSummary from '@/components/compression/ArchiveOutputSummary.vue'
@@ -7,6 +9,7 @@ import { resultLocation } from '@/utils/resultLocation'
 import Modal from '@/components/ui/Modal.vue'
 import HelpHint from '@/components/ui/HelpHint.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { usePasswordStore } from '@/stores/password'
 import { useHistoryStore } from '@/stores/history'
 import { useAppStore } from '@/stores/app'
 import type { TaskHistoryRecord, TaskHistoryStatus } from '@/types/taskHistory'
@@ -32,6 +35,11 @@ type RangeFilter = '7d' | '30d' | '90d' | 'all'
 
 const historyStore = useHistoryStore()
 const appStore = useAppStore()
+function locateVaultEntry(id: string) {
+  usePasswordStore().pendingProfileId = id
+  selectedRecord.value = null
+  window.location.hash = '#/vault'
+}
 const query = ref('')
 const typeFilter = ref<TypeFilter>('all')
 const statusFilter = ref<StatusFilter>('all')
@@ -64,6 +72,7 @@ onUnmounted(() => { detailGeneration++ })
 const showClearConfirm = ref(false)
 const showStatistics = ref(false)
 const failureFilter = ref<'all' | FailureCategory>('all')
+const advancedFilterCount = computed(() => [typeFilter.value, rangeFilter.value, failureFilter.value].filter(value => value !== 'all').length)
 const exporting = ref(false)
 const hasFilters = computed(() => !!query.value.trim() || typeFilter.value !== 'all' || statusFilter.value !== 'all' || failureFilter.value !== 'all' || rangeFilter.value !== 'all')
 const openRetry = async (record: TaskHistoryRecord) => {
@@ -239,7 +248,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 
 <template>
   <div class="history-view h-full min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-responsive p-6 lg:p-8">
-    <div class="mx-auto w-full max-w-[1500px] space-y-3 pb-4">
+    <div class="history-content mx-auto w-full max-w-[1500px]">
       <header class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div class="flex items-center gap-3">
@@ -259,6 +268,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
         </div>
       </header>
 
+      <div class="workspace-panel history-feed custom-scrollbar">
       <button v-if="historyStore.hasNewer" class="history-control" :disabled="historyStore.isLoading" @click="loadNewer">查看较新的记录</button>
 
       <Modal v-model:visible="showStatistics" title="统计与趋势" size="lg" cancel-text="关闭统计" :show-footer="false">
@@ -315,21 +325,27 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
           <i class="pi pi-search absolute left-4 top-1/2 -translate-y-1/2 text-dim"></i>
           <input v-model="query" data-testid="history-search" class="history-control w-full" style="padding-left: 2.75rem" placeholder="搜索全部历史：文件名、路径或失败原因" aria-label="搜索全部历史：文件名、路径或失败原因">
         </label>
-        <div class="flex flex-wrap gap-2">
-          <select v-model="failureFilter" class="history-control min-w-0 xl:max-w-48" data-testid="history-failure-filter" aria-label="失败类别">
-            <option value="all">全部失败类别</option>
-            <option v-for="(label, value) in failureCategories" :key="value" :value="value">{{ label }}</option>
-          </select>
-          <select v-model="typeFilter" class="history-control min-w-0" data-testid="history-type-filter">
-            <option value="all">{{ appStore.t('history.type.all') }}</option><option value="compression">{{ appStore.t('history.type.compression') }}</option><option value="decompression">{{ appStore.t('history.type.decompression') }}</option>
-          </select>
-          <select v-model="statusFilter" class="history-control min-w-0" data-testid="history-status-filter">
-            <option value="all">{{ appStore.t('history.status.all') }}</option><option value="completed">{{ appStore.t('history.status.completed') }}</option><option value="failed">{{ appStore.t('history.status.failed') }}</option><option value="cancelled">{{ appStore.t('history.status.cancelled') }}</option>
-          </select>
-          <select v-model="rangeFilter" class="history-control min-w-0" data-testid="history-range-filter">
-            <option value="7d">{{ appStore.t('history.range.7d') }}</option><option value="30d">{{ appStore.t('history.range.30d') }}</option><option value="90d">{{ appStore.t('history.range.90d') }}</option><option value="all">{{ appStore.t('history.range.all') }}</option>
-          </select>
-        </div>
+        <select v-model="statusFilter" class="history-control min-w-0" data-testid="history-status-filter" aria-label="任务状态">
+          <option value="all">{{ appStore.t('history.status.all') }}</option><option value="completed">{{ appStore.t('history.status.completed') }}</option><option value="failed">{{ appStore.t('history.status.failed') }}</option><option value="cancelled">{{ appStore.t('history.status.cancelled') }}</option>
+        </select>
+        <OptionsDisclosure label="更多筛选" icon="pi pi-filter" :count="advancedFilterCount">
+          <label class="history-filter-field">失败类别
+            <select v-model="failureFilter" class="history-control min-w-0 xl:max-w-48" data-testid="history-failure-filter" aria-label="失败类别">
+              <option value="all">全部失败类别</option>
+              <option v-for="(label, value) in failureCategories" :key="value" :value="value">{{ label }}</option>
+            </select>
+          </label>
+          <label class="history-filter-field">任务类型
+            <select v-model="typeFilter" class="history-control min-w-0" data-testid="history-type-filter">
+              <option value="all">{{ appStore.t('history.type.all') }}</option><option value="compression">{{ appStore.t('history.type.compression') }}</option><option value="decompression">{{ appStore.t('history.type.decompression') }}</option>
+            </select>
+          </label>
+          <label class="history-filter-field">时间范围
+            <select v-model="rangeFilter" class="history-control min-w-0" data-testid="history-range-filter">
+              <option value="7d">{{ appStore.t('history.range.7d') }}</option><option value="30d">{{ appStore.t('history.range.30d') }}</option><option value="90d">{{ appStore.t('history.range.90d') }}</option><option value="all">{{ appStore.t('history.range.all') }}</option>
+            </select>
+          </label>
+        </OptionsDisclosure>
       </section>
 
       <div v-if="hasFilters" class="flex items-center justify-between gap-3 text-sm text-muted">
@@ -351,36 +367,35 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 
       <section v-else-if="filteredRecords.length" class="space-y-5" data-testid="history-list">
         <div v-for="group in groupedRecords" :key="group.label">
-          <div class="flex items-center gap-3 mb-2 px-1"><h2 class="text-xs font-black uppercase tracking-[0.16em] text-muted">{{ group.label }}</h2><span class="h-px bg-subtle flex-1"></span><span class="text-[10px] text-dim">{{ group.records.length }}</span></div>
+          <div class="history-day flex items-center gap-3"><h2 class="text-xs font-black uppercase tracking-[0.16em] text-muted">{{ group.label }}</h2><span class="h-px bg-subtle flex-1"></span><span class="text-[10px] text-dim">{{ group.records.length }}</span></div>
           <div class="history-panel divide-y divide-subtle/60 overflow-hidden">
             <article v-for="record in group.records" :key="record.id" class="history-row grid gap-3 p-4 cursor-pointer hover:bg-primary/5 transition-colors" tabindex="0" data-testid="history-record-row" @click="selectedRecord = record" @keydown.enter="selectedRecord = record">
               <div class="flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><i :class="record.taskType === 'compression' ? 'pi pi-box' : 'pi pi-folder-open'"></i></div>
                 <div class="min-w-0"><h3 class="font-black text-content truncate">{{ record.name }}</h3><p class="text-xs text-muted truncate mt-0.5">{{ record.outputPath || record.sourcePaths[0] }}</p>
-                  <ResultActions compact class="history-record-actions mt-2" :available="!!resultLocation(record)" :path="record.archiveOutput?.primaryPath || record.outputPath" :directory="record.taskType === 'decompression'" :split="record.archiveOutput?.split" :retrieval="record.executionConfig?.kind==='archive-extraction'?record.executionConfig.zpaqRetrieval:undefined" :output="record.archiveOutput" @keydown.enter.stop>
-                    <template #primary>
-                      <button v-if="isRecovery(record)" class="history-repeat-action" data-testid="history-recovery-inspect" @click.stop="inspectRecovery(record)">重新检查原包</button>
-                      <button v-if="!isRecovery(record) && record.taskType === 'decompression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-retry" @click.stop="openRetry(record)">再次解压</button>
-                      <button v-if="isEdit(record)" class="history-repeat-action" data-testid="history-edit-source" @click.stop="openEditSource(record)">打开原包编辑</button>
-                      <button v-else-if="isConversion(record)" :disabled="conversion.busy" class="history-repeat-action" data-testid="history-conversion-retry" @click.stop="retryConversion(record)">{{ record.executionConfig?.kind === 'archive-conversion' && record.executionConfig.operation === 'zpaq-update' ? '再次更新' : '再次转换' }}</button>
-                      <button v-else-if="record.taskType === 'compression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-compression-retry" @click.stop="openRetry(record)">再次压缩</button>
-                      <button v-if="record.taskType === 'compression' && ['image', 'video', 'pdf'].includes(record.workloadKind)" class="history-repeat-action" data-testid="history-media-retry" @click.stop="openRetry(record)">再次处理</button>
-                    </template>
-                  </ResultActions>
                 </div>
               </div>
-              <div class="hidden md:flex items-center gap-2 text-xs text-muted"><span class="history-chip">{{ typeLabel(record) }}</span><span v-if="record.format" class="history-chip uppercase">{{ record.format }}</span></div>
-              <div class="text-xs text-muted"><strong class="block text-content">{{ formatBytes(Math.max(record.processedBytes, record.totalBytes)) }}</strong><span>{{ formatDuration(record.durationMs) }}</span></div>
+              <div class="history-type flex items-center gap-2 text-xs text-muted"><span class="history-chip">{{ typeLabel(record) }}</span><span v-if="record.format" class="history-chip uppercase">{{ record.format }}</span></div>
+              <div class="history-size text-xs text-muted"><strong class="block text-content">{{ formatBytes(Math.max(record.processedBytes, record.totalBytes)) }}</strong><span>{{ formatDuration(record.durationMs) }}</span></div>
               <div class="history-status-cluster">
                 <span data-testid="history-status-badge" class="history-status-badge px-2.5 py-1 rounded-full border text-xs font-black" :class="isRecovery(record) && record.status==='completed' ? 'text-amber-600 border-amber-500/30 bg-amber-500/10' : terminalColor[record.status]">{{ statusLabel(record) }}</span>
                 <time class="history-completed-at text-xs text-dim hidden sm:block">{{ formatDateTime(record.completedAt) }}</time>
                 <i class="pi pi-chevron-right text-dim shrink-0"></i>
               </div>
+              <ResultActions compact class="history-record-actions" :available="!!resultLocation(record)" :path="record.archiveOutput?.primaryPath || record.outputPath" :directory="record.taskType === 'decompression'" :split="record.archiveOutput?.split" :retrieval="record.executionConfig?.kind==='archive-extraction'?record.executionConfig.zpaqRetrieval:undefined" :output="record.archiveOutput" @keydown.enter.stop>
+                <template #primary>
+                  <button v-if="isRecovery(record)" class="history-repeat-action" data-testid="history-recovery-inspect" @click.stop="inspectRecovery(record)">重新检查原包</button>
+                  <button v-if="!isRecovery(record) && record.taskType === 'decompression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-retry" @click.stop="openRetry(record)">再次解压</button>
+                  <button v-if="isEdit(record)" class="history-repeat-action" data-testid="history-edit-source" @click.stop="openEditSource(record)">打开原包编辑</button>
+                  <button v-else-if="isConversion(record)" :disabled="conversion.busy" class="history-repeat-action" data-testid="history-conversion-retry" @click.stop="retryConversion(record)">{{ record.executionConfig?.kind === 'archive-conversion' && record.executionConfig.operation === 'zpaq-update' ? '再次更新' : '再次转换' }}</button>
+                  <button v-else-if="record.taskType === 'compression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-compression-retry" @click.stop="openRetry(record)">再次压缩</button>
+                  <button v-if="record.taskType === 'compression' && ['image', 'video', 'pdf'].includes(record.workloadKind)" class="history-repeat-action" data-testid="history-media-retry" @click.stop="openRetry(record)">再次处理</button>
+                </template>
+              </ResultActions>
             </article>
           </div>
         </div>
       </section>
-    </div>
 
     <div v-if="historyStore.hasNewer" class="px-6 pb-4 text-center">
       <button class="history-control" data-testid="history-load-newer" :disabled="historyStore.isLoading" @click="loadNewer">查看较新的记录</button>
@@ -390,11 +405,14 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
       <button class="history-control" data-testid="history-load-more" :disabled="historyStore.isLoading" @click="loadMore">{{ historyStore.isLoading ? '正在加载…' : '加载更多结果' }}</button>
     </div>
 
+    </div>
+    </div>
+
     <Teleport to="body">
       <transition name="history-drawer">
         <div v-if="selectedRecord" class="fixed inset-0 z-[360] bg-slate-950/35 backdrop-blur-sm flex justify-end" @click.self="selectedRecord = null">
-          <aside class="history-detail history-detail-solid h-full w-full max-w-[520px] overflow-y-auto overflow-x-hidden custom-scrollbar p-5 sm:p-7" data-testid="history-detail">
-            <header class="flex items-start justify-between gap-4 mb-6"><div class="min-w-0"><h2 class="text-2xl font-black text-content truncate mt-2">{{ selectedRecord.name }}</h2><p class="text-sm text-muted mt-1">{{ typeLabel(selectedRecord) }} · {{ selectedRecord.format?.toUpperCase() || '—' }}</p></div><button class="history-icon-button" :aria-label="appStore.t('common.close')" @click="selectedRecord = null"><i class="pi pi-times"></i></button></header>
+          <aside role="dialog" aria-modal="true" :aria-label="selectedRecord.name" @keydown.esc.stop="selectedRecord = null" class="history-detail history-detail-solid h-full w-full max-w-[520px] overflow-y-auto overflow-x-hidden custom-scrollbar p-5 sm:p-7" data-testid="history-detail">
+            <header class="history-detail-heading flex items-start justify-between gap-4 mb-6"><div class="min-w-0"><h2 class="text-2xl font-black text-content truncate mt-2">{{ selectedRecord.name }}</h2><p class="text-sm text-muted mt-1">{{ typeLabel(selectedRecord) }} · {{ selectedRecord.format?.toUpperCase() || '—' }}</p></div><button class="history-icon-button" :aria-label="appStore.t('common.close')" @click="selectedRecord = null"><i class="pi pi-times"></i></button></header>
             <section v-if="selectedFailure" class="detail-section border-red-500/20 bg-red-500/5 mb-5" data-testid="history-final-failure" aria-label="最终失败原因">
               <h3 class="text-red-500">最终失败原因</h3>
               <p class="text-sm text-red-500 font-bold mt-2">{{ selectedFailure.categoryLabel }} · {{ selectedFailure.stageLabel }}</p>
@@ -416,6 +434,8 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
               <button class="history-control" data-testid="history-export" :disabled="exporting || detailLoading || !!detailError" @click="exportDiagnostic">{{ exporting ? '正在导出…' : '导出诊断报告' }}</button>
               <p class="text-xs text-muted mt-2">报告包含此任务已保存的文件路径、错误和日志；旧记录缺失的信息不会补写。</p>
             </section>
+            <ArchivePasswordLink v-if="!isRecovery(selectedRecord) && selectedRecord.status === 'completed' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive') && (selectedRecord.taskType === 'decompression' ? selectedRecord.sourcePaths[0] : selectedRecord.outputPath)"
+              nested @locate="locateVaultEntry" :path="selectedRecord.taskType === 'decompression' ? selectedRecord.sourcePaths[0] : (selectedRecord.archiveOutput?.primaryPath || selectedRecord.outputPath || '')" />
             <HistoryExtractionDraft v-if="!isRecovery(selectedRecord) && selectedRecord.taskType === 'decompression' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive')" :record="selectedRecord" />
             <section v-if="isEdit(selectedRecord)" class="detail-section"><p class="text-xs leading-relaxed text-muted">本条为 ZIP 编辑另存的结果记录。未完成的修改可从“编辑草稿”恢复；密码需重新填写，已完成的记录不会自动重复执行。</p><button class="history-chip text-primary mt-2" data-testid="history-edit-source" @click="openEditSource(selectedRecord)">打开原包编辑</button></section>
             <button v-else-if="isConversion(selectedRecord)" :disabled="conversion.busy" class="history-chip text-primary" @click="retryConversion(selectedRecord)">{{ selectedRecord.executionConfig?.kind === 'archive-conversion' && selectedRecord.executionConfig.operation === 'zpaq-update' ? '再次更新' : '再次转换' }}</button>
@@ -432,13 +452,22 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
           </aside>
         </div>
       </transition>
-      <div v-if="showClearConfirm" class="fixed inset-0 z-[370] bg-slate-950/35 backdrop-blur-sm flex items-center justify-center p-5" @click.self="showClearConfirm = false"><div class="history-detail w-full max-w-md rounded-3xl p-6"><div class="w-12 h-12 rounded-2xl bg-red-500/10 text-red-500 flex items-center justify-center"><i class="pi pi-trash"></i></div><h2 class="text-xl font-black mt-4">{{ appStore.t('history.clear_confirm_title') }}</h2><p class="text-sm text-muted mt-2">{{ appStore.t('history.clear_confirm_hint') }}</p><div class="grid grid-cols-2 gap-3 mt-6"><button class="history-ghost-button justify-center" @click="showClearConfirm = false">{{ appStore.t('common.cancel') }}</button><button class="rounded-xl bg-red-500 text-white font-black" @click="confirmClear">{{ appStore.t('history.clear') }}</button></div></div></div>
     </Teleport>
+    <Modal v-model:visible="showClearConfirm" :title="appStore.t('history.clear_confirm_title')" icon="pi pi-trash" size="sm" layer="nested">
+      <p class="sheet-confirm-copy">{{ appStore.t('history.clear_confirm_hint') }}</p>
+      <template #footer>
+        <button type="button" class="sheet-cancel" @click="showClearConfirm = false">{{ appStore.t('common.cancel') }}</button>
+        <button type="button" class="sheet-danger" @click="confirmClear">{{ appStore.t('history.clear') }}</button>
+      </template>
+    </Modal>
   </div>
 </template>
 
 <style scoped>
-.history-view{padding:16px}.history-filters select{max-width:11rem;flex:1 1 100px}.history-filters>div{flex:2 1 420px}.history-filters>label{flex:1 1 200px}.history-filters .history-control{height:34px;min-height:34px;padding-top:5px;padding-bottom:5px}
+.history-view{padding:16px}.history-filters { position:relative; z-index:1; }
+.history-filters>label { min-width:min(9rem,100%); flex:1 1 9rem; }
+.history-filter-field { display:grid; grid-template-columns:auto minmax(7rem,1fr); align-items:center; gap:.65rem; color:var(--text-muted); font-size:.72rem; }
+.history-filter-field select { width:100%; }.history-filters .history-control{height:34px;min-height:34px;padding-top:5px;padding-bottom:5px}
 
 .history-panel,.history-detail{background:color-mix(in srgb,var(--bg-card) 92%,transparent);border:1px solid var(--border-subtle);box-shadow:0 18px 45px rgba(22,30,55,.08);backdrop-filter:blur(24px)}
 .history-panel{border-radius:1.5rem}.history-detail{background:var(--bg-modal);backdrop-filter:none}.history-detail-solid{box-shadow:-18px 0 48px rgba(15,23,42,.2)}
@@ -446,14 +475,42 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 .history-kpi-primary{background:linear-gradient(145deg,color-mix(in srgb,var(--dynamic-accent) 16%,var(--bg-card)),var(--bg-card))}.history-kpi>div{display:flex;justify-content:space-between;gap:.5rem;color:var(--text-muted);font-size:.7rem;font-weight:900;text-transform:uppercase;letter-spacing:.1em}.history-kpi strong{display:block;font-size:2rem;line-height:1.05;margin-top:.75rem;color:var(--text-base);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.history-kpi em{font-size:.85rem;font-style:normal;color:var(--text-muted);margin-left:.15rem}.history-kpi small{display:block;color:var(--text-dim);font-size:.65rem;margin-top:.4rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .history-ghost-button{min-height:2.6rem;padding:.65rem .9rem;border:1px solid var(--border-subtle);border-radius:.85rem;background:var(--bg-input);display:flex;align-items:center;gap:.5rem;font-size:.75rem;font-weight:900;transition:.2s}.history-ghost-button:hover:not(:disabled){border-color:color-mix(in srgb,var(--dynamic-accent) 45%,var(--border-subtle));color:var(--dynamic-accent)}.history-ghost-button:disabled{opacity:.45}
 .history-control{height:2.75rem;min-width:0;border:1px solid var(--border-subtle);border-radius:.9rem;background:var(--bg-input);color:var(--text-base);font-size:.75rem;font-weight:800;padding:.65rem .85rem;outline:none}.history-control:focus{border-color:var(--dynamic-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--dynamic-accent) 12%,transparent)}
-.history-chart{background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(33.33% - 1px),var(--border-subtle) 33.33%);border-radius:1rem;padding:.5rem .2rem 0}.history-row{grid-template-columns:minmax(20rem,1.7fr) minmax(5.5rem,.75fr) minmax(5.5rem,.45fr) minmax(15rem,auto);align-items:center}.history-chip{padding:.3rem .55rem;border-radius:.55rem;background:var(--bg-input);border:1px solid var(--border-subtle);font-weight:800}.history-status-cluster{display:grid;grid-template-columns:auto minmax(7.6rem,auto) auto;align-items:center;justify-content:end;gap:.75rem;min-width:0}.history-status-badge{display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap;word-break:keep-all;flex:none}.history-completed-at{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+.history-chart{background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(33.33% - 1px),var(--border-subtle) 33.33%);border-radius:1rem;padding:.5rem .2rem 0}.history-chip{padding:.3rem .55rem;border-radius:.55rem;background:var(--bg-input);border:1px solid var(--border-subtle);font-weight:800}.history-status-cluster{display:grid;grid-template-columns:auto minmax(7.6rem,auto) auto;align-items:center;justify-content:end;gap:.75rem;min-width:0}.history-status-badge{display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap;word-break:keep-all;flex:none}.history-completed-at{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .history-icon-button{width:2.6rem;height:2.6rem;flex:none;border-radius:.9rem;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-muted)}.detail-metric,.detail-section{border:1px solid var(--border-subtle);background:var(--bg-input);border-radius:1.1rem;padding:1rem;min-width:0}.detail-metric span{display:block;color:var(--text-muted);font-size:.68rem;font-weight:900;text-transform:uppercase;letter-spacing:.08em}.detail-metric strong{display:block;margin-top:.45rem;font-size:.9rem;overflow:hidden;text-overflow:ellipsis}.detail-section{margin-top:.75rem}.detail-section h3{font-size:.75rem;font-weight:900;display:flex;align-items:center;gap:.55rem}.detail-path{display:block;width:100%;font-size:.72rem;color:var(--text-muted);white-space:pre-wrap;overflow-wrap:anywhere;background:color-mix(in srgb,var(--bg-card) 70%,transparent);border-radius:.65rem;padding:.65rem}.detail-log{display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:.7rem;font-size:.7rem}.detail-log time{color:var(--text-dim)}.detail-log span{overflow-wrap:anywhere}
 .history-drawer-enter-active,.history-drawer-leave-active{transition:opacity .22s}.history-drawer-enter-active .history-detail,.history-drawer-leave-active .history-detail{transition:transform .3s cubic-bezier(.2,.8,.2,1)}.history-drawer-enter-from,.history-drawer-leave-to{opacity:0}.history-drawer-enter-from .history-detail,.history-drawer-leave-to .history-detail{transform:translateX(100%)}
-@media(max-width:1050px){.history-row{grid-template-columns:minmax(0,1fr) minmax(5.5rem,auto) minmax(15rem,auto)}.history-row>div:nth-child(2){display:none}}
-@media(max-width:700px){.history-row{grid-template-columns:minmax(0,1fr) minmax(7rem,auto)}.history-row>div:nth-child(3){display:none}.history-status-cluster{grid-template-columns:auto auto}.history-completed-at{display:none}.history-kpi{padding:.85rem}.history-kpi strong{font-size:1.45rem}.history-kpi small{display:none}}
+@media(max-width:700px){.history-kpi{padding:.85rem}.history-kpi strong{font-size:1.45rem}.history-kpi small{display:none}}
 @media(prefers-reduced-motion:reduce){.history-chart *,.history-drawer-enter-active .history-detail,.history-drawer-leave-active .history-detail{transition:none!important}}
 
-.history-row{padding:12px;gap:10px}.history-row>div:first-child>div.min-w-0{flex:1}@media(max-width:1050px){.history-row{grid-template-columns:minmax(0,1fr) auto auto}.history-status-cluster{grid-template-columns:auto auto;gap:8px}.history-completed-at{display:none}}
+[data-testid="history-list"] { container: history-list / inline-size; }
+.history-row {
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: 1rem;
+  padding: .85rem 1rem;
+}
+.history-row > div:first-child > div.min-w-0 { flex: 1; }
+.history-row h3 { font-size: .92rem; font-weight: 650; }
+.history-type { flex-wrap: wrap; max-width: 9rem; }
+.history-status-cluster { gap: .5rem; grid-template-columns: auto auto auto; }
+.history-record-actions { max-width: 21rem; }
+.history-record-actions :deep(.result-toolbar) { flex-wrap: wrap; gap: .4rem; }
+.history-record-actions :deep(.result-button) { padding-inline: .6rem; }
+.history-record-actions:empty { display: none; }
+@container history-list (max-width: 57rem) {
+  .history-row { gap: .55rem 1rem; grid-template-columns: minmax(0, 1fr) auto auto auto; }
+  .history-record-actions { grid-column: 1 / -1; max-width: none; padding-left: 3.25rem; }
+  .history-record-actions:not(:has(button)) { display: none; }
+}
+@container history-list (max-width: 47rem) {
+  .history-row { grid-template-columns: minmax(0, 1fr) auto auto; padding: .65rem; gap: .5rem; }
+  .history-type, .history-completed-at { display: none; }
+  .history-status-cluster { grid-template-columns: auto auto; }
+}
+@container history-list (max-width: 25rem) {
+  .history-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .history-size { display: none; }
+  .history-record-actions { padding-left: 0; }
+}
 .history-repeat-action{display:inline-flex;flex-shrink:0;align-items:center;height:2rem;padding:0 .7rem;border:1px solid var(--border-subtle);border-radius:.6rem;color:var(--dynamic-accent);font-size:.75rem;font-weight:700;white-space:nowrap;transition:background .15s}
 .history-repeat-action:hover:not(:disabled){background:color-mix(in srgb,var(--dynamic-accent) 10%,var(--bg-input))}.history-repeat-action:focus-visible{outline:2px solid var(--dynamic-accent);outline-offset:2px}.history-repeat-action:disabled{opacity:.5}
 </style>

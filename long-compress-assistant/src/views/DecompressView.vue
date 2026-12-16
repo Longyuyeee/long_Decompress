@@ -7,6 +7,7 @@ import BatchResultActions from '@/components/tasks/BatchResultActions.vue'
 import { matchesTaskScope, type TaskScope } from '@/utils/taskScope'
 import { resultLocation } from '@/utils/resultLocation'
 
+import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
 import SavedLocationPicker from '@/components/ui/SavedLocationPicker.vue'
 import { useSavedLocations } from '@/composables/useSavedLocations'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
@@ -20,7 +21,9 @@ import AeroTable from '@/components/tasks/AeroTable.vue'
 import ConflictResolutionModal from '@/components/tasks/ConflictResolutionModal.vue'
 import EnhancedFileDropzone from '@/components/ui/EnhancedFileDropzone.vue'
 import { DECOMPRESS_ARCHIVE_ACCEPT, DECOMPRESS_ARCHIVE_HINT, isDecompressArchivePath, isPotentialSplitArchivePath, isPotentialSfxPath } from '@/utils/compressionFormat'
-import { detectArchiveGroup } from '@/utils/archiveSource'
+import { archiveGroupKey, detectArchiveGroup } from '@/utils/archiveSource'
+import { useWaitingVolumes } from '@/stores/waitingVolumes'
+import BatchExtractionPreview from '@/components/tasks/BatchExtractionPreview.vue'
 import { appendResourcePreflightFallback, attachResourcePreflight } from '@/utils/resourcePreflight'
 import { runArchiveTasks } from '@/utils/taskConcurrency'
 import { sortTasksByName } from '@/utils/taskOrdering'
@@ -38,6 +41,11 @@ import { zipPasswordEncodingForSource } from '@/utils/zipPasswordSource'
 
 const taskStore = useTaskStore()
 const batchStore = useDecompressionBatchStore()
+const waitingVolumes = useWaitingVolumes()
+const showBatchPreview = ref(false)
+const nestedDepth = ref(0)
+const recycleNested = ref(false)
+watch(nestedDepth, value => { if (!value) recycleNested.value = false })
 const appStore = useAppStore()
 const passwordStore = usePasswordStore()
 const tauriCommands = useTauriCommands()
@@ -45,6 +53,12 @@ const tauriCommands = useTauriCommands()
 const selectedConflictTaskId = ref<string | null>(null)
 const retryTaskIds = ref<string[] | null>(null)
 const retrySuppliedPassword = ref('')
+watch(() => batchStore.requestedRetries, ids => {
+  if (!ids?.length) return
+  retrySuppliedPassword.value = ''
+  retryTaskIds.value = [...ids]
+  batchStore.requestedRetries = []
+}, { immediate: true })
 const openBatchRetry = () => {
   retrySuppliedPassword.value = ''
   retryTaskIds.value = [...batchStore.visibleFailureIds]
@@ -287,6 +301,13 @@ const onFilesSelected = async (files: any[], reusePending = false) => {
         const groupPaths = Array.isArray(splitInfo.parts) ? splitInfo.parts : []
         groupPaths.forEach((part: string) => handledPaths.add(normalizePath(part)))
         const firstPart = typeof splitInfo.first_part === 'string' ? splitInfo.first_part : ''
+        if (!firstPart || splitInfo.is_complete === false || splitInfo.missing_parts?.length) {
+          waitingVolumes.remember(sourcePath, splitInfo, {
+            outputPath: isGlobalSameDir.value ? parentDirectory(sourcePath) : globalOutputPath.value,
+            extractToSubfolder: globalExtractToSubfolder.value,
+            recycleSourceAfterExtract: globalRecycleSourceAfterExtract.value,
+          })
+        }
         if (!firstPart) {
           errors.push(appStore.t('decompress.split.first_missing').replace('{0}', file.name || sourcePath))
           continue
@@ -298,6 +319,16 @@ const onFilesSelected = async (files: any[], reusePending = false) => {
             .replace('{0}', file.name || sourcePath)
             .replace('{1}', missingNames || appStore.t('decompress.split.required_part'))
             + (splitInfo.format === 'RarSplit' && missingParts.includes(firstPart) ? appStore.t('decompress.split.rar_first_alternative') : ''))
+          continue
+        }
+        const waiting = waitingVolumes.groups.find(row => row.key === archiveGroupKey(firstPart))
+        if (waiting) {
+          const recovered = await waitingVolumes.check(waiting.key)
+          if (recovered && !recovered.existing) {
+            createdTaskIds.push(recovered.id)
+            existingSources.add(normalizePath(firstPart))
+            if (recovered.start) waitingVolumes.requestedStarts = [...waitingVolumes.requestedStarts, recovered.id]
+          } else if (waiting.error) errors.push(waiting.error)
           continue
         }
         const normalizedFirst = normalizePath(firstPart)
@@ -417,6 +448,16 @@ const deselectAll = () => {
 }
 
 const isProcessing = ref(false)
+function consumeRecoveredStarts() {
+  const ids = waitingVolumes.requestedStarts
+  if (!ids.length) return
+  ids.forEach(id => automaticTaskIds.add(id))
+  waitingVolumes.requestedStarts = []
+  void startAutomaticTasks()
+}
+// A lazy route can mount after EventCenter has already queued the start request.
+onMounted(consumeRecoveredStarts)
+watch(() => waitingVolumes.requestedStarts, consumeRecoveredStarts, { flush: 'post' })
 watch(isProcessing, processing=>{if(!processing)void startAutomaticTasks()})
 
 const runDecompressionResourcePreflight = async (task: Task) => {
@@ -475,6 +516,10 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
   if (pendingTasks.length === 0) return
   scope.value = 'all'
 
+  const nested = onlyTaskIds || !nestedDepth.value ? {} : {
+    nestedDepth: nestedDepth.value, recycleNested: recycleNested.value,
+  }
+  if (!onlyTaskIds) nestedDepth.value = 0
   isProcessing.value = true
   batchStore.begin(pendingTasks.map(task => task.id))
 
@@ -496,6 +541,7 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
     if (task.configurationMode === 'global') await applyGlobalConfiguration(task)
     // 不预先添加密码，先尝试解压，只有明确要求密码时才使用保险箱
     const options = {
+      ...nested,
       outputPath: task.outputPath,
       zpaqRetrieval:task.zpaqRetrieval,
       readerSelection:task.readerSelection,
@@ -750,9 +796,11 @@ watch(() => taskStore.recoveryTaskId, id => {
     </header>
 
     <div data-testid="decompression-workspace-shell" class="flex-1 min-h-0 aero-card overflow-hidden flex flex-col relative border border-subtle bg-card/40 shadow-2xl">
-      <DecompressionBatchSummary v-if="scope === 'all' || batchStore.showingFailures" @show-failures="showBatchFailures" @show-all="batchStore.showingFailures = false"
-        @retry-failures="openBatchRetry" />
-      <TaskScopeBar v-if="decompressionTasks.length && !batchStore.showingFailures" :model-value="scope" :statuses="decompressionTasks.map(task => task.status)" @update:model-value="changeScope" />
+      <div v-if="decompressionTasks.length || batchStore.showingFailures || (scope === 'all' && batchStore.counts.failed)" class="queue-switches">
+        <TaskScopeBar v-if="decompressionTasks.length && !batchStore.showingFailures" :model-value="scope" :statuses="decompressionTasks.map(task => task.status)" @update:model-value="changeScope" />
+        <DecompressionBatchSummary v-if="scope === 'all' || batchStore.showingFailures" @show-failures="showBatchFailures" @show-all="batchStore.showingFailures = false"
+          @retry-failures="openBatchRetry" />
+      </div>
       <div class="flex-1 min-h-0 overflow-hidden flex flex-col relative">
         <div v-if="batchStore.showingFailures && !batchStore.visibleFailureIds.length" class="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-sm text-muted" data-testid="batch-failures-cleared">
           <p>{{ appStore.t('decompress.batch.no_visible_failures') }}</p>
@@ -783,7 +831,7 @@ watch(() => taskStore.recoveryTaskId, id => {
         </div>
 
         <!-- 空状态 -->
-        <div v-else class="flex-1 flex flex-col items-center justify-center p-8">
+        <div v-else class="flex-1 min-h-0 flex flex-col items-center justify-center p-3">
           <EnhancedFileDropzone
             @files-selected="onFilesSelected"
             :accept="supportedArchiveAccept"
@@ -796,10 +844,10 @@ watch(() => taskStore.recoveryTaskId, id => {
       </div>
 
       <!-- 底部操作区 -->
-      <div v-if="decompressionTasks.length > 0 && !batchStore.showingFailures" class="border-t border-subtle bg-input/10 px-3 py-2 flex items-center gap-3 flex-wrap shrink-0">
+      <div v-if="decompressionTasks.length > 0 && !batchStore.showingFailures" class="output-toolbar border-t border-subtle bg-input/10 px-3 py-2 flex items-center gap-3 flex-wrap shrink-0">
           <div v-if="scope === 'all' || scope === 'pending'" class="global-config-controls" aria-label="全局解压设置">
             <SavedLocationPicker :current="globalOutputPath" @select="setGlobalOutput" />
-            <span class="text-xs font-black text-primary uppercase tracking-widest opacity-80 shrink-0">{{ appStore.t('decompress.config.output') }}</span>
+            <span class="output-caption text-xs font-black text-primary uppercase tracking-widest opacity-80 shrink-0">{{ appStore.t('decompress.config.output') }}</span>
 
             <button @click="handleGlobalSelectDir"
                     class="h-6 px-2.5 rounded-lg bg-primary text-white hover:brightness-110 active:scale-95 transition-all text-xs font-black flex items-center gap-1 shadow-sm shadow-primary/20 shrink-0">
@@ -808,40 +856,58 @@ watch(() => taskStore.recoveryTaskId, id => {
               <span class="sm:hidden">选择</span>
             </button>
 
-            <button @click="handleGlobalSetSameDir"
-                    :class="isGlobalSameDir ? 'bg-primary/10 text-primary border-primary/20 shadow-inner' : 'bg-input/30 text-muted border-subtle/50'"
-                    class="h-6 px-2.5 rounded-lg border text-xs font-bold transition-all hover:bg-primary/5 shrink-0">
-              <span class="hidden sm:inline">{{ appStore.t('decompress.config.output_same') }}</span>
-              <span class="sm:hidden">同目录</span>
-            </button>
+
 
             <span v-if="!isGlobalSameDir && globalOutputPath" class="text-xs font-mono text-content font-bold truncate flex-1 min-w-0" :title="isGlobalSameDir ? appStore.t('decompress.config.output_auto') : (globalOutputPath || appStore.t('decompress.config.output_auto'))">
               {{ isGlobalSameDir ? appStore.t('decompress.config.output_auto') : (globalOutputPath || appStore.t('decompress.config.output_auto')) }}
             </span>
 
-            <button type="button" data-testid="global-subfolder" class="flex items-center gap-2 shrink-0" @click="toggleGlobalSubfolder">
-              <span class="w-3 h-3 rounded border border-primary/30 flex items-center justify-center"
-                   :class="globalExtractToSubfolder ? 'bg-primary border-primary' : 'bg-transparent'">
-                <i v-if="globalExtractToSubfolder" class="pi pi-check text-[0.375rem] text-white"></i>
-              </span>
-              <span class="text-xs font-black text-muted uppercase tracking-widest whitespace-nowrap">{{ appStore.t('decompress.config.output_sub') }}</span>
-            </button>
+            <OptionsDisclosure data-testid="output-options" label="输出选项" icon="pi pi-sliders-h" :count="nestedDepth ? 1 : 0" above>
+              <button v-if="hasPendingTasks" type="button" class="flex items-center gap-2 text-xs font-bold text-primary"
+                @click="showBatchPreview = true; ($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
+                <i class="pi pi-list" />{{ selectedPendingTasks.length ? '预览勾选项' : '整批解压预览' }}
+              </button>
+              <button type="button" :aria-pressed="isGlobalSameDir" @click="handleGlobalSetSameDir"
+                      :class="isGlobalSameDir ? 'bg-primary/10 text-primary border-primary/20 shadow-inner' : 'bg-input/30 text-muted border-subtle/50'"
+                      class="h-6 px-2.5 rounded-lg border text-xs font-bold transition-all hover:bg-primary/5 shrink-0">
+                <span class="hidden sm:inline">{{ appStore.t('decompress.config.output_same') }}</span>
+                <span class="sm:hidden">同目录</span>
+              </button>
+              <label class="grid gap-1 text-xs font-bold text-content">本批完整归档
+                <select class="max-w-full rounded-lg border border-subtle bg-input p-2" v-model.number="nestedDepth" :disabled="isProcessing">
+                  <option :value="0">只解压当前层</option>
+                  <option :value="1">继续解压一层</option>
+                  <option :value="3">连续解压，最多三层</option>
+                </select>
+              </label>
+              <div v-if="nestedDepth" class="grid gap-1 text-xs text-muted">
+                <span>仅处理新建的单包 ZIP、ZIPX、7Z、RAR、TAR、TGZ、TBZ2、TXZ。每个外层任务最多 32 个内包、展开 2 GiB。</span>
+                <label class="flex items-center gap-1"><input type="checkbox" v-model="recycleNested">成功解压的内包移入回收站</label>
+              </div>
+              <button type="button" role="switch" :aria-checked="globalExtractToSubfolder" data-testid="global-subfolder" class="flex items-center gap-2 shrink-0" @click="toggleGlobalSubfolder">
+                <span class="w-3 h-3 rounded border border-primary/30 flex items-center justify-center"
+                     :class="globalExtractToSubfolder ? 'bg-primary border-primary' : 'bg-transparent'">
+                  <i v-if="globalExtractToSubfolder" class="pi pi-check text-[0.375rem] text-white"></i>
+                </span>
+                <span class="text-xs font-black text-muted uppercase tracking-widest whitespace-nowrap">{{ appStore.t('decompress.config.output_sub') }}</span>
+              </button>
 
-            <button
-              type="button"
-              role="switch"
-              data-testid="global-recycle-source-switch"
-              :aria-checked="globalRecycleSourceAfterExtract"
-              :title="appStore.t('decompress.config.recycle_source.desc')"
-              class="flex items-center gap-2 shrink-0 text-left"
-              @click="toggleGlobalRecycleSource"
-            >
-              <span class="w-3 h-3 rounded border border-primary/30 flex items-center justify-center"
-                    :class="globalRecycleSourceAfterExtract ? 'bg-primary border-primary' : 'bg-transparent'">
-                <i v-if="globalRecycleSourceAfterExtract" class="pi pi-check text-[0.375rem] text-white"></i>
-              </span>
-              <span class="text-xs font-black text-muted uppercase tracking-widest whitespace-nowrap">{{ appStore.t('decompress.config.recycle_source') }}</span>
-            </button>
+              <button
+                type="button"
+                role="switch"
+                data-testid="global-recycle-source-switch"
+                :aria-checked="globalRecycleSourceAfterExtract"
+                :title="appStore.t('decompress.config.recycle_source.desc')"
+                class="flex items-center gap-2 shrink-0 text-left"
+                @click="toggleGlobalRecycleSource"
+              >
+                <span class="w-3 h-3 rounded border border-primary/30 flex items-center justify-center"
+                      :class="globalRecycleSourceAfterExtract ? 'bg-primary border-primary' : 'bg-transparent'">
+                  <i v-if="globalRecycleSourceAfterExtract" class="pi pi-check text-[0.375rem] text-white"></i>
+                </span>
+                <span class="text-xs font-black text-muted uppercase tracking-widest whitespace-nowrap">{{ appStore.t('decompress.config.recycle_source') }}</span>
+              </button>
+            </OptionsDisclosure>
           </div>
         <div v-if="scope === 'all' || scope === 'pending'" class="w-px h-5 bg-subtle/20 mx-1 hidden md:block"></div>
 
@@ -865,6 +931,9 @@ watch(() => taskStore.recoveryTaskId, id => {
       @resolve="handleConflictResolve"
     />
   </div>
+    <BatchExtractionPreview v-if="showBatchPreview"
+      :tasks="selectedPendingTasks.length ? selectedPendingTasks : decompressionTasks.filter(task => task.status === 'pending')"
+      @close="showBatchPreview = false" />
     <FailedExtractionRetry v-if="retryTaskIds" :task-ids="retryTaskIds" :supplied-password="retrySuppliedPassword" @created="selectRetryDrafts" @close="closeRetry" />
 </template>
 
@@ -872,10 +941,22 @@ watch(() => taskStore.recoveryTaskId, id => {
 .global-config-controls {
   display: flex;
   min-width: 0;
-  flex: 1 1 36rem;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: .4rem;
+}
+.global-config-controls :deep(.options-panel button) { min-height: 32px; padding: .25rem .4rem; }
+@media (max-width: 980px) {
+  .output-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; padding: .35rem .45rem; }
+  .global-config-controls { gap: .3rem; }
+  .output-caption, .output-toolbar > .global-config-controls + div { display: none; }
+  .global-config-controls :deep(.location-trigger) { min-width: 0; min-height: 30px; padding: 4px 6px; }
+  .global-config-controls :deep(.location-trigger span) { display: none; }
+  .output-toolbar > :last-child { min-width: 0; height: 32px; }
+}
+@media (max-width: 620px) {
+  .output-toolbar { grid-template-columns: minmax(0, 1fr); }
 }
 
 .decompress-view {

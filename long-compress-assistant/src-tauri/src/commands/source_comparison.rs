@@ -8,15 +8,25 @@ pub async fn comparison_read(
     window: tauri::Window,
     path: String,
     job_id: String,
+    expected_archive_revision: Option<String>,
 ) -> Result<Source, String> {
     let job = crate::services::archive_library::Job::start(&job_id).map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
-        comparison::read(Path::new(&path), job.flag.clone(), |progress| {
+        let verify = || -> anyhow::Result<()> {
+            if let Some(revision) = &expected_archive_revision {
+                crate::services::image_reader::check_source(Path::new(&path), revision)?;
+            }
+            Ok(())
+        };
+        verify()?;
+        let source = comparison::read(Path::new(&path), job.flag.clone(), |progress| {
             let _ = window.emit(
                 "comparison-read-progress",
                 serde_json::json!({"jobId":job_id,"progress":progress}),
             );
-        })
+        })?;
+        verify()?;
+        Ok::<_, anyhow::Error>(source)
     })
     .await
     .map_err(|e| e.to_string())?

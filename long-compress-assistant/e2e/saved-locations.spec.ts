@@ -97,7 +97,7 @@ test('bookmark a folder and reopen it in the other pane after a restart', async 
     const path = '/src/stores/compression.ts'
     ;(await import(path)).useCompressionStore().addFile({ name: '资料.txt', path: 'E:/资料.txt', size: 4096, type: 'file', isDirectory: false })
   })
-  await page.getByRole('button', { name: '展开压缩详情' }).click()
+  await page.getByTestId('compression-draft-row').getByRole('button', { name: '展开压缩详情', exact: true }).click()
   await expect(page.getByTestId('compression-advanced-options')).toHaveCount(0)
   await page.getByTestId('saved-output-select').click()
   await expect(page.getByRole('menu', { name: '常用目录' })).toBeVisible()

@@ -5,6 +5,7 @@ export interface ArchivePaneSource {
   id: number
   path: string
   options?: ArchiveReadOptions
+  additionalPaths?: string[]
 }
 
 export interface FilePanePosition {
