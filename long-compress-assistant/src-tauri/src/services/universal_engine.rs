@@ -233,6 +233,9 @@ impl UniversalCliEngine {
         let total = archive.len().max(1);
         let mut buffer = vec![0u8; Self::COPY_BUFFER_SIZE];
         std::fs::create_dir_all(output_dir)?;
+        // ZIP directory headers may be unencrypted. Defer empty directories
+        // so a rejected password on the first file leaves no directory tree.
+        let mut pending_directories = Vec::new();
 
         for index in 0..archive.len() {
             crate::services::task_control::wait_if_paused(is_cancelled);
@@ -260,7 +263,7 @@ impl UniversalCliEngine {
             };
 
             if entry.is_dir() {
-                std::fs::create_dir_all(&target)?;
+                pending_directories.push(target);
             } else {
                 let modified = crate::services::zip_read_time::modified(&entry);
                 let target = Self::available_output_path(&target, overwrite_existing)?;
@@ -289,6 +292,13 @@ impl UniversalCliEngine {
                 on_log(target.to_string_lossy().to_string(), TaskLogSeverity::Info);
             }
             on_progress((index + 1) as f32 / total as f32);
+        }
+        for directory in pending_directories {
+            crate::services::task_control::wait_if_paused(is_cancelled);
+            if is_cancelled.load(Ordering::Relaxed) {
+                return Err(CompressionError::Cancelled.into());
+            }
+            std::fs::create_dir_all(directory)?;
         }
 
         Ok(())

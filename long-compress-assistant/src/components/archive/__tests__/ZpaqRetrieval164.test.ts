@@ -29,8 +29,8 @@ it('zpaq164 execution copies retain immutable scope and reject missing or mismat
 })
 it('zpaq164 result details keep every exclusion reason and paginate the long receipt',async()=>{
  mocks.invoke.mockResolvedValue({schemaVersion:1,kind:'zpaq-partial-retrieval',source:'C:/backup.zpaq',snapshot,revision:selection.revision,entries:Array.from({length:44},(_,i)=>({path:`docs/file-${i}.txt`,size:i,state:i<2?'retrieved':i<4?'affected':i===4?'unchecked':'not_selected'}))})
- const w=mount(ZpaqRetrievalResult,{props:{path:'D:/actual-result',selection},global});await w.get('[data-testid="zpaq-retrieval-result-open"]').trigger('click');await flushPromises();expect(w.get('[data-testid="zpaq-retrieval-counts"]').text()).toContain('2 已取回');expect(w.get('[data-testid="zpaq-retrieval-counts"]').text()).toContain('2 受影响 · 1 未检查 · 39 未选择');expect(w.findAll('[role="listitem"]')).toHaveLength(20)
- await w.get('[data-testid="zpaq-retrieval-result-filter"]').setValue('unchecked');expect(w.findAll('[role="listitem"]')).toHaveLength(1);expect(w.get('[role="listitem"]').text()).toContain('未检查，未取回');w.unmount()
+ const w=mount(ZpaqRetrievalResult,{props:{path:'D:/actual-result',selection},global});await w.get('[data-testid="zpaq-retrieval-result-open"]').trigger('click');await flushPromises();expect(w.get('[data-testid="zpaq-retrieval-counts"]').text()).toContain('2 已提取');expect(w.get('[data-testid="zpaq-retrieval-counts"]').text()).toContain('2 受影响 · 1 未检查 · 39 未选择');expect(w.findAll('[role="listitem"]')).toHaveLength(20)
+ await w.get('[data-testid="zpaq-retrieval-result-filter"]').setValue('unchecked');expect(w.findAll('[role="listitem"]')).toHaveLength(1);expect(w.get('[role="listitem"]').text()).toContain('未检查，未提取');w.unmount()
 })
 it('zpaq164 retry accepts the unchanged verified subset while rejecting a changed diagnosis',async()=>{
  mocks.invoke.mockResolvedValue({status:'zpaq_affected',zpaqBlocks:structuredClone(report)});await expect(checkZpaqRetrieval('C:/backup.zpaq','key',selection,'retry')).resolves.toBeUndefined()

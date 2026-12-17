@@ -102,7 +102,7 @@ fn incomplete(report:&recovery::Report)->anyhow::Error {
     if report.stop_reason.contains("[archive-inspection:unsupported]")||report.stop_reason.contains("[lzop-encoding]") {
         anyhow::anyhow!("{}",report.stop_reason)
     }else{
-        std::io::Error::new(std::io::ErrorKind::InvalidData,format!("[archive-inspection:damaged] TAR.LZO 未完整确认，请补齐原包或使用部分取回：{}",report.stop_reason)).into()
+        std::io::Error::new(std::io::ErrorKind::InvalidData,format!("[archive-inspection:damaged] TAR.LZO 未完整确认，请补齐原包或使用部分提取：{}",report.stop_reason)).into()
     }
 }
 /// True means one complete, checksum-confirmed TAR and all link identities were read.

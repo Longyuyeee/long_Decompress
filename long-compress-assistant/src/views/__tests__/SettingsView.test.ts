@@ -21,7 +21,7 @@ describe('SettingsView archive engine diagnostics', () => {
     expect(app.accentColor).toBe('#67dace')
     await wrapper.get('.settings-theme-card[data-theme="light"]').trigger('click')
     expect(app.accentColor).toBe('#1368ce')
-    await wrapper.get('.settings-accent-options [title="rose"]').trigger('click')
+    await wrapper.get('.settings-accent-options [aria-label="玫红"]').trigger('click')
     await wrapper.get('.settings-theme-card[data-theme="dark"]').trigger('click')
     expect(app.accentColor).toBe('#f43f5e')
     wrapper.unmount()
@@ -37,7 +37,7 @@ describe('SettingsView archive engine diagnostics', () => {
       await choice.trigger('click')
       expect(choice.attributes('aria-pressed')).toBe('true')
       expect(app.accentColor).toBe(color)
-      await wrapper.get('.settings-accent-options [title="rose"]').trigger('click')
+      await wrapper.get('.settings-accent-options [aria-label="玫红"]').trigger('click')
       expect(app.theme).toBe(theme)
       expect(app.accentColor).toBe('#f43f5e')
     }

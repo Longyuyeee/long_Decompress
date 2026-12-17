@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePageEvent } from '@/composables/usePageEvent'
-import type { ArchivePaneSource } from '@/types/fileBrowser'
+import type { ArchivePaneSource, ArchivePosition } from '@/types/fileBrowser'
 import FilePaneNavigation from '@/components/file-manager/FilePaneNavigation.vue'
 import { extendFileSelection } from '@/utils/filePaneSelection'
 import FilePaneList, { type FilePaneEntry } from '@/components/file-manager/FilePaneList.vue'
@@ -689,11 +689,16 @@ const addingToLibrary=ref(false),addedToLibrary=ref(false)
 async function addToLibrary(){
   if(!archivePath.value||addingToLibrary.value)return
   addingToLibrary.value=true
-  try{const library=useArchiveLibraryStore();if(await library.add([archivePath.value])){addedToLibrary.value=true;appStore.setSuccess('已加入资料库，请前往资料库手动建立或刷新索引')}else appStore.setError(library.error)}finally{addingToLibrary.value=false}
+  try{const library=useArchiveLibraryStore();if(await library.add([archivePath.value])){addedToLibrary.value=true;appStore.setSuccess('已加入资料库，请更新索引后搜索')}else appStore.setError(library.error)}finally{addingToLibrary.value=false}
 }
 const extractPaths = async (paths: string[], destination: string, readerSelection?:ReaderSelection) => {
   if (!archivePath.value || !destination || paths.length === 0 || extracting.value) return
   if(result.value?.zpaqHistory?.interruptedTail){recoveryVisible.value=true;return}
+  // Snapshot the visible selection before any asynchronous library checks.
+  // The engine needs the full archive paths as well as the roots to publish.
+  const paneRoots = props.embedded && !readerSelection && paneSelection.value.size
+    && paths.every(path => selectionContains(paneSelection.value, path))
+    ? [...paneSelection.value] : undefined
   extracting.value = true
   closeContextMenu()
   try {
@@ -712,9 +717,10 @@ const extractPaths = async (paths: string[], destination: string, readerSelectio
       deleteAfter: false,
       preserveTimestamps: true,
       selectedEntries: paths,
+      ...(paneRoots ? { paneRoots } : {}),
       conflictPolicy: 'rename'
     })
-    appStore.setSuccess('已取回所选内容')
+    appStore.setSuccess('已解压到 ' + destination)
     emit('extracted', destination)
   } catch (error) {
     appStore.setError(String(error))
@@ -864,7 +870,42 @@ watch(() => appStore.pendingArchiveBrowserPath, path => {
   }
 }, { immediate: true })
 
-watch(() => props.source, source => { if (props.embedded && source) void openArchivePath(source.path, source.options) }, { immediate: true })
+function snapshotPosition(): ArchivePosition | undefined {
+  if (!result.value) return props.source?.position
+  const outer = parentFrames.value[0]
+  if (outer) return {
+    directory: outer.activeDirectory, selected: [...outer.paneSelected], selectionMode: outer.paneSelectionMode,
+    query: outer.query, filter: outer.typeFilter, scrollTop: outer.scrollTop, revision: outer.result?.revision,
+  }
+  return {
+    directory: activeDirectory.value, selected: [...paneSelection.value], selectionMode: paneSelectionMode.value,
+    query: query.value, filter: typeFilter.value, revision: result.value.revision,
+    scrollTop: browserRoot.value?.querySelector<HTMLElement>('.file-list')?.scrollTop ?? 0,
+  }
+}
+watch(() => props.source, async source => {
+  if (!props.embedded || !source) return
+  await openArchivePath(source.path, source.options)
+  const saved = source.position
+  if (disposed || props.source !== source || !saved || !result.value) return
+  if ((saved.revision && saved.revision !== result.value.revision) ||
+    (saved.directory && !directories.value.includes(saved.directory))) {
+    browseNotice.value = '压缩包内容已变更，请重新选择文件。'
+    return
+  }
+  navigateToDirectory(saved.directory)
+  query.value = saved.query
+  typeFilter.value = saved.filter
+  paneSelectionMode.value = saved.selectionMode
+  if (saved.selected.length) {
+    const paths = new Set([...files.value, ...directoryEntries.value].map(entry => entry.path))
+    const valid = saved.selected.filter(path => paths.has(path))
+    if (valid.length !== saved.selected.length) browseNotice.value = '部分文件已变更，请重新选择。'
+    setPaneSelection(new Set(valid))
+  }
+  await nextTick()
+  await embeddedList.value?.setScrollPosition(saved.scrollTop)
+}, { immediate: true })
 watch(() => props.destination, value => { if (props.embedded && !customOutput.value) outputPath.value = value || '' })
 watch(() => props.active, active => { if (!active) { closeContextMenu(); isDraggingArchive.value = false; paneToolsOpen.value = false } })
 watch([inputBusy, () => selected.value.size, () => paneSelection.value.size], () => emit('pane-state', { busy: inputBusy.value, selected: props.embedded ? paneSelection.value.size : selected.value.size }), { immediate: true })
@@ -991,7 +1032,7 @@ function contextPaneEntry(entry:FilePaneEntry|null,event:MouseEvent) {
 async function extractToDestination(destination:string){if(inputBusy.value||!destination)return;customOutput.value=false;outputPath.value=destination;await extractSelected()}
 function packageSelection(): import('@/utils/archiveTransfer').PackageSelection {
   if (inputBusy.value || !canEditZip.value || !result.value?.revision || !paneSelection.value.size)
-    throw Error('请在 ZIP 或 ZIPX 中选择文件，其他格式可先取回到文件夹。')
+    throw Error('请在 ZIP 或 ZIPX 中选择文件，其他格式请先解压到文件夹。')
   return {
     path: archivePath.value, revision: result.value.revision, directory: activeDirectory.value,
     paths: [...paneSelection.value], password: password.value, encoding: inputEncoding.value,
@@ -1004,7 +1045,7 @@ async function receiveFiles(input: string[] | import('@/utils/archiveTransfer').
 function selectDragged(path: string) {
   if (!paneSelection.value.has(path)) setPaneSelection(new Set([path]))
 }
-defineExpose({ extractToDestination, packageSelection, receiveFiles, selectDragged, canEditZip })
+defineExpose({ snapshotPosition, extractToDestination, packageSelection, receiveFiles, selectDragged, canEditZip })
 </script>
 
 <template>
@@ -1036,7 +1077,7 @@ defineExpose({ extractToDestination, packageSelection, receiveFiles, selectDragg
     <FilePaneNavigation v-if="embedded" :pane-id="paneId" :path="paneVirtualPath" :crumbs="paneCrumbs" :folders="filteredEntries.filter(entry=>entry.isDir).length" :files="filteredEntries.filter(entry=>!entry.isDir).length" :locations="locations" :saved="savedLocations" archive :loading="inputBusy" :selection-mode="paneSelectionMode" :tools-open="paneToolsOpen" :filter-active="!!query || typeFilter!=='all'" :can-back="true" :can-forward="canNavigateForward" :can-up="true" @back="canNavigateBack?goBack():parentFrames.length?restoreFrame(parentFrames.length-1):leavePane()" @forward="goForward" @up="canNavigateUp?goUp():parentFrames.length?restoreFrame(parentFrames.length-1):leavePane()" @refresh="result?refreshDirectory():loadArchive()" @selection="paneSelectionMode=!paneSelectionMode;!paneSelectionMode&&setPaneSelection(new Set())" @tools="paneToolsOpen=!paneToolsOpen" @navigate="navigatePanePath" @breadcrumb="paneBreadcrumb"/>
     <section v-if="result?.zpaqHistory?.interruptedTail" class="mx-2 mb-2 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs" data-testid="zpaq-interrupted-tail">
       <i class="pi pi-exclamation-triangle text-amber-400"/><strong>尾部更新中断</strong><span class="text-muted">当前显示旧快照 {{result.zpaqHistory.selected.version}}</span><HelpHint label="ZPAQ 中断尾部">当前列表来自中断之前的完整快照。中断更新的内容与条目范围无法确定；不代表最新备份完整，也不会自动拼入未知尾卷。</HelpHint>
-      <button class="browser-secondary ml-auto" :disabled="inputBusy" data-testid="zpaq-recovery-open" @click="recoveryVisible=true">取回完整快照</button>
+      <button class="browser-secondary ml-auto" :disabled="inputBusy" data-testid="zpaq-recovery-open" @click="recoveryVisible=true">恢复完整快照</button>
     </section>
     <section v-if="!embedded&&!result&&!loading&&reading.records.length" class="reading-history shrink-0" data-testid="archive-reading-history"><div><strong><i class="pi pi-bookmark"/>继续上次阅读</strong><small>本机阅读位置 · 不保存密码或图片数据</small><button v-if="reading.records.length>4" class="text-primary" @click="showAllReading=!showAllReading">{{ showAllReading?'收起':'更多阅读记录' }}</button></div><div class="reading-recent"><article v-for="row in reading.records.slice(0,showAllReading?30:4)" :key="row.filePath+String(row.snapshot?.version||'')"><button class="reading-recent-open" :disabled="inputBusy" :title="row.filePath" data-testid="reading-recent-open" @click="continueReading(row)"><strong>{{ row.filePath.replace(/\\/g,'/').split('/').pop() }}<small v-if="row.snapshot"> · 快照 {{ row.snapshot.version }}</small></strong><span>{{ row.path }}</span></button><button class="reading-recent-remove" aria-label="移除此阅读记录" @click="reading.remove(row)"><i class="pi pi-times"/></button></article></div></section>
     <div v-if="librarySourceId" class="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-xs" data-testid="archive-library-origin"><span class="min-w-0 break-all text-muted">来自归档资源库 · {{ libraryEntryPath }}</span><RouterLink to="/library" class="font-bold text-primary">返回搜索结果</RouterLink></div>
@@ -1113,7 +1154,7 @@ defineExpose({ extractToDestination, packageSelection, receiveFiles, selectDragg
 
     <div v-else-if="!result && embedded" class="pane-read-error"><i :class="sourceError ? 'pi pi-info-circle' : 'pi pi-box'"/><strong>{{ sourceError ? '暂时无法读取此压缩包' : '尚未读取压缩包' }}</strong><p data-testid="archive-pane-error">{{ sourceError || '可以重新读取，或返回此栏文件夹。' }}</p><div><button class="browser-secondary" @click="paneToolsOpen=true">填写密码 / 调整编码</button><button class="browser-secondary" :disabled="inputBusy" @click="loadArchive()">重新读取</button></div></div>
     <div v-else-if="!result" class="aero-card browser-empty flex-1 min-h-0 grid place-items-center border-dashed" @click="chooseArchive">
-      <div class="max-w-md text-center px-6"><i class="pi pi-cloud-upload text-primary text-5xl"></i><h2 class="mt-5 text-xl font-black text-content">把压缩包拖到这里直接浏览</h2><p class="mt-2 text-sm text-muted leading-6">也可以点击此区域选择文件。内容只在本机读取，密码不会写入命令行。</p><span class="browser-drop-hint">支持 ZIP、7Z、RAR、TAR 等已接入格式</span></div>
+      <div class="max-w-md text-center px-6"><i class="pi pi-cloud-upload text-primary text-5xl"></i><h2 class="mt-5 text-xl font-black text-content">把压缩包拖到这里直接浏览</h2><p class="mt-2 text-sm text-muted leading-6">也可以点击此区域选择文件。内容只在本机读取，密码不会写入命令行。</p><span class="browser-drop-hint">支持 ZIP、7Z、RAR、TAR 等格式</span></div>
     </div>
 
     <template v-else>
@@ -1467,4 +1508,8 @@ defineExpose({ extractToDestination, packageSelection, receiveFiles, selectDragg
 
 <style scoped>
 .archive-copy-status{display:flex;align-items:center;gap:.6rem;padding:.55rem .8rem;border-top:1px solid var(--border-subtle);font-size:.75rem;color:var(--text-content);flex-shrink:0}.archive-copy-status progress{min-width:3rem;flex:1;height:5px;accent-color:var(--dynamic-accent)}.archive-copy-status button{color:var(--dynamic-accent);font-weight:700;padding:.3rem .5rem}
+
+@container file-pane (max-width: 400px) {
+  .archive-pane-browser>.pane-folder-footer { min-height:32px; padding:4px 10px; font-size:clamp(12px,.62rem,16px) }
+}
 </style>

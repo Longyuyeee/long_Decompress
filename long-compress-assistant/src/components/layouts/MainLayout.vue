@@ -127,7 +127,13 @@ const navigateTo = (name: string) => {
         </aside>
 
         <!-- 主内容区 -->
-        <main class="app-main flex flex-col flex-1 relative h-full overflow-hidden min-w-0 z-10 bg-base">
+        <main
+          :data-header-art="appStore.settings.headerMode === 'hidden' ? 'hidden' : appStore.settings.headerMode === 'custom' && appStore.headerImage ? 'custom' : 'theme'"
+          :style="appStore.settings.headerMode === 'custom' && appStore.headerImage ? {
+            '--user-art': 'url(' + appStore.headerImage + ')',
+            '--art-y': (appStore.settings.headerPosition ?? 50) + '%'
+          } : undefined"
+          class="app-main flex flex-col flex-1 relative h-full overflow-hidden min-w-0 z-10 bg-base">
           <router-view v-slot="{ Component }">
             <div ref="routeContent" class="min-h-0 flex-1 w-full overflow-hidden">
               <KeepAlive include="DecompressView"><component :is="Component" :key="route.matched[0]?.path || route.path" /></KeepAlive>

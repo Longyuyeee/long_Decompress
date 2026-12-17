@@ -39,3 +39,14 @@ export function scopeMatches(entry: Pick<PasswordEntry, 'tags'>, paths: string[]
     return (!rules.folder || normalized.startsWith(folder + '/')) && file.includes(rules.name.toLowerCase())
   })
 }
+
+export function scopeSummary(tags: string[] = [], language = 'zh-CN') {
+  const scope = entryScope(tags)
+  const en = language === 'en-US'
+  return [
+    scope.folder,
+    scope.name && (en ? 'Name contains ' : '文件名含 ') + scope.name,
+    scope.workflow && (en ? 'Workflow ' : '工作流 ') + scope.workflow,
+    scope.batch && (en ? 'Multiple files only' : '仅多选'),
+  ].filter(Boolean).join(' · ')
+}

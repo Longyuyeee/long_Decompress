@@ -18,3 +18,13 @@ export function taskScopeCounts(statuses: (string | undefined)[]) {
   for (const status of statuses) counts[taskScope(status)]++
   return counts
 }
+
+export function queueActionLabel(mode: 'compress' | 'decompress', pending: number, selected: number, review: boolean, language: string) {
+  if (language === 'en-US') {
+    if (review) return `View pending (${pending})`
+    return `${mode === 'compress' ? 'Compress' : 'Extract'} ${selected ? 'selected' : 'all'} (${selected || pending})`
+  }
+  if (review) return `查看待处理 ${pending} 项`
+  const verb = mode === 'compress' ? '压缩' : '解压'
+  return selected ? `${verb}所选 ${selected} 项` : `全部${verb} ${pending} 项`
+}

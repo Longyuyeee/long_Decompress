@@ -255,4 +255,26 @@ function rowsWithDates() {
 .file-rows { position: relative; }
 .file-rows.virtual > .file-row { position: absolute; inset-inline: 0; }
 .row-measure { position: absolute; inset-inline: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+/* Size the columns by the usable pane width and the chosen text scale. */
+@container file-pane (max-width: 26rem) {
+  .file-head,.file-row,.row-height-probe {
+    grid-template-columns: minmax(0,1fr) clamp(62px, 4.3rem, 92px);
+    gap: 5px;
+    padding-inline: 9px;
+  }
+  .file-head>span:last-child,:is(.file-row,.row-height-probe)>span:last-child {display:none}
+  .file-name {gap: 6px}
+  .file-name>i {width: 1em}
+}
+@container file-pane (max-width: 17rem) {
+  .file-head,.file-row,.row-height-probe { grid-template-columns: minmax(0,1fr) 64px; gap: 4px; padding: 6px 7px }
+  .file-name>i {font-size: 16px}
+  .file-name:has(input)>i {display:none}
+  .file-name strong {font-size:clamp(14px,.72rem,18px)}
+  .file-name small, .file-head,.file-row,.row-height-probe {font-size:clamp(12px,.62rem,14px)}
+  .file-preview-trigger {width:24px}
+}
+@container file-pane (max-width: 250px) {
+  .file-head,.file-row,.row-height-probe { grid-template-columns: minmax(0,1fr) }
+}
 </style>

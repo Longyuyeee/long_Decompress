@@ -29,7 +29,7 @@ try{
   },mode)
   const dialog=page.getByRole('dialog');await page.getByTestId('lzop-recovery-members').waitFor()
   if(mode==='tail'){
-   const filter=dialog.getByRole('textbox',{name:'筛选可取回文件'});await filter.fill('alias-b');assert.match(await dialog.locator('[data-recovery-member="5"]').innerText(),/链接内容 · source.bin/);await page.setViewportSize({width:760,height:520});await dialog.getByRole('button',{name:/取回所选/}).scrollIntoViewIfNeeded();await shot('hardlink-selection-760x520');await filter.fill('')
+   const filter=dialog.getByRole('textbox',{name:'筛选可提取文件'});await filter.fill('alias-b');assert.match(await dialog.locator('[data-recovery-member="5"]').innerText(),/链接内容 · source.bin/);await page.setViewportSize({width:760,height:520});await dialog.getByRole('button',{name:/提取所选/}).scrollIntoViewIfNeeded();await shot('hardlink-selection-760x520');await filter.fill('')
   }else{await dialog.getByRole('button',{name:'取消所列',exact:true}).click();for(const id of[2,4,5,7,9,11])await dialog.locator(`[data-recovery-member="${id}"] input`).check()}
   await page.getByTestId('lzop-recovery-confirm').click();await page.getByTestId('lzop-recovery-result').waitFor();const details=page.getByTestId('recovery-time-details');assert.equal(await details.getAttribute('open'),null);await details.locator('summary').click();assert.match(await details.innerText(),/稀疏文件 · 完整大小/)
   for(const[width,height]of(mode==='tail'?[[1100,700],[760,520]]:[[760,520]])){

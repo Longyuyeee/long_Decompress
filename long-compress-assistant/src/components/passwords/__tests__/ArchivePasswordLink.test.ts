@@ -2,6 +2,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/tauri'
+import { useAppStore } from '@/stores/app'
 import ArchivePasswordLink from '../ArchivePasswordLink.vue'
 import { identifyArchive, linkArchive, linkedEntryId } from '@/utils/linkedArchive'
 import { usePasswordStore } from '@/stores/password'
@@ -31,6 +32,9 @@ beforeEach(() => {
   })
 })
 async function display() {
+  useAppStore()
+  await flushPromises()
+  vi.mocked(invoke).mockClear()
   const wrapper = mount(ArchivePasswordLink, {
     props: { path: 'A.zip', canApply: true },
     global: { stubs: { Modal: { template: '<div><slot/><slot name="footer"/></div>' } } },
@@ -44,12 +48,16 @@ it('requires explicit verified association and never stores a path or secret', a
   const wrapper = await display()
   await wrapper.get('select').setValue(item.id)
   valid = false
-  const save = wrapper.findAll('button').find(b => b.text() === '记住此包')!
+  const save = wrapper.findAll('button').find(b => b.text() === '使用并记住此包')!
   await save.trigger('click')
   await flushPromises()
   expect(linkedEntryId('a'.repeat(64))).toBeUndefined()
+  expect(wrapper.emitted('apply')).toBeUndefined()
   valid = true
   await save.trigger('click')
+  await flushPromises()
+  expect(wrapper.emitted('apply')).toEqual([[item.password]])
+  await wrapper.get('button').trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('已关联 · 相册')
   expect(wrapper.html()).not.toContain(item.password)
@@ -65,7 +73,7 @@ it('requires explicit verified association and never stores a path or secret', a
 })
 it('links history to the exact vault entry without passing the secret', async () => {
   const wrapper = await display()
-  await wrapper.setProps({nested:true})
+  await wrapper.setProps({nested:true, canApply:false})
   await wrapper.get('select').setValue(item.id)
   await wrapper.findAll('button').find(b => b.text() === '记住此包')!.trigger('click')
   await flushPromises()

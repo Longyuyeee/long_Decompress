@@ -28,6 +28,19 @@ const decompressionOptions = {
 } as const
 
 describe('useTauriCommands', () => {
+  it('sends the selected folder separately from its archive entries only for file pane copies', async () => {
+    mocks.invoke.mockImplementation(async cmd => cmd === 'extract_file' ? 'C:/output' : undefined)
+    const api = useTauriCommands()
+    await api.decompressFile('C:/photos.zip', {
+      ...decompressionOptions, selectedEntries:['docs/photos/cover.jpg'], paneRoots:['docs/photos/'],
+    })
+    expect(mocks.invoke).toHaveBeenCalledWith('extract_file', expect.objectContaining({
+      options: expect.objectContaining({selected_entries:['docs/photos/cover.jpg'],pane_roots:['docs/photos/'],preserve_paths:true}),
+    }))
+    await api.decompressFile('C:/other.zip', decompressionOptions)
+    const calls = mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'extract_file')
+    expect(calls.at(-1)?.[1].options).not.toHaveProperty('pane_roots')
+  })
   it('only continues inside full archives on request and preserves the outer result', async () => {
     mocks.invoke.mockImplementation(async cmd => cmd === 'extract_nested'
       ? { path:'D:/outer', bytes: 32, completed:1, skipped:0 } : 'D:/part')

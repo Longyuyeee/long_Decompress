@@ -19,7 +19,7 @@ export const useLibraryRetrievalStore = defineStore('libraryRetrieval', () => {
     if(busy.value)return
     const key=libraryHitKey(hit)
     if(selected.value[key]){delete selected.value[key];return}
-    if(items.value.length>=2000){error.value='每批最多选择 2000 个文件，请先取回这批再继续';return}
+    if(items.value.length>=2000){error.value='每批最多选择 2000 个文件，请先提取这批再继续';return}
     if(!items.value.length){notice.value='';admitted.value=0}
     selected.value[key]={...hit,revision:hit.revision||library.sources.find(row=>row.id===hit.sourceId)?.revision||''}
   }
@@ -41,14 +41,14 @@ export const useLibraryRetrievalStore = defineStore('libraryRetrieval', () => {
   }
   async function queue(){
     if(busy.value||!items.value.length)return
-    if(!options.value.outputDirectory.trim()){error.value='请先选择取回位置';return}
+    if(!options.value.outputDirectory.trim()){error.value='请先选择保存位置';return}
     busy.value=true;error.value='';issues.value={};admitted.value=0;let files=0
     try {
       for(const group of [...groups.value]){
         try {
           const source=await checkGroup(group)
           const revision=group.hits[0].revision||'',paths=group.hits.map(hit=>hit.path)
-          if(JSON.stringify(paths).length>60000)throw Error('这些文件路径过长，请减少所选文件后分批取回')
+          if(JSON.stringify(paths).length>60000)throw Error('这些文件路径过长，请减少所选文件后分批提取')
           const duplicate=tasks.tasks.find(task=>task.status==='pending'&&task.librarySourceId===source.id&&task.libraryRevision===revision&&JSON.stringify([...(task.selectedEntries||[])].sort())===JSON.stringify([...paths].sort()))
           if(!duplicate){
             const credential=library.credentials[source.id],encoding=credential?.encoding||(isZipPasswordEncoding(source.sourceEncoding)?source.sourceEncoding:undefined)

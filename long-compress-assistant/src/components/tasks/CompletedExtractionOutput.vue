@@ -8,7 +8,7 @@ withDefaults(defineProps<{ path: string; retrieval?: import('@/types/zpaqRetriev
     <div class="flex min-w-0 items-start gap-3">
       <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><i class="pi pi-folder-open" aria-hidden="true"></i></span>
       <div class="min-w-0 flex-1">
-        <p class="break-words text-sm font-bold text-content [overflow-wrap:anywhere]">{{ retrieval&&title==='解压结果'?'所选文件部分取回':title }}</p>
+        <p class="break-words text-sm font-bold text-content [overflow-wrap:anywhere]">{{ retrieval&&title==='解压结果'?'所选文件部分提取':title }}</p>
         <p class="mt-1 select-text break-words text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{{ path || '未记录输出目录' }}</p>
       </div>
     </div>

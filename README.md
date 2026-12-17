@@ -34,16 +34,16 @@
 
 <a href="docs/screenshots/readme-vault-guide.png"><img src="docs/screenshots/readme-vault-guide.png" width="100%" alt="四步使用密码保险箱：加入常用密码、解压时取用、开启自动保存成功密码、加密导出"></a>
 
-1. 打开「密码保险箱」并点「＋」添加常用密码，已有备份可选择「导入」。
-2. 把加密包拖入「解压中心」。解压时可使用保险箱候选密码，也可以为当前任务填写新密码。
-3. 在「设置中心 → 行为」开启「自动保存成功密码」，以后解压成功即可在保险箱复用。备份时从保险箱的「导出」选择加密，并设置导出密码。
+1. 在「密码保险箱」点「添加」，或从「管理 → 恢复备份」导入已有密码。
+2. 把加密包拖入「解压中心」，展开任务，点「关联密码」。选择「仅本次使用」或「使用并记住此包」。保险箱为空时可以直接添加密码。
+3. 在「设置中心 → 行为」开启「自动保存成功密码」，以后解压成功即可在保险箱复用。备份时进入「管理 → 备份保险箱」，选择加密并设置备份密码。
 
 <a id="screenshots"></a>
 
 ### 遇到缺卷、密码错误或空间不足
 
 1. 开始前，在「解压中心 → 输出选项」打开批量预览，核对目标目录、已知的空间需求和同名文件。
-2. 遇到缺卷，补齐文件并等写入完成，到右上角「事件中心」重新检查卷组。
+2. 缺卷时打开右上角「事件中心 → 等待补卷」。点「打开分卷所在文件夹」补齐文件，核对输出目录后点「重新检查」。默认保留全部分卷，勾选回收才会在成功解压后移入回收站。
 3. 其他失败项按原因筛选，只勾选需要处理的任务，更换本次密码或输出位置后重试。
 
 ### 从多选配置到查看结果
@@ -65,7 +65,7 @@
 
 ### 同时浏览几个压缩包
 
-在「文件浏览器」点「打开压缩包」并多选。切换标签查看不同的包，按空格预览支持的文件。要把文件加入另一栏打开的 ZIP 或 ZIPX，可直接拖过去，再核对清单并另存新包。
+在「文件浏览器」点「打开压缩包」并多选。从历史任务打开原包编辑时，原来的标签和选择会保留。切换标签查看不同的包，按空格预览支持的文件。要把文件加入另一栏打开的 ZIP 或 ZIPX，可直接拖过去，再核对清单并另存新包。
 
 [![星云紫境主题下的双栏文件浏览器](long-compress-assistant/design/v1.10.0/themes/screens/nebula-files.png)](long-compress-assistant/design/v1.10.0/themes/README.md)
 
@@ -184,10 +184,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.1) | 补卷前核对输出与回收、双栏保留标签、密码合并重试修复、小窗口与英文界面改进 |
 | [v1.10.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.0) | 归档密码关联与备份、补卷重试、嵌套解压、双栏多标签、九种主题与动效更新 |
 | [v1.9.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.1) | 右上角事件中心、特殊压缩单项重试、双栏长列表优化 |
 | [v1.9.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.0) | 降低大目录、压缩包预览和后台监控的资源占用 |
 | [v1.8.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.8.1) | 双栏返回与定位产物，批量用途预览，紧凑的结果菜单 |
-| [v1.8.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.8.0) | 经典右键分类与修复，小窗口弹窗适配，任务列表精简 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

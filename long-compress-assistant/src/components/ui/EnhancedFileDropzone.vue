@@ -269,8 +269,8 @@ const handleFiles = (files: File[]) => {
 
       <div class="drop-browse pointer-events-none">
         <span class="inline-flex items-center gap-2.5 px-6 py-2.5 rounded-xl bg-gradient-to-r from-primary/15 to-primary/10 border border-primary/30 text-primary text-sm font-bold tracking-wide group-hover:from-primary group-hover:to-primary/90 group-hover:text-white group-hover:shadow-lg group-hover:scale-105 transition-all duration-300">
-          <i class="pi pi-folder-open text-base"></i>
-          {{ appStore.t('dropzone.browse') }}
+          <i class="pi text-base" :class="mode === 'folder' ? 'pi-folder-open' : 'pi-file'"></i>
+          {{ appStore.t(mode === 'folder' ? 'dropzone.folder' : 'dropzone.file') }}
         </span>
       </div>
     </div>

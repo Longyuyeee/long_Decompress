@@ -298,7 +298,7 @@ mod tests {
         std::fs::write(root.join("子目录/说明.txt"), "同名不同内容").unwrap();
         std::fs::write(root.join("空文件"), []).unwrap();
         for (level, password) in [(0,None), (6,Some("中文 密码!-钥匙")), (9,Some(" "))] {
-            let archive = temp.path().join(format!("created-{level}.zpaq"));
+            let archive = temp.path().join(format!("created-{level}-single.zpaq"));
             let options = CompressionOptions { level, password: password.map(str::to_owned), preserve_paths: Some(true), ..Default::default() };
             create(&[root.to_string_lossy().into_owned()], &archive, &options, flag()).await.unwrap();
             verify(&archive, password, flag()).await.unwrap();

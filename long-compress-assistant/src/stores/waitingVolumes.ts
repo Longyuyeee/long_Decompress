@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
 import { archiveGroupKey, detectArchiveGroup, type ArchiveVolumeGroup } from '@/utils/archiveSource'
+import { useAppStore } from './app'
 import { useTaskStore } from './task'
 import { generateId } from '@/utils'
 
@@ -34,6 +35,8 @@ const metadata = async (paths: string[]) => {
 
 export const useWaitingVolumes = defineStore('waitingVolumes', () => {
   const tasks = useTaskStore()
+  const app = useAppStore()
+  const tr = (zh:string, en:string) => app.language === 'en-US' ? en : zh
   const groups = ref<Waiting[]>([])
   const requestedStarts = ref<string[]>([])
 
@@ -42,8 +45,11 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
     const existing = groups.value.find(row => row.key === key)
     const info = { source, name: group.base_name || leaf(group.first_part || source),
       missing: group.missing_parts || [], parts: group.parts || [] }
-    if (!existing) groups.value.push({ ...settings, ...info, key, busy: false, error: '', autoStart: false })
-    else if (!existing.busy) Object.assign(existing, info, { error: '' })
+    // Never carry a destructive preference over a missing-volume interruption.
+    // A new import also invalidates any previous consent to start automatically.
+    const review = { ...info, error: '', autoStart: false, recycleSourceAfterExtract: false }
+    if (!existing) groups.value.push({ ...settings, ...review, key, busy: false })
+    else if (!existing.busy) Object.assign(existing, review)
   }
   function remove(key: string) {
     groups.value = groups.value.filter(group => group.key !== key)
@@ -51,22 +57,26 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
   async function check(key: string) {
     const row = groups.value.find(item => item.key === key)
     if (!row || row.busy) return
+    if (!row.outputPath.trim()) {
+      row.error = tr('请选择输出目录。','Choose an output folder.')
+      return
+    }
     row.busy = true
     row.error = ''
     try {
       const group = await detectArchiveGroup(row.source)
       if (!group?.is_split || !group.first_part || archiveGroupKey(group.first_part) !== key) {
-        row.error = '未找到原分卷组，请检查位置或重新添加。'
+        row.error = tr('未找到原分卷组，请检查位置或重新添加。','Check the original volumes or add them again.')
         return
       }
       row.missing = group.missing_parts || []
       if (!group.is_complete || row.missing.length) {
-        row.error = '分卷还未补齐。'
+        row.error = tr('分卷还未补齐。','Some volumes are still missing.')
         return
       }
       const paths = group.parts || []
       if (!paths.length || row.parts.some(path => !paths.some(part => normalize(part) === normalize(path)))) {
-        row.error = '原分卷已移走，请重新检查。'
+        row.error = tr('原分卷已移走，请重新检查。','Original volumes moved. Check again.')
         return
       }
       const before = await metadata(paths)
@@ -75,7 +85,7 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
       const after = await detectArchiveGroup(row.source)
       if (!after?.is_complete || after.missing_parts?.length || after.first_part !== group.first_part ||
           before !== await metadata(after.parts)) {
-        row.error = '文件仍在变化，请等待写入结束后重试。'
+        row.error = tr('文件仍在变化，请等待写入结束后重试。','Wait for the files to finish writing and retry.')
         return
       }
       if (!groups.value.includes(row)) return
@@ -87,7 +97,7 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
         return { id: existing.id, start: false, existing: true }
       }
       const id = tasks.addTask({
-        id: generateId(), type: 'decompression', name: row.name + ' (' + paths.length + ' 个分卷)',
+        id: generateId(), type: 'decompression', name: row.name + ' (' + paths.length + tr(' 个分卷)', ' volumes)'),
         sourceFiles: [group.first_part], outputPath: row.outputPath,
         format: group.archive_format || undefined, extractToSubfolder: row.extractToSubfolder,
         recycleSourceAfterExtract: row.recycleSourceAfterExtract, configurationMode: 'individual',
@@ -95,7 +105,7 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
       remove(key)
       return { id, start: row.autoStart, existing: false }
     } catch {
-      row.error = '读取分卷失败，请检查文件位置和写入状态。'
+      row.error = tr('读取分卷失败，请检查文件位置和写入状态。','Cannot read volumes. Check their location and retry.')
     } finally { row.busy = false }
   }
   return { groups, requestedStarts, remember, remove, check }

@@ -43,7 +43,7 @@ describe('DualPaneFileManager', () => {
     ] }
     const wrapper = mount(DualPaneFileManager, { props: { archiveRequest } })
     await flushPromises()
-    const tabButtons = () => wrapper.findAll('.pane-tabs button[aria-pressed]')
+    const tabButtons = () => wrapper.findAll('[data-file-pane="left"] .pane-tabs button[aria-pressed]')
     expect(tabButtons().map(tab => tab.attributes('title'))).toEqual(['C:/left/photos.zip', 'D:/Other.zip', 'D:/third.zip'])
     expect(wrapper.findAll('[data-testid="pane-archive-stub"]')).toHaveLength(1)
     await wrapper.setProps({ archiveRequest: { id: 2, path: 'd:/OTHER.ZIP', additionalPaths: ['D:/third.zip'] } })

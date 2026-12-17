@@ -250,7 +250,7 @@ describe('ProfileManager', () => {
     await flushPromises()
     expect(mocks.createTaskTemplateWatchFolder).toHaveBeenCalledWith('logs', 'C:/logs')
     expect(wrapper.find('[data-testid="watch-folder-preview"]').exists()).toBe(false)
-    expect(mocks.setSuccess).toHaveBeenCalledWith(expect.stringContaining('只会进入待确认草稿'))
+    expect(mocks.setSuccess).toHaveBeenCalledWith(expect.stringContaining('加入草稿，确认后再压缩'))
   })
 
   it('renders and pauses an active persisted watch-folder authorization', async () => {

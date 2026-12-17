@@ -3,6 +3,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useId, watch } from 'v
 import { invoke } from '@tauri-apps/api/tauri'
 import { useSavedLocations } from '@/composables/useSavedLocations'
 
+import { useAppStore } from '@/stores/app'
+const app = useAppStore()
+const tr = (zh:string, en:string) => app.language === 'en-US' ? en : zh
 const props = defineProps<{ current?: string; disabled?: boolean }>()
 const emit = defineEmits<{ select: [path: string] }>()
 const locations = useSavedLocations()
@@ -14,8 +17,8 @@ const menu = ref<HTMLElement>()
 const menuId = useId()
 const position = ref<Record<string, string>>({})
 const groups = computed(() => [
-  { label: '收藏目录', icon: 'pi-star', paths: locations.bookmarks.value },
-  { label: '最近使用', icon: 'pi-history', paths: locations.recent.value },
+  { label: tr('收藏目录','Favorites'), icon: 'pi-star', paths: locations.bookmarks.value },
+  { label: tr('最近使用','Recent'), icon: 'pi-history', paths: locations.recent.value },
 ])
 const folderName = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 function close(restore = false) {
@@ -88,7 +91,7 @@ async function usePath(path: string, bookmark = false) {
     const state = await invoke<string>('inspect_extraction_destination', { path })
     if (request !== generation) return
     if (!['empty', 'occupied'].includes(state)) {
-      error.value = state === 'file' ? '该位置是文件，请重新选择目录。' : '该目录已不存在或暂时无法访问；保留原输出位置。'
+      error.value = state === 'file' ? tr('该位置是文件，请重新选择目录。','Select a folder, not a file.') : tr('该目录已不存在或暂时无法访问；保留原输出位置。','Folder unavailable. Output folder unchanged.')
       return
     }
     if (bookmark) locations.toggleBookmark(path)
@@ -111,14 +114,14 @@ function toggleCurrent() {
 <template>
   <div class="saved-output-location" data-testid="saved-output-location" @click.stop @keydown.stop>
     <div class="flex min-w-0 items-center gap-1">
-      <button ref="trigger" type="button" aria-label="常用目录" title="常用目录" data-testid="saved-output-select" :disabled="disabled || busy"
+      <button ref="trigger" type="button" :aria-label="tr('常用目录','Folders')" :title="tr('常用目录','Folders')" data-testid="saved-output-select" :disabled="disabled || busy"
         class="location-trigger" aria-haspopup="menu" :aria-expanded="open" :aria-controls="open ? menuId : undefined"
         @click="open ? close() : show()" @keydown.down.prevent="show()" @keydown.up.prevent="show(true)">
-        <i class="pi pi-folder" aria-hidden="true"></i><span>{{ busy ? '正在检查目录…' : '常用目录' }}</span><i class="pi pi-chevron-down" aria-hidden="true"></i>
+        <i class="pi pi-folder" aria-hidden="true"></i><span>{{ busy ? tr('正在检查目录…','Checking…') : tr('常用目录','Folders') }}</span><i class="pi pi-chevron-down" aria-hidden="true"></i>
       </button>
       <button type="button" data-testid="bookmark-output" :disabled="disabled || busy || !current"
-        :aria-label="current && locations.isBookmarked(current) ? '取消收藏当前目录' : '收藏当前目录'"
-        :title="current && locations.isBookmarked(current) ? '取消收藏当前目录' : '收藏当前目录'"
+        :aria-label="current && locations.isBookmarked(current) ? tr('取消收藏当前目录','Unpin current folder') : tr('收藏当前目录','Pin current folder')"
+        :title="current && locations.isBookmarked(current) ? tr('取消收藏当前目录','Unpin current folder') : tr('收藏当前目录','Pin current folder')"
         :aria-pressed="!!current && locations.isBookmarked(current)"
         class="shrink-0 rounded-lg px-2 py-1 text-primary disabled:opacity-40" @click="toggleCurrent">
         <i :class="current && locations.isBookmarked(current) ? 'pi pi-star-fill' : 'pi pi-star'"></i>
@@ -126,10 +129,10 @@ function toggleCurrent() {
     </div>
     <p v-if="error || locations.error.value" role="status" class="mt-1 text-xs text-amber-600 break-words">{{ error || locations.error.value }}</p>
     <Teleport to="body">
-      <div v-if="open" :id="menuId" ref="menu" role="menu" aria-label="常用目录" tabindex="-1" class="location-menu" :style="position" @keydown.stop="menuKey" @click.stop>
+      <div v-if="open" :id="menuId" ref="menu" role="menu" :aria-label="tr('常用目录','Folders')" tabindex="-1" class="location-menu" :style="position" @keydown.stop="menuKey" @click.stop>
         <section v-for="group in groups" :key="group.label" role="group" :aria-label="group.label">
           <h5><i :class="['pi', group.icon]" aria-hidden="true"></i>{{ group.label }}</h5>
-          <p v-if="!group.paths.length" class="location-empty">{{ group.label === '收藏目录' ? '点击星标，收藏当前目录' : '使用过的目录会显示在这里' }}</p>
+          <p v-if="!group.paths.length" class="location-empty">{{ group.icon === 'pi-star' ? tr('点击星标，收藏当前目录','Click the star to pin this folder') : tr('使用过的目录会显示在这里','Recent folders will appear here') }}</p>
           <button v-for="path in group.paths" :key="path" type="button" role="menuitem" tabindex="-1" :title="path" :aria-label="path" @click="choose(path)">
             <i class="pi pi-folder" aria-hidden="true"></i><span><strong>{{ folderName(path) }}</strong><small>{{ path }}</small></span>
           </button>

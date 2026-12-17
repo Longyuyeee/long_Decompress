@@ -8,17 +8,17 @@ use std::collections::HashSet;
 pub struct Selection { pub snapshot:ZpaqSnapshot,pub revision:String,pub paths:Vec<String> }
 impl Selection {
     pub fn validate(&self)->Result<()> {
-        anyhow::ensure!(self.snapshot.version>0&&self.snapshot.version<=9_999_999&&(19000101000000..=29991231235959).contains(&self.snapshot.date),"部分取回的快照无效，请重新诊断");
-        anyhow::ensure!(self.revision.len()==64&&self.revision.bytes().all(|b|b.is_ascii_hexdigit()),"部分取回缺少诊断身份，请重新诊断");
-        anyhow::ensure!(!self.paths.is_empty()&&self.paths.len()<=2000&&serde_json::to_vec(&self.paths)?.len()<=60000,"请选择 1～2000 个已检查通过的文件，或分批取回");
+        anyhow::ensure!(self.snapshot.version>0&&self.snapshot.version<=9_999_999&&(19000101000000..=29991231235959).contains(&self.snapshot.date),"所选备份无效，请重新检查");
+        anyhow::ensure!(self.revision.len()==64&&self.revision.bytes().all(|b|b.is_ascii_hexdigit()),"检查结果无效，请重新检查压缩包");
+        anyhow::ensure!(!self.paths.is_empty()&&self.paths.len()<=2000&&serde_json::to_vec(&self.paths)?.len()<=60000,"请选择 1～2000 个已检查通过的文件，或分批提取");
         let mut seen=HashSet::new();
-        for path in &self.paths {anyhow::ensure!(super::super::archive_entry_open::normalize_safe_entry_path(path)?==*path&&seen.insert(path.to_lowercase()),"部分取回的所选路径重复或无效");}
+        for path in &self.paths {anyhow::ensure!(super::super::archive_entry_open::normalize_safe_entry_path(path)?==*path&&seen.insert(path.to_lowercase()),"所选路径重复或无效");}
         Ok(())
     }
     pub fn validate_options(&self,options:&crate::models::compression::DecompressOptions)->Result<()> {
         self.validate()?;
-        anyhow::ensure!(options.zpaq_snapshot.as_ref()==Some(&self.snapshot)&&options.selected_entries==self.paths&&options.zpaq_catalog_id.is_none()&&options.reader_selection.is_none()&&options.library_source_id.is_none(),"部分取回范围已变化，请重新诊断并选择");
-        anyhow::ensure!(options.preserve_paths&&!options.delete_after&&!options.skip_corrupted&&!options.extract_only_newer&&options.file_filter.as_deref().is_none_or(|s|s.is_empty()),"部分取回需要保留路径与原件，不能混用过滤或跳过损坏设置");
+        anyhow::ensure!(options.zpaq_snapshot.as_ref()==Some(&self.snapshot)&&options.selected_entries==self.paths&&options.zpaq_catalog_id.is_none()&&options.reader_selection.is_none()&&options.library_source_id.is_none(),"可提取的文件有变化，请重新检查后选择");
+        anyhow::ensure!(options.preserve_paths&&!options.delete_after&&!options.skip_corrupted&&!options.extract_only_newer&&options.file_filter.as_deref().is_none_or(|s|s.is_empty()),"部分提取需要保留路径与原件，不能混用过滤或跳过损坏设置");
         Ok(())
     }
 }
@@ -58,11 +58,11 @@ pub async fn extract(path:&Path,output:&Path,password:Option<&str>,selection:&Se
     let report=blocks::diagnose(path,password,Some(&selection.snapshot),Some(&stamp),flag.clone()).await?;
     anyhow::ensure!(report.revision==selection.revision,"[archive-inspection:snapshot-unavailable] 来源或诊断结果已变化，请重新诊断并选择；未沿用旧文件清单");
     let wanted=selection.paths.iter().collect::<HashSet<_>>();
-    for name in &selection.paths {anyhow::ensure!(report.entries.iter().any(|e|e.path==*name&&e.state==blocks::FileState::Verified),"所选文件尚未通过内容检查，请重新诊断；未取回受影响或未检查内容");}
+    for name in &selection.paths {anyhow::ensure!(report.entries.iter().any(|e|e.path==*name&&e.state==blocks::FileState::Verified),"所选文件尚未通过内容检查，请重新诊断；未提取受影响或未检查内容");}
     extract_at(path,output,password,&selection.paths,Some(&selection.snapshot),flag.clone()).await?;
-    anyhow::ensure!(!flag.load(std::sync::atomic::Ordering::Relaxed),"部分取回已取消");
-    anyhow::ensure!(stamp==catalog_source_stamp(path)?,"[archive-inspection:snapshot-unavailable] 取回期间来源已变化，未发布部分文件");
-    for e in report.entries.iter().filter(|e|wanted.contains(&e.path)) {anyhow::ensure!(std::fs::metadata(output.join(&e.path))?.len()==e.size,"取回文件大小不一致，未发布结果");}
+    anyhow::ensure!(!flag.load(std::sync::atomic::Ordering::Relaxed),"已取消提取");
+    anyhow::ensure!(stamp==catalog_source_stamp(path)?,"[archive-inspection:snapshot-unavailable] 提取期间来源已变化，未发布部分文件");
+    for e in report.entries.iter().filter(|e|wanted.contains(&e.path)) {anyhow::ensure!(std::fs::metadata(output.join(&e.path))?.len()==e.size,"文件大小与记录不符，未保存文件");}
     let source=super::super::zpaq_multipart::details(path)?.and_then(|g|g.members.first().map(|p|p.path.to_string_lossy().into_owned())).unwrap_or_else(||path.to_string_lossy().into_owned());
     Ok(Receipt{schema_version:1,kind:"zpaq-partial-retrieval".into(),source,snapshot:selection.snapshot,revision:selection.revision.clone(),entries:report.entries.into_iter().map(|e|{let state=if wanted.contains(&e.path){"retrieved"}else{match e.state{blocks::FileState::Verified=>"not_selected",blocks::FileState::Affected=>"affected",blocks::FileState::Unchecked=>"unchecked"}};Outcome{path:e.path,size:e.size,state:state.into()}}).collect()})
 }
@@ -73,9 +73,9 @@ pub fn write_receipt(output:&Path,selection:&Selection,receipt:&Receipt)->Result
 }
 pub fn read_receipt(output:&Path,selection:&Selection)->Result<Receipt>{
     selection.validate()?;
-    let path=output.join(receipt_name(selection));anyhow::ensure!(path.metadata()?.len()<=64*1024*1024,"取回说明过大，请在输出目录查看");
+    let path=output.join(receipt_name(selection));anyhow::ensure!(path.metadata()?.len()<=64*1024*1024,"提取记录过大，请在输出目录查看");
     let report:Receipt=serde_json::from_slice(&std::fs::read(path)?)?;
-    anyhow::ensure!(report.kind=="zpaq-partial-retrieval"&&report.schema_version==1&&report.revision==selection.revision&&report.snapshot==selection.snapshot,"取回说明与任务范围不符");Ok(report)
+    anyhow::ensure!(report.kind=="zpaq-partial-retrieval"&&report.schema_version==1&&report.revision==selection.revision&&report.snapshot==selection.snapshot,"提取记录与任务范围不符");Ok(report)
 }
 
 #[cfg(test)]

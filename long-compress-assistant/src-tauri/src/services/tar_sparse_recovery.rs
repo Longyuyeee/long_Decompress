@@ -34,7 +34,7 @@ pub(crate) fn validate_local(fields:&super::tar_pax::Fields)->Result<Option<PaxV
     if sparse{
         let size_key=match version{
             PaxVersion::Pairs00|PaxVersion::Map01=>{anyhow::ensure!(decimal(attribute(fields,"GNU.sparse.numblocks")?)?<=65_536,"[archive-inspection:unsupported] GNU.sparse 段数超过支持范围");"GNU.sparse.size"},
-            PaxVersion::Text10=>{anyhow::ensure!(decimal(attribute(fields,"GNU.sparse.major")?)?==1&&decimal(attribute(fields,"GNU.sparse.minor")?)?==0,"[archive-inspection:unsupported] GNU.sparse 部分取回目前支持 PAX 0.0 / 0.1 / 1.0");"GNU.sparse.realsize"}
+            PaxVersion::Text10=>{anyhow::ensure!(decimal(attribute(fields,"GNU.sparse.major")?)?==1&&decimal(attribute(fields,"GNU.sparse.minor")?)?==0,"[archive-inspection:unsupported] GNU.sparse 部分提取目前支持 PAX 0.0 / 0.1 / 1.0");"GNU.sparse.realsize"}
         };
         anyhow::ensure!(decimal(attribute(fields,size_key)?)?<=MAX_EXTRACTED_BYTES,"[archive-inspection:unsupported] GNU.sparse 完整大小超过支持范围");
         if !matches!(version,PaxVersion::Pairs00){

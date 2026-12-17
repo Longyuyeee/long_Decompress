@@ -104,7 +104,7 @@ const savedRatio = computed(() => liveRatio.value === undefined ? undefined : 10
     </TaskExecutionOverview>
     <h4 class="detail-heading execution-log-heading">
       <i class="pi pi-align-left text-xs"></i>
-      {{ appStore.t('decompress.config.logs_title') }}
+      {{ appStore.t('compress.config.logs_title') }}
     </h4>
     <div tabindex="-1" data-task-log role="region" aria-label="压缩执行日志" data-testid="compression-log-viewport" class="pending-log custom-scrollbar overflow-y-auto overflow-x-hidden space-y-1.5">
       <div
@@ -112,7 +112,7 @@ const savedRatio = computed(() => liveRatio.value === undefined ? undefined : 10
         :key="`${log.timestamp}-${index}`"
         class="pending-log-row flex min-w-0 gap-3 items-start border-l-2 border-subtle/20 pl-3 py-0.5"
       >
-        <span class="pending-log-time text-dim font-mono text-xs shrink-0">
+        <span class="pending-log-time text-muted font-mono text-xs shrink-0">
           {{ new Date(log.timestamp).toLocaleTimeString([], { hour12: false }) }}
         </span>
         <span

@@ -43,7 +43,7 @@ try {
   const layout=await dialog.evaluate(el=>{const b=el.querySelector('[data-testid="lzop-recovery-confirm"]').getBoundingClientRect();return{width:innerWidth,height:innerHeight,overflow:el.scrollWidth-el.clientWidth,buttonTop:b.top,buttonBottom:b.bottom}})
   assert.ok(layout.overflow<=1&&layout.buttonTop>=0&&layout.buttonBottom<=height,JSON.stringify(layout));layouts.push(layout);await shot(`pax-selection-${width}x${height}`)
  }
- const filter=dialog.getByRole('textbox',{name:'筛选可取回文件'});await filter.fill('global/')
+ const filter=dialog.getByRole('textbox',{name:'筛选可提取文件'});await filter.fill('global/')
  assert.equal(await dialog.locator('[data-recovery-member]').count(),3)
  await filter.fill('');await page.getByTestId('lzop-recovery-confirm').click();await page.getByTestId('lzop-recovery-result').waitFor()
  assert.match(await page.getByTestId('lzop-recovery-result').innerText(),/已部分取回 7 个文件、1 个目录/)

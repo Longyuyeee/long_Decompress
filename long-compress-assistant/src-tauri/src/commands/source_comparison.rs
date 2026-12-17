@@ -84,7 +84,7 @@ pub async fn comparison_retrieve(
                 "timestamp":chrono::Utc::now().to_rfc3339()
             }));
         };
-        log(format!("资料对比取回：精确选择 {} 项；原件保留", request.paths.len()), "info");
+        log(format!("正在从对比结果中提取 {} 项", request.paths.len()), "info");
         let result = comparison::retrieve_with_password(&request, Path::new(&output), password.as_deref(), flag, |progress| {
             let percent = if progress.total_bytes > 0 {
                 progress.processed_bytes as f64 / progress.total_bytes as f64 * 95.0

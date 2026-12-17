@@ -18,8 +18,8 @@ it('lzop174 reuses diagnosis and saves only selected complete files with distinc
  mocks.invoke.mockImplementation(async(cmd:string)=>cmd==='recover_lzop_members'?{outputDirectory:'D:/out/source.部分取回-123',recoveredFiles:2,recoveredBytes:10,entries:report().entries.slice(0,2),stopReason:report().stopReason,partial:true}:null)
  await w.get('[data-testid="lzop-recovery-output"]').setValue('D:/out');await w.get('[data-testid="lzop-recovery-confirm"]').trigger('click');await flushPromises()
  expect(mocks.invoke).toHaveBeenCalledWith('recover_lzop_members',expect.objectContaining({filePath:'C:/source.lzo.003',outputDirectory:'D:/out',selected:[0,1],revision:'a'.repeat(64)}))
- expect(w.get('[data-testid="lzop-recovery-result"]').text()).toContain('已部分取回 2 个文件');expect(w.find('[data-testid="lzop-recovery-confirm"]').exists()).toBe(false)
- expect(mocks.invoke).toHaveBeenCalledWith('save_task_history',{record:expect.objectContaining({name:expect.stringContaining('部分取回'),outputPath:'D:/out/source.部分取回-123',executionConfig:expect.objectContaining({kind:'archive-recovery',recoveredFiles:2,stopReason:report().stopReason})})});w.unmount()
+ expect(w.get('[data-testid="lzop-recovery-result"]').text()).toContain('已提取 2 个文件');expect(w.find('[data-testid="lzop-recovery-confirm"]').exists()).toBe(false)
+ expect(mocks.invoke).toHaveBeenCalledWith('save_task_history',{record:expect.objectContaining({name:expect.stringContaining('部分提取'),outputPath:'D:/out/source.部分取回-123',executionConfig:expect.objectContaining({kind:'archive-recovery',recoveredFiles:2,stopReason:report().stopReason})})});w.unmount()
 })
 it('lzop174 a changed source requires recheck and never auto-retries recovery',async()=>{
  const w=create();await flushPromises();mocks.invoke.mockImplementation(async(cmd:string)=>{if(cmd==='recover_lzop_members')throw Error('来源已变化，请重新检查');if(cmd==='scan_lzop_recovery')return {...report(),revision:'b'.repeat(64)}})

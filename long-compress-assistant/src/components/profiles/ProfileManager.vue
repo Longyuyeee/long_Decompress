@@ -413,7 +413,7 @@ const saveWatchFolder = async () => {
     await reloadWatchFolders()
     watchPreviewProfile.value = null
     watchPreview.value = null
-    appStore.setSuccess('监控目录已保存并启用；之后稳定且命中规则的文件只会进入待确认草稿')
+    appStore.setSuccess('已开始监控，匹配的文件会加入草稿，确认后再压缩')
   } catch (error) {
     appStore.setError(extractErrorMessage(error))
   } finally {
@@ -661,7 +661,7 @@ const formatDate = (timestamp: number | null) =>
           <label v-if="sourceRuleMode === AutoApplyMode.Pattern" class="mt-4 block">
             <span class="mb-2 block text-xs font-black text-muted">包含规则</span>
             <textarea v-model="includePatternsText" data-testid="include-patterns" rows="3" class="w-full resize-y rounded-xl border border-subtle bg-input px-3 py-2 font-mono text-xs text-content outline-none focus:border-primary" placeholder="*.log&#10;report-*.csv"></textarea>
-            <span class="mt-1 block text-[11px] leading-4 text-muted">每行或逗号分隔；只有命中的显式文件会进入草稿。</span>
+            <span class="mt-1 block text-[11px] leading-4 text-muted">一行一条，也可用逗号分隔。</span>
           </label>
 
           <div v-if="sourceRuleMode === AutoApplyMode.SizeRange" class="mt-4 grid gap-3 sm:grid-cols-2">
@@ -888,7 +888,7 @@ const formatDate = (timestamp: number | null) =>
       <div v-if="watchPreview" data-testid="watch-folder-preview" class="min-w-0 space-y-4 overflow-x-hidden">
         <div class="rounded-2xl border border-primary/25 bg-primary/10 p-4">
           <p class="text-sm font-black text-content"><i class="pi pi-shield mr-2 text-primary"></i>当前仍是一次性扫描，尚未保存授权</p>
-          <p class="mt-1 text-xs leading-5 text-muted">只有点击“保存并启用”才会建立监控；现有文件只作为基线，之后稳定且命中规则的文件也只进入待确认草稿，不读取密码、不删除源文件、不自动压缩。</p>
+          <p class="mt-1 text-xs leading-5 text-muted">启用后会跳过现有文件。符合条件的文件写入完成后会加入草稿，由你确认后再压缩。</p>
         </div>
 
         <dl class="grid min-w-0 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">

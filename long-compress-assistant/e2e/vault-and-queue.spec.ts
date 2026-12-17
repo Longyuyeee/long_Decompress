@@ -22,7 +22,7 @@ test.beforeEach(async ({page}) => {
 test('vault management stays compact, masks secrets and returns on Escape',async ({page}, info)=>{
   const manage = page.locator('summary').filter({hasText:'管理'}).first()
   await expect(page.getByText('作品集', {exact:true}).first()).toBeVisible()
-  for (const [action, title] of [['Import passwords','恢复备份'],['Export passwords','备份保险箱'],['整理重复密码','整理重复密码']]) {
+  for (const [action, title] of [['恢复备份','恢复备份'],['备份保险箱','备份保险箱'],['整理重复密码','整理重复密码']]) {
     await manage.click()
     const button = page.getByRole('button',{name:action,exact:true})
     await expect(button).toBeInViewport({ratio:1})
@@ -107,7 +107,9 @@ test('busy extraction keeps failure recovery and missing volumes in the event po
   await page.getByTestId('event-center-open').click()
   await events.getByTestId('event-waiting-volumes').click()
   const missing=page.getByRole('dialog').filter({hasText:'备份.zip.002'})
-  await expect(missing.getByRole('checkbox')).not.toBeChecked()
+  await expect(missing.getByTestId('volume-autostart')).not.toBeChecked()
+  await expect(missing.getByTestId('volume-recycle')).not.toBeChecked()
+  await expect(missing.getByTestId('volume-output')).toBeEnabled()
   await expect(missing.getByRole('button',{name:'重新检查'})).toBeInViewport()
   await page.keyboard.press('Escape')
   await expect(missing).toBeHidden()

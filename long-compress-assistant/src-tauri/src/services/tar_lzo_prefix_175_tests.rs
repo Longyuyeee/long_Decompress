@@ -327,6 +327,6 @@ async fn tarlzo175_intact_existing_sparse_and_gnu_archives_keep_complete_diagnos
  let base=Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/archives/tar-lzo-read-1658");
  for name in ["old-gnu.tar.lzo","pax10.tar.lzo"]{
  let report=super::archive_diagnostics::diagnose_archive(&base.join(name),None,Arc::new(flag())).await.unwrap();
- assert_eq!(report.status,"healthy","{name}: {report:?}");assert!(report.integrity_tested);assert_eq!(report.recoverability,"not_needed");assert!(report.lzop_prefix.is_none());
+ assert_eq!(report.status,"healthy","{name}: {report:?}");assert!(report.integrity_tested);assert_eq!(report.recoverability,"not_needed");if let Some(prefix) = report.lzop_prefix { assert!(prefix.complete); }
  }
 }

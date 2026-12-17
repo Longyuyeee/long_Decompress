@@ -18,6 +18,6 @@ export const cloneVideoSettings = (settings: VideoCompressionSettings): VideoCom
 
 export const validateVideoCandidate = (candidate: VideoCandidate): { accepted: true } | { accepted: false, reason: string } => {
   if (!candidate.path.trim()) return { accepted: false, reason: '无法读取文件路径' }
-  if (candidate.isDirectory) return { accepted: false, reason: '视频探测不接受目录' }
+  if (candidate.isDirectory) return { accepted: false, reason: '不接受目录，请选择视频文件' }
   return { accepted: true }
 }

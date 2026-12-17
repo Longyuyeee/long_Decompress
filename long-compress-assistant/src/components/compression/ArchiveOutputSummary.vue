@@ -14,7 +14,7 @@ const expanded = ref(false)
       <template v-if="$slots.leading" #leading><slot name="leading" /></template>
     </ResultActions>
     <button class="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-xs text-primary text-left" type="button" :aria-expanded="expanded" @click="expanded = !expanded">
-      <span>{{ output.updateSummary?.nativeParts ? '原生多部分组' : '查看产物' }} · {{ output.files.length }} {{ output.updateSummary?.nativeParts ? '个部分' : output.split ? '卷' : '个文件' }} · {{ formatFileSize(output.totalBytes) }}</span><i :class="expanded ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
+      <span>{{ output.updateSummary?.nativeParts ? '原生多部分组' : '查看文件' }} · {{ output.files.length }} {{ output.updateSummary?.nativeParts ? '个部分' : output.split ? '卷' : '个文件' }} · {{ formatFileSize(output.totalBytes) }}</span><i :class="expanded ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
     </button>
     <ol v-if="expanded" class="max-h-52 overflow-y-auto custom-scrollbar space-y-2 text-xs">
       <li v-for="file in output.files" :key="file.path" class="border-t border-subtle pt-2">

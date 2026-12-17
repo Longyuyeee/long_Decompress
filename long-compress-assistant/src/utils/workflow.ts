@@ -4,9 +4,9 @@ import type { CompressionOptions } from '@/stores/compression';
 import type { CompressOptions } from '@/composables/useTauriCommands';
 import { effectiveFormatForPassword, supportsArchiveSplit, supportsFilenameEncryption } from './compressionFormat';
 export const workflowSettings = (): CompressionOptions => ({ format: 'zip', level: 6, password: '', filename: '资料-{date}', splitArchive: false, splitSize: '1024', keepStructure: true, deleteAfter: false, verifyAfter: true, createSolidArchive: false });
-export const workflowStep = (kind: WorkflowKind): WorkflowStep => ({ id: crypto.randomUUID(), name: ({ filter: '筛选需要的资料', extract: '解压到本次目录', compress: '生成交付压缩包', convert: '转换归档格式' })[kind], kind, extensions: kind === 'filter' ? 'txt,md,pdf,docx,xlsx' : '', passwordRequired: false, settings: workflowSettings() });
-export function workflowTemplate(template: 'repack' | 'dated' | 'empty'): WorkflowPlan { const steps = template === 'repack' ? [workflowStep('extract'), workflowStep('compress')] : template === 'dated' ? [workflowStep('filter'), workflowStep('compress')] : [workflowStep('compress')]; if (template === 'repack')
-    steps[1].settings.format = '7z'; return { id: crypto.randomUUID(), name: template === 'repack' ? '解压后重新打包' : template === 'dated' ? '按日期归档资料' : '新工作流', steps, updatedAt: '' }; }
+export const workflowStep = (kind: WorkflowKind, english = false): WorkflowStep => ({ id: crypto.randomUUID(), name: english ? ({ filter:'Filter files', extract:'Extract to run folder', compress:'Create archive', convert:'Convert archive' })[kind] : ({ filter: '筛选需要的资料', extract: '解压到本次目录', compress: '生成交付压缩包', convert: '转换归档格式' })[kind], kind, extensions: kind === 'filter' ? 'txt,md,pdf,docx,xlsx' : '', passwordRequired: false, settings: workflowSettings() });
+export function workflowTemplate(template: 'repack' | 'dated' | 'empty', english = false): WorkflowPlan { const steps = template === 'repack' ? [workflowStep('extract', english), workflowStep('compress', english)] : template === 'dated' ? [workflowStep('filter', english), workflowStep('compress', english)] : [workflowStep('compress', english)]; if (template === 'repack')
+    steps[1].settings.format = '7z'; return { id: crypto.randomUUID(), name: english ? ({repack:'Extract and repack', dated:'Archive by date', empty:'New plan'})[template] : template === 'repack' ? '解压后重新打包' : template === 'dated' ? '按日期归档资料' : '新工作流', steps, updatedAt: '' }; }
 export const cleanWorkflowPlan = (plan: WorkflowPlan): WorkflowPlan => ({ ...plan, steps: plan.steps.map(step => ({ ...step, passwordRequired: step.passwordRequired || !!step.settings.password, settings: { ...step.settings, password: '', deleteAfter: false, fastPack: false } })) });
 export const workflowClone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 export function workflowFilename(pattern: string, source: string, step: number, now: Date) {
@@ -76,6 +76,6 @@ export function workflowInputCredential(run:import('@/types/workflow').WorkflowR
  const needsSource=!!reading&&['extract','convert'].includes(reading.kind)
  const producer=plan.steps.slice(0,from).reverse().find(step=>step.kind!=='filter')
  const generated=producer&&['compress','convert'].includes(producer.kind)
- return {visible:needsSource&&producer?.kind!=='extract',required:needsSource&&!!generated&&producer!.passwordRequired,label:generated?`已有「${producer!.name}」产物的读取密码`:'原始来源密码（可留空）',encoding:generated?producer!.settings.zipPasswordEncoding:run.sourceEncoding}
+ return {visible:needsSource&&producer?.kind!=='extract',required:needsSource&&!!generated&&producer!.passwordRequired,label:generated?`「${producer!.name}」生成的压缩包密码`:'源文件密码（可选）',encoding:generated?producer!.settings.zipPasswordEncoding:run.sourceEncoding}
 }
 export function workflowParentDirectory(path:string){const end=Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\'));return end===2&&/^[a-z]:/i.test(path)?path.slice(0,3):path.slice(0,end)||path}

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { useAppStore } from '@/stores/app'
 import type { ImageCompressionSettings } from '@/utils/imageCompressionWorkspace'
 import ThemedSelect, { type ThemedSelectOption } from '@/components/ui/ThemedSelect.vue'
 
+const app = useAppStore()
 const props = defineProps<{ modelValue: ImageCompressionSettings, compact?: boolean, goalOnly?: boolean }>()
 const emit = defineEmits<{ (event: 'update:modelValue', value: ImageCompressionSettings): void }>()
 function limit(input: Event, fallback: number, max: number) {
@@ -21,12 +23,12 @@ const conflictOptions: ThemedSelectOption[] = [{ value: 'replace-if-smaller', la
   <div class="image-settings" :class="{ compact }" data-testid="image-settings-panel">
     <div class="setting-field setting-quality size-limit">
       <label class="flex items-center gap-2"><input type="checkbox" :checked="!!modelValue.targetKiB"
-        @change="update('targetKiB', ($event.target as HTMLInputElement).checked ? 500 : undefined)">限制每张图片体积</label>
+        @change="update('targetKiB', ($event.target as HTMLInputElement).checked ? 500 : undefined)">{{ app.language === 'en-US' ? 'Limit image size' : '每张图片不超过' }}</label>
       <template v-if="modelValue.targetKiB">
         <div class="size-limit-values">
-        <label>每张上限（KiB）<input type="number" min="1" max="524288" :value="modelValue.targetKiB"
+        <label>{{ app.language === 'en-US' ? 'Limit per image (KiB)' : '每张上限（KiB）' }}<input type="number" min="1" max="524288" :value="modelValue.targetKiB"
           @change="update('targetKiB', limit($event, 500, 524288))"></label>
-        <label v-if="modelValue.mode === 'lossy' && modelValue.outputFormat !== 'png'">最低画质
+        <label v-if="modelValue.mode === 'lossy' && modelValue.outputFormat !== 'png'">{{ app.language === 'en-US' ? 'Minimum quality' : '最低画质' }}
           <input type="number" min="1" :max="modelValue.quality" :value="Math.min(modelValue.quality, modelValue.minimumQuality ?? 60)"
             @change="update('minimumQuality', limit($event, 60, modelValue.quality))">
         </label>
@@ -36,8 +38,8 @@ const conflictOptions: ThemedSelectOption[] = [{ value: 'replace-if-smaller', la
             class="rounded-lg border border-subtle px-2 py-1 text-xs text-primary" :aria-pressed="size === modelValue.targetKiB">{{ size >= 1024 ? size/1024 + ' MiB' : size + ' KiB' }}</button>
         </div>
         <label class="flex items-center gap-2"><input type="checkbox" :checked="modelValue.allowShrink === true"
-          @change="update('allowShrink', ($event.target as HTMLInputElement).checked)">超出上限时允许等比缩小</label>
-        <small>未达标时保留原图，不输出超限文件。</small>
+          @change="update('allowShrink', ($event.target as HTMLInputElement).checked)">{{ app.language === 'en-US' ? 'Allow resizing to meet the limit' : '超出上限时允许等比缩小' }}</label>
+        <small>{{ app.language === 'en-US' ? 'If the limit cannot be met, only the original is kept.' : '未达标时保留原图，不输出超限文件。' }}</small>
       </template>
     </div>
     <template v-if="!goalOnly">

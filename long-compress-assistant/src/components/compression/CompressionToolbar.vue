@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { queueActionLabel } from '@/utils/taskScope'
 import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
 import { useAppStore } from '@/stores/app'
 import { useArchiveConversionStore } from '@/stores/archiveConversion'
@@ -10,6 +11,8 @@ defineProps<{
   pausableCount: number
   pausedCount: number
   pendingCount: number
+  selectedCount?: number
+  reviewingResults?: boolean
   busy: boolean
 }>()
 
@@ -89,11 +92,10 @@ const appStore = useAppStore()
       @click="$emit('start')"
     >
       <i
-        :class="busy ? 'pi pi-spin pi-spinner' : 'pi pi-play-circle'"
+        :class="busy ? 'pi pi-spin pi-spinner' : reviewingResults ? 'pi pi-list' : 'pi pi-play-circle'"
         class="text-xs"
       ></i>
-      <span class="hidden sm:inline">{{ appStore.t('compress.start') }}</span>
-      <span class="sm:hidden">{{ appStore.t('compress.start_short') }}</span>
+      <span>{{ queueActionLabel('compress', pendingCount, selectedCount || 0, !!reviewingResults, appStore.language) }}</span>
     </button>
   </div>
 </template>

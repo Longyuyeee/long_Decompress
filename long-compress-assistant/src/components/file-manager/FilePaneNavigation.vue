@@ -53,6 +53,9 @@ onUnmounted(() => {document.removeEventListener('pointerdown', dismiss);crumbRes
   .pane-nav>button{width:clamp(23px,10cqw,34px);height:30px;flex:0 0 clamp(23px,10cqw,34px)}
   .pane-nav>.path-combobox{order:2;flex:1 0 100%;min-width:0;height:32px}
   .path-strip{padding:3px 8px}
+  .pane-nav > button > i {font-size:clamp(16px,.85rem,20px)}
+  .path-strip .path-breadcrumbs button {font-size:clamp(12px,.68rem,16px); color:var(--work-ink-accent,var(--text-base))}
+  .pane-nav .path-combobox input {font-size:clamp(13px,.72rem,17px)}
 }
 </style>
 <style scoped>.pane-nav>button{position:relative}.filter-dot{position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:var(--dynamic-accent)}</style>

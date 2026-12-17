@@ -32,7 +32,7 @@ pub fn apply_selection(path:&Path,options:&mut crate::models::compression::Decom
  let Some(selection)=options.reader_selection.clone()else{return Ok(())};selection.validate()?;
  check_source(path,&selection.revision).map_err(|_|anyhow::anyhow!("阅读来源已变化、离线或缺卷，请返回浏览中心刷新并重新选择图片；原选择不会扩大为整包提取"))?;
  options.selected_entries=selection.paths;options.preserve_paths=selection.keep_structure;options.conflict_policy=selection.conflict_policy;
- ensure!(!options.delete_after,"所选图片取回保留原包，请关闭回收来源选项");
+ ensure!(!options.delete_after,"提取图片时需要保留原包，请关闭解压后删除选项");
  Ok(())
 }
 pub fn revision(path:&Path)->Result<String>{

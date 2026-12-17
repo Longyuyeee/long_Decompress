@@ -161,10 +161,10 @@ const stageLabel = (stage?: string) => {
     case 'Transforming': return '处理内容'
     case 'Finalizing': return appStore.t('tasks.status.finalizing')
     case 'password-attempt': return '验证解压密码'
-    case 'Probing': return '重新探测'
+    case 'Probing': return '重新检查文件'
     case 'Encoding': return '视频编码'
     case 'Validating': return '完整验证'
-    case 'Publishing': return '原子发布'
+    case 'Publishing': return '正在保存文件'
     case 'still-encoding': return '仍在编码'
     default: return stage
   }

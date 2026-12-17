@@ -4,7 +4,7 @@ import HelpHint from '@/components/ui/HelpHint.vue'
 import {archiveSourceDirectory} from '@/utils/zpaqMultipart'
 import TaskScopeBar from '@/components/tasks/TaskScopeBar.vue'
 import BatchResultActions from '@/components/tasks/BatchResultActions.vue'
-import { matchesTaskScope, type TaskScope } from '@/utils/taskScope'
+import { queueActionLabel, matchesTaskScope, type TaskScope } from '@/utils/taskScope'
 import { resultLocation } from '@/utils/resultLocation'
 
 import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
@@ -78,7 +78,7 @@ const resolvingConflictTaskId = computed(() => taskStore.tasks.find(task => task
 let disposed = false
 const selectedTaskIds = ref<Set<string>>(new Set())
 const scope = ref<TaskScope>('all')
-function changeScope(value: TaskScope) { if (scope.value !== value) selectedTaskIds.value = new Set(); scope.value = value }
+function changeScope(value: TaskScope) { scope.value = value }
 
 const supportedArchiveAccept = DECOMPRESS_ARCHIVE_ACCEPT
 const supportedArchiveHint = DECOMPRESS_ARCHIVE_HINT
@@ -134,6 +134,12 @@ async function applySelectedConfiguration(patch: BatchConfigPatch, complete?: (e
 // 全局配置状态
 const { outputPath: globalOutputPath, sameDirectory: isGlobalSameDir,
   extractToSubfolder: globalExtractToSubfolder, recycleSource: globalRecycleSourceAfterExtract } = storeToRefs(useDecompressionPreferences())
+const outputLabel = computed(() => {
+  if (isGlobalSameDir.value) return appStore.t('decompress.config.output_same')
+  const path = globalOutputPath.value || ''
+  return path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) || appStore.t('decompress.config.output_select')
+})
+const outputTitle = computed(() => appStore.t('decompress.config.output_select') + ' · ' + (globalOutputPath.value || outputLabel.value))
 let subfolderChoiceRevision = 0
 watch(() => appStore.settings.smartExtractionDirectory, () => { subfolderChoiceRevision++ }, { flush: 'sync' })
 
@@ -625,7 +631,9 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
   }
 }
 
-const hasPendingTasks = computed(() => decompressionTasks.value.some(t => t.status === 'pending'))
+const pendingCount = computed(() => decompressionTasks.value.filter(t => t.status === 'pending').length)
+const hasPendingTasks = computed(() => pendingCount.value > 0)
+const reviewingResults = computed(() => !matchesTaskScope(scope.value, 'pending'))
 const showBatchFailures = () => {
   selectedTaskIds.value = new Set()
   scope.value = 'all'
@@ -786,11 +794,11 @@ watch(() => taskStore.recoveryTaskId, id => {
         <button
           v-if="hasPendingTasks && !isRunning && !batchStore.showingFailures"
           data-testid="start-decompression-queue"
-          @click="startDecompression()"
+          @click="reviewingResults ? changeScope('pending') : startDecompression()"
           class="h-9 px-6 rounded-lg bg-primary text-white text-xs font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-primary/25 flex items-center gap-2"
         >
-          <i class="pi pi-play-circle text-xs"></i>
-          {{ appStore.t('decompress.start_queue') }}
+          <i class="pi text-xs" :class="reviewingResults ? 'pi-list' : 'pi-play-circle'"></i>
+          {{ queueActionLabel('decompress', pendingCount, selectedPendingTasks.length, reviewingResults, appStore.language) }}
         </button>
       </div>
     </header>
@@ -825,7 +833,7 @@ watch(() => taskStore.recoveryTaskId, id => {
           >
             <template #before-tasks>
               <BatchResultActions v-if="scope === 'completed'" :locations="completedLocations" class="mb-3" />
-              <BatchConfigBar v-if="selectedPendingTasks.length && !batchStore.showingFailures" class="mb-3" :hint="selectedPendingTasks.some(task=>task.comparisonSelection)?'资料对比取回任务仅在此批量调整输出位置；精确范围、结构与同名策略保留，可在单条展开中调整。':undefined" :count="selectedPendingTasks.length" :subjects="selectedPendingTasks.map(task => ({ name: task.name, path: task.sourceFiles[0] }))" mode="decompression" @apply="applySelectedConfiguration" @clear="deselectAll" />
+              <BatchConfigBar v-if="selectedPendingTasks.length && !reviewingResults && !batchStore.showingFailures" class="mb-3" :hint="selectedPendingTasks.some(task=>task.comparisonSelection)?'提取对比结果任务仅在此批量调整输出位置；精确范围、结构与同名策略保留，可在单条展开中调整。':undefined" :count="selectedPendingTasks.length" :subjects="selectedPendingTasks.map(task => ({ name: task.name, path: task.sourceFiles[0] }))" mode="decompression" @apply="applySelectedConfiguration" @clear="deselectAll" />
             </template>
           </AeroTable>
         </div>
@@ -849,23 +857,20 @@ watch(() => taskStore.recoveryTaskId, id => {
             <SavedLocationPicker :current="globalOutputPath" @select="setGlobalOutput" />
             <span class="output-caption text-xs font-black text-primary uppercase tracking-widest opacity-80 shrink-0">{{ appStore.t('decompress.config.output') }}</span>
 
-            <button @click="handleGlobalSelectDir"
-                    class="h-6 px-2.5 rounded-lg bg-primary text-white hover:brightness-110 active:scale-95 transition-all text-xs font-black flex items-center gap-1 shadow-sm shadow-primary/20 shrink-0">
+            <button @click="handleGlobalSelectDir" :title="outputTitle" :aria-label="outputTitle" data-testid="output-directory"
+                    class="output-directory h-6 px-2.5 rounded-lg bg-primary text-white hover:brightness-110 active:scale-95 transition-all text-xs font-black flex items-center gap-1 shadow-sm shadow-primary/20">
               <i class="pi pi-folder-open text-xs"></i>
-              <span class="hidden sm:inline">{{ appStore.t('decompress.config.output_select') }}</span>
-              <span class="sm:hidden">选择</span>
+              <span class="flex min-w-0" dir="ltr">
+                <span class="truncate">{{ outputLabel.length > 10 ? outputLabel.slice(0, -6) : outputLabel }}</span>
+                <span v-if="outputLabel.length > 10" class="shrink-0">{{ outputLabel.slice(-6) }}</span>
+              </span>
+              <span v-if="!isGlobalSameDir" aria-hidden="true" class="output-path-hint">{{ globalOutputPath }}</span>
             </button>
 
-
-
-            <span v-if="!isGlobalSameDir && globalOutputPath" class="text-xs font-mono text-content font-bold truncate flex-1 min-w-0" :title="isGlobalSameDir ? appStore.t('decompress.config.output_auto') : (globalOutputPath || appStore.t('decompress.config.output_auto'))">
-              {{ isGlobalSameDir ? appStore.t('decompress.config.output_auto') : (globalOutputPath || appStore.t('decompress.config.output_auto')) }}
-            </span>
-
-            <OptionsDisclosure data-testid="output-options" label="输出选项" icon="pi pi-sliders-h" :count="nestedDepth ? 1 : 0" above>
+            <OptionsDisclosure data-testid="output-options" :label="appStore.language === 'en-US' ? 'Options' : '输出选项'" icon="pi pi-sliders-h" :count="nestedDepth ? 1 : 0" above>
               <button v-if="hasPendingTasks" type="button" class="flex items-center gap-2 text-xs font-bold text-primary"
                 @click="showBatchPreview = true; ($event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open')">
-                <i class="pi pi-list" />{{ selectedPendingTasks.length ? '预览勾选项' : '整批解压预览' }}
+                <i class="pi pi-list" />{{ appStore.language === 'en-US' ? (selectedPendingTasks.length ? 'Preview selected' : 'Preview all') : (selectedPendingTasks.length ? '预览勾选项' : '整批解压预览') }}
               </button>
               <button type="button" :aria-pressed="isGlobalSameDir" @click="handleGlobalSetSameDir"
                       :class="isGlobalSameDir ? 'bg-primary/10 text-primary border-primary/20 shadow-inner' : 'bg-input/30 text-muted border-subtle/50'"
@@ -873,16 +878,19 @@ watch(() => taskStore.recoveryTaskId, id => {
                 <span class="hidden sm:inline">{{ appStore.t('decompress.config.output_same') }}</span>
                 <span class="sm:hidden">同目录</span>
               </button>
-              <label class="grid gap-1 text-xs font-bold text-content">本批完整归档
-                <select class="max-w-full rounded-lg border border-subtle bg-input p-2" v-model.number="nestedDepth" :disabled="isProcessing">
-                  <option :value="0">只解压当前层</option>
-                  <option :value="1">继续解压一层</option>
-                  <option :value="3">连续解压，最多三层</option>
+              <div class="grid min-w-0 gap-1 text-xs font-bold text-content">
+                <div class="flex items-center gap-1">
+                  <label for="nested-depth">{{ appStore.language === 'en-US' ? 'Nested archives' : '嵌套解压' }}</label>
+                  <HelpHint :label="appStore.language === 'en-US' ? 'Nested extraction limits' : '嵌套解压限制'">{{ appStore.language === 'en-US' ? 'New single-volume ZIP, ZIPX, 7Z, RAR, TAR, TGZ, TBZ2 or TXZ archives only. Up to 32 archives and 2 GiB per task.' : '仅处理新解压出的单卷 ZIP、ZIPX、7Z、RAR、TAR、TGZ、TBZ2、TXZ。每个任务最多 32 个内包，解压后合计不超过 2 GiB。' }}</HelpHint>
+                </div>
+                <select id="nested-depth" class="max-w-full rounded-lg border border-subtle bg-input p-2" v-model.number="nestedDepth" :disabled="isProcessing">
+                  <option :value="0">{{ appStore.language === 'en-US' ? 'Current archive only' : '只解压当前层' }}</option>
+                  <option :value="1">{{ appStore.language === 'en-US' ? 'One more level' : '继续解压一层' }}</option>
+                  <option :value="3">{{ appStore.language === 'en-US' ? 'Up to three more levels' : '连续解压，最多三层' }}</option>
                 </select>
-              </label>
+              </div>
               <div v-if="nestedDepth" class="grid gap-1 text-xs text-muted">
-                <span>仅处理新建的单包 ZIP、ZIPX、7Z、RAR、TAR、TGZ、TBZ2、TXZ。每个外层任务最多 32 个内包、展开 2 GiB。</span>
-                <label class="flex items-center gap-1"><input type="checkbox" v-model="recycleNested">成功解压的内包移入回收站</label>
+                <label class="flex items-center gap-1"><input type="checkbox" v-model="recycleNested">{{ appStore.language === 'en-US' ? 'Recycle extracted inner archives' : '回收已解压的内层压缩包' }}</label>
               </div>
               <button type="button" role="switch" :aria-checked="globalExtractToSubfolder" data-testid="global-subfolder" class="flex items-center gap-2 shrink-0" @click="toggleGlobalSubfolder">
                 <span class="w-3 h-3 rounded border border-primary/30 flex items-center justify-center"
@@ -905,7 +913,7 @@ watch(() => taskStore.recoveryTaskId, id => {
                       :class="globalRecycleSourceAfterExtract ? 'bg-primary border-primary' : 'bg-transparent'">
                   <i v-if="globalRecycleSourceAfterExtract" class="pi pi-check text-[0.375rem] text-white"></i>
                 </span>
-                <span class="text-xs font-black text-muted uppercase tracking-widest whitespace-nowrap">{{ appStore.t('decompress.config.recycle_source') }}</span>
+                <span class="text-xs font-black text-muted">{{ nestedDepth ? (appStore.language === 'en-US' ? 'Recycle the outer archive after extraction' : '回收已解压的最外层压缩包') : appStore.t('decompress.config.recycle_source') }}</span>
               </button>
             </OptionsDisclosure>
           </div>
@@ -946,6 +954,10 @@ watch(() => taskStore.recoveryTaskId, id => {
   align-items: center;
   gap: .4rem;
 }
+.output-directory { position: relative; }
+.output-path-hint { display:none; position:absolute; z-index:15; bottom:calc(100% + 5px); left:50%; transform:translateX(-50%); padding:8px 12px; border-radius:9px; background:var(--bg-modal); color:var(--text-content); border:1px solid var(--border-subtle); width:max-content; max-width:min(38vw,400px); overflow-wrap:anywhere; text-align:left; white-space:normal; text-transform:none; letter-spacing:normal; box-shadow:0 5px 15px #0002; }
+.output-directory:focus-visible .output-path-hint { display:block; }
+.output-directory { min-width: min(7em, 100%); max-width: min(23em,100%); flex: 0 1 auto; }
 .global-config-controls :deep(.options-panel button) { min-height: 32px; padding: .25rem .4rem; }
 @media (max-width: 980px) {
   .output-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; padding: .35rem .45rem; }

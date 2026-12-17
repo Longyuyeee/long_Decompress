@@ -15,10 +15,10 @@ const tasks=useTaskStore(),reading=useArchiveReadingStore(),paths=ref([...props.
 const pages=computed(()=>Math.max(1,Math.ceil(paths.value.length/20))),visible=computed(()=>paths.value.slice((page.value-1)*20,page.value*20))
 function rememberSelection(){emit('selection',[...paths.value]);const row=reading.find(props.filePath,props.snapshot);if(row?.revision===props.revision)reading.save({...row,selected:[...paths.value]})}
 function remove(path:string){paths.value=paths.value.filter(p=>p!==path);page.value=Math.min(page.value,pages.value);rememberSelection()}
-async function chooseOutput(){const queued=import.meta.env.VITE_DESKTOP_E2E==='1'?window.__LONG_DECOMPRESS_DESKTOP_E2E__?.takeDesktopDialogSelection():undefined;const value=queued===undefined?await open({directory:true,title:'选择所选图片的取回位置'}):queued;if(typeof value==='string')output.value=value}
+async function chooseOutput(){const queued=import.meta.env.VITE_DESKTOP_E2E==='1'?window.__LONG_DECOMPRESS_DESKTOP_E2E__?.takeDesktopDialogSelection():undefined;const value=queued===undefined?await open({directory:true,title:'选择图片保存位置'}):queued;if(typeof value==='string')output.value=value}
 async function queue(){
  const selection=copyReaderSelection({revision:props.revision,paths:paths.value,keepStructure:keepStructure.value,conflictPolicy:conflictPolicy.value})
- if(!selection||!output.value.trim()){error.value='请保留需要取回的图片，并选择输出目录。';return}
+ if(!selection||!output.value.trim()){error.value='请选择图片和保存位置。';return}
  busy.value=true;error.value=''
  try{
   await invoke('check_image_reader_source',{filePath:props.filePath,revision:props.revision})
@@ -30,13 +30,13 @@ async function queue(){
 }
 </script>
 <template>
- <Modal :visible="true" title="取回所选图片" icon="pi pi-images" size="xl" :show-footer="true" :show-close-button="!busy" :close-on-backdrop="!busy" :close-on-escape="!busy" @update:visible="!busy&&emit('close')">
+ <Modal :visible="true" title="提取所选图片" icon="pi pi-images" size="xl" :show-footer="true" :show-close-button="!busy" :close-on-backdrop="!busy" :close-on-escape="!busy" @update:visible="!busy&&emit('close')">
   <div class="reader-retrieval" data-testid="reader-retrieval">
-   <section class="retrieval-panel"><h3>只取回明确选中的图片</h3><p class="retrieval-hint">{{ paths.length }} 张 · {{ filePath.replace(/\\/g,'/').split('/').pop() }}</p>
-    <div class="retrieval-paths custom-scrollbar"><div v-for="path in visible" :key="path" class="retrieval-path"><span>{{ path }}</span><button :disabled="busy" :aria-label="'移除 '+path" @click="remove(path)"><i class="pi pi-times"/></button></div><p v-if="created" class="retrieval-hint" data-testid="reader-retrieval-notice">已加入解压中心待处理队列，核对后点击开始；原包保留。</p><p v-else-if="!paths.length" class="retrieval-hint">所选已清空，可返回阅读继续挑选。</p></div>
+   <section class="retrieval-panel"><h3>只提取明确选中的图片</h3><p class="retrieval-hint">{{ paths.length }} 张 · {{ filePath.replace(/\\/g,'/').split('/').pop() }}</p>
+    <div class="retrieval-paths custom-scrollbar"><div v-for="path in visible" :key="path" class="retrieval-path"><span>{{ path }}</span><button :disabled="busy" :aria-label="'移除 '+path" @click="remove(path)"><i class="pi pi-times"/></button></div><p v-if="created" class="retrieval-hint" data-testid="reader-retrieval-notice">已加入解压中心，等待开始。</p><p v-else-if="!paths.length" class="retrieval-hint">未选择图片</p></div>
     <div v-if="pages>1" class="retrieval-pagination"><button :disabled="page<=1" @click="page--">上一页</button><span>{{ page }} / {{ pages }}</span><button :disabled="page>=pages" @click="page++">下一页</button></div>
    </section>
-   <fieldset class="retrieval-panel" :disabled="busy||created"><h3>取回设置</h3><label>输出目录<div class="retrieval-output"><input v-model="output" data-testid="reader-retrieval-output" placeholder="选择或输入保存位置"><button data-testid="reader-retrieval-choose-output" @click="chooseOutput">选择</button></div></label><label>包内目录<select v-model="keepStructure" data-testid="reader-retrieval-structure"><option :value="true">保留包内文件夹结构</option><option :value="false">只取文件，放在同一层</option></select></label><label>同名文件<select v-model="conflictPolicy" data-testid="reader-retrieval-conflict"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在文件</option></select></label><span class="context-help"><HelpHint label="所选图片取回说明">进入原解压队列，进度、日志和结果沿用原入口。草稿与历史保留本次范围；密码不写入记录。</HelpHint></span></fieldset>
+   <fieldset class="retrieval-panel" :disabled="busy||created"><h3>提取设置</h3><label>输出目录<div class="retrieval-output"><input v-model="output" data-testid="reader-retrieval-output" placeholder="选择或输入保存位置"><button data-testid="reader-retrieval-choose-output" @click="chooseOutput">选择</button></div></label><label>包内目录<select v-model="keepStructure" data-testid="reader-retrieval-structure"><option :value="true">保留包内文件夹结构</option><option :value="false">只取文件，放在同一层</option></select></label><label>同名文件<select v-model="conflictPolicy" data-testid="reader-retrieval-conflict"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在文件</option></select></label><span class="context-help"><HelpHint label="所选图片提取说明">可在解压中心查看进度。历史记录保留所选图片，不保存密码。</HelpHint></span></fieldset>
   </div>
   <p v-if="error" class="retrieval-error" role="alert" data-testid="reader-retrieval-error">{{ error }}</p>
   <template #footer><button class="retrieval-button" :disabled="busy" @click="emit('close')">返回阅读</button><RouterLink v-if="created" to="/decompress" class="retrieval-button primary" data-testid="reader-retrieval-go-queue" @click="emit('close',false)">前往解压中心</RouterLink><button v-else class="retrieval-button primary" data-testid="reader-retrieval-confirm" :disabled="busy||!paths.length" @click="queue">{{ busy?'正在加入…':'加入待处理队列' }}</button></template>

@@ -710,6 +710,22 @@ describe('ArchiveBrowserView', () => {
     expect(wrapper.get('header .browser-primary').text()).toContain('打开压缩包')
   })
 
+  it('extracts a dragged file directly and keeps a dragged folder intact', async () => {
+    const wrapper = mount(ArchiveBrowserView, {
+      props: {embedded:true,active:true,source:{id:1820,path:'C:/demo.zip'},destination:'D:/目标'},
+    })
+    await flushPromises()
+    for (const root of ['docs/readme.txt', 'docs/']) {
+      wrapper.vm.selectDragged(root)
+      await wrapper.vm.extractToDestination('D:/目标')
+      expect(mocks.decompressFile).toHaveBeenLastCalledWith('C:/demo.zip', expect.objectContaining({
+        paneRoots:[root],selectedEntries:['docs/readme.txt'],keepStructure:true,conflictPolicy:'rename',
+      }))
+      expect(mocks.setSuccess).toHaveBeenLastCalledWith('已解压到 D:/目标')
+    }
+    wrapper.unmount()
+  })
+
   it('loads structured entries and extracts only the checked files', async () => {
     const wrapper = mount(ArchiveBrowserView)
     await wrapper.find('header .browser-primary').trigger('click')
@@ -729,7 +745,7 @@ describe('ArchiveBrowserView', () => {
       selectedEntries: ['docs/readme.txt'],
       conflictPolicy: 'rename',
     }))
-    expect(mocks.setSuccess).toHaveBeenCalledWith('已取回所选内容')
+    expect(mocks.setSuccess).toHaveBeenCalledWith('已解压到 C:/archives')
   })
 
   it('shows unknown Z expanded size without treating the single file as empty', async () => {

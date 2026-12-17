@@ -6,6 +6,7 @@ import PendingDraftRecovery from '@/components/tasks/PendingDraftRecovery.vue'
 import ZipEditRecoveryNotice from '@/components/archive/ZipEditRecoveryNotice.vue'
 import { useDecompressionBatchStore } from '@/stores/decompressionBatch'
 import { useWaitingVolumes } from '@/stores/waitingVolumes'
+import { open } from '@tauri-apps/api/dialog'
 import { invoke } from '@tauri-apps/api/tauri'
 import { parentDirectory } from '@/utils/resultLocation'
 import { usePendingDraftStore } from '@/stores/pendingDrafts'
@@ -13,6 +14,9 @@ import { useZipEditStore } from '@/stores/zipEdit'
 import { useArchiveRecoveryStore } from '@/composables/useArchiveRecoveryBatch'
 import { useUIStore, type Notification } from '@/stores/ui'
 
+import { useAppStore } from '@/stores/app'
+const app = useAppStore()
+const tr = (zh:string, en:string) => app.language === 'en-US' ? en : zh
 const ui = useUIStore()
 const batch = useDecompressionBatchStore()
 const waiting = useWaitingVolumes()
@@ -42,11 +46,24 @@ async function openFailures() {
   }
 }
 
+async function changeOutput(row: (typeof waiting.groups)[number]) {
+  if (row.busy) return
+  row.busy = true
+  try {
+    const folder = await open({ directory: true, multiple: false, defaultPath: row.outputPath || undefined })
+    if (typeof folder === 'string' && folder.trim()) {
+      row.outputPath = folder
+      row.error = ''
+    }
+  } catch { row.error = tr('无法打开目录选择窗口。', 'Could not open the folder picker.') }
+  finally { row.busy = false }
+}
+
 async function recheck(key: string) {
   const result = await waiting.check(key)
   if (!result) return
   if (!waiting.groups.length) waitingVisible.value = false
-  ui.recordEvent('success', '分卷已补齐', result.existing ? '原任务已在队列中。' : '已加入解压队列。')
+  ui.recordEvent('success', tr('分卷已补齐','All volumes found'), result.existing ? tr('原任务已在队列中。','Already queued.') : tr('已加入解压队列。','Queued for extraction.'))
   if (result.start) {
     await router.push({ name: 'Decompress' })
     if (router.currentRoute.value.name === 'Decompress') waiting.requestedStarts = [...waiting.requestedStarts, result.id]
@@ -54,41 +71,41 @@ async function recheck(key: string) {
 }
 async function openVolumeFolder(source: string) {
   try { await invoke('open_folder_in_explorer', { path: parentDirectory(source) }) }
-  catch { ui.recordEvent('warning', '等待补卷', '无法打开来源目录。') }
+  catch { ui.recordEvent('warning', tr('等待补卷','Missing volumes'), tr('无法打开来源目录。','Unable to open the volume folder.')) }
 }
 const recoveryEntries = computed(() => [
   {
     id: 'event-waiting-volumes',
-    title: '等待补卷',
-    description: waiting.groups.length ? waiting.groups.length + ' 组 · 补齐后重新检查' : '',
+    title: tr('等待补卷','Missing volumes'),
+    description: waiting.groups.length ? waiting.groups.length + tr(' 组 · 补齐后重新检查',' sets · Recheck after adding missing volumes') : '',
     icon: 'pi-folder-open',
     open: () => { waitingVisible.value = true }
   },
   {
     id: 'event-retry-extractions',
-    title: '解压失败',
-    description: batch.retryableIds.length ? batch.retryableIds.length + ' 项可重新处理' : '',
+    title: tr('解压失败','Failed extractions'),
+    description: batch.retryableIds.length ? batch.retryableIds.length + tr(' 项可重新处理',' to retry') : '',
     icon: 'pi-replay',
     open: openFailures
   },
   {
     id: 'pending-draft-recovery-open',
-    title: '待处理任务',
-    description: pending.count ? `${pending.count} 项待恢复` : pending.saveError,
+    title: tr('待处理任务','Pending tasks'),
+    description: pending.count ? `${pending.count}${tr(' 项待恢复',' to restore')}` : pending.saveError,
     icon: 'pi-history',
     open: () => { pendingVisible.value = true }
   },
   {
     id: 'zip-edit-recovery-open',
-    title: 'ZIP 编辑草稿',
-    description: zipEdit.draftCount ? `${zipEdit.draftCount} 份待另存` : zipEdit.saveError,
+    title: tr('ZIP 编辑草稿','ZIP drafts'),
+    description: zipEdit.draftCount ? `${zipEdit.draftCount}${tr(' 份待另存',' unsaved')}` : zipEdit.saveError,
     icon: 'pi-file-edit',
     open: () => { zipEdit.recoveryVisible = true }
   },
   {
     id: 'archive-recovery-open',
-    title: '检查修复工作区',
-    description: archive.recoveryCount ? `${archive.recoveryCount} 组待恢复` : archive.saveError,
+    title: tr('检查修复工作区','Recovery workspace'),
+    description: archive.recoveryCount ? `${archive.recoveryCount}${tr(' 组待恢复',' to restore')}` : archive.saveError,
     icon: 'pi-shield',
     open: () => { archiveDiscard.value = false; archiveVisible.value = true }
   }
@@ -204,8 +221,8 @@ function discardArchive() {
     ref="trigger"
     type="button"
     class="event-trigger"
-    :aria-label="count ? `事件中心（${count} 条待处理或未读）` : '事件中心'"
-    title="事件中心"
+    :aria-label="tr('事件中心','Event center') + (count ? ' (' + count + ')' : '')"
+    :title="tr('事件中心','Event center')"
     aria-haspopup="dialog"
     :aria-expanded="visible"
     :aria-controls="visible ? popoverId : undefined"
@@ -214,7 +231,7 @@ function discardArchive() {
     @click="toggleCenter"
   >
     <i class="pi pi-bell text-xs" aria-hidden="true"></i>
-    <span class="event-trigger-label">事件中心</span>
+    <span class="event-trigger-label">{{ tr('事件中心','Event center') }}</span>
     <span v-if="count" class="event-count" aria-hidden="true" data-testid="event-center-count">{{ count }}</span>
   </button>
 
@@ -230,18 +247,18 @@ function discardArchive() {
       @mousedown.stop
     >
       <header class="event-header">
-        <h2 :id="`${popoverId}-title`">事件中心</h2>
+        <h2 :id="`${popoverId}-title`">{{ tr('事件中心','Event center') }}</h2>
       </header>
 
       <div v-if="selected" class="event-detail" data-testid="event-center-detail">
-        <button ref="detailBack" type="button" class="event-link" @click="backToMessages"><i class="pi pi-arrow-left" aria-hidden="true"></i> 返回消息</button>
+        <button ref="detailBack" type="button" class="event-link" @click="backToMessages"><i class="pi pi-arrow-left" aria-hidden="true"></i> {{ tr('返回消息','Back to messages') }}</button>
         <h3 class="flex items-center gap-2 text-sm font-bold"><i :class="['pi', icons[selected.type], 'text-primary']" aria-hidden="true"></i>{{ selected.title }}</h3>
         <p class="whitespace-pre-wrap text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{{ selected.message }}</p>
         <button v-if="selected.action" type="button" class="event-primary" @click="runEventAction">{{ selected.action.label }}</button>
       </div>
 
       <div v-else class="event-list" data-testid="event-center-list">
-        <div class="event-tabs" role="tablist" aria-label="事件分类" @keydown="onTabKey">
+        <div class="event-tabs" role="tablist" :aria-label="tr('事件分类','Event categories')" @keydown="onTabKey">
           <button
             :id="`${popoverId}-pending-tab`"
             ref="pendingTab"
@@ -253,7 +270,7 @@ function discardArchive() {
             data-testid="event-center-pending-tab"
             @click="tab = 'pending'"
           >
-            待处理 <span v-if="recoveryEntries.length" class="event-count">{{ recoveryEntries.length }}</span>
+            {{ tr('待处理','Pending') }} <span v-if="recoveryEntries.length" class="event-count">{{ recoveryEntries.length }}</span>
           </button>
           <button
             :id="`${popoverId}-messages-tab`"
@@ -266,7 +283,7 @@ function discardArchive() {
             data-testid="event-center-messages-tab"
             @click="tab = 'messages'"
           >
-            消息 <span v-if="ui.unreadNotifications" class="event-count" :aria-label="`${ui.unreadNotifications} 条未读`">{{ ui.unreadNotifications }}</span>
+            {{ tr('消息','Messages') }} <span v-if="ui.unreadNotifications" class="event-count" :aria-label="ui.unreadNotifications + tr(' 条未读',' unread')">{{ ui.unreadNotifications }}</span>
           </button>
         </div>
         <div v-show="tab === 'pending'" :id="`${popoverId}-pending`" class="event-list-body" role="tabpanel" :aria-labelledby="`${popoverId}-pending-tab`">
@@ -282,11 +299,11 @@ function discardArchive() {
               </button>
             </li>
           </ul>
-          <p v-else class="event-empty">暂无待处理事项</p>
+          <p v-else class="event-empty">{{ tr('暂无待处理事项','Nothing pending') }}</p>
         </div>
         <div v-show="tab === 'messages'" :id="`${popoverId}-messages`" class="event-list-body" role="tabpanel" :aria-labelledby="`${popoverId}-messages-tab`">
           <div v-if="ui.unreadNotifications" class="event-read-all">
-            <button class="event-link" type="button" @click="ui.markAllNotificationsAsRead(); focusTab()">全部标为已读</button>
+            <button class="event-link" type="button" @click="ui.markAllNotificationsAsRead(); focusTab()">{{ tr('全部标为已读','Mark all as read') }}</button>
           </div>
           <ul v-if="ui.notifications.length && tab === 'messages'">
             <li v-for="event in ui.notifications" :key="event.id">
@@ -295,7 +312,7 @@ function discardArchive() {
                 <span class="min-w-0 flex-1">
                   <strong class="event-row-title">
                     {{ event.title }}
-                    <span v-if="!event.read" class="event-unread" aria-label="未读"></span>
+                    <span v-if="!event.read" class="event-unread" :aria-label="tr('未读','Unread')"></span>
                   </strong>
                   <span class="event-row-caption truncate">{{ event.message }}</span>
                 </span>
@@ -303,28 +320,34 @@ function discardArchive() {
               </button>
             </li>
           </ul>
-          <p v-else-if="!ui.notifications.length" class="event-empty">暂无消息</p>
+          <p v-else-if="!ui.notifications.length" class="event-empty">{{ tr('暂无消息','No messages') }}</p>
         </div>
       </div>
     </section>
   </Transition>
 
   <PendingDraftRecovery v-model:visible="pendingVisible" />
-  <Modal v-if="waitingVisible" v-model:visible="waitingVisible" title="等待补卷" icon="pi pi-folder-open" size="md" :show-footer="false">
+  <Modal v-if="waitingVisible" v-model:visible="waitingVisible" :title="tr('等待补卷','Missing volumes')" icon="pi pi-folder-open" size="md" :show-footer="false">
     <div class="grid gap-3 text-sm text-content">
       <article v-for="row in waiting.groups" :key="row.key" class="grid min-w-0 gap-2 rounded-xl border border-subtle p-3">
         <strong class="break-all">{{ row.name }}</strong>
-        <span class="break-all text-xs text-muted">输出到 {{ row.outputPath }}</span>
+        <button type="button" data-testid="volume-output" :disabled="row.busy" @click="changeOutput(row)"
+          class="flex min-w-0 items-center gap-2 rounded-lg border border-subtle bg-input p-2 text-left text-xs">
+          <span class="min-w-0 flex-1 break-all">{{ tr('输出到','Extract to') }} {{ row.outputPath }}</span>
+          <strong class="shrink-0 text-primary">{{ tr('更改','Change') }}</strong>
+        </button>
         <div v-if="row.missing.length" class="max-h-24 overflow-y-auto break-all text-xs text-amber-500">
-          <div v-for="part in row.missing" :key="part">缺少 {{ part }}</div>
+          <div v-for="part in row.missing" :key="part">{{ tr('缺少','Missing') }} {{ part }}</div>
         </div>
-        <label class="text-xs"><input type="checkbox" v-model="row.autoStart" :disabled="row.busy"> 检查通过后直接开始解压</label>
+        <label class="text-xs"><input type="checkbox" v-model="row.extractToSubfolder" :disabled="row.busy"> {{ tr('解压到同名文件夹','Extract to a folder named after the archive') }}</label>
+        <label class="text-xs"><input type="checkbox" data-testid="volume-recycle" v-model="row.recycleSourceAfterExtract" :disabled="row.busy"> {{ tr('解压成功后回收全部分卷','Recycle all volumes after successful extraction') }}</label>
+        <label class="text-xs"><input type="checkbox" data-testid="volume-autostart" v-model="row.autoStart" :disabled="row.busy"> {{ tr('检查通过后直接开始解压','Start extraction when complete') }}</label>
         <p v-if="row.error" role="alert" class="text-xs text-red-500">{{ row.error }}</p>
         <div class="flex flex-wrap items-center gap-3 text-xs font-bold">
-          <button type="button" class="text-muted" @click="waiting.remove(row.key); if (!waiting.groups.length) waitingVisible = false">移除</button>
-          <button type="button" class="ml-auto text-primary" @click="openVolumeFolder(row.source)">打开目录</button>
+          <button type="button" class="text-muted" @click="waiting.remove(row.key); if (!waiting.groups.length) waitingVisible = false">{{ tr('移除','Remove') }}</button>
+          <button type="button" class="ml-auto text-primary" @click="openVolumeFolder(row.source)">{{ app.language === 'en-US' ? 'Open volume folder' : '打开分卷所在文件夹' }}</button>
           <button type="button" class="rounded-lg bg-primary px-3 py-2 text-white" :disabled="row.busy" @click="recheck(row.key)">
-            {{ row.busy ? '检查中…' : '重新检查' }}
+            {{ row.busy ? tr('检查中…','Checking…') : tr('重新检查','Recheck') }}
           </button>
         </div>
       </article>
@@ -333,24 +356,24 @@ function discardArchive() {
   <ZipEditRecoveryNotice />
   <Modal
     v-model:visible="archiveVisible"
-    :title="archiveDiscard ? '丢弃上次检查修复记录？' : '检查修复工作区'"
+    :title="archiveDiscard ? tr('丢弃上次检查修复记录？','Discard recovery session?') : tr('检查修复工作区','Recovery workspace')"
     icon="pi pi-shield"
-    cancel-text="关闭检查修复记录"
+    :cancel-text="tr('关闭检查修复记录','Close recovery session')"
     :close-on-backdrop="!archiveDiscard"
   >
     <div class="space-y-2 text-sm text-muted" data-testid="archive-recovery-resume">
-      <p v-if="archiveDiscard">已生成的文件和原压缩包会保留。</p>
-      <p v-else-if="archive.recoveryCount">上次还有 {{ archive.recoveryCount }} 组检查修复记录。</p>
+      <p v-if="archiveDiscard">{{ tr('已生成的文件和原压缩包会保留。','Original archives and recovered files will be kept.') }}</p>
+      <p v-else-if="archive.recoveryCount">{{ archive.recoveryCount }} {{ tr('组检查修复记录待恢复。','recovery sessions available.') }}</p>
       <p v-if="archive.saveError" class="text-red-500" role="alert">{{ archive.saveError }}</p>
     </div>
     <template #footer>
       <template v-if="archiveDiscard">
-        <button type="button" class="event-secondary" @click="archiveDiscard = false">返回</button>
-        <button type="button" class="event-secondary text-red-500" :disabled="archive.busy || archive.preparing" @click="discardArchive">确认丢弃</button>
+        <button type="button" class="event-secondary" @click="archiveDiscard = false">{{ tr('返回','Back') }}</button>
+        <button type="button" class="event-secondary text-red-500" :disabled="archive.busy || archive.preparing" @click="discardArchive">{{ tr('确认丢弃','Discard') }}</button>
       </template>
       <template v-else>
-        <button type="button" class="event-secondary" :disabled="archive.busy || archive.preparing" data-testid="archive-recovery-discard" @click="archiveDiscard = true">丢弃上次记录</button>
-        <button v-if="archive.recoveryCount" type="button" class="event-primary" :disabled="archive.busy || archive.preparing" data-testid="archive-recovery-restore" @click="restoreArchive">恢复工作区</button>
+        <button type="button" class="event-secondary" :disabled="archive.busy || archive.preparing" data-testid="archive-recovery-discard" @click="archiveDiscard = true">{{ tr('丢弃上次记录','Discard session') }}</button>
+        <button v-if="archive.recoveryCount" type="button" class="event-primary" :disabled="archive.busy || archive.preparing" data-testid="archive-recovery-restore" @click="restoreArchive">{{ tr('恢复工作区','Restore session') }}</button>
       </template>
     </template>
   </Modal>
