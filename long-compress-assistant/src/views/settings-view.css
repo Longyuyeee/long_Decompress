@@ -53,7 +53,7 @@
 .settings-theme-card:hover { border-color: var(--dynamic-accent); }
 .settings-theme-options .settings-theme-card[aria-pressed="true"] {
   border-color: var(--dynamic-accent);
-  color: var(--dynamic-accent);
+  color: var(--work-ink-accent, var(--dynamic-accent));
   background: color-mix(in srgb,var(--dynamic-accent) 10%,var(--bg-card));
 }
 .settings-theme-preview{display:flex;gap:5px;width:100%;height:clamp(38px,7vh,62px);padding:7px;border-radius:7px;background:var(--preview-bg);border:1px solid color-mix(in srgb,var(--preview-panel) 80%,#808080)}

@@ -146,7 +146,7 @@ fn classify_error(
         let invalid_decoder_input = matches!(
             &error,
             sevenz_rust::Error::Io(io_error, _)
-                if io_error.kind() == std::io::ErrorKind::InvalidInput
+                if matches!(io_error.kind(), std::io::ErrorKind::InvalidInput | std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof)
         );
         let password_failure = matches!(
             &error,

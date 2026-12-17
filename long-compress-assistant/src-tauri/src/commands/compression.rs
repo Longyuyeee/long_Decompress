@@ -2008,6 +2008,7 @@ pub async fn open_archive_entry(
         create_subdirectory: false,
         preserve_mark_of_web: true,
         file_filter: None,
+        pane_roots: Vec::new(),
         selected_entries: vec![entry_path.clone()],
         conflict_policy: "rename".to_string(),
         enable_bruteforce: false,
@@ -2897,7 +2898,7 @@ mod cancellation_tests {
 
 #[command]
 pub async fn read_zpaq_retrieval_result(path:String,selection:crate::services::zpaq_engine::retrieval::Selection)->Result<crate::services::zpaq_engine::retrieval::Receipt,String>{
-    crate::services::zpaq_engine::retrieval::read_receipt(Path::new(&path),&selection).map_err(|e|format!("取回说明无法读取，可能已移动或删除：{e:#}"))
+    crate::services::zpaq_engine::retrieval::read_receipt(Path::new(&path),&selection).map_err(|e|format!("提取记录无法读取，可能已移动或删除：{e:#}"))
 }
 
 #[cfg(test)]

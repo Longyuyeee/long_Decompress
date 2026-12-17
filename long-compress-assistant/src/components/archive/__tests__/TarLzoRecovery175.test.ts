@@ -12,11 +12,11 @@ const report=():LzopRecoveryReport=>({format:'TAR.LZO',revision:'a'.repeat(64),e
 const create=()=>mount(LzopRecoveryDialog,{props:{path:'C:/source.tar.lzo.004',initial:report(),originTaskId:'failed-original'},global:{plugins:[createPinia()],stubs:{Teleport:true,Transition:false}}})
 beforeEach(()=>{mocks.invoke.mockReset()})
 it('tarlzo175 reuses the diagnosis, distinguishes folders, and keeps secondary details folded',async()=>{
- const w=create();await flushPromises();expect(mocks.invoke).not.toHaveBeenCalled();expect(w.text()).toContain('TAR.LZO 部分取回');expect(w.get('[data-testid="lzop-recovery-count"]').text()).toContain('1 个完整文件');expect(w.get('[data-testid="lzop-recovery-count"]').text()).toContain('1 个目录');expect(w.get('[data-recovery-member="0"]').text()).toContain('目录');expect(w.get('.stop-detail').attributes('open')).toBeUndefined();w.unmount()
+ const w=create();await flushPromises();expect(mocks.invoke).not.toHaveBeenCalled();expect(w.text()).toContain('TAR.LZO 部分提取');expect(w.get('[data-testid="lzop-recovery-count"]').text()).toContain('1 个完整文件');expect(w.get('[data-testid="lzop-recovery-count"]').text()).toContain('1 个目录');expect(w.get('[data-recovery-member="0"]').text()).toContain('目录');expect(w.get('.stop-detail').attributes('open')).toBeUndefined();w.unmount()
 })
 it('tarlzo175 an empty folder can be taken alone without counting it as a file or selecting children',async()=>{
  const w=create();await flushPromises();await w.get('[data-recovery-member="1"] input').setValue(false)
- mocks.invoke.mockImplementation(async(cmd:string)=>cmd==='recover_lzop_members'?{outputDirectory:'D:/result/部分取回',recoveredFiles:0,recoveredDirectories:1,recoveredBytes:0,entries:report().entries.slice(0,1),stopReason:report().stopReason,partial:true}:null)
+ mocks.invoke.mockImplementation(async(cmd:string)=>cmd==='recover_lzop_members'?{outputDirectory:'D:/result/部分提取',recoveredFiles:0,recoveredDirectories:1,recoveredBytes:0,entries:report().entries.slice(0,1),stopReason:report().stopReason,partial:true}:null)
  await w.get('[data-testid="lzop-recovery-output"]').setValue('D:/result');await w.get('[data-testid="lzop-recovery-confirm"]').trigger('click');await flushPromises()
  expect(mocks.invoke).toHaveBeenCalledWith('recover_lzop_members',expect.objectContaining({selected:[0]}));expect(w.get('[data-testid="lzop-recovery-result"]').text()).toContain('0 个文件、1 个目录');expect(mocks.invoke).toHaveBeenCalledWith('save_task_history',{record:expect.objectContaining({format:'TAR.LZO',retryOfTaskId:'failed-original',executionConfig:expect.objectContaining({recoveredFiles:0,recoveredDirectories:1})})});w.unmount()
 })

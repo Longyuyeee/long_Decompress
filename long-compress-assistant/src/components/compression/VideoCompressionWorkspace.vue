@@ -186,9 +186,9 @@ const chooseOutputDirectory = async () => {
 }
 
 const videoStatus = (item: VideoCompressionItem) => {
-  if (item.status === 'planning' && needsStreamReview(item)) return '正在重新探测'
+  if (item.status === 'planning' && needsStreamReview(item)) return '正在重新检查文件'
   const task = taskForItem(item)
-  if (!task) return item.status === 'planning' ? '正在探测' : item.status === 'ready' ? '规划就绪' : '已拒绝'
+  if (!task) return item.status === 'planning' ? '正在读取文件信息' : item.status === 'ready' ? '规划就绪' : '已拒绝'
   const labels: Partial<Record<Task['status'], string>> = {
     pending: '等待中', preparing: '准备中', compressing: '编码中', finalizing: '正在发布',
     cancelling: '正在取消', completed: '已完成', failed: '失败', cancelled: '已取消',
@@ -400,7 +400,7 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
 .video-card header { display: flex; min-width: 0; align-items: center; gap: .55rem; }.expand, .remove { flex: 0 0 auto; width: 1.8rem; height: 1.8rem; border-radius: .55rem; color: var(--text-muted); }.expand:hover, .remove:hover { background: var(--bg-input); color: var(--text-content); }
 .file-identity { min-width: 0; flex: 1; }.file-identity strong, .file-identity small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.file-identity strong { color: var(--text-content); font-size: .72rem; }.file-identity small { margin-top: .12rem; color: var(--text-muted); font-size: .55rem; }
 .video-essentials{display:flex;min-width:12rem;max-width:24rem;flex:0 1 24rem;flex-direction:column;align-items:flex-end;gap:.12rem}.video-essentials strong,.video-essentials small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.video-essentials strong{color:var(--text-content);font-size:.62rem}.video-essentials small{color:var(--text-muted);font-size:.54rem}
-.status { display: flex; flex: 0 0 auto; align-items: center; gap: .3rem; border-radius: 999px; background: var(--bg-input); padding: .28rem .48rem; color: var(--text-muted); font-size: .58rem; font-weight: 850; }.video-card[data-status="ready"] .status { color: #22c55e; }.video-card[data-status="rejected"] .status { color: #ef4444; }
+.status { display: flex; flex: 0 0 auto; align-items: center; gap: .3rem; border-radius: 999px; background: var(--bg-input); padding: .28rem .48rem; color: var(--text-muted); font-size: .58rem; font-weight: 850; }.video-card[data-status="ready"] .status { color: var(--work-success, #22c55e); }.video-card[data-status="rejected"] .status { color: #ef4444; }
 .facts-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .7rem; }.facts-grid > div { min-width: 0; border-radius: .7rem; background: var(--bg-input); padding: .6rem; }.facts-grid span, .facts-grid strong, .facts-grid small { display: block; }.facts-grid span { color: var(--text-muted); font-size: .55rem; font-weight: 800; }.facts-grid strong { margin-top: .18rem; color: var(--text-content); font-size: .7rem; overflow-wrap: anywhere; }.facts-grid small { margin-top: .16rem; color: var(--text-muted); font-size: .53rem; line-height: 1.4; }.facts-grid .estimate { outline: 1px solid color-mix(in srgb, var(--dynamic-accent) 22%, transparent); }.facts-grid .estimate span, .facts-grid .estimate strong { color: var(--dynamic-accent); }
 .estimate-disclaimer { display: flex; gap: .35rem; margin-top: .5rem; color: var(--text-muted); font-size: .55rem; font-style: italic; }
 .stream-changes { margin-top: .6rem; border-left: 3px solid #f59e0b; border-radius: .45rem; background: color-mix(in srgb, #f59e0b 7%, transparent); padding: .55rem .7rem; color: var(--text-muted); font-size: .56rem; }.stream-changes.blocked { border-left-color: #ef4444; background: color-mix(in srgb, #ef4444 7%, transparent); }.stream-changes strong { color: var(--text-content); font-size: .62rem; }.stream-changes ul { display: grid; gap: .2rem; margin: .35rem 0; padding-left: 1rem; overflow-wrap: anywhere; }.stream-changes small { color: #f59e0b; font-weight: 800; }

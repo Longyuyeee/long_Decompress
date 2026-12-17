@@ -265,7 +265,7 @@ describe('CompressionView', () => {
     const taskStore = useTaskStore()
     expect(compressionStore.selectedFiles).toHaveLength(1)
 
-    const startButton = wrapper.findAll('button').find(button => button.text().includes(appStore.t('compress.start')))
+    const startButton = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-compression')
     expect(startButton).toBeTruthy()
     await startButton!.trigger('click')
     await flushPromises()
@@ -303,7 +303,7 @@ describe('CompressionView', () => {
     useCompressionStore().globalSettings.format = format as any
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source()])
     await nextTick()
-    const start = wrapper.findAll('button').find(button => button.text().includes(useAppStore().t('compress.start')))
+    const start = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-compression')
     await start!.trigger('click'); await flushPromises()
     expect(mocks.compressFiles).toHaveBeenCalledWith(expect.any(String), ['C:/input/sample.txt'], `C:/input/sample.txt.${format}`, expect.objectContaining({ format }))
     expect(useTaskStore().tasks[0].executionConfig).toMatchObject({ settings: { filename: 'sample.txt' } })
@@ -316,7 +316,7 @@ describe('CompressionView', () => {
     useCompressionStore().globalSettings.zipPasswordEncoding = 'windows_local'
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source()])
     await nextTick()
-    const start = wrapper.findAll('button').find(button => button.text().includes(useAppStore().t('compress.start')))
+    const start = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-compression')
     await start!.trigger('click')
     await flushPromises()
     expect(mocks.compressFiles).toHaveBeenCalledWith(expect.any(String), ['C:/input/sample.txt'], 'C:/input/sample.zip', expect.objectContaining({ fast_pack: false }))
@@ -336,7 +336,7 @@ describe('CompressionView', () => {
     store.addHistoryDraft([source()], '重试照片', { ...store.globalSettings, filename: '再次打包', fastPack: true }, 'D:/output', 'original-task')
     await nextTick()
     expect(mocks.compressFiles).not.toHaveBeenCalled()
-    const start = wrapper.findAll('button').find(button => button.text().includes(useAppStore().t('compress.start')))
+    const start = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-compression')
     await start!.trigger('click')
     await flushPromises()
     expect(mocks.compressFiles).toHaveBeenCalledWith(expect.any(String), ['C:/input/sample.txt'], 'D:/output/再次打包.zip', expect.objectContaining({ fast_pack: false, delete_after: false }))
@@ -355,7 +355,7 @@ describe('CompressionView', () => {
     await nextTick()
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -398,7 +398,7 @@ describe('CompressionView', () => {
     await nextTick()
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -425,7 +425,7 @@ describe('CompressionView', () => {
     await nextTick()
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -479,7 +479,7 @@ describe('CompressionView', () => {
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source()])
     await nextTick()
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -506,7 +506,7 @@ describe('CompressionView', () => {
     await wrapper.get('[data-testid="compression-draft-row"]').trigger('click')
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -552,8 +552,8 @@ describe('CompressionView', () => {
 
     await wrapper.get('[data-testid="compression-group-checkbox"]').trigger('click')
     expect(compressionStore.selectedFiles[0].expanded).toBe(true)
-    expect(wrapper.get('[data-testid="compression-grouping-actions"]').text()).toContain('磁吸成组（1）')
-    expect(wrapper.get('[data-testid="compression-top-actions"]').text()).not.toContain('磁吸成组')
+    expect(wrapper.get('[data-testid="compression-grouping-actions"]').text()).toContain('打成一个包（1）')
+    expect(wrapper.get('[data-testid="compression-top-actions"]').text()).not.toContain('打成一个包')
     expect(wrapper.text()).not.toContain('Stacking')
   })
 
@@ -569,11 +569,11 @@ describe('CompressionView', () => {
     expect(details.classes()).toContain('compression-detail-card')
     expect(details.find('[data-testid="compression-draft-config"]').exists()).toBe(true)
     const execution = details.get('[data-testid="compression-draft-execution"]')
-    expect(execution.text()).toContain('阶段')
+    expect(execution.get('.execution-stage').attributes('aria-label')).toBe('阶段')
     expect(execution.text()).toContain('等待中')
-    expect(execution.text()).toContain('进度')
+    expect(execution.get('.execution-progress').attributes('aria-label')).toBe('进度')
     expect(execution.text()).toContain('0%')
-    expect(execution.text()).toContain('实时执行日志')
+    expect(execution.text()).toContain('压缩日志')
     expect(execution.text()).toContain('等待开始压缩')
   })
 
@@ -623,7 +623,7 @@ describe('CompressionView', () => {
     )
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -786,7 +786,7 @@ describe('CompressionView', () => {
     await nextTick()
 
     const appStore = useAppStore()
-    const startButton = wrapper.findAll('button').find(button => button.text().includes(appStore.t('compress.start')))
+    const startButton = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-compression')
     await startButton!.trigger('click')
     await flushPromises()
 
@@ -810,7 +810,7 @@ describe('CompressionView', () => {
     await nextTick()
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -837,7 +837,7 @@ describe('CompressionView', () => {
     await nextTick()
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -868,7 +868,7 @@ describe('CompressionView', () => {
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source()])
     await nextTick()
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('compress.start')),
+      button => button.attributes('data-testid') === 'start-compression',
     )
     await startButton!.trigger('click')
 
@@ -958,7 +958,7 @@ describe('CompressionView', () => {
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [source()])
     await nextTick()
 
-    const startButton = wrapper.findAll('button').find(button => button.text().includes(useAppStore().t('compress.start')))
+    const startButton = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-compression')
     const pendingStart = startButton!.trigger('click')
     await flushPromises()
 

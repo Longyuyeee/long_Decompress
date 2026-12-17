@@ -36,7 +36,7 @@ fn compare(before:ZpaqSnapshot,after:ZpaqSnapshot,old:&Catalog,new:&Catalog)->Re
     for path in keys {
         let (a,b)=(left.get(&path),right.get(&path));
         let (kind,reason)=match (a,b) {
-            (None,Some(_))=>("added","仅新版存在"), (Some(_),None)=>("removed","仅旧版存在；取回时读取旧版"),
+            (None,Some(_))=>("added","仅新版存在"), (Some(_),None)=>("removed","仅旧版有此文件"),
             (Some(a),Some(b)) if a.directory!=b.directory=>("changed","文件与目录类型变化；目录内容请分别选择"),
             (Some(a),Some(b)) if a.size!=b.size=>("changed","文件大小变化"),
             (Some(a),Some(b)) if !a.directory&&a.content_ref!=b.content_ref=>("candidate","内容片段引用变化；尚未逐字节核对"),

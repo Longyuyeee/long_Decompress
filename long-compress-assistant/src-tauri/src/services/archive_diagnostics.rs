@@ -446,7 +446,7 @@ pub async fn diagnose_archive_at(
                 report.status=if prefix.complete {"healthy"}else if prefix.entries.is_empty(){if prefix.stop_reason.contains("[archive-inspection:unsupported]"){"unsupported_feature"}else if prefix.stop_reason.contains("未提供内容校验"){"structure_only"}else if prefix.stop_reason.contains("[lzop-encoding]"){"password_encoding"}else{"damaged"}}else{"partial_recovery"}.into();
                 report.recoverability=if prefix.complete {"not_needed"}else{"lzop_prefix"}.into();
                 report.evidence.push(format!("已解码并校验 {} 个文件、{} 个目录；{}",report.total_files,report.total_directories,prefix.stop_reason));
-                if !prefix.complete{report.issues.push(DiagnosticIssue{code:"lzop_prefix".into(),severity:"warning".into(),title:if prefix.entries.is_empty(){"没有可确认完好的条目".into()}else{format!("可选择部分取回 {} 个完整条目",prefix.entries.len())},detail:format!("{}。仅检查从首卷起的连续前缀，后续清单未知；原件保持不变。",prefix.stop_reason)});}
+                if !prefix.complete{report.issues.push(DiagnosticIssue{code:"lzop_prefix".into(),severity:"warning".into(),title:if prefix.entries.is_empty(){"没有可确认完好的条目".into()}else{format!("可提取 {} 项完整内容",prefix.entries.len())},detail:format!("{}。仅检查从首卷起的连续前缀，后续清单未知；原件保持不变。",prefix.stop_reason)});}
                 report.lzop_prefix=Some(prefix);
             }
             Err(e)=>{check_cancelled(&cancelled)?;record_failure(&mut report,&e,false,false,source);}
@@ -583,7 +583,7 @@ pub async fn diagnose_archive_at(
                     report.recoverability = "local_entries".to_string();
                     report.can_repair = report.total_files > 0 && (!local.encrypted || password.is_some());
                     report.issues.push(DiagnosticIssue { code: "directory_lost".to_string(), severity: "warning".to_string(),
-                        title: if report.total_files > 0 { "目录信息已丢失，可尝试救回完整文件" } else { "目录信息已丢失，尚未找到可取回的完整文件" }.to_string(),
+                        title: if report.total_files > 0 { "目录信息已丢失，可尝试救回完整文件" } else { "目录信息已丢失，尚未找到可提取的完整文件" }.to_string(),
                         detail: format!("已找到 {} 个具有明确边界的文件条目，原包总条目数无法确认。只恢复完整读取并通过校验的文件，原包保留。", report.total_files) });
                     if local.encrypted {
                         if let Some(password) = password {
@@ -662,7 +662,7 @@ pub async fn diagnose_archive_at(
                 if history.interrupted_tail.is_some() {
                     report.status="interrupted_tail".into();
                     report.recoverability="complete_snapshots".into();
-                    report.issues.push(DiagnosticIssue{code:"interrupted_tail".into(),severity:"warning".into(),title:"尾部更新中断，可选择完整旧快照".into(),detail:"中断事务目录未完成，不推断其文件范围。请在浏览器明确选择完整旧快照取回；未把旧版本作为最新备份完整成功。".into()});
+                    report.issues.push(DiagnosticIssue{code:"interrupted_tail".into(),severity:"warning".into(),title:"尾部更新中断，可选择完整旧快照".into(),detail:"最近一次备份中断，无法确定哪些文件有变化。请在文件浏览器中选择上一次完整备份。".into()});
                     return Ok(report);
                 }
                 match super::zpaq_engine::blocks::diagnose(source,password,snapshot.as_ref(),zpaq_stamp.as_deref(),cancelled.clone()).await {
@@ -670,7 +670,7 @@ pub async fn diagnose_archive_at(
                         report.integrity_tested=blocks.unchecked()==0;
                         report.status=if blocks.affected()>0 {"zpaq_affected"}else if blocks.unchecked()>0 {"structure_only"}else{"healthy"}.into();
                         report.evidence.push(format!("ZPAQ snapshot {} ({}); referenced blocks checked once; revision {}",blocks.snapshot.version,blocks.snapshot.date,blocks.revision));
-                        if blocks.affected()>0 {report.issues.push(DiagnosticIssue{code:"zpaq_affected".into(),severity:"warning".into(),title:format!("{} 个文件受到失败数据块影响",blocks.affected()),detail:"共享数据块未通过解码或内容校验，关联文件暂不能判为可用；不表示每个关联文件都已证实损坏。可在文件明细选择检查通过的文件另存取回。".into()});}
+                        if blocks.affected()>0 {report.issues.push(DiagnosticIssue{code:"zpaq_affected".into(),severity:"warning".into(),title:format!("{} 个文件受到失败数据块影响",blocks.affected()),detail:"共享数据块未通过解码或内容校验，关联文件暂不能判为可用；不表示每个关联文件都已证实损坏。可在文件明细中提取校验通过的文件。".into()});}
                         if blocks.unchecked()>0 {report.issues.push(DiagnosticIssue{code:"zpaq_unchecked".into(),severity:"warning".into(),title:format!("{} 个文件仍未检查",blocks.unchecked()),detail:"关联块超过本次解码范围或可用内存；未检查内容不会计入检查通过。".into()});}
                         report.zpaq_blocks=Some(blocks);
                     }

@@ -210,8 +210,8 @@ function rowStatus(task: Task) {
 }
 
 const getStageText = (task: Task) => {
-  if (task.zpaqRetrieval && task.status === 'completed') return '已完成部分取回'
-  if (task.comparisonSelection && task.status === 'completed') return '已完成取回'
+  if (task.zpaqRetrieval && task.status === 'completed') return '已恢复部分文件'
+  if (task.comparisonSelection && task.status === 'completed') return '提取完成'
   if (task.status === 'paused') return getStatusText(task.status)
   switch (task.stage) {
     case 'password-attempt': return '验证解压密码'
@@ -219,11 +219,11 @@ const getStageText = (task: Task) => {
     case 'Extracting': return '正在解压'
     case 'Verifying': return '验证输出'
     case 'Splitting': return '正在分卷'
-    case 'Finalizing': return '提交结果'
-    case 'Probing': return '重新探测'
+    case 'Finalizing': return '正在保存结果'
+    case 'Probing': return '重新检查文件'
     case 'Encoding': return '视频编码'
     case 'Validating': return '完整验证'
-    case 'Publishing': return '原子发布'
+    case 'Publishing': return '正在保存文件'
     case 'still-encoding': return '仍在编码'
     default: return getStatusText(task.status)
   }
@@ -506,9 +506,9 @@ async (tasks, _, onCleanup) => {
                     </div>
 
                     <div v-if="task.type === 'decompression'" class="space-y-3.5">
-                      <div v-if="task.comparisonSelection" data-testid="decompression-comparison-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">资料对比取回 · 所选 {{ task.comparisonSelection.paths.length }} 项</strong><p class="text-muted mt-1">精确范围与来源版本保留，原件保留；来源变化时请返回重新读取。</p><div v-if="task.status==='pending'" class="grid grid-cols-1 gap-2 mt-3"><label>文件夹结构<select v-model="task.comparisonSelection.keepStructure" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option :value="true">保留相对路径</option><option :value="false">放在同一层</option></select></label><label>同名文件<select v-model="task.comparisonSelection.conflictPolicy" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在项</option></select></label></div><div v-if="task.status==='pending'&&task.comparisonSelection.source.encrypted" class="mt-3"><ComparisonPasswordField :password="task.password" :encoding="task.comparisonSelection.zipPasswordEncoding" :test-id="'comparison-task-password-'+task.id" @update:password="task.password=$event;task.draftPasswordRequired=false" @update:encoding="task.comparisonSelection.zipPasswordEncoding=$event;task.zipPasswordEncoding=$event"/></div><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选范围</summary><p v-for="path in task.comparisonSelection.paths" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/compare" class="inline-block mt-2 text-primary underline">返回资料对比处理来源或重新选择</a></div>
-                      <div v-if="task.zpaqRetrieval" data-testid="decompression-zpaq-retrieval" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs"><strong class="text-primary">快照 {{task.zpaqRetrieval.snapshot.version}} · 部分取回 {{task.zpaqRetrieval.paths.length}} 个文件</strong><p class="mt-1 text-muted">保留相对路径与原包，每次另存独立结果；受影响及未检查文件不包含在内。</p><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选文件</summary><ul class="max-h-36 overflow-auto mt-2 space-y-1"><li v-for="path in task.zpaqRetrieval.paths" :key="path" class="break-all">{{path}}</li></ul></details></div>
-                      <div v-if="task.readerSelection" data-testid="decompression-reader-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">阅读取回 · 所选 {{ task.readerSelection.paths.length }} 张图片</strong><p class="text-muted mt-1">精确路径与来源版本保留；来源变化请返回浏览中心重新选择。</p><div v-if="task.status==='pending'" class="grid grid-cols-1 gap-2 mt-3"><label>文件夹结构<select v-model="task.readerSelection.keepStructure" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option :value="true">保留包内路径</option><option :value="false">放在同一层</option></select></label><label>同名文件<select v-model="task.readerSelection.conflictPolicy" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在项</option></select></label></div><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选路径{{ task.readerSelection.paths.length>40?'（前 40 张）':'' }}</summary><p v-for="path in task.readerSelection.paths.slice(0,40)" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/browser" class="inline-block mt-2 text-primary underline" @click="appStore.openArchiveInBrowser(task.sourceFiles[0])">返回浏览中心处理来源或重新选择</a></div>
+                      <div v-if="task.comparisonSelection" data-testid="decompression-comparison-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">提取对比结果 · 所选 {{ task.comparisonSelection.paths.length }} 项</strong><p class="text-muted mt-1">精确范围与来源版本保留，原件保留；来源变化时请返回重新读取。</p><div v-if="task.status==='pending'" class="grid grid-cols-1 gap-2 mt-3"><label>文件夹结构<select v-model="task.comparisonSelection.keepStructure" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option :value="true">保留相对路径</option><option :value="false">放在同一层</option></select></label><label>同名文件<select v-model="task.comparisonSelection.conflictPolicy" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在项</option></select></label></div><div v-if="task.status==='pending'&&task.comparisonSelection.source.encrypted" class="mt-3"><ComparisonPasswordField :password="task.password" :encoding="task.comparisonSelection.zipPasswordEncoding" :test-id="'comparison-task-password-'+task.id" @update:password="task.password=$event;task.draftPasswordRequired=false" @update:encoding="task.comparisonSelection.zipPasswordEncoding=$event;task.zipPasswordEncoding=$event"/></div><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选范围</summary><p v-for="path in task.comparisonSelection.paths" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/compare" class="inline-block mt-2 text-primary underline">返回资料对比处理来源或重新选择</a></div>
+                      <div v-if="task.zpaqRetrieval" data-testid="decompression-zpaq-retrieval" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs"><strong class="text-primary">快照 {{task.zpaqRetrieval.snapshot.version}} · 部分提取 {{task.zpaqRetrieval.paths.length}} 个文件</strong><p class="mt-1 text-muted">保留相对路径与原包，每次另存独立结果；受影响及未检查文件不包含在内。</p><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选文件</summary><ul class="max-h-36 overflow-auto mt-2 space-y-1"><li v-for="path in task.zpaqRetrieval.paths" :key="path" class="break-all">{{path}}</li></ul></details></div>
+                      <div v-if="task.readerSelection" data-testid="decompression-reader-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">提取图片 · 所选 {{ task.readerSelection.paths.length }} 张图片</strong><p class="text-muted mt-1">精确路径与来源版本保留；来源变化请返回浏览中心重新选择。</p><div v-if="task.status==='pending'" class="grid grid-cols-1 gap-2 mt-3"><label>文件夹结构<select v-model="task.readerSelection.keepStructure" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option :value="true">保留包内路径</option><option :value="false">放在同一层</option></select></label><label>同名文件<select v-model="task.readerSelection.conflictPolicy" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在项</option></select></label></div><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选路径{{ task.readerSelection.paths.length>40?'（前 40 张）':'' }}</summary><p v-for="path in task.readerSelection.paths.slice(0,40)" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/browser" class="inline-block mt-2 text-primary underline" @click="appStore.openArchiveInBrowser(task.sourceFiles[0])">返回浏览中心处理来源或重新选择</a></div>
                       <div v-if="task.librarySourceId" data-testid="decompression-library-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">资料库所选 {{ task.selectedEntries?.length }} 个文件</strong><p class="text-muted mt-1">{{ task.libraryKeepStructure === false ? '平铺文件' : '保留包内目录' }} · {{ task.libraryConflictPolicy === 'skip' ? '同名跳过' : '同名自动改名' }}</p><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选范围</summary><p v-for="path in task.selectedEntries" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/library" class="inline-block mt-2 text-primary underline">返回资料库处理来源或重新选择</a></div>
                       <DraftRecoveryNotice v-if="!task.comparisonSelection && task.status === 'pending'" :sources="task.sourceFiles.map(path => ({ path, issue: task.sourceIssue }))" :needs-password="task.draftPasswordRequired"
                         @replace="(index, path) => { task.sourceFiles[index] = path; task.name = path.split(/[\\/]/).pop() || path; task.sourceIssue = undefined; task.format = undefined }"
@@ -622,14 +622,14 @@ async (tasks, _, onCleanup) => {
                     >
                       <template #progress><SmoothProgressValue data-testid="decompression-detail-progress" :value="task.progress" :immediate="['completed', 'failed', 'cancelled'].includes(task.status)" /></template>
                       <dl v-if="task.type === 'decompression' && (task.outputBytes !== undefined || task.totalBytes)" class="execution-metrics">
-                        <div class="execution-metric"><dt>已产出</dt><dd class="text-primary" :title="(task.outputBytes || 0) + ' B'">{{ task.outputBytesEstimated ? '约 ' : '' }}{{ formatFileSize(task.outputBytes || 0) }}</dd></div>
-                        <div class="execution-metric"><dt>预计总量</dt><dd :title="(task.totalBytes || 0) + ' B'">{{ task.totalBytes ? formatFileSize(task.totalBytes) : '计算中' }}</dd></div>
+                        <div v-if="task.status !== 'completed' || task.outputBytes !== undefined" class="execution-metric"><dt>已解压</dt><dd class="text-primary" :title="(task.outputBytes || 0) + ' B'">{{ task.outputBytesEstimated ? '约 ' : '' }}{{ formatFileSize(task.outputBytes || 0) }}</dd></div>
+                        <div v-if="task.status !== 'completed' || task.outputBytes === undefined" class="execution-metric"><dt>预计大小</dt><dd :title="(task.totalBytes || 0) + ' B'">{{ task.totalBytes ? formatFileSize(task.totalBytes) : '计算中' }}</dd></div>
                       </dl>
                       <template #extra>
                         <PasswordAttemptStatus v-if="task.currentPassword" :task="task" />
                       </template>
                     </TaskExecutionOverview>
-                    <h4 class="task-log-heading text-muted text-xs font-black uppercase tracking-[0.2em] mb-3 flex items-center justify-between opacity-90">
+                    <h4 class="task-log-heading text-xs font-bold mb-3 flex items-center justify-between">
                       <span class="flex items-center gap-2">
                         <i class="pi pi-align-left text-xs"></i>
                         {{ appStore.t('decompress.config.logs_title') }}
@@ -637,7 +637,7 @@ async (tasks, _, onCleanup) => {
                     </h4>
                     <div tabindex="-1" data-task-log role="region" aria-label="解压执行日志" data-testid="decompression-log-viewport" class="log-viewport flex-1 min-w-0 overflow-y-auto overflow-x-hidden pr-2 space-y-1.5 custom-scrollbar">
                       <div v-for="(log, idx) in task.logs" :key="idx" class="task-log-entry flex min-w-0 gap-3 items-start group/log border-l-2 border-subtle/20 pl-3 py-0.5">
-                        <span class="task-log-time text-dim font-mono text-xs mt-0.5 opacity-80 shrink-0">{{ new Date(log.timestamp).toLocaleTimeString([], {hour12: false}) }}</span>
+                        <span class="task-log-time text-muted font-mono text-xs mt-0.5 shrink-0">{{ new Date(log.timestamp).toLocaleTimeString([], {hour12: false}) }}</span>
                         <div class="task-log-message min-w-0 flex-1 truncate whitespace-nowrap text-sm leading-relaxed font-mono" :class="getSeverityClass(log.severity)" :title="archiveInspectionMessageForDisplay(log.message)">
                           {{ archiveInspectionMessageForDisplay(log.message) }}
                         </div>
@@ -822,7 +822,7 @@ async (tasks, _, onCleanup) => {
   z-index: 1;
   margin: .875rem 0 .625rem;
   padding: .375rem 0;
-  color: var(--dynamic-accent);
+  color: var(--text-base);
   background: var(--bg-card);
 }
 

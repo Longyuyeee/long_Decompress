@@ -115,7 +115,7 @@ impl HistorySelection {
                 && self.stop_reason.len() <= 32768
                 && self.revision.len() == 64
                 && self.revision.bytes().all(|b| b.is_ascii_hexdigit()),
-            "无效的 LZOP 部分取回记录"
+            "无效的 LZOP 部分提取记录"
         );
         Ok(())
     }
@@ -173,7 +173,7 @@ pub(crate) fn is_tar(path: &Path) -> bool {
         })
 }
 pub(super) fn source(path: &Path) -> Result<Source> {
-    anyhow::ensure!(is_candidate(path), "本入口只支持 LZOP / TAR.LZO 部分取回");
+    anyhow::ensure!(is_candidate(path), "本入口只支持 LZOP / TAR.LZO 部分提取");
     let mut ignored = 0;
     let mut boundary = None;
     let paths = if let Some(group) = SplitArchiveDetector::detect_split_archive(path)? {
@@ -405,7 +405,7 @@ pub(crate) fn recover(
     mut progress: impl FnMut(&str, u64, u64),
 ) -> Result<Outcome> {
     check(cancelled)?;
-    anyhow::ensure!(parent.is_dir(), "请选择部分取回结果的保存目录");
+    anyhow::ensure!(parent.is_dir(), "请选择部分提取结果的保存目录");
     let src = source(path)?;
     let report = scan_source(&src, encoding, cancelled, &mut |b, t| {
         progress("checking", b, t)
@@ -414,7 +414,7 @@ pub(crate) fn recover(
         report.revision == revision,
         "来源或检查结果已变化，请重新检查并选择文件"
     );
-    anyhow::ensure!(!report.complete, "现有内容完整，请沿正常解压流程取回");
+    anyhow::ensure!(!report.complete, "压缩包完整，请直接解压");
     let ids: std::collections::HashSet<_> = selected.iter().copied().collect();
     anyhow::ensure!(
         !ids.is_empty()
@@ -449,7 +449,7 @@ pub(crate) fn recover(
                 relative
                     .components()
                     .all(|c| matches!(c, std::path::Component::Normal(_))),
-                "成员路径无法取回"
+                "成员路径无效，无法提取"
             );
             let output = stage.0.join(relative);
             if let Some(p) = output.parent() {
@@ -469,7 +469,7 @@ pub(crate) fn recover(
                     break;
                 }
                 count += n as u64;
-                anyhow::ensure!(count <= entry.bytes, "成员在取回期间已变化");
+                anyhow::ensure!(count <= entry.bytes, "成员在提取时发生变化");
                 file.write_all(&buf[..n])?;
                 h.update(&buf[..n]);
                 done += n as u64;
@@ -477,7 +477,7 @@ pub(crate) fn recover(
             }
             anyhow::ensure!(
                 count == entry.bytes && format!("{:x}", h.finalize()) == entry.sha256,
-                "成员在取回期间已变化，请重新检查"
+                "成员在提取时发生变化，请重新检查"
             );
             file.flush()?;
         }
@@ -485,7 +485,7 @@ pub(crate) fn recover(
     check(cancelled)?;
     anyhow::ensure!(
         source(path)?.stamp == src.stamp,
-        "来源在取回期间已变化，请重新检查"
+        "来源在提取时发生变化，请重新检查"
     );
     let label = path
         .file_name()

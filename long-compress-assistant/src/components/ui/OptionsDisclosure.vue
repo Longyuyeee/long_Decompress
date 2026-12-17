@@ -5,13 +5,14 @@ const props = defineProps<{ label: string; icon: string; above?: boolean; count?
 const root = ref<HTMLDetailsElement>()
 const trigger = ref<HTMLElement>()
 const panel = ref<HTMLElement>()
+let observer: ResizeObserver | undefined
 function placePanel() {
   if (!root.value?.open || !panel.value) return
   const anchor = root.value.getBoundingClientRect()
   const boundary = root.value.closest('.output-toolbar, .history-filters')?.getBoundingClientRect()
   const left = Math.max(6, (boundary?.left ?? 0) + 6)
   const right = Math.min(window.innerWidth - 6, (boundary?.right ?? window.innerWidth) - 6)
-  panel.value.style.maxWidth = Math.max(0, right - left) + 'px'
+  panel.value.style.maxWidth = 'min(22rem, ' + Math.max(0, right - left) + 'px)'
   const width = panel.value.offsetWidth
   const start = Math.max(left, Math.min(anchor.right - width, right - width))
   const below = window.innerHeight - anchor.bottom - 12
@@ -36,11 +37,20 @@ function outside(event: PointerEvent) {
 function onToggle() {
   if (root.value?.open) {
     placePanel()
+    if (typeof ResizeObserver !== 'undefined' && panel.value) {
+      observer?.disconnect()
+      observer = new ResizeObserver(placePanel)
+      observer.observe(root.value)
+      observer.observe(panel.value)
+      if (root.value.parentElement) observer.observe(root.value.parentElement)
+    }
     document.addEventListener('pointerdown', outside, true)
     window.addEventListener('resize', placePanel)
   } else detach()
 }
 function detach() {
+  observer?.disconnect()
+  observer = undefined
   document.removeEventListener('pointerdown', outside, true)
   window.removeEventListener('resize', placePanel)
 }
@@ -67,7 +77,7 @@ onBeforeUnmount(detach)
 summary { display: flex; align-items: center; gap: .35rem; min-height: 32px; padding: .28rem .52rem; border: 1px solid var(--border-subtle); border-radius: .55rem; background: var(--bg-input); color: var(--text-content); font-size: .72rem; font-weight: 700; cursor: pointer; list-style: none; white-space: nowrap; }
 summary::-webkit-details-marker { display: none; }
 summary:focus-visible { outline: 2px solid var(--dynamic-accent); outline-offset: 2px; }
-details[open] summary { color: var(--dynamic-accent); border-color: var(--dynamic-accent); }
+details[open] summary { color: var(--work-ink-accent, var(--dynamic-accent)); border-color: var(--dynamic-accent); }
 .options-caret { font-size: .62rem; transition: transform .16s; }
 details[open] .options-caret, .above:not([open]) .options-caret { transform: rotate(180deg); }
 .options-count { background: var(--bg-card); padding: 0 .25em; border-radius: .3em; font-variant-numeric: tabular-nums; }

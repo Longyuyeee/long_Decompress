@@ -42,14 +42,14 @@ impl ModificationTime {
     pub(crate) fn apply(&self, file: &std::fs::File) -> Result<(), &'static str> {
         #[cfg(windows)]
         if self.seconds < -11_644_473_600 {
-            return Err("原修改时间早于 Windows 支持范围，文件内容已取回");
+            return Err("原修改时间早于 Windows 支持范围，文件已保存");
         }
         let target = filetime::FileTime::from_unix_time(self.seconds, self.nanoseconds);
         filetime::set_file_handle_times(file, None, Some(target))
-            .map_err(|_| "保存位置无法写入原修改时间，文件内容已取回")?;
-        let actual = file.metadata().map_err(|_| "无法确认保存后的修改时间，文件内容已取回")?;
+            .map_err(|_| "保存位置无法写入原修改时间，文件已保存")?;
+        let actual = file.metadata().map_err(|_| "无法确认保存后的修改时间，文件已保存")?;
         if filetime::FileTime::from_last_modification_time(&actual) != target {
-            return Err("保存位置的时间精度或范围有限，原修改时间未完整保留，文件内容已取回");
+            return Err("保存位置的时间精度或范围有限，原修改时间未完整保留，文件已保存");
         }
         Ok(())
     }
@@ -64,12 +64,12 @@ impl ModificationTime {
         }
         #[cfg(not(windows))]
         options.read(true);
-        let file = options.open(path).map_err(|_| "保存位置无法打开目录以保留修改时间，已取回内容仍保留")?;
+        let file = options.open(path).map_err(|_| "保存位置无法打开目录以保留修改时间，文件已保存")?;
         self.apply(&file).map_err(|message| match message {
-            "原修改时间早于 Windows 支持范围，文件内容已取回" => "目录原修改时间早于 Windows 支持范围，已取回内容仍保留",
-            "保存位置无法写入原修改时间，文件内容已取回" => "保存位置无法写入目录原修改时间，已取回内容仍保留",
-            "无法确认保存后的修改时间，文件内容已取回" => "无法确认保存后的目录修改时间，已取回内容仍保留",
-            _ => "保存位置的时间精度或范围有限，目录原修改时间未完整保留，已取回内容仍保留",
+            "原修改时间早于 Windows 支持范围，文件已保存" => "目录原修改时间早于 Windows 支持范围，文件已保存",
+            "保存位置无法写入原修改时间，文件已保存" => "保存位置无法写入目录原修改时间，文件已保存",
+            "无法确认保存后的修改时间，文件已保存" => "无法确认保存后的目录修改时间，文件已保存",
+            _ => "保存位置的时间精度或范围有限，目录原修改时间未完整保留，文件已保存",
         })
     }
 }

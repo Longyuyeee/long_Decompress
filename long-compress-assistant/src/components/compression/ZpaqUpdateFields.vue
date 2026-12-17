@@ -40,7 +40,7 @@ async function choose(directory = false) {
           <button type="button" class="shrink-0 p-1 text-muted hover:text-red-500" :aria-label="'移除更新来源 ' + name(path)" @click="emit('update', { updateSources: settings.updateSources!.filter(p => p !== path) })"><i class="pi pi-times"></i></button>
         </li>
       </ol>
-      <p class="text-xs leading-relaxed text-muted">所选文件夹保留名称及内部层级；原备份分卷和本次临时产物会排除。请核对位置，同名路径才会更新。</p>
+      <p class="text-xs leading-relaxed text-muted">所选文件夹保留名称及内部层级；原备份分卷和本次临时文件会排除。请核对位置，同名路径才会更新。</p>
     </div>
     <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
       <label class="min-w-0 space-y-1.5 text-xs">归档内位置<input :value="settings.archivePrefix || ''" data-testid="zpaq-update-prefix" class="conversion-input w-full" placeholder="留空表示备份根目录，例如 资料/项目" @input="emit('update', { archivePrefix: ($event.target as HTMLInputElement).value })" /><span class="block text-muted">例如选择“说明.txt”并填写“资料”，将更新“资料/说明.txt”。</span></label>

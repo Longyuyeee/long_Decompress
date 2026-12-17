@@ -37,7 +37,8 @@ describe('PasswordEntryModal', () => {
 
     expect(wrapper.text()).toContain('创建新密码')
     expect(wrapper.text()).toContain('密码名称')
-    expect(wrapper.text()).toContain('密码正文')
+    expect(wrapper.get('label[for="password-entry-password"]').text()).toBe('密码 *')
+    expect(wrapper.get('[data-testid="password-entry-save"]').text()).toBe('保存')
     expect(wrapper.find('input[type="text"]').element.value).toBe('')
     expect(wrapper.find('[aria-label="显示密码"]').exists()).toBe(true)
   })

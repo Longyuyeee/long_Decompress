@@ -97,7 +97,7 @@ pub struct Progress {
 }
 fn check(flag: &Arc<AtomicBool>) -> Result<()> {
     super::task_control::wait_if_paused(flag);
-    ensure!(!flag.load(Ordering::SeqCst), "资料对比或取回已停止");
+    ensure!(!flag.load(Ordering::SeqCst), "资料对比或提取已停止");
     Ok(())
 }
 fn relative(value: &str) -> Result<PathBuf> {
@@ -484,7 +484,7 @@ pub fn validate_password(
     Ok(())
 }
 fn output_path(value: &Path) -> Result<PathBuf> {
-    ensure!(value.is_absolute(), "请选择完整取回位置");
+    ensure!(value.is_absolute(), "请选择保存文件夹");
     publication::ensure_no_link_ancestors(value)?;
     let mut missing = Vec::new();
     let mut parent = value;
@@ -497,7 +497,7 @@ fn output_path(value: &Path) -> Result<PathBuf> {
         ensure!(part != "." && part != "..", "输出目录无效");
         result.push(part);
     }
-    ensure!(!result.exists() || result.is_dir(), "取回位置不是文件夹");
+    ensure!(!result.exists() || result.is_dir(), "请选择文件夹作为保存位置");
     Ok(result)
 }
 pub fn validate_output(sources: &[SourceRef], output: &Path) -> Result<PathBuf> {
@@ -516,7 +516,7 @@ pub fn validate_output(sources: &[SourceRef], output: &Path) -> Result<PathBuf> 
                         .to_string();
                     a != b && !a.starts_with(&(b.clone() + "/")) && !b.starts_with(&(a + "/"))
                 },
-                "取回位置不能与任意一侧的来源文件夹互相包含，请选择独立目录"
+                "保存位置不能与对比的文件夹相同，也不能互为上下级，请另选文件夹"
             );
         }
     }
@@ -529,7 +529,7 @@ pub fn validate(request: &Selection, output: &Path, flag: Arc<AtomicBool>) -> Re
     ensure!(
         source.source.kind == request.source.kind
             && source.source.revision == request.source.revision,
-        "来源已变化，请返回资料对比重新读取并勾选；不会改为整包取回"
+        "来源已变化，请返回资料对比重新读取并勾选"
     );
     for path in &request.paths {
         ensure!(
@@ -537,7 +537,7 @@ pub fn validate(request: &Selection, output: &Path, flag: Arc<AtomicBool>) -> Re
                 .entries
                 .iter()
                 .any(|e| &e.path == path && e.selectable),
-            "所选位置不在当前可取回范围：{path}；非空文件夹请勾选其子文件"
+            "无法直接提取 {path}。如需提取文件夹，请勾选其中的文件"
         );
     }
     Ok(source)
@@ -669,7 +669,7 @@ pub fn retrieve_with_password(
         }
         ensure!(
             bytes == entry.size,
-            "取回期间文件大小有变化，请重新读取来源"
+            "提取时文件大小有变化，请重新读取来源"
         );
         out.flush()?;
         out.sync_all()?;

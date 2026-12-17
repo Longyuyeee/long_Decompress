@@ -63,6 +63,7 @@ export interface DecompressOptions {
   createSubdirectory?: boolean
   fileFilter?: string | null
   selectedEntries?: string[]
+  paneRoots?: string[]
   conflictPolicy?: 'ask' | 'overwrite' | 'skip' | 'rename'
 }
 
@@ -416,6 +417,7 @@ export const useTauriCommands = () => {
           preserve_mark_of_web: appStore.settings.preserveMarkOfWeb,
           file_filter: options.fileFilter || null,
           selected_entries: options.selectedEntries || [],
+          ...(options.paneRoots?.length ? { pane_roots: options.paneRoots } : {}),
           conflict_policy: options.conflictPolicy || 'rename',
           enable_bruteforce: appStore.settings.enableBruteForce,
           bruteforce_wordlists: appStore.settings.bruteForceWordlists

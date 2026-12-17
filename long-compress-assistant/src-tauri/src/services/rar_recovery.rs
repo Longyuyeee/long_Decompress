@@ -663,10 +663,10 @@ pub async fn repair(
         !group.data.is_empty(),
         "没有找到同组 RAR 数据卷，请先补齐仍保留的分卷"
     );
-    let tool = CompressionService::find_rar_encoder().context("修复需要本机安装 WinRAR/Rar.exe")?;
     let stem = family(group.data[0].file_name().unwrap().to_str().unwrap_or("")).context("无效的 RAR 名称")?;
     let missing = recovery_missing(&group);
     ensure!(missing.is_empty() || missing.len() <= group.recovery.len(), "恢复卷不足：缺少 {} 个数据卷，仅有 {} 个校验通过的恢复卷。原件保持不变。", missing.len(), group.recovery.len());
+    let tool = CompressionService::find_rar_encoder().context("修复需要本机安装 WinRAR/Rar.exe")?;
     let final_dir = destination.join(format!("{stem}.repaired"));
     let display_dir = requested_destination.join(format!("{stem}.repaired"));
     ensure!(

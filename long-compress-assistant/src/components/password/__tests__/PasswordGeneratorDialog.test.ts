@@ -37,7 +37,7 @@ describe('PasswordGeneratorDialog', () => {
     const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement
     expect(dialog).toBeTruthy()
     const panel = dialog.querySelector('[tabindex="-1"]') as HTMLElement
-    expect(panel.classList.contains('max-h-[min(78vh,42rem)]')).toBe(true)
+    expect(panel.classList.contains('app-dialog')).toBe(true)
     expect(panel.classList.contains('overflow-hidden')).toBe(true)
     expect(dialog.querySelector('.custom-scrollbar')).toBeTruthy()
     expect(dialog.querySelectorAll('.mode-grid button')).toHaveLength(3)

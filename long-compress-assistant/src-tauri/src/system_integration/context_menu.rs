@@ -1025,13 +1025,13 @@ mod tests {
                 "document container must not be exposed as an archive: {document}"
             );
         }
-        for withdrawn in [".arj", ".chm", ".udf", ".ppkg"] {
+        for withdrawn in [".chm", ".ppkg"] {
             assert!(
                 !ARCHIVE_EXTENSIONS.contains(&withdrawn),
                 "unvalidated format must not be exposed: {withdrawn}"
             );
         }
-        for validated in [".qcow2", ".vmdk", ".apfs", ".hfsx", ".cramfs", ".ihex"] {
+        for validated in [".arj", ".udf", ".qcow2", ".vmdk", ".apfs", ".hfsx", ".cramfs", ".ihex"] {
             assert!(
                 ARCHIVE_EXTENSIONS.contains(&validated),
                 "validated format is missing from Explorer integration: {validated}"
@@ -1338,6 +1338,17 @@ mod tests {
             assert!(SHELL_EXTENSION_SOURCE.contains(flag), "native menu is missing {flag}");
         }
         for extension in ARCHIVE_EXTENSIONS {
+            // Numbered volumes are recognized by pattern, including later members.
+            let pattern = match *extension {
+                ".001" => Some("ext.len() >= 3 && ext.bytes().all(|b| b.is_ascii_digit())"),
+                ".r00" => Some("ext.strip_prefix('r')"),
+                ".z01" => Some("ext.strip_prefix('z')"),
+                _ => None,
+            };
+            if let Some(pattern) = pattern {
+                assert!(SHELL_EXTENSION_SOURCE.contains(pattern), "missing volume pattern for {extension}");
+                continue;
+            }
             let extension_without_dot = extension.trim_start_matches('.');
             assert!(
                 SHELL_EXTENSION_SOURCE.contains(&format!(r#""{}""#, extension_without_dot)),

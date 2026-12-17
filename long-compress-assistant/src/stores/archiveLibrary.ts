@@ -147,7 +147,7 @@ export const useArchiveLibraryStore = defineStore('archiveLibrary', () => {
     try {
       const value = await invoke<LibrarySource>('library_relocate', { sourceId: id, path })
       sources.value = sources.value.map(row => row.id === id ? value : row); delete credentials.value[id]; await search()
-      notice.value = '已重新定位，保留上次索引；请刷新确认当前来源后再查看或取回'; return true
+      notice.value = '已重新定位，保留上次索引；请刷新确认当前来源后再查看或提取'; return true
     } catch (reason) { error.value = explain(reason); return false }
   }
   return { organization, tag, favoritesOnly, tags, workspace, labels, organize, saveSearch, deleteSearch, applySearch, sources, hits, query, sourceId, category, page, total, error, searchError, notice, loading, searching, indexing, scanning, activeSource, completed, planned, stopRequested, scanResult, ready, pending, initialize, reload, search, add, remove, index, scan, stop, check, credentials, paused, checking, skipped, pause, resume, setCredentials, audit, relocate }

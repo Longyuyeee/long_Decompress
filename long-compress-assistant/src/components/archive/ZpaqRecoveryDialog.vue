@@ -20,7 +20,7 @@ watch(version,async()=>{
 },{immediate:true})
 async function chooseOutput(){
  const queued=import.meta.env.VITE_DESKTOP_E2E==='1'?window.__LONG_DECOMPRESS_DESKTOP_E2E__?.takeDesktopDialogSelection():undefined
- const value=queued===undefined?await open({directory:true,title:'选择完整快照的取回位置'}):queued
+ const value=queued===undefined?await open({directory:true,title:'选择完整快照的保存位置'}):queued
  if(typeof value==='string')output.value=value
 }
 function queue(){
@@ -28,18 +28,18 @@ function queue(){
  busy.value=true
  const selected={version:snapshot.value.version,date:snapshot.value.date}
  const name=props.path.replace(/\\/g,'/').split('/').pop()
- tasks.addTask({id:crypto.randomUUID(),name:`${name} · 取回快照 ${selected.version}（不含中断更新）`,type:'decompression',workloadKind:'archive',sourceFiles:[props.path],format:'ZPAQ',outputPath:output.value.trim(),configurationMode:'individual',extractToSubfolder:true,recycleSourceAfterExtract:false,password:props.password||undefined,zpaqSnapshot:selected,
+ tasks.addTask({id:crypto.randomUUID(),name:`${name} · 恢复快照 ${selected.version}（不含中断更新）`,type:'decompression',workloadKind:'archive',sourceFiles:[props.path],format:'ZPAQ',outputPath:output.value.trim(),configurationMode:'individual',extractToSubfolder:true,recycleSourceAfterExtract:false,password:props.password||undefined,zpaqSnapshot:selected,
   executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:output.value.trim(),extractToSubfolder:true,zpaqSnapshot:selected}})
  created.value=true;busy.value=false
 }
 </script>
 <template>
- <Modal :visible="true" title="取回完整快照" icon="pi pi-history" size="md" :close-on-backdrop="!busy" @close="emit('close')">
+ <Modal :visible="true" title="恢复完整快照" icon="pi pi-history" size="md" :close-on-backdrop="!busy" @close="emit('close')">
   <div class="recovery-fields" data-testid="zpaq-recovery-dialog">
-   <div class="recovery-notice"><i class="pi pi-exclamation-triangle"/><span>尾部更新未完成<HelpHint label="中断范围">只取回所选完整快照。中断事务的新增、修改和删除不包含在结果中，具体条目范围无法确定；原件保留，取回时仍会校验文件内容。</HelpHint></span></div>
-   <label>取回版本<select v-model="version" :disabled="busy||created" data-testid="zpaq-recovery-version"><option v-for="item in [...history.snapshots].reverse()" :key="item.version" :value="item.version">第 {{item.version}} 次更新 · {{snapshotDate(item.date)}}</option></select></label>
+   <div class="recovery-notice"><i class="pi pi-exclamation-triangle"/><span>尾部更新未完成<HelpHint label="中断范围">只提取所选完整快照。中断事务的新增、修改和删除不包含在结果中，具体条目范围无法确定；原件保留，提取时仍会校验文件内容。</HelpHint></span></div>
+   <label>提取版本<select v-model="version" :disabled="busy||created" data-testid="zpaq-recovery-version"><option v-for="item in [...history.snapshots].reverse()" :key="item.version" :value="item.version">第 {{item.version}} 次更新 · {{snapshotDate(item.date)}}</option></select></label>
    <div class="recovery-scope"><span>范围</span><strong>{{directory?`${directory.totalFiles} 个文件 · ${directory.totalDirectories} 个文件夹`:'正在读取…'}}</strong><small>所选快照全部内容 · 独立子目录</small></div>
-   <label>取回位置<div class="recovery-output"><input v-model="output" :disabled="busy||created" placeholder="选择输出目录" data-testid="zpaq-recovery-output"/><button :disabled="busy||created" aria-label="选择取回位置" @click="chooseOutput"><i class="pi pi-folder-open"/></button></div></label>
+   <label>保存位置<div class="recovery-output"><input v-model="output" :disabled="busy||created" placeholder="选择输出目录" data-testid="zpaq-recovery-output"/><button :disabled="busy||created" aria-label="选择保存位置" @click="chooseOutput"><i class="pi pi-folder-open"/></button></div></label>
    <p v-if="error" role="alert" class="text-red-400 break-words" data-testid="zpaq-recovery-error">{{error}}</p>
   </div>
   <template #footer><button class="recovery-button" :disabled="busy" @click="emit('close')">关闭</button><RouterLink v-if="created" class="recovery-button primary" to="/decompress" data-testid="zpaq-recovery-go-queue" @click="emit('close')">前往解压中心</RouterLink><button v-else class="recovery-button primary" :disabled="busy||!directory||!output.trim()" data-testid="zpaq-recovery-confirm" @click="queue">加入待处理队列</button></template>

@@ -4,7 +4,7 @@ export const failureCategories = {
   'rollback-incomplete': '回滚不完整（需人工核对）',
   'output-conflict': '输出目标冲突（未覆盖）',
   'publication-failed': '输出提交失败',
-  'verification-failed': '压缩产物校验未通过',
+  'verification-failed': '压缩包校验失败',
   'source-changed': '源文件已变化',
   'source-missing': '源文件不存在',
   'source-unavailable': '源文件无法检查',
@@ -44,7 +44,7 @@ export function taskErrorToastForDisplay(message: string): string {
 const stageLabels: Record<string, string> = {
   inspection: '归档检测', unknown: '阶段未知', 'Pre-checking': '预检', Extracting: '解压',
   Verifying: '校验', Splitting: '分卷', Finalizing: '完成处理', 'password-attempt': '密码验证',
-  Probing: '媒体探测', Encoding: '编码', Transforming: '转换', Validating: '输出校验',
+  Probing: '读取媒体信息', Encoding: '编码', Transforming: '转换', Validating: '输出校验',
   Compressing: '压缩', Publishing: '发布输出', 'still-encoding': '编码',
 }
 

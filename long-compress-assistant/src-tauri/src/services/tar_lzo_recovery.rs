@@ -134,7 +134,7 @@ fn parse<F: FnMut(u64, u64)>(
         anyhow::ensure!(header.cksum()? == sum, "TAR 文件头校验失败");
         let kind = header.entry_type();
         report.hard_links_seen |= kind.is_hard_link();
-        anyhow::ensure!(kind.is_pax_global_extensions() || kind.is_pax_local_extensions() || kind.is_gnu_longname() || kind.is_gnu_longlink() || kind.is_file() || kind.is_dir() || kind.is_gnu_sparse() || kind.is_hard_link(), "[archive-inspection:unsupported] TAR.LZO 部分取回暂不支持此 TAR 条目类型（{}），已停止在此处", kind.as_byte());
+        anyhow::ensure!(kind.is_pax_global_extensions() || kind.is_pax_local_extensions() || kind.is_gnu_longname() || kind.is_gnu_longlink() || kind.is_file() || kind.is_dir() || kind.is_gnu_sparse() || kind.is_hard_link(), "[archive-inspection:unsupported] TAR.LZO 部分提取暂不支持此 TAR 条目类型（{}），已停止在此处", kind.as_byte());
         let size = header.entry_size()?;
         anyhow::ensure!(size <= MAX_EXTRACTED_BYTES, "TAR 条目大小超过本次支持范围");
         if kind.is_pax_global_extensions() || kind.is_pax_local_extensions() || kind.is_gnu_longname() || kind.is_gnu_longlink() {
@@ -168,12 +168,12 @@ fn parse<F: FnMut(u64, u64)>(
             }
             continue;
         }
-        anyhow::ensure!(kind.is_file() || kind.is_dir() || kind.is_gnu_sparse() || kind.is_hard_link(),"[archive-inspection:unsupported] TAR.LZO 部分取回暂不支持此 TAR 条目类型（{}），已停止在此处",kind.as_byte());
+        anyhow::ensure!(kind.is_file() || kind.is_dir() || kind.is_gnu_sparse() || kind.is_hard_link(),"[archive-inspection:unsupported] TAR.LZO 部分提取暂不支持此 TAR 条目类型（{}），已停止在此处",kind.as_byte());
         // GNU sparse records have a different layout even when their path looks ordinary.
         if let Some(gnu) = header.as_gnu().filter(|_| !kind.is_gnu_sparse()) {
             anyhow::ensure!(
                 gnu.isextended[0] == 0 && gnu.sparse.iter().all(|s| s.is_empty()),
-                "[archive-inspection:unsupported] TAR 稀疏条目暂不支持部分取回"
+                "[archive-inspection:unsupported] TAR 稀疏条目暂不支持部分提取"
             );
         }
         let local = pending.take().unwrap_or_default();
@@ -219,7 +219,7 @@ fn parse<F: FnMut(u64, u64)>(
         report.stopped_member = Some(name.clone());
         let key=archive_key(&decoded)?;
         let link=if kind.is_hard_link(){
-            anyhow::ensure!(header.entry_size()?==0&&size==0,"[archive-inspection:unsupported] TAR 硬链接带有正文或冲突大小，暂不取回");
+            anyhow::ensure!(header.entry_size()?==0&&size==0,"[archive-inspection:unsupported] TAR 硬链接带有正文或冲突大小，暂不提取");
             let target=if let Some(value)=long_link.take().or_else(||local.iter().find(|(k,_)|k=="linkpath").map(|(_,v)|v.clone())){value}else{
                 super::names::decode(&header.link_name_bytes().context("[archive-inspection:unsupported] TAR 硬链接缺少可确认目标")?,0,encoding)?.context("[lzop-encoding] TAR 链接目标不是 UTF-8，请选择名称编码后重新检查")?
             };
@@ -383,7 +383,7 @@ fn scan_source_with_links(
 }
 fn destination(stage:&Path,name:&str)->Result<PathBuf>{
     let relative=Path::new(name);
-    anyhow::ensure!(relative.components().all(|c|matches!(c,std::path::Component::Normal(_))),"TAR 条目路径无法取回");
+    anyhow::ensure!(relative.components().all(|c|matches!(c,std::path::Component::Normal(_))),"TAR 条目路径无效，无法提取");
     Ok(stage.join(relative))
 }
 /// Present only the stored extents of our newly written, verified logical file.
@@ -410,9 +410,9 @@ fn copy_entry(input:&mut impl Read,stage:&Path,entry:&mut Entry,cancelled:&Atomi
         while remaining>0{check(cancelled)?;let n=remaining.min(buf.len()as u64)as usize;input.read_exact(&mut buf[..n])?;output.write_all(&buf[..n])?;hash.update(&buf[..n]);remaining-=n as u64;*done+=n as u64;progress(*done)?;}
         format!("{:x}",hash.finalize())
     };
-    anyhow::ensure!(digest==entry.sha256,"TAR 文件在取回期间已变化，请重新检查");
+    anyhow::ensure!(digest==entry.sha256,"TAR 文件在提取时发生变化，请重新检查");
     output.flush()?;check(cancelled)?;
-    entry.time_warning=match &entry.modified_time{Some(time)=>time.apply(&output).err().map(str::to_owned),None=>Some("原修改时间缺失，或其范围、精度暂不支持；文件内容已取回".into())};
+    entry.time_warning=match &entry.modified_time{Some(time)=>time.apply(&output).err().map(str::to_owned),None=>Some("原修改时间缺失，或其范围、精度暂不支持；文件已保存".into())};
     Ok(target)
 }
 pub(super) fn copy_selected(src:&Source,stage:&Path,entries:&mut[Entry],cancelled:&AtomicBool,progress:&mut impl FnMut(u64))->Result<()> {
@@ -447,7 +447,7 @@ pub(super) fn copy_selected_controlled(
             let mut stored=StoredCopy{file:File::open(path)?,ranges:entry.sparse.as_ref().map(|layout|layout.ranges.clone()),next:0,left:0};
             copy_entry(&mut stored,stage,entry,cancelled,&mut done,progress)?;
         }else{
-            anyhow::ensure!(entry.offset>=reader.position,"TAR 取回位置无效");
+            anyhow::ensure!(entry.offset>=reader.position,"TAR 提取位置无效");
             while reader.position<entry.offset{let n=(entry.offset-reader.position).min(buf.len()as u64)as usize;reader.read_exact(&mut buf[..n])?;}
             let path=copy_entry(&mut reader,stage,entry,cancelled,&mut done,progress)?;
             previous=Some((entry.offset,source_id,path));
@@ -464,7 +464,7 @@ pub(super) fn copy_selected_controlled(
         let entry = &mut entries[index];
         entry.time_warning = match &entry.modified_time {
             Some(time) => time.apply_directory(&stage.join(&entry.name)).err().map(str::to_owned),
-            None => Some("目录原修改时间缺失，或其范围、精度暂不支持；已取回内容仍保留".into()),
+            None => Some("目录原修改时间缺失，或其范围、精度暂不支持；文件已保存".into()),
         };
         // These updates carry the same completed byte count. Batch them for
         // large directory sets, while cancellation remains checked per item.

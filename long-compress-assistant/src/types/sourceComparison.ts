@@ -11,7 +11,7 @@ export function compareEntries(left:ComparisonEntry[],right:ComparisonEntry[]):C
  const a=new Map(left.map(e=>[e.path,e])),b=new Map(right.map(e=>[e.path,e]))
  return [...new Set([...a.keys(),...b.keys()])].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true})).map(path=>{
   const l=a.get(path),r=b.get(path)
-  const [kind,reason]:[ComparisonKind,string]=!l?['right_only','仅右侧存在，可从右侧取回']:!r?['left_only','仅左侧存在，可从左侧取回']:l.directory!==r.directory?['type','一侧为文件，另一侧为文件夹；请分别选择可取回条目']:l.directory?['directory','两侧均有目录；内容差异请查看其子项']:l.size!==r.size?['size','文件大小不同']:l.modified&&r.modified&&l.modified!==r.modified?['time','记录时间不同；内容仍未核对']:['candidate',l.modified&&r.modified?'大小与记录时间相同；尚未核对实际内容':'大小相同，缺少可比时间；尚未核对实际内容']
+  const [kind,reason]:[ComparisonKind,string]=!l?['right_only','仅右侧存在，可从右侧提取']:!r?['left_only','仅左侧存在，可从左侧提取']:l.directory!==r.directory?['type','一侧为文件，另一侧为文件夹；请分别选择可提取条目']:l.directory?['directory','两侧均有目录；内容差异请查看其子项']:l.size!==r.size?['size','文件大小不同']:l.modified&&r.modified&&l.modified!==r.modified?['time','记录时间不同；内容仍未核对']:['candidate',l.modified&&r.modified?'大小与记录时间相同；尚未核对实际内容':'大小相同，缺少可比时间；尚未核对实际内容']
   return {path,kind,reason,left:l,right:r}
  })
 }

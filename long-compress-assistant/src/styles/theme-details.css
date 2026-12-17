@@ -151,6 +151,11 @@ html .main-container .app-main::before {
   mask-image: linear-gradient(90deg, transparent, black 31%, black 69%, transparent);
   pointer-events: none;
 }
+html .main-container .app-main[data-header-art="hidden"]::before { display: none; }
+html .main-container .app-main[data-header-art="custom"]::before {
+  background: var(--user-art) center var(--art-y, 50%) / cover no-repeat;
+  opacity: .72;
+}
 html[class*="mode-"] :is(.app-sidebar, .window-titlebar) { background: var(--signature-sidebar); }
 html[class*="mode-"] .app-main { background-image: var(--signature-backdrop); }
 html .main-layout .app-sidebar .nav-entry { border-radius: var(--rail-radius, 12px); }
@@ -305,7 +310,7 @@ html .main-container .app-main:has(.vault-header, .compression-view)::before {
   width: min(42%, calc(var(--work-header) * 6.78));
 }
 @media (max-width: 1100px), (max-height: 700px) {
-  html .main-container .app-main::before { opacity: .65; width: min(48%, calc(var(--work-header) * 6.78)); }
+  html .main-container .app-main[data-header-art]::before { opacity: .65; width: min(48%, calc(var(--work-header) * 6.78)); }
 }
 @media (max-width: 980px) {
   html .main-container .app-sidebar .nav-entry .nav-indicator {
@@ -316,7 +321,7 @@ html .main-container .app-main:has(.vault-header, .compression-view)::before {
   html .main-container .app-sidebar .nav-indicator::after { display: none; }
 }
 @media (max-width: 860px) {
-  html .main-container .app-main::before { opacity: .23; }
+  html .main-container .app-main[data-header-art]::before { opacity: .23; }
 }
 html.high-contrast .main-container .app-main::before { display: none; }
 html.high-contrast .main-container :is(.app-sidebar, .window-titlebar) { background: var(--bg-card); }
@@ -363,3 +368,46 @@ html.high-contrast .main-layout .app-sidebar .nav-entry[aria-current] { backgrou
 @keyframes leaf-open { from { rotate: -32deg; opacity: 0; scale: .6; } }
 @keyframes orbit-in { from { rotate: -78deg; scale: .6; opacity: 0; } }
 @keyframes facet-turn { from { rotate: 0deg; scale: .6; opacity: 0; } }
+
+/* Keep bright fills for controls. Labels and log entries need darker ink on
+   paper, ice and other light surfaces, including custom accent colours. */
+html[data-color-scheme="light"]:not(.high-contrast) {
+  --work-ink-accent: color-mix(in srgb, var(--dynamic-accent) 32%, var(--text-base));
+  --work-success: #166044;
+  --work-danger: #a32e37;
+  --work-warning: #82440d;
+}
+html.mode-sepia[data-color-scheme="light"] {
+  --work-success: #26593e;
+  --work-danger: #953426;
+  --work-warning: #82440d;
+}
+html[data-color-scheme="light"]:not(.high-contrast) :is(
+  .text-green-300,.text-green-400,.text-green-500,.text-green-600,
+  .text-emerald-300,.text-emerald-400,.text-emerald-500,.text-emerald-600,
+  .text-teal-400,.text-teal-500
+) { color: var(--work-success); }
+html[data-color-scheme="light"]:not(.high-contrast) :is(
+  .text-red-300,.text-red-400,.text-red-500,.text-red-600,.text-rose-400,.text-rose-500
+) { color: var(--work-danger); }
+html[data-color-scheme="light"]:not(.high-contrast) :is(
+  .text-yellow-300,.text-yellow-400,.text-yellow-500,.text-yellow-600,
+  .text-amber-300,.text-amber-400,.text-amber-500,.text-amber-600,
+  .text-orange-400,.text-orange-500
+) { color: var(--work-warning); }
+html[data-color-scheme="light"]:not(.high-contrast,.protanopia,.deuteranopia,.tritanopia)
+  :is(.text-primary,.text-sky-400,.text-blue-400,.text-cyan-400):not(.bg-primary) {
+  color: var(--work-ink-accent);
+}
+html[data-color-scheme="light"] [data-task-log] :is(.text-muted,.text-dim) {
+  color: var(--text-secondary, var(--text-base));
+}
+
+html[data-color-scheme="light"]:not(.high-contrast) :is(input,textarea)::placeholder {
+  color: color-mix(in srgb, var(--text-muted) 50%, var(--text-base));
+  opacity: 1;
+}
+
+html[data-color-scheme="light"]:not(.high-contrast) .task-row-container:hover .task-title > :first-child {
+  color: var(--work-ink-accent);
+}

@@ -7,6 +7,8 @@ import { invoke } from '@tauri-apps/api/tauri'
 import type { ZipPasswordEncoding } from '@/types/zipPassword'
 import { isArchiveOpenBehavior, type ArchiveOpenBehavior } from '@/utils/archiveOpening'
 
+import { loadHeaderArt, storeHeaderArt, type HeaderMode } from '@/utils/headerArt'
+
 export interface PendingContextAction { action: string; files: string[]; outputPath?: string; extractToSubfolder?: boolean; openResultFolder?: boolean }
 
 export interface ArchiveReadOptions { librarySourceId?: string; focusEntryPath?: string; entryAction?: 'locate' | 'preview' | 'extract' | 'read'; resumeReading?: boolean; zpaqSnapshot?: import('@/types/zpaqSnapshot').ZpaqSnapshot; password?: string; zipPasswordEncoding?: ZipPasswordEncoding }
@@ -69,6 +71,8 @@ export interface AppSettings {
   conflictPolicy: 'ask' | 'overwrite' | 'skip' | 'rename'
   autoDeleteSource: boolean
   preserveMarkOfWeb: boolean
+  headerMode?: HeaderMode
+  headerPosition?: number
   uiScale: number
   accessibility?: {
     fontSize: 'normal' | 'large' | 'x-large'
@@ -231,7 +235,27 @@ export const useAppStore = defineStore('app', () => {
     saveSettingsToStorage()
   }
 
+  function setError(msg: string | null) {
+    error.value = msg
+    if (errorTimer) clearTimeout(errorTimer)
+    if (msg) errorTimer = setTimeout(() => { error.value = null }, 5000)
+  }
+
+  const headerImage = ref(loadHeaderArt())
+  function replaceHeaderArt(image: string) {
+    try {
+      storeHeaderArt(image)
+    } catch {
+      setError('无法保存顶部插图，请换一张较小的图片')
+      return
+    }
+    headerImage.value = image
+    updateSettings({ headerMode: image ? 'custom' : 'theme', headerPosition: 50 })
+  }
+
   const resetSettings = () => {
+    headerImage.value = ''
+    try { storeHeaderArt('') } catch { /* The theme remains the default. */ }
     // Resetting application preferences must not silently change a Windows
     // persistence choice. Only the dedicated auto-start switch may do that.
     const autoStart = settings.value.autoStart
@@ -367,17 +391,14 @@ export const useAppStore = defineStore('app', () => {
   })
 
   return {
+    headerImage, replaceHeaderArt,
     theme, language, accentColor, error, successMessage, errorMessage, decompressTasks, settings, settingsLoaded, pendingArchiveOpenFiles,
     enqueueArchiveOpen: (files: string[]) => { pendingArchiveOpenFiles.value = uniqueContextPaths([...pendingArchiveOpenFiles.value, ...files]) },
     pendingContextActions, pendingArchiveBrowserPath, pendingArchiveDiagnosis, pendingChecksumSources, pendingExplorerChecksums,
     recentFiles, addRecentFile,
     compressionPresets, saveCompressionPreset, deleteCompressionPreset,
     currentTheme, activeTasks, completedTasks, totalProgress, t,
-    setError: (msg: string | null) => {
-      error.value = msg
-      if (errorTimer) clearTimeout(errorTimer)
-      if (msg) errorTimer = setTimeout(() => { error.value = null }, 5000)
-    },
+    setError,
     setSuccess: (msg: string | null) => {
       successMessage.value = msg
       if (successTimer) clearTimeout(successTimer)

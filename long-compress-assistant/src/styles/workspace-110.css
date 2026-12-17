@@ -168,7 +168,7 @@
 }
 .app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) button > i { display:none; }
 .app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) button:is(.active,.selected,:hover) {
-  color: var(--dynamic-accent);
+  color: var(--work-ink-accent, var(--dynamic-accent));
   font-weight: 600;
 }
 .app-main :is(.tools-tabs, .settings-tabs, .special-compression-mode-switch, .task-scope-bar) button::after {
@@ -271,7 +271,7 @@
   border-color: color-mix(in srgb, var(--dynamic-accent) 45%, var(--border-subtle));
 }
 .app-main .image-list-summary button:not(:last-child) {
-  color: var(--dynamic-accent);
+  color: var(--work-ink-accent, var(--dynamic-accent));
   background: var(--work-selected);
   border-radius: .55rem;
   padding: .3rem .65rem;
@@ -292,7 +292,7 @@
   background-color: var(--work-selected);
   box-shadow: inset 3px 0 var(--dynamic-accent);
 }
-.app-main .file-pane .pane-tabs button[aria-pressed="true"] { color: var(--dynamic-accent); }
+.app-main .file-pane .pane-tabs button[aria-pressed="true"] { color: var(--work-ink-accent, var(--dynamic-accent)); }
 .app-main .password-vault :is(td, th) { padding-block: clamp(7px, 1.4vh, 14px); }
 .app-main .password-vault th { font-weight: 600; letter-spacing: normal; }
 .app-main .password-vault tbody tr { transition: background-color 140ms; }
@@ -358,18 +358,16 @@
 .app-main .password-vault .vault-key {
   display: grid; place-items: center;
   flex-shrink: 0; width: 30px; height: 30px;
-  background: var(--work-selected); color: var(--dynamic-accent); border-radius: 9px;
+  background: var(--work-selected); color: var(--work-ink-accent, var(--dynamic-accent)); border-radius: 9px;
 }
 .app-main .vault-edit-cell { position: relative; }
-.vault-edit-cell .vault-row-hint { position: absolute; right: 45%; top: 50%; translate: 0 -50%; color: var(--text-muted); pointer-events: none; }
-tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
 .app-main .vault-footer {
   flex: none; display: flex; align-items: center; justify-content: space-between;
   padding: 0 var(--work-padding); min-height: 48px; color: var(--text-muted);
   background: var(--bg-input); font-size: .8125rem; border-top: 1px solid var(--border-subtle);
 }
 .app-main .vault-footer .vault-stats-action {
-  color: var(--dynamic-accent); border: 0; font-size: inherit; padding: 6px 0;
+  color: var(--work-ink-accent, var(--dynamic-accent)); border: 0; font-size: inherit; padding: 6px 0;
 }
 @media (min-width:981px) {
   .app-main .password-vault .vault-col-name { width: 29%; }
@@ -381,7 +379,7 @@ tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
   .app-main .password-vault tbody tr { height: 60px; }
   .app-main .password-vault tbody code { background: transparent; color: var(--text-secondary); padding-left: 0; }
   .app-main .password-vault tbody td:nth-child(3) span { font-style: normal; }
-  .app-main .password-vault tbody td:nth-child(4) button { color: var(--dynamic-accent); background: transparent; }
+  .app-main .password-vault tbody td:nth-child(4) button { color: var(--work-ink-accent, var(--dynamic-accent)); background: transparent; }
 }
 
 /* Settings, history and tools each have a single continuous surface. */
@@ -424,7 +422,7 @@ tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
   color: var(--text-secondary); background: var(--bg-input); border: 1px solid var(--border-subtle);
 }
 .history-feed .history-repeat-action { border-color: transparent; }
-.history-feed .history-record-actions .result-button:hover { color: var(--dynamic-accent); border-color: currentColor; }
+.history-feed .history-record-actions .result-button:hover { color: var(--work-ink-accent, var(--dynamic-accent)); border-color: currentColor; }
 .history-feed .history-status-badge { background: transparent; border: 0; padding-inline: 0; font-weight: 600; }
 .history-feed .history-control { height: var(--work-button); border-radius: 10px; font-weight: 500; }
 @media (min-width: 981px) {
@@ -548,7 +546,7 @@ tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
 .app-main .workspace-panel > :is(.tools-tabs,.settings-tabs,.special-compression-mode-switch) > button:is(.active,:hover),
 .app-main .queue-switches > .task-scope-bar > button:is(.selected,:hover),
 .app-main :is(.queue-switches,.compression-task-region) .task-scope-bar > button:is(.selected,:hover) {
-  color: var(--dynamic-accent);
+  color: var(--work-ink-accent, var(--dynamic-accent));
   font-weight: 600;
   box-shadow: none;
   background: transparent;
@@ -568,7 +566,7 @@ tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
   white-space: nowrap;
 }
 .app-main .compression-options .options-panel > button:has(.pi-stop-circle) { color: var(--work-danger, #db4859); }
-.app-main .compression-options .options-panel > button:hover { color: var(--dynamic-accent); background: var(--work-hover); }
+.app-main .compression-options .options-panel > button:hover { color: var(--work-ink-accent, var(--dynamic-accent)); background: var(--work-hover); }
 .app-main .task-row .task-status-cell[data-password="true"]:is([data-status="failed"],[data-status="pending"]) .task-status-primary > * { color: var(--work-warning, var(--dynamic-accent)); }
 .app-main .compression-job-row .compression-status-cell[data-status="completed"] > div:first-child > *,
 .app-main .task-row .task-status-cell[data-status="completed"] .task-status-primary > * { color: var(--work-success-color); }
@@ -641,7 +639,7 @@ tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
   background: transparent;
   border: 0;
 }
-.app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut:hover { color: var(--dynamic-accent); background: var(--work-hover); }
+.app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut:hover { color: var(--work-ink-accent, var(--dynamic-accent)); background: var(--work-hover); }
 .app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut .pi { display: inline-block; font-size: 13px; }
 .app-main :is(.task-action-cell, .compression-row-actions) .log-shortcut span {
   position: absolute;
@@ -680,7 +678,7 @@ tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
       width: 1px;
       height: 1px;
     }
-    .app-main .task-status-cell .stage-repeats-status { font-size: .875rem; color: var(--dynamic-accent); }
+    .app-main .task-status-cell .stage-repeats-status { font-size: .875rem; color: var(--work-ink-accent, var(--dynamic-accent)); }
     .app-main .task-status-cell:has(.stage-repeats-status) .task-status-primary .pi {
       width: 7px;
       height: 7px;
@@ -761,4 +759,41 @@ tr:is(:hover, :focus-within) .vault-row-hint { visibility: hidden; }
   }
   .app-main .image-list-shell .image-thumbnail { width: 36px; height: 31px; }
   .app-main .image-list-shell .image-list-summary { min-height: 42px; padding-block: 4px; }
+}
+
+/* Keep status, output and selection controls usable together on short displays. */
+@media (max-height: 650px) and (max-width: 980px) {
+  .app-main :is(.compression-view,.decompress-view) :is(.compression-table-header,.table-header) {
+    padding: 6px 12px; min-height: 36px; font-size: clamp(14px,.72rem,17px); line-height: 1.3;
+  }
+  .app-main :is(.compression-view,.decompress-view) :is(.compression-job-row,.task-row) {
+    padding: 8px 12px; min-height: 56px;
+  }
+  .app-main :is(.compression-job-row,.task-row) :is(.text-sm,.text-base,.task-title > :first-child) {
+    font-size: clamp(15px,.85rem,19px); line-height: 1.35;
+  }
+  .app-main :is(.compression-job-row,.task-row) :is(.text-xs,.task-status-primary span) {
+    font-size: clamp(13px,.75rem,16px); line-height: 1.4;
+  }
+  .app-main .compression-task-list > .batch-config-bar { margin-bottom: 6px; padding-block: 4px; }
+  .app-main .compression-task-list > .batch-config-bar + .compression-files { margin-top: 0; }
+  .app-main :is(.output-toolbar,.compression-add-files) .compact-drop {
+    height: 38px; min-height: 38px; min-width: 0; padding: 4px 9px;
+  }
+  .app-main :is(.output-toolbar,.compression-add-files) .compact-drop :is(span,i),
+  .app-main .output-toolbar .output-directory, .app-main .output-toolbar .output-directory i,
+  .app-main :is(.output-toolbar,[data-testid="compression-top-actions"]) .options-disclosure > summary,
+  .app-main :is(.output-toolbar,[data-testid="compression-top-actions"]) .options-disclosure > summary i {
+    font-size: clamp(14px,.75rem,16px); line-height: 1.35;
+  }
+  .app-main :is(.output-toolbar,[data-testid="compression-top-actions"]) .options-disclosure > summary,
+  .app-main .output-toolbar .output-directory { padding: 5px 8px; gap: 5px; height: 36px; }
+  .app-main .output-toolbar .global-config-controls {gap: 6px}
+  .app-main .output-toolbar .output-directory { min-width: min(7em,100%); max-width: min(11em,100%); }
+  .app-main .output-toolbar .compact-drop > div { gap: 5px; }
+  .app-main .decompress-view .batch-config-bar {padding: 6px 10px; margin-bottom: 6px;}
+  .app-main .decompress-view .batch-config-bar > div { gap: 6px; }
+  .app-main .decompress-view .batch-config-bar :is(button,span) { font-size:clamp(14px,.78rem,17px); }
+  .app-main .decompress-view .batch-config-bar button { min-height:36px; padding: 4px 9px; line-height: 1.5; gap: 5px; }
+  .app-main .decompress-view .output-toolbar {padding-block:6px; min-height:50px}
 }

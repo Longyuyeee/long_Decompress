@@ -33,7 +33,7 @@ export function transferInputs(catalog: ComparisonSource, selection: PackageSele
     let path = entry.path
     while (!roots.has(path) && path.includes('/')) path = path.slice(0, path.lastIndexOf('/'))
     if (!roots.has(path)) continue
-    if (!entry.directory && !entry.selectable) throw Error('所选内容中有无法直接加入的文件，请先取回到文件夹。')
+    if (!entry.directory && !entry.selectable) throw Error('所选内容中有无法直接加入的文件，请先解压到文件夹。')
     const target = prefix + clean(entry.path).slice(parent.length)
     inputs.push({
       sourcePath: catalog.source.path, sourceRevision: catalog.source.revision, size: entry.size,

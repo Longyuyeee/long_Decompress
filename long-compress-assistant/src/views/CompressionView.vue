@@ -124,7 +124,7 @@ const selectedSubjects = computed(() => [
   const settings = compressionStore.getEffectiveSettings(job.settings)
   return { name: job.name, path, format: settings.format, encrypted: !!settings.password || !!job.draftPasswordRequired, split: settings.splitArchive }
 }))
-function changeScope(value: TaskScope) { if (scope.value !== value) selectedRows.value = new Set(); scope.value = value }
+function changeScope(value: TaskScope) { scope.value = value }
 watch(selectableJobIds, (ids, previous) => { if (scope.value !== 'all' && ids.some(id => !previous.includes(id))) scope.value = 'pending' })
 
 const requestConfirmation = async (message: string, options: Parameters<typeof ask>[1]) => {
@@ -341,8 +341,9 @@ const runCompression = async (jobIds?: string[]) => {
   if (compressionStore.groups.length === 0 && compressionStore.selectedFiles.length === 0) return
   scope.value = 'all'
 
+  const requested = jobIds && new Set(jobIds)
   let jobs = [
-    ...compressionStore.groups.filter(group => !group.taskId).map(group => {
+    ...compressionStore.groups.filter(group => !group.taskId && (!requested || requested.has(group.id))).map(group => {
       const settings = compressionStore.getEffectiveSettings(group.settings)
       return {
         id: group.id,
@@ -360,7 +361,7 @@ const runCompression = async (jobIds?: string[]) => {
         )
       }
     }),
-    ...compressionStore.selectedFiles.filter(file => !file.taskId).map(file => {
+    ...compressionStore.selectedFiles.filter(file => !file.taskId && (!requested || requested.has(file.path))).map(file => {
       const settings = compressionStore.getEffectiveSettings(file.settings)
       return {
         id: file.path,
@@ -380,7 +381,6 @@ const runCompression = async (jobIds?: string[]) => {
     })
   ]
 
-  if (jobIds?.length) jobs = jobs.filter(job => jobIds.includes(job.id))
   if (jobs.length === 0) return
   const filenamePasswordError = '文件名加密仅支持 7Z/RAR，请先填写压缩密码。'
   if (jobs.some(job => job.settings.encryptFilenames && (!supportsFilenameEncryption(job.settings.format) || !job.settings.password))) {
@@ -661,7 +661,8 @@ const retryRarDetection = async () => {
 const consumePendingAutoStart = () => {
   if (!isCompressing.value && compressionStore.consumeAutoStart()) {
     const ids = compressionStore.takeAutoStartJobIds()
-    void handleCompress(ids)
+    // Legacy auto-start without explicit IDs runs the whole pending queue.
+    void handleCompress(ids.length ? ids : undefined)
   }
 }
 
@@ -678,13 +679,11 @@ const totalPayload = computed(() => {
   return compressionStore.selectedFiles.length + compressionStore.groups.reduce((acc, g) => acc + g.files.length, 0)
 })
 
-const pendingPayload = computed(() => {
-  const files = compressionStore.selectedFiles.filter(file => !file.taskId).length
-  const groupedFiles = compressionStore.groups
-    .filter(group => !group.taskId)
-    .reduce((total, group) => total + group.files.length, 0)
-  return files + groupedFiles
-})
+const reviewingResults = computed(() => !matchesTaskScope(scope.value, 'pending'))
+function startVisibleJobs() {
+  if (reviewingResults.value) return changeScope('pending')
+  return handleCompress(selectedRows.value.size ? [...selectedRows.value] : [...selectableJobIds.value])
+}
 
 const cancelCompressionTask = async (taskId: string) => {
   const task = taskStore.tasks.find(item => item.id === taskId)
@@ -749,14 +748,16 @@ const drawerTransition = useDrawerTransition()
         :active-count="activeCompressionTasks.length"
         :pausable-count="pausableCompressionTasks.length"
         :paused-count="pausedCompressionTasks.length"
-        :pending-count="pendingPayload"
+        :pending-count="selectableJobIds.length"
+        :selected-count="selectedRows.size"
+        :reviewing-results="reviewingResults"
         :busy="isCompressing"
         @clear-finished="clearFinishedCompressionTasks"
         @cancel-active="cancelAllCompressionTasks"
         @pause-active="pauseAllCompressionTasks"
         @resume-paused="resumeAllCompressionTasks"
         @open-settings="showGlobalSettingsModal = true"
-        @start="handleCompress()"
+        @start="startVisibleJobs"
       />
     </header>
 
@@ -776,7 +777,17 @@ const drawerTransition = useDrawerTransition()
         </div>
 
         <div class="compression-task-list flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-3 space-y-3">
-        <BatchConfigBar v-if="selectedRows.size" :count="selectedRows.size" :subjects="selectedSubjects" mode="compression" @apply="applySelectedConfiguration" @clear="selectedRows = new Set()" />
+        <BatchConfigBar v-if="selectedRows.size && !reviewingResults" :count="selectedRows.size" :subjects="selectedSubjects" mode="compression" @apply="applySelectedConfiguration" @clear="selectedRows = new Set()">
+          <template #selection-actions>
+            <div v-if="selectedFileCount" data-testid="compression-grouping-actions">
+              <button type="button" @click="handleCreateGroup"
+                class="flex items-center gap-2 rounded-lg border border-subtle bg-input px-3 py-2 text-xs font-bold text-content hover:border-primary">
+                <i class="pi pi-box text-xs" aria-hidden="true"></i>
+                <span>{{ appStore.t('compress.create_group') }}（{{ selectedFileCount }}）</span>
+              </button>
+            </div>
+          </template>
+        </BatchConfigBar>
         <BatchResultActions v-if="scope === 'completed'" :locations="completedLocations" />
         <div v-if="!visibleGroups.length && !visibleFiles.length" data-testid="task-scope-empty" class="rounded-xl border border-dashed border-subtle p-6 text-center text-sm text-muted"><p>当前分类没有任务。</p><button type="button" class="mt-3 text-primary" @click="changeScope('all')">返回全部任务</button></div>
 
@@ -966,19 +977,6 @@ const drawerTransition = useDrawerTransition()
 
         <!-- 2. 未分组文件列表 (待分配) -->
         <div v-if="visibleFiles.length > 0" class="compression-files">
-          <div data-testid="compression-grouping-actions" v-show="selectedFileCount || visibleGroups.length" class="flex items-center justify-between gap-3 px-4">
-            <h3 class="text-xs font-black text-muted uppercase tracking-[0.3em]">{{ appStore.t('compress.add_files') }}</h3>
-            <transition name="pop">
-              <button
-                v-if="selectedFileCount > 0"
-                @click="handleCreateGroup"
-                class="h-8 px-3 rounded-lg bg-primary text-white text-xs font-bold tracking-wider shadow-md shadow-primary/20 hover:brightness-110 active:scale-[0.98] transition-all flex items-center gap-2 shrink-0"
-              >
-                <i class="pi pi-box text-xs"></i>
-                <span>{{ appStore.t('compress.create_group') }}（{{ selectedFileCount }}）</span>
-              </button>
-            </transition>
-          </div>
           <div v-for="file in visibleFiles" :key="file.path"
                data-log-owner data-testid="compression-draft-row"
                :data-task-id="file.taskId || ''"
@@ -1594,4 +1592,15 @@ const drawerTransition = useDrawerTransition()
   .compression-config-panel :deep(.settings-core-grid) { grid-template-columns: minmax(0, 1fr); }
 }
 
+
+@media (max-height: 650px) {
+  .compression-view .compression-table-header,
+  .compression-view .compression-add-files { padding-block: 5px; }
+  .compression-view .compression-add-files > * { height: 36px; }
+  .compression-task-list .batch-config-bar { padding: 5px 8px; }
+  .compression-task-list :deep(.batch-config-bar > div) { gap: 6px; }
+  .compression-task-list :deep(.batch-config-bar > div > span),
+  .compression-task-list :deep(.batch-config-bar button) { font-size: clamp(13px, .72rem, 16px); }
+  .compression-task-list :deep(.batch-config-bar button) { min-height: 34px; padding: 4px 8px; gap: 5px; }
+}
 </style>

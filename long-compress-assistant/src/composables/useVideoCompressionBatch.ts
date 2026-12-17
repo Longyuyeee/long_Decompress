@@ -60,7 +60,7 @@ export const applyPublishedVideoToTask = (
   task.stage = undefined
   task.heartbeatSecondsSinceProgress = undefined
   task.heartbeatAt = undefined
-  appendTaskLog(task, '视频输出已完整验证并原子发布', 'success')
+  appendTaskLog(task, '视频文件已保存，校验通过', 'success')
   taskStore.updateTaskStatus(task.id, 'completed')
 }
 

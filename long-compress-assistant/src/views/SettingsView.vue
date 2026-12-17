@@ -10,6 +10,7 @@ import { useArchiveEngine } from '@/composables/useArchiveEngine'
 import { FORMAT_CAPABILITIES, EXTRACT_ONLY_FORMATS, type CompressionFormatCapability } from '@/utils/compressionFormat'
 import { APP_THEMES } from '@/utils/themes'
 import AccessibilitySettings from '@/components/settings/AccessibilitySettings.vue'
+import HeaderArtSettings from '@/components/settings/HeaderArtSettings.vue'
 import ArchiveOpeningSettings from '@/components/settings/ArchiveOpeningSettings.vue'
 import WorkspaceHeader from '@/components/ui/WorkspaceHeader.vue'
 import HelpHint from '@/components/ui/HelpHint.vue'
@@ -97,10 +98,16 @@ const selectTheme = (mode: typeof APP_THEMES[number]) => {
   appStore.saveSettingsToStorage()
 }
 
-const selectedAccentName = computed(() =>
-  Object.entries(themeColors).find(([, hex]) => hex === appStore.accentColor)?.[0] ||
-    (APP_THEMES.some(m => 'accent' in m && m.accent === appStore.accentColor) ? '主题色' : 'custom')
-)
+const accentNames: Record<string, string> = {
+  azure:'天蓝', indigo:'靛蓝', violet:'紫罗兰', fuchsia:'紫红', pink:'粉红', rose:'玫红',
+  orange:'橙色', amber:'琥珀', lime:'青柠', emerald:'翠绿', teal:'青绿', cyan:'湖蓝', slate:'蓝灰'
+}
+const accentLabel = (name: string) => appStore.language === 'en-US' ? name : accentNames[name] || name
+const selectedAccentName = computed(() => {
+  const match = Object.entries(themeColors).find(([, hex]) => hex === appStore.accentColor)
+  if (match) return accentLabel(match[0])
+  return APP_THEMES.some(m => 'accent' in m && m.accent === appStore.accentColor) ? '主题色' : '自定义'
+})
 
 const contextMenuBusy = ref(false)
 const contextMenuLocation = ref('')
@@ -277,6 +284,8 @@ const removeWordlist = (index: number) => {
                 </div>
               </div>
 
+              <HeaderArtSettings />
+
               <!-- 强调色选择 -->
               <div class="settings-option-row">
                 <div class="settings-accent-label">
@@ -291,7 +300,7 @@ const removeWordlist = (index: number) => {
                     :class="appStore.accentColor === hex ? 'scale-110 border-content shadow-lg ring-2 ring-primary/35 ring-offset-2 ring-offset-card' : 'border-transparent opacity-75 hover:opacity-100'"
                     :style="{ backgroundColor: hex }"
                     :aria-pressed="appStore.accentColor === hex"
-                    :title="name"
+                     :title="accentLabel(name)" :aria-label="accentLabel(name)"
                   ><i v-if="appStore.accentColor === hex" class="pi pi-check text-xs font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.8)]"></i></button>
                 </div>
               </div>

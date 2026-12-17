@@ -50,7 +50,7 @@ export const applyPublishedPdfToTask = (
   })
   task.progress = 100
   task.stage = undefined
-  appendTaskLog(task, 'PDF 输出已完整验证并原子发布', 'success')
+  appendTaskLog(task, 'PDF 文件已保存，校验通过', 'success')
   taskStore.updateTaskStatus(task.id, 'completed')
 }
 

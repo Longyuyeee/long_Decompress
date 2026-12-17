@@ -41,13 +41,13 @@ pub async fn save_search(pool:&SqlitePool,name:&str,filters:Search)->Result<Orga
 pub async fn delete_search(pool:&SqlitePool,id:&str)->Result<OrganizationState>{sqlx::query("DELETE FROM archive_library_searches WHERE id=?").bind(id).execute(pool).await?;state(pool).await}
 
 pub async fn selection(pool:&SqlitePool,id:&str,revision:&str,paths:&[String],source_path:Option<&str>)->Result<Source>{
-    ensure!(!paths.is_empty()&&paths.len()<=2000&&serde_json::to_string(paths)?.len()<=60000,"每次请选择 1～2000 个文件，路径过多时请分批取回");
+    ensure!(!paths.is_empty()&&paths.len()<=2000&&serde_json::to_string(paths)?.len()<=60000,"每次请选择 1～2000 个文件，路径过多时请分批提取");
     let item=library::check_source(pool,id,None).await?;
     ensure!(!revision.is_empty()&&revision==item.revision,"索引已更新，请重新搜索并选择这份资料中的文件，其他来源保留");
     if let Some(path)=source_path{ensure!(path.eq_ignore_ascii_case(&item.path),"来源位置已更新，请从资料库重新选择文件，其他来源保留");}
     let unique=paths.iter().collect::<std::collections::HashSet<_>>();
     let(count,):(i64,)=sqlx::query_as("SELECT COUNT(*) FROM archive_library_entries WHERE source_id=? AND path IN(SELECT value FROM json_each(?))").bind(id).bind(serde_json::to_string(paths)?).fetch_one(pool).await?;
-    ensure!(count as usize==unique.len(),"部分所选文件已不在当前索引，请重新搜索并选择；不会改为整包取回");
+    ensure!(count as usize==unique.len(),"部分所选文件已不在当前索引，请重新搜索并选择");
     Ok(item)
 }
 

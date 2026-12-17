@@ -57,12 +57,12 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
   catch(cause){if(sides.value[side].jobId===id)sides.value[side].error=String(cause)}finally{if(sides.value[side].jobId===id)sides.value[side].jobId=''}
  }
  function editPath(side:ComparisonSide){verdicts.value={};verifyNote.value='';sides.value[side].password='';sides.value[side].retained=undefined;sides.value[side].source=undefined;selected.value[side]=new Set();page.value=1;expanded.value=''}
- function toggle(side:ComparisonSide,path:string){if(busy.value||!!verifyJob.value||!ready.value||!sides.value[side].source?.entries.some(e=>e.path===path&&e.selectable))return;const next=new Set(selected.value[side]);if(next.has(path))next.delete(path);else{if(selectedCount.value>=2000){error.value='每批最多选择 2000 项，请先取回这一批';return}next.add(path)}selected.value[side]=next;notice.value=''}
+ function toggle(side:ComparisonSide,path:string){if(busy.value||!!verifyJob.value||!ready.value||!sides.value[side].source?.entries.some(e=>e.path===path&&e.selectable))return;const next=new Set(selected.value[side]);if(next.has(path))next.delete(path);else{if(selectedCount.value>=2000){error.value='每批最多选择 2000 项，请先提取这一批';return}next.add(path)}selected.value[side]=next;notice.value=''}
  function clear(){if(busy.value)return;selected.value={left:new Set(),right:new Set()};issues.value={}}
  function togglePage(side:ComparisonSide){const entries=visible.value.map(row=>row[side]).filter(entry=>entry?.selectable);const all=entries.length>0&&entries.every(entry=>selected.value[side].has(entry!.path));for(const entry of entries)if(all||!selected.value[side].has(entry!.path))toggle(side,entry!.path)}
  function request(side:ComparisonSide):ComparisonSelection|null{const source=sides.value[side].source;if(!source||!selected.value[side].size)return null;return copyComparisonSelection({source:{...source.source,encrypted:source.entries.some(entry=>selected.value[side].has(entry.path)&&entry.encrypted)},zipPasswordEncoding:sides.value[side].encoding,paths:[...selected.value[side]].sort(),keepStructure:options.value.keepStructure,conflictPolicy:options.value.conflictPolicy})}
  async function queue(){
-  if(busy.value||!!verifyJob.value||!ready.value||!selectedCount.value)return;if(!options.value.outputDirectory.trim()){error.value='请先选择取回位置';return}
+  if(busy.value||!!verifyJob.value||!ready.value||!selectedCount.value)return;if(!options.value.outputDirectory.trim()){error.value='请先选择保存位置';return}
   busy.value=true;error.value='';issues.value={};admitted.value=0;let amount=0
   try{
    await invoke('comparison_output',{sources:[sides.value.left.source!.source,sides.value.right.source!.source],output:options.value.outputDirectory})
@@ -75,7 +75,7 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
      admitted.value++;amount+=selection.paths.length;selected.value[side]=new Set()
     }catch(cause){issues.value[side]=String(cause).replace(/^Error:\s*/,'')}
    }
-   notice.value=`已将 ${amount} 项按 ${admitted.value} 份来源加入解压中心待处理队列`+(selectedCount.value?'；剩余项请处理来源后继续':'，核对后点击开始取回')
+   notice.value=`已将 ${amount} 项按 ${admitted.value} 份来源加入解压中心待处理队列`+(selectedCount.value?'；剩余项请处理来源后继续':'，请到解压中心开始解压')
   }catch(cause){error.value=String(cause)}finally{busy.value=false}
  }
  return {packageSource,unverifiedCount,changedCount,verdicts,verifyJob,verifyProgress,verifyNote,stopping,verify,verifySelected,verifyFiltered,stopVerification,sides,selected,query,filter,page,expanded,busy,error,notice,issues,admitted,options,ready,rows,counts,filtered,pages,visible,selectedCount,attach,detach,cancel,read,toggle,clear,togglePage,request,queue,editPath}

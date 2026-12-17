@@ -51,6 +51,9 @@ const profile = (passwordStrategy: PasswordStrategy = { type: 'none' }): Compres
   config: {
     format: 'zip',
     level: 7,
+    sevenZipDeltaDistance: 1,
+    sevenZipFilter: 'none',
+    sevenZipMethod: 'lzma2',
     password: null,
     splitArchive: true,
     splitSize: 128,

@@ -10,9 +10,26 @@ import { zipPasswordEncodingForSource } from '@/utils/zipPasswordSource';
 import { workflowKinds, type WorkflowPlan, type WorkflowRun, type WorkflowOutput, type WorkflowRunRequest, type WorkflowProof, type WorkflowProofPolicy, type WorkflowProofProgress, type WorkflowReuseIssue } from '@/types/workflow';
 import type { PublishedArchiveOutput } from '@/types/archiveOutput';
 export const useWorkflowStore = defineStore('workflows', () => {
+    const english = ref(false)
+    function setTemplateLanguage(en: boolean) {
+        if (english.value === en) return
+        english.value = en
+        if (!initialized && !dirty.value && !hasTemporaryPassword.value && !draft.value.updatedAt)
+            loadDraft(workflowTemplate('repack', en))
+    }
     const tasks = useTaskStore(), commands = useTauriCommands();
-    const plans = ref<WorkflowPlan[]>([]), runs = ref<WorkflowRun[]>([]), draft = ref<WorkflowPlan>(workflowTemplate('repack')), selectedRunId = ref('');
+    const plans = ref<WorkflowPlan[]>([]), runs = ref<WorkflowRun[]>([]), draft = ref<WorkflowPlan>(workflowTemplate('repack', english.value)), selectedRunId = ref('');
     const loading = ref(false), saving = ref(false), busy = ref(false), stopRequested = ref(false), error = ref(''), notice = ref(''), saveError = ref(''), currentTaskId = ref(''), collectorId = ref('');
+    // Never retain a second copy of a draft password in the comparison snapshot.
+    const snapshot = () => JSON.stringify(cleanWorkflowPlan(draft.value))
+    const baseline = ref(snapshot())
+    const dirty = computed(() => snapshot() !== baseline.value)
+    const hasTemporaryPassword = computed(() => draft.value.steps.some(step => !!step.settings.password))
+    function loadDraft(plan: WorkflowPlan) {
+        draft.value = workflowClone(plan)
+        baseline.value = snapshot()
+        error.value = ''
+    }
     const workspace=ref<'edit'|'runs'|'directory'>('edit');
     const phase=ref(''), proofProgress=ref<WorkflowProofProgress>(), resumeIssue=ref<WorkflowReuseIssue>();
     let initialized = false, initializing: Promise<void> | undefined;
@@ -45,8 +62,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
                 await saveRun(run);
             }
         ;
-        if (plans.value[0])
-            draft.value = workflowClone(plans.value[0]);
+        if (plans.value[0] && !dirty.value && !hasTemporaryPassword.value) loadDraft(plans.value[0]);
         if (runs.value[0])
             selectedRunId.value = runs.value[0].id;
         if(runs.value[0]&&runs.value[0].status!=='completed')workspace.value='runs';
@@ -60,17 +76,18 @@ export const useWorkflowStore = defineStore('workflows', () => {
         initializing = undefined;
     } })(); return initializing; }
     function newPlan(template: 'repack' | 'dated' | 'empty') { if (busy.value)
-        return; draft.value = workflowTemplate(template); error.value = ''; }
+        return; loadDraft(workflowTemplate(template, english.value)); }
     function choosePlan(id: string) { if (busy.value)
         return; const plan = plans.value.find(item => item.id === id); if (plan) {
-        draft.value = workflowClone(plan);
-        error.value = '';
+        loadDraft(plan);
     } }
     function copyPlan() { if (busy.value)
         return; const plan = workflowClone(draft.value); plan.id = crypto.randomUUID(); plan.name = plan.name.slice(0, 56) + ' 副本'; plan.steps.forEach(step => step.id = crypto.randomUUID()); draft.value = plan; notice.value = '已复制为新方案，可调整后保存'; }
     async function savePlan() { if (saving.value || busy.value)
         return false; saving.value = true; error.value = ''; try {
+        const submitted = snapshot()
         const saved = await invoke<WorkflowPlan>('workflow_save_plan', { plan: cleanWorkflowPlan(draft.value) });
+        if (draft.value.id === saved.id) baseline.value = submitted
         plans.value = [saved, ...plans.value.filter(item => item.id !== saved.id)];
         notice.value = '方案已保存；密码仅在当前会话使用';
         return true;
@@ -88,8 +105,8 @@ export const useWorkflowStore = defineStore('workflows', () => {
         await invoke('workflow_delete_plan', { id });
         plans.value = plans.value.filter(item => item.id !== id);
         if (draft.value.id === id)
-            draft.value = workflowClone(plans.value[0] || workflowTemplate('repack'));
-        notice.value = '方案已删除，运行记录与产物保留';
+            loadDraft(plans.value[0] || workflowTemplate('repack', english.value));
+        notice.value = '方案已删除，运行记录与输出文件保留';
     }
     catch (cause) {
         error.value = String(cause);
@@ -137,7 +154,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
         let from=0;resumeIssue.value=undefined;
         try {
             from=parent?workflowResumeFrom(parent,plan,request.paths,requested):0;
-            if(parent&&workflowInputCredential(parent,plan,from).required&&!request.sourcePassword)throw Error('请提供已有密码产物的读取密码');
+            if(parent&&workflowInputCredential(parent,plan,from).required&&!request.sourcePassword)throw Error('请输入密码，才能打开上一步生成的压缩包');
             validateWorkflow(plan, request.paths, request.outputDirectory, request.passwords, now,from);
         }
         catch (cause) {
@@ -165,7 +182,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
             const id = queuedId || crypto.randomUUID(), label = plan.name.replace(/[<>:"/\\|?*{}\x00-\x1f]/g, '_').slice(0, 40), directory = await invoke<string>('workflow_begin_directory', { parent: request.outputDirectory, name: `${label}-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}-${id.slice(0, 6)}` });
             run = { id, planId: plan.id, name: plan.name, status: 'running', startedAt: now.toISOString(), directory, inputs: [...request.paths], steps: plan.steps.map(step => ({ id: step.id, name: step.name, kind: step.kind, status: 'pending', inputs: [], outputs: [], taskIds: [], message: '' })) };
             run.plan=cleanWorkflowPlan({...plan,steps:plan.steps.map(step=>({...step,passwordRequired:step.passwordRequired||!!request.passwords[step.id]}))});run.outputDirectory=request.outputDirectory;run.sourceEncoding=request.sourceEncoding;
-            if(parent){run.parentRunId=parent.id;run.resumeFrom=from;for(let index=0;index<from;index++)run.steps[index]={...workflowClone(parent.steps[index]),name:plan.steps[index].name,reusedFrom:parent.id,message:'已核对内容，沿用原产物；本次未重新执行'};}
+            if(parent){run.parentRunId=parent.id;run.resumeFrom=from;for(let index=0;index<from;index++)run.steps[index]={...workflowClone(parent.steps[index]),name:plan.steps[index].name,reusedFrom:parent.id,message:'校验通过，使用上次的文件'};}
 
             runs.value.unshift(run);
             runs.value=runs.value.filter((record,index)=>index<100||record.id===selectedRunId.value);
@@ -300,12 +317,12 @@ export const useWorkflowStore = defineStore('workflows', () => {
                     }
                     if (stopRequested.value) {
                         step.status = 'stopped';
-                        step.message = '已停止，已完成产物保留';
+                        step.message = '已停止，已生成的文件保留';
                         break;
                     }
                     if (!step.outputs.length)
-                        throw Error('此步骤没有产物，后续步骤未开始');
-                    phase.value=`正在记录第 ${index+1} 步的产物`;
+                        throw Error('此步骤没有输出文件，后续步骤未开始');
+                    phase.value=`正在记录第 ${index+1} 步的输出文件`;
                     if(step.inputProof){
                       try{
                         const stable=await witness(step.inputs,step.inputProof.policy,true);
@@ -334,7 +351,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
                 }
             }
             run.status = stopRequested.value ? 'stopped' : 'completed';
-            notice.value = stopRequested.value ? '已停止工作流，已完成结果保留' : '工作流已完成，可以逐步查看产物';
+            notice.value = stopRequested.value ? '已停止工作流，已完成结果保留' : '工作流已完成，可以逐步查看文件';
         }
         catch (cause) {
             if (run) {
@@ -364,5 +381,5 @@ export const useWorkflowStore = defineStore('workflows', () => {
         }
         return run?.status === 'completed';
     }
-    return { plans, runs, draft, selectedRunId, selectedRun, currentTask, loading, saving, busy, stopRequested, error, notice, saveError, flush,workspace,openRun, phase,proofProgress,resumeIssue, initialize, newPlan, choosePlan, copyPlan, savePlan, deletePlan, start, startQueued, resume, stop };
+    return { setTemplateLanguage, plans, runs, draft, dirty, hasTemporaryPassword, selectedRunId, selectedRun, currentTask, loading, saving, busy, stopRequested, error, notice, saveError, flush,workspace,openRun, phase,proofProgress,resumeIssue, initialize, newPlan, choosePlan, copyPlan, savePlan, deletePlan, start, startQueued, resume, stop };
 });

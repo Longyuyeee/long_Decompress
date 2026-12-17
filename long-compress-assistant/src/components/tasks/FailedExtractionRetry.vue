@@ -180,7 +180,6 @@ function close() {
 <template>
   <ExtractionRecoveryPanel :inline="inline" :busy="busy || pickerBusy" @close="close">
     <div data-testid="failed-extraction-retry" :data-inline="!!inline" class="failed-extraction-retry-workspace space-y-3 min-w-0" :class="{ 'is-inline': inline }">
-      <p class="text-xs leading-relaxed text-muted">{{ inline ? '修改需要调整的设置，检查后加入待处理队列；原配置和失败记录保留。' : '选择要重试的文件，修改后添加到队列。返回队列时由你开始解压，原失败记录保留。' }}</p>
       <fieldset v-if="rows.length > 1" :disabled="busy || pickerBusy" class="retry-tools flex flex-wrap items-center gap-2 text-sm">
         <select v-if="reasons.length > 1" aria-label="按原因勾选" class="min-w-0 max-w-full flex-1 rounded-lg bg-input p-2 text-xs"
           @change="selectReason(($event.target as HTMLSelectElement).value)">

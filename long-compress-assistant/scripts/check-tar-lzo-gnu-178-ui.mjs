@@ -73,7 +73,7 @@ try {
     layouts.push(layout)
   }
   if (!process.argv.includes('--layout-only')) {
-  const filter = dialog.getByRole('textbox', { name: '筛选可取回文件' })
+  const filter = dialog.getByRole('textbox', { name: '筛选可提取文件' })
   await filter.fill('-notes.txt')
   assert.equal(await dialog.locator('[data-recovery-member]').count(), 1)
   assert.equal(await name.innerText(), longEntry.name)

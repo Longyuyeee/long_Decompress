@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import Modal from '@/components/ui/Modal.vue'
 
-import { visibleTags } from '@/utils/vaultScope'
+import { visibleTags, scopeSummary } from '@/utils/vaultScope'
 import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
-import { ref, onMounted, onActivated, onBeforeUnmount, onDeactivated, computed, watch } from 'vue'
+import { nextTick, shallowRef, ref, onMounted, onActivated, onBeforeUnmount, onDeactivated, computed, watch } from 'vue'
 import {
   usePasswordStore,
   type PasswordEntry,
@@ -118,11 +118,13 @@ const stats = computed(() => {
 
 const filteredAndSortedEntries = computed(() => {
   let result = [...passwordStore.entries]
-  if (searchQuery.value) {
-    const q = searchQuery.value.toLowerCase()
+  if (searchQuery.value.trim()) {
+    const q = searchQuery.value.trim().toLowerCase()
     result = result.filter(e => 
       (e.name?.toLowerCase() || '').includes(q) || 
       (e.notes?.toLowerCase() || '').includes(q) ||
+      visibleTags(e.tags).some(tag => tag.toLowerCase().includes(q)) ||
+      scopeSummary(e.tags, appStore.language).toLowerCase().includes(q) ||
       (e.password?.toLowerCase() || '').includes(q)
     )
   }
@@ -130,6 +132,48 @@ const filteredAndSortedEntries = computed(() => {
 })
 
 const editingEntry = ref<any>(null)
+const actions = shallowRef<{ entry: PasswordEntry; trigger: HTMLButtonElement }>()
+const menu = ref<HTMLElement>()
+function dismissActions(restore = false) {
+  const anchor = actions.value?.trigger
+  actions.value = undefined
+  if (restore) anchor?.focus({preventScroll:true})
+}
+function outsideActions(event: Event) {
+  if (!(event.target instanceof Node) || menu.value?.contains(event.target) || actions.value?.trigger.contains(event.target)) return
+  dismissActions()
+}
+function dismissOnResize() { dismissActions() }
+watch(actions, (current, _, cleanup) => {
+  if (!current) return
+  document.addEventListener('pointerdown', outsideActions, true)
+  document.addEventListener('focusin', outsideActions)
+  document.addEventListener('scroll', outsideActions, true)
+  window.addEventListener('resize', dismissOnResize)
+  cleanup(() => {
+    document.removeEventListener('pointerdown', outsideActions, true)
+    document.removeEventListener('focusin', outsideActions)
+    document.removeEventListener('scroll', outsideActions, true)
+    window.removeEventListener('resize', dismissOnResize)
+  })
+})
+watch([searchQuery, () => passwordStore.isUnlocked, () => passwordStore.entries.slice()], dismissOnResize)
+onDeactivated(dismissOnResize)
+async function toggleActions(entry: PasswordEntry, event: MouseEvent) {
+  const trigger = event.currentTarget as HTMLButtonElement
+  if (actions.value?.trigger === trigger) return dismissActions()
+  actions.value = { entry, trigger }
+  await nextTick()
+  const panel = menu.value
+  if (!panel || actions.value?.trigger !== trigger) return
+  const anchor = trigger.getBoundingClientRect()
+  const below = anchor.bottom + 5
+  const top = below + panel.offsetHeight <= innerHeight - 6 ? below : anchor.top - panel.offsetHeight - 5
+  panel.style.top = Math.max(6, top) + 'px'
+  panel.style.left = Math.max(6, Math.min(innerWidth - 6, anchor.right) - panel.offsetWidth) + 'px'
+  panel.querySelector('button')?.focus({ preventScroll: true })
+}
+
 
 const handleEdit = (entry: any) => {
   editingEntry.value = JSON.parse(JSON.stringify(entry))
@@ -434,13 +478,13 @@ const recentlyActiveEntries = computed(() => [...passwordStore.entries]
   .slice(0, 4))
 
 const insightCards = computed(() => {
-  const insights: Array<{ icon: string; tone: string; titleKey: string; detailKey: string; count: number }> = []
+  const insights: Array<{ icon: string; tone: string; titleKey: string; count: number }> = []
   const missingContext = passwordStore.entries.filter(entry => !entry.notes?.trim() && !entry.tags?.length && !entry.category).length
-  if (stats.value.neverUsed) insights.push({ icon: 'pi pi-question-circle', tone: 'info', titleKey: 'vault.analytics.insight_unused_title', detailKey: 'vault.analytics.insight_unused_detail', count: stats.value.neverUsed })
-  if (missingContext) insights.push({ icon: 'pi pi-tags', tone: 'warning', titleKey: 'vault.analytics.insight_context_title', detailKey: 'vault.analytics.insight_context_detail', count: missingContext })
-  if (stats.value.favorites) insights.push({ icon: 'pi pi-star', tone: 'success', titleKey: 'vault.analytics.insight_favorite_title', detailKey: 'vault.analytics.insight_favorite_detail', count: stats.value.favorites })
-  if (stats.value.active30) insights.push({ icon: 'pi pi-bolt', tone: 'success', titleKey: 'vault.analytics.insight_active_title', detailKey: 'vault.analytics.insight_active_detail', count: stats.value.active30 })
-  if (!insights.length) insights.push({ icon: 'pi pi-inbox', tone: 'info', titleKey: 'vault.analytics.insight_empty_title', detailKey: 'vault.analytics.insight_empty_detail', count: stats.value.total })
+  if (stats.value.neverUsed) insights.push({ icon: 'pi pi-question-circle', tone: 'info', titleKey: 'vault.analytics.insight_unused_title', count: stats.value.neverUsed })
+  if (missingContext) insights.push({ icon: 'pi pi-tags', tone: 'warning', titleKey: 'vault.analytics.insight_context_title', count: missingContext })
+  if (stats.value.favorites) insights.push({ icon: 'pi pi-star', tone: 'success', titleKey: 'vault.analytics.insight_favorite_title', count: stats.value.favorites })
+  if (stats.value.active30) insights.push({ icon: 'pi pi-bolt', tone: 'success', titleKey: 'vault.analytics.insight_active_title', count: stats.value.active30 })
+  if (!insights.length) insights.push({ icon: 'pi pi-inbox', tone: 'info', titleKey: 'vault.analytics.insight_empty_title', count: stats.value.total })
   return insights.slice(0, 4)
 })
 
@@ -502,14 +546,14 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
       <div class="vault-actions flex gap-2">
         <OptionsDisclosure v-if="passwordStore.isUnlocked" :label="appStore.t('vault.manage')" icon="pi pi-ellipsis-h"
             @click="($event.target as HTMLElement).closest('button')?.closest('details')?.removeAttribute('open')">
-            <button type="button" class="vault-operation" aria-label="Import passwords" @click="management = 'import'">
-              <i class="pi pi-upload" />{{ appStore.t('vault.import') }}
+            <button type="button" class="vault-operation" @click="management = 'import'">
+              <i aria-hidden="true" class="pi pi-upload" />{{ appStore.t('vault.import') }}
             </button>
-            <button type="button" class="vault-operation" :disabled="!passwordStore.entries.length" aria-label="Export passwords" @click="management = 'export'">
-              <i class="pi pi-download" />{{ appStore.t('vault.export') }}
+            <button type="button" class="vault-operation" :disabled="!passwordStore.entries.length" @click="management = 'export'">
+              <i aria-hidden="true" class="pi pi-download" />{{ appStore.t('vault.export') }}
             </button>
             <button type="button" class="vault-operation" :disabled="passwordStore.entries.length < 2" @click="management = 'cleanup'">
-              <i aria-hidden="true" class="pi pi-clone" />整理重复密码
+              <i aria-hidden="true" class="pi pi-clone" />{{ appStore.t('vault.merge') }}
             </button>
             <button type="button" class="vault-operation text-red-500" :disabled="!passwordStore.entries.length" aria-label="Clear all passwords" @click="showClearConfirm = true">
               <i class="pi pi-trash" />{{ appStore.t('vault.clear_all') }}
@@ -585,8 +629,15 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
         <div class="flex-1 overflow-y-auto custom-scrollbar">
           <!-- 空状态提示 -->
           <div v-if="filteredAndSortedEntries.length === 0 && !passwordStore.isLoading" class="flex flex-col items-center justify-center h-full text-center gap-4">
-            <i class="pi pi-shield text-4xl text-muted/30"></i>
-            <p class="text-muted text-xs font-bold">{{ appStore.t('vault.empty') }}</p>
+            <template v-if="passwordStore.entries.length">
+              <i class="pi pi-search text-2xl text-muted"></i>
+              <p class="text-muted text-sm">{{ appStore.t('vault.no_matches') }}</p>
+              <button type="button" class="rounded-lg border border-subtle px-3 py-2 text-sm" @click="searchQuery=''">{{ appStore.t('vault.clear_search') }}</button>
+            </template>
+            <template v-else>
+              <i class="pi pi-shield text-4xl text-muted/30"></i>
+              <p class="text-muted text-xs font-bold">{{ appStore.t('vault.empty') }}</p>
+            </template>
           </div>
           <table v-else class="w-full text-left border-collapse table-fixed">
             <colgroup>
@@ -601,13 +652,17 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <td class="px-4 py-3.5">
                   <div class="flex items-center gap-2 relative group/tooltip">
                     <i class="vault-key pi pi-key" aria-hidden="true"></i>
-                    <span class="text-sm font-bold text-content truncate block w-full" :title="entry.name">{{ entry.name }}</span>
+                    <span class="grid min-w-0 text-sm font-bold text-content">
+                      <span class="truncate" :title="entry.name">{{ entry.name }}</span>
+                      <small v-if="scopeSummary(entry.tags)" class="truncate text-muted font-normal">{{ scopeSummary(entry.tags, appStore.language) }}</small>
+                    </span>
                     <!-- 自定义悬浮窗 (Aero Tooltip) - 修复遮挡问题：前两行向下弹出，其余向上弹出 -->
                     <div :class="[
                       'absolute left-0 px-3 py-2 rounded-xl bg-card/90 backdrop-blur-3xl border border-subtle shadow-2xl text-sm text-content whitespace-normal break-all max-w-[200px] z-[100] opacity-0 transition-all pointer-events-none font-bold',
                       index < 2 ? 'top-[110%] mt-1 translate-y-[-8px] group-hover/tooltip:translate-y-0' : 'bottom-[110%] mb-1 translate-y-2 group-hover/tooltip:translate-y-0'
                     ]" class="group-hover/tooltip:opacity-100">
                       {{ entry.name }}
+                      <span class="block font-normal">{{ scopeSummary(entry.tags, appStore.language) }}</span>
                     </div>
                   </div>
                 </td>
@@ -638,10 +693,12 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                   </button>
                 </td>
                 <td class="vault-edit-cell px-3 py-3.5 text-right">
-                  <i class="pi pi-ellipsis-h vault-row-hint" aria-hidden="true"></i>
-                  <div class="vault-row-actions flex justify-end gap-2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity shrink-0">
-                    <button @click="handleEdit(entry)" :aria-label="`${appStore.t('common.edit')}: ${entry.name}`" class="w-7 h-7 rounded-lg text-primary/60 hover:text-primary hover:bg-primary/10 transition-colors"><i class="pi pi-pencil text-sm"></i></button>
-                    <button @click="handleDelete(entry.id)" :aria-label="`${appStore.t('common.delete')}: ${entry.name}`" class="w-7 h-7 rounded-lg text-red-400/60 hover:text-red-500 hover:bg-red-500/10 transition-colors"><i class="pi pi-trash text-sm"></i></button>
+                  <div class="vault-row-actions">
+                    <button type="button" class="vault-more" :aria-expanded="actions?.entry.id === entry.id"
+                      :aria-label="(appStore.language === 'en-US' ? 'More actions · ' : '更多操作 · ') + entry.name"
+                      @click.stop="toggleActions(entry,$event)" @keydown.esc="dismissActions(true)">
+                      <i class="pi pi-ellipsis-h" aria-hidden="true" />
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -649,7 +706,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
           </table>
         </div>
         <footer v-if="passwordStore.isInitialized && passwordStore.isUnlocked" class="vault-footer">
-          <span>{{ filteredAndSortedEntries.length }} {{ appStore.language === 'zh-CN' ? '个密码' : 'passwords' }}</span>
+          <span>{{ filteredAndSortedEntries.length }}<template v-if="searchQuery.trim()"> / {{ passwordStore.entries.length }}</template> {{ appStore.language === 'zh-CN' ? '个密码' : 'passwords' }}</span>
           <button type="button" data-testid="vault-analytics-trigger" :aria-label="appStore.t('vault.analytics.open')" title="使用统计" class="vault-stats-action" @click="showVaultAnalytics"><i class="pi pi-chart-bar"/><span>{{ stats.totalUsage }} {{ appStore.t('vault.analytics.unlock_hits') }}</span></button>
         </footer>
       </div>
@@ -678,13 +735,9 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                   <i class="pi pi-chart-bar"></i>
                 </div>
                 <div class="min-w-0">
-                  <p class="text-xs font-black text-primary uppercase tracking-[0.24em]">{{ appStore.t('vault.analytics.eyebrow') }}</p>
                   <h2 class="text-xl sm:text-2xl font-black tracking-tight truncate">
                     {{ appStore.t(selectedEntryForHistory ? 'vault.analytics.entry_title' : 'vault.analytics.title') }}
                   </h2>
-                  <p class="text-xs text-muted mt-1">
-                    {{ selectedEntryForHistory ? appStore.t('vault.analytics.entry_subtitle') : appStore.t('vault.analytics.subtitle') }}
-                  </p>
                 </div>
               </div>
               <button
@@ -702,9 +755,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <article class="analytics-card entry-profile-hero">
                   <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
                     <div class="min-w-0">
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.entry_profile') }}</p>
                       <h3 class="text-2xl font-black mt-1 truncate">{{ selectedEntryForHistory.name }}</h3>
-                      <p class="text-sm text-muted mt-2">{{ appStore.t('vault.analytics.entry_profile_hint') }}</p>
                     </div>
                     <span class="entry-hit-badge">
                       <i class="pi pi-key"></i>
@@ -723,10 +774,8 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                   <article class="analytics-card lg:col-span-8" data-testid="vault-entry-hit-timeline">
                     <div class="flex items-center justify-between gap-4 mb-5">
                       <div>
-                        <p class="analytics-label">{{ appStore.t('vault.analytics.entry_activity') }}</p>
                         <h3 class="analytics-title">{{ appStore.t('vault.analytics.entry_hit_timeline') }}</h3>
                       </div>
-                      <span class="text-xs text-muted">{{ appStore.t('vault.analytics.last_14_days') }}</span>
                     </div>
                     <div class="entry-hit-chart">
                       <div v-for="day in selectedUsageDays" :key="day.key" class="entry-hit-column">
@@ -738,7 +787,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                   </article>
 
                   <article class="analytics-card lg:col-span-4">
-                    <p class="analytics-label">{{ appStore.t('vault.analytics.entry_status') }}</p>
                     <h3 class="analytics-title mb-5">{{ appStore.t('vault.analytics.archive_context') }}</h3>
                     <div class="space-y-3">
                       <div class="profile-context-row"><span>{{ appStore.t('vault.analytics.category') }}</span><strong>{{ selectedProfile.category }}</strong></div>
@@ -751,7 +799,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                   <article class="analytics-card lg:col-span-12">
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                       <div>
-                        <p class="analytics-label">{{ appStore.t('vault.analytics.archive_clues') }}</p>
                         <h3 class="analytics-title mb-4">{{ appStore.t('vault.analytics.tags') }}</h3>
                         <div v-if="selectedProfile.tags.length" class="flex flex-wrap gap-2">
                           <span v-for="tag in selectedProfile.tags" :key="tag" class="entry-context-tag">{{ tag }}</span>
@@ -759,7 +806,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                         <p v-else class="text-sm text-muted">{{ appStore.t('vault.analytics.no_tags') }}</p>
                       </div>
                       <div class="lg:border-l border-subtle lg:pl-6">
-                        <p class="analytics-label">{{ appStore.t('vault.column.notes') }}</p>
                         <h3 class="analytics-title mb-4">{{ appStore.t('vault.analytics.notes_context') }}</h3>
                         <p class="text-sm text-muted leading-7 whitespace-pre-wrap break-words">{{ selectedProfile.notes }}</p>
                       </div>
@@ -776,7 +822,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                     <i class="pi pi-inbox text-emerald-400"></i>
                   </div>
                   <strong>{{ stats.total }}</strong>
-                  <p>{{ appStore.t('vault.analytics.saved_entries_hint') }}</p>
                 </article>
                 <article class="analytics-kpi">
                   <div class="flex items-center justify-between">
@@ -784,7 +829,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                     <i class="pi pi-bolt text-sky-400"></i>
                   </div>
                   <strong>{{ stats.active30 }}<small>/{{ stats.total }}</small></strong>
-                  <p>{{ appStore.t('vault.analytics.active_hint') }}</p>
                 </article>
                 <article class="analytics-kpi">
                   <div class="flex items-center justify-between">
@@ -792,7 +836,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                     <i class="pi pi-chart-line text-violet-400"></i>
                   </div>
                   <strong>{{ stats.totalUsage }}</strong>
-                  <p>{{ appStore.t('vault.analytics.total_usage_hint') }}</p>
                 </article>
                 <article class="analytics-kpi">
                   <div class="flex items-center justify-between">
@@ -800,14 +843,12 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                     <i class="pi pi-question-circle text-orange-400"></i>
                   </div>
                   <strong data-testid="vault-unverified-count">{{ stats.neverUsed }}</strong>
-                  <p>{{ appStore.t('vault.analytics.never_used_hint') }}</p>
                 </article>
               </div>
 
               <article data-testid="vault-lifetime-overview" class="analytics-card mb-5">
                 <div class="flex items-center justify-between gap-4 mb-4">
                   <div>
-                    <p class="analytics-label">{{ appStore.t('vault.analytics.lifetime') }}</p>
                     <h3 class="analytics-title">{{ appStore.t('vault.analytics.lifetime_profile') }}</h3>
                   </div>
                   <i class="pi pi-history text-primary"></i>
@@ -836,7 +877,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <article class="analytics-card lg:col-span-4">
                   <div class="flex items-center justify-between mb-5">
                     <div>
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.hit_spectrum') }}</p>
                       <h3 class="analytics-title">{{ appStore.t('vault.analytics.hit_tier_distribution') }}</h3>
                     </div>
                     <span class="text-xs text-muted">{{ stats.totalUsage }} {{ appStore.t('vault.analytics.unlock_hits') }}</span>
@@ -861,7 +901,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <article class="analytics-card analytics-trend-card lg:col-span-8">
                   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
                     <div>
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.activity') }}</p>
                       <h3 class="analytics-title">{{ appStore.t('vault.analytics.usage_trend') }}</h3>
                     </div>
                     <div class="analytics-range-switch flex items-center gap-1 p-1 rounded-xl bg-input/80 border border-subtle">
@@ -933,7 +972,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 </article>
 
                 <article class="analytics-card lg:col-span-6">
-                  <p class="analytics-label">{{ appStore.t('vault.analytics.categories') }}</p>
                   <h3 class="analytics-title mb-5">{{ appStore.t('vault.analytics.category_distribution') }}</h3>
                   <div v-if="categoryBreakdown.length" class="space-y-3">
                     <div v-for="category in categoryBreakdown" :key="category.label" class="grid grid-cols-[90px_1fr_28px] gap-3 items-center">
@@ -950,7 +988,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <article class="analytics-card lg:col-span-6">
                   <div class="grid grid-cols-2 gap-5">
                     <div>
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.coverage') }}</p>
                       <h3 class="analytics-title mb-4">{{ appStore.t('vault.analytics.context_coverage') }}</h3>
                       <div class="space-y-2">
                         <div class="risk-row"><span class="risk-dot bg-emerald-500"></span><span>{{ appStore.t('vault.analytics.ever_hit') }}</span><strong>{{ stats.total - stats.neverUsed }}</strong></div>
@@ -976,7 +1013,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <article class="analytics-card lg:col-span-7" data-testid="vault-activity-heatmap">
                   <div class="flex items-center justify-between gap-4 mb-5">
                     <div>
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.rhythm') }}</p>
                       <h3 class="analytics-title">{{ appStore.t('vault.analytics.activity_heatmap') }}</h3>
                     </div>
                     <span class="text-xs text-muted">{{ appStore.t('vault.analytics.last_35_days') }}</span>
@@ -998,7 +1034,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 </article>
 
                 <article class="analytics-card lg:col-span-5" data-testid="vault-hit-recency-breakdown">
-                  <p class="analytics-label">{{ appStore.t('vault.analytics.recency') }}</p>
                   <h3 class="analytics-title mb-5">{{ appStore.t('vault.analytics.hit_recency') }}</h3>
                   <div class="space-y-3.5">
                     <div v-for="bucket in hitRecencyBreakdown" :key="bucket.key" class="grid grid-cols-[92px_1fr_28px] gap-3 items-center">
@@ -1014,7 +1049,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <article class="analytics-card lg:col-span-12" data-testid="vault-action-insights">
                   <div class="flex items-center justify-between gap-4 mb-5">
                     <div>
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.intelligence') }}</p>
                       <h3 class="analytics-title">{{ appStore.t('vault.analytics.archive_insights') }}</h3>
                     </div>
                     <span class="px-3 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-black">{{ insightCards.length }}</span>
@@ -1023,7 +1057,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                     <div v-for="insight in insightCards" :key="insight.titleKey" class="insight-card" :class="`insight-${insight.tone}`">
                       <div class="flex items-center justify-between gap-3"><i :class="insight.icon"></i><strong>{{ insight.count }}</strong></div>
                       <h4>{{ appStore.t(insight.titleKey) }}</h4>
-                      <p>{{ appStore.t(insight.detailKey) }}</p>
                     </div>
                   </div>
                 </article>
@@ -1031,7 +1064,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                 <article class="analytics-card lg:col-span-12">
                   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     <div>
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.frequency') }}</p>
                       <h3 class="analytics-title mb-4">{{ appStore.t('vault.analytics.top_unlock_hits') }}</h3>
                       <div class="space-y-2">
                         <div v-for="(entry, index) in mostUsedEntries" :key="entry.id" class="analytics-ranking-row">
@@ -1041,7 +1073,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                       </div>
                     </div>
                     <div class="lg:border-l border-subtle lg:pl-6">
-                      <p class="analytics-label">{{ appStore.t('vault.analytics.recency') }}</p>
                       <h3 class="analytics-title mb-4">{{ appStore.t('vault.analytics.recent_unlock_hits') }}</h3>
                       <div class="space-y-2">
                         <div v-for="entry in recentlyActiveEntries" :key="entry.id" class="analytics-ranking-row"><span class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center"><i class="pi pi-bolt text-xs"></i></span><span class="truncate flex-1 font-bold">{{ entry.name }}</span><time class="text-xs text-muted">{{ formatDate(entry.last_used) }}</time></div>
@@ -1078,6 +1109,13 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
     <VaultManager v-if="management" :mode="management" @close="management = undefined" />
     <PasswordEntryModal v-model:visible="showAddModal" :entry="editingEntry" @saved="passwordStore.fetchAllData" />
   </div>
+  <Teleport to="body">
+    <div v-if="actions" ref="menu" role="group" class="vault-actions-panel" :aria-label="actions.entry.name"
+      @keydown.esc.stop.prevent="dismissActions(true)">
+      <button type="button" @click="handleEdit(actions.entry); dismissActions(true)"><i class="pi pi-pencil" />{{ appStore.t('common.edit') }}</button>
+      <button type="button" class="text-red-500" @click="handleDelete(actions.entry.id); dismissActions(true)"><i class="pi pi-trash" />{{ appStore.t('common.delete') }}</button>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -1234,7 +1272,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
 .insight-card > div strong { font-size: 1.4rem; }
 .insight-card h4 { font-size: 0.82rem; font-weight: 900; margin-top: 0.8rem; }
 .insight-card p { font-size: 0.68rem; color: var(--text-muted); line-height: 1.55; margin-top: 0.3rem; }
-.insight-danger > div { color: #ef4444; }.insight-warning > div { color: #f59e0b; }.insight-info > div { color: #0ea5e9; }.insight-success > div { color: #22c55e; }
+.insight-danger > div { color: #ef4444; }.insight-warning > div { color: #f59e0b; }.insight-info > div { color: #0ea5e9; }.insight-success > div { color: var(--work-success, #22c55e); }
 .analytics-ranking-row { display: flex; align-items: center; gap: 0.7rem; min-width: 0; padding: 0.65rem 0.75rem; border-radius: 0.8rem; background: color-mix(in srgb, var(--bg-input) 70%, transparent); font-size: 0.75rem; }
 .ranking-index { width: 1.5rem; color: var(--text-dim); font-family: ui-monospace, monospace; font-size: 0.65rem; }
 
@@ -1727,4 +1765,12 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
 
 .pop-enter-active, .pop-leave-active { transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: scale(0.95) translateY(10px); }
+</style>
+
+<style scoped>
+.vault-more { display:inline-grid; place-items:center; color:var(--text-muted); width:100%; min-height:32px; border-radius:.4rem }
+.vault-more:hover, .vault-more[aria-expanded=true] { color:var(--text-content); background:var(--bg-input) }
+.vault-actions-panel { position:fixed; z-index:2100; display:grid; gap:3px; min-width:130px; background:var(--bg-modal); color:var(--text-content); padding:5px; border:1px solid var(--border-subtle); border-radius:12px; box-shadow:0 8px 26px #0003; font-size:clamp(14px,.85rem,20px) }
+.vault-actions-panel button { display:flex; align-items:center; gap:.5em; padding:8px 14px; border-radius:8px }
+.vault-actions-panel button:hover, .vault-actions-panel button:focus-visible { background:var(--bg-input) }
 </style>

@@ -687,6 +687,18 @@ pub(crate) fn commit_staged_extraction(
     )
 }
 
+// Only change the destination, after filtering by archive path. Derive it
+// from actual staged names, never from a caller-supplied output path.
+fn pane_target<'a>(relative: &'a Path, roots: &HashSet<PathBuf>) -> Option<&'a Path> {
+    if roots.is_empty() {
+        return Some(relative);
+    }
+    // A selected folder owns all of its children, even when a search also
+    // selected a matching child. Keep its name and everything below it.
+    let root = relative.ancestors().filter(|path| roots.contains(*path)).last()?;
+    relative.strip_prefix(root.parent()?).ok()
+}
+
 pub(crate) fn commit_staged_extraction_with_resolutions(
     source_archive: &str,
     staging: &Path,
@@ -697,6 +709,16 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     mut on_conflict: impl FnMut(FileConflict),
 ) -> Result<u64> {
     ensure_no_link_ancestors(output)?;
+    let mut pane_roots = HashSet::new();
+    if !options.pane_roots.is_empty() {
+        anyhow::ensure!(options.preserve_paths && !options.selected_entries.is_empty(),
+            "请选择要解压的文件或文件夹");
+        for path in &options.pane_roots {
+            let name = normalized_selected_entry(path)
+                .ok_or_else(|| anyhow::anyhow!("所选路径无效，请刷新后重选"))?;
+            pane_roots.insert(PathBuf::from(name));
+        }
+    }
     let mut directories = Vec::new();
     let mut files = Vec::new();
     let mut staged_bytes = 0u64;
@@ -718,19 +740,27 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             ))
             .into());
         }
-        let relative = item.path().strip_prefix(staging)?.to_path_buf();
+        let relative = item.path().strip_prefix(staging)?;
         if let Some(receipt) = &options.nested_receipt {
             if metadata.is_file() {
                 staged_bytes = staged_bytes.saturating_add(metadata.len());
                 receipt.check_limit(Some(staged_bytes))?;
             }
         }
+        let Some(target) = pane_target(relative, &pane_roots) else {
+            // WalkDir visits parents of selected items too. Do not create
+            // these in the destination, or silently discard unmatched files.
+            anyhow::ensure!(metadata.is_dir(), "所选文件已变化，请刷新后重选");
+            continue;
+        };
         if metadata.is_dir() {
-            directories.push(relative);
+            directories.push(target.to_owned());
         } else {
-            files.push(relative);
+            files.push(relative.to_owned());
         }
     }
+    anyhow::ensure!(pane_roots.is_empty() || !files.is_empty() || !directories.is_empty(),
+        "未找到所选文件，请刷新后重选");
     directories.sort_by_key(|path| path.components().count());
     files.sort();
 
@@ -739,13 +769,16 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
         // as the archived modification time. Other/unknown formats stay unknown.
         let source_times = zip_source_times(source_archive, options.preserve_paths);
         let mut unresolved = false;
-        for relative in files.iter().filter(|relative| {
-            let destination = output.join(relative);
-            destination.exists()
-                && !(options.extract_only_newer
+        for relative in &files {
+            let target = pane_target(relative, &pane_roots)
+                .ok_or_else(|| anyhow::anyhow!("所选文件已变化，请刷新后重选"))?;
+            let destination = output.join(target);
+            if !destination.exists()
+                || (options.extract_only_newer
                     && staged_file_is_not_newer(&staging.join(relative), &destination))
-        }) {
-            let destination = output.join(relative);
+            {
+                continue;
+            }
             let destination_key = destination.to_string_lossy().into_owned();
             if resolutions.contains_key(&destination_key) || fallback_action.is_some() {
                 continue;
@@ -800,8 +833,10 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             }
         }
         for relative in files {
+            let target = pane_target(&relative, &pane_roots)
+                .ok_or_else(|| anyhow::anyhow!("所选文件已变化，请刷新后重选"))?;
             let source = staging.join(&relative);
-            let requested = output.join(&relative);
+            let requested = output.join(target);
             ensure_commit_target_safe(output, &requested)?;
 
             let requested_key = requested.to_string_lossy().into_owned();
@@ -1437,6 +1472,42 @@ mod tests {
         let options=DecompressOptions{selected_entries:vec!["资料/".into()],preserve_paths:true,..Default::default()};
         prepare_staging_layout(&source,&staging,&options).unwrap();
         assert!(staging.join("资料/空目录/内层").is_dir());assert!(!staging.join("未选空目录").exists());
+    }
+
+    #[test]
+    fn pane_extraction_keeps_only_the_selected_subtrees_and_renames_conflicts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let stage = tmp.path().join("stage");
+        let out = tmp.path().join("out");
+        let archive = tmp.path().join("demo.zip");
+        std::fs::write(&archive, [1; 256]).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(out.join("cover.jpg"), b"old").unwrap();
+        for file in ["a/b/cover.jpg", "other/cover.jpg", "a/b/pics/sub/test.jpg", "a/b/skip.txt"] {
+            std::fs::create_dir_all(stage.join(file).parent().unwrap()).unwrap();
+            std::fs::write(stage.join(file), file).unwrap();
+        }
+        std::fs::create_dir_all(stage.join("a/b/pics/empty")).unwrap();
+        std::fs::create_dir_all(stage.join("a/b/blank")).unwrap();
+        let options = DecompressOptions {
+            preserve_paths: true,
+            conflict_policy: "rename".into(),
+            selected_entries: vec!["a/b/cover.jpg".into(), "other/cover.jpg".into(),
+                "a/b/pics/sub/test.jpg".into(), "a/b/pics/empty/".into(), "a/b/blank/".into()],
+            pane_roots: vec![r"a\b\cover.jpg".into(), "other/cover.jpg".into(),
+                "a/b/pics/".into(), "a/b/pics/sub/test.jpg".into(), "a/b/blank/".into()],
+            ..Default::default()
+        };
+        prepare_staging_layout(&archive, &stage, &options).unwrap();
+        commit_staged_extraction("demo.zip", &stage, &out, &options, |_| {}).unwrap();
+        assert_eq!(std::fs::read(out.join("cover.jpg")).unwrap(), b"old");
+        assert_eq!(std::fs::read_to_string(out.join("cover (1).jpg")).unwrap(), "a/b/cover.jpg");
+        assert_eq!(std::fs::read_to_string(out.join("cover (2).jpg")).unwrap(), "other/cover.jpg");
+        assert!(out.join("pics/sub/test.jpg").is_file());
+        assert!(out.join("pics/empty").is_dir() && out.join("blank").is_dir());
+        for unwanted in ["a", "other", "skip.txt", "test.jpg"] {
+            assert!(!out.join(unwanted).exists());
+        }
     }
 
     #[test]

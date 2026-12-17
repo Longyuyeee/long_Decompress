@@ -124,19 +124,8 @@ pub async fn create(sources: &[String], output: &Path, options: &crate::models::
     let tool = command_path().context("缺少随附的 ZPAQ 引擎，请修复安装")?;
     anyhow::ensure!(!output.exists(), "ZPAQ 暂存目标已存在，不能追加或覆盖");
     let preserve = options.preserve_paths.unwrap_or(true);
-    let mut entries = super::compression_entries::collect(sources, preserve, preserve)?;
-    // The shared collector omits a selected root itself. Preserve an empty
-    // selected folder too, rather than producing no archive or losing it.
-    if preserve {
-        for source in sources {
-            let path = Path::new(source);
-            if path.is_dir() && std::fs::read_dir(path)?.next().is_none() {
-                entries.push(super::compression_entries::CompressionEntry {
-                    path: path.to_path_buf(), archive_name: path.file_name().context("目录名称无效")?.to_string_lossy().into_owned(), is_dir: true,
-                });
-            }
-        }
-    }
+    // collect already includes an explicitly selected empty root.
+    let entries = super::compression_entries::collect(sources, preserve, preserve)?;
     anyhow::ensure!(!entries.is_empty() && entries.len() <= 100000, "ZPAQ 没有可压缩文件，或条目数超过 100000");
     let mut data = input(options.password.as_deref().filter(|p| !p.is_empty()), &[])?;
     data.extend_from_slice(&(entries.len() as u32).to_le_bytes());
@@ -298,7 +287,7 @@ mod tests {
         std::fs::write(root.join("子目录/说明.txt"), "同名不同内容").unwrap();
         std::fs::write(root.join("空文件"), []).unwrap();
         for (level, password) in [(0,None), (6,Some("中文 密码!-钥匙")), (9,Some(" "))] {
-            let archive = temp.path().join(format!("created-{level}.zpaq"));
+            let archive = temp.path().join(format!("created-{level}-single.zpaq"));
             let options = CompressionOptions { level, password: password.map(str::to_owned), preserve_paths: Some(true), ..Default::default() };
             create(&[root.to_string_lossy().into_owned()], &archive, &options, flag()).await.unwrap();
             verify(&archive, password, flag()).await.unwrap();

@@ -31,7 +31,7 @@ test('media settings keep target controls inside the compact dialog', async ({pa
   await page.goto('/#/special-compression')
   await expect(page.getByTestId('image-toggle-global-settings')).toBeVisible()
   await page.evaluate(() => {document.documentElement.style.fontSize='125%'})
-  for (const [kind, text] of [['image','限制每张图片体积'], ['video','按目标体积估算码率'], ['pdf','核对 PDF 目标体积']]) {
+  for (const [kind, text] of [['image','每张图片不超过'], ['video','视频尽量压到'], ['pdf','压缩后检查 PDF 是否超出']]) {
     await page.getByTestId('compression-mode-'+kind).click()
     await page.getByTestId(kind + '-toggle-' + (kind==='pdf'?'batch':'global') + '-settings').click()
     const dialog = page.locator('.app-dialog').filter({hasText:text})

@@ -55,3 +55,20 @@ it('retains a changing group and never queues removed items', async () => {
   expect(await removed).toBeUndefined()
   expect(useTaskStore().tasks).toHaveLength(0)
 })
+
+it('requires a fresh choice to recycle after a missing-volume interruption', async () => {
+  const store = useWaitingVolumes()
+  const recycle = { ...settings, recycleSourceAfterExtract: true }
+  store.remember(tail, partial, recycle)
+  const row = store.groups[0]
+  expect(row.recycleSourceAfterExtract).toBe(false)
+  row.autoStart = row.recycleSourceAfterExtract = true
+  store.remember(tail, partial, settings)
+  expect(row).toMatchObject({ autoStart: false, recycleSourceAfterExtract: false })
+  row.outputPath = 'D:/delivery'
+  row.autoStart = true
+  const checked = store.check(row.key)
+  await vi.advanceTimersByTimeAsync(1200)
+  expect(await checked).toMatchObject({ start: true })
+  expect(useTaskStore().tasks[0]).toMatchObject({ outputPath: 'D:/delivery', recycleSourceAfterExtract: false })
+})

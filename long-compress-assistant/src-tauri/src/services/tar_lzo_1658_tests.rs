@@ -250,6 +250,13 @@ async fn tarlzo1658_invalid_inner_and_damaged_outer_never_report_healthy() {
             .await
             .unwrap();
         assert_ne!(d.status, "healthy");
+        if d.status == "partial_recovery" {
+            let prefix = d.lzop_prefix.as_ref().expect("partial recovery requires a verified prefix");
+            assert!(!prefix.complete && !prefix.entries.is_empty());
+            assert_eq!(d.recoverability, "lzop_prefix");
+            assert!(!d.issues.is_empty());
+            continue;
+        }
         assert!(
             matches!(
                 d.status.as_str(),

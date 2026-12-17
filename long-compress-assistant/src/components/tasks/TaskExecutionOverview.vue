@@ -18,12 +18,11 @@ const workingStatuses: TaskStatus[] = ['preparing', 'running', 'extracting', 'co
 <template>
   <section class="execution-overview" :class="[`is-${status || 'pending'}`, { working: status && workingStatuses.includes(status) }]" data-testid="task-execution-overview">
     <div class="execution-state">
-      <div class="execution-stage">
-        <span>{{ appStore.t('progress.stage') }}</span>
+      <div class="execution-stage" :aria-label="appStore.t('progress.stage')">
+        <i v-if="status === 'completed'" aria-hidden="true" class="pi pi-check" />
         <strong :title="stage">{{ stage }}</strong>
       </div>
-      <div class="execution-progress">
-        <span>{{ appStore.t('progress.percent') }}</span>
+      <div class="execution-progress" :aria-label="appStore.t('progress.percent')">
         <strong><slot name="progress">{{ formatProgressPercent(progress) }}%</slot></strong>
         <small v-if="speed">{{ speed }}</small>
       </div>
@@ -47,24 +46,24 @@ const workingStatuses: TaskStatus[] = ['preparing', 'running', 'extracting', 'co
   border-radius: .875rem;
   padding: .75rem;
   background: color-mix(in srgb, var(--bg-input) 42%, transparent);
-  color: var(--text-content);
+  color: var(--text-base);
 }
 .execution-state { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .execution-stage { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
-.execution-stage > span, .execution-progress > span { color: var(--text-muted); font-size: .6875rem; }
-.execution-stage strong { display: block; color: var(--text-content); font-size: .8125rem; overflow-wrap: anywhere; }
+.execution-stage strong { display: block; color: var(--text-base); font-size: .8125rem; overflow-wrap: anywhere; }
 .execution-progress { flex: 0 0 auto; text-align: right; }
-.execution-progress > span { margin-right: .35rem; }
-.execution-progress > strong { color: var(--dynamic-accent); font-family: monospace; font-size: .9375rem; }
+.execution-progress > strong { color: var(--work-ink-accent, var(--dynamic-accent)); font-family: monospace; font-size: .9375rem; }
 .execution-progress > small { display: block; margin-top: .2rem; color: var(--text-muted); font-size: .6875rem; }
 .execution-progress-track { height: .25rem; margin-top: .625rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--dynamic-accent) 12%, var(--bg-input)); }
 .execution-progress-track > div { height: 100%; border-radius: inherit; background: var(--dynamic-accent); transition: width .3s ease; }
-.is-completed .execution-stage strong { color: #22c55e; }
-.is-failed .execution-stage strong { color: #f87171; }
+.is-completed .execution-stage { color: var(--work-success); }
+.is-completed .execution-stage strong { color: inherit; }
+.is-failed .execution-stage strong { color: var(--work-danger); }
 .is-cancelled .execution-stage strong { color: var(--text-muted); }
 .execution-statistics { margin-top: .75rem; }
 .execution-statistics:empty { display: none; }
 .execution-statistics :deep(.execution-metrics) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem 1rem; margin: 0; }
+.execution-statistics :deep(.execution-metric:only-child) { grid-column: 1 / -1; }
 .execution-statistics :deep(.execution-metric) { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .125rem .5rem; }
 .execution-statistics :deep(dt) { color: var(--text-muted); font-size: .6875rem; line-height: 1.5; overflow-wrap: anywhere; }
 .execution-statistics :deep(dd) { margin: .125rem 0 0; font-family: monospace; font-size: .8125rem; font-weight: 800; overflow-wrap: anywhere; }

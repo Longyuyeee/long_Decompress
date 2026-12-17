@@ -381,7 +381,7 @@ describe('DecompressView', () => {
     const wrapper = mountView()
     addConflictTask('waiting')
     await flushPromises()
-    const start = wrapper.findAll('button').find(button => button.text().includes(useAppStore().t('decompress.start_queue')))
+    const start = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-decompression-queue')
     await start!.trigger('click')
     await flushPromises()
     expect(mocks.decompressFile).not.toHaveBeenCalled()
@@ -449,7 +449,7 @@ describe('DecompressView', () => {
     await flushPromises()
     const store = useTaskStore()
     const task = store.tasks[0]
-    const start = wrapper.findAll('button').find(button => button.text().includes(useAppStore().t('decompress.start_queue')))
+    const start = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-decompression-queue')
     await start!.trigger('click')
     await flushPromises()
     store.failTask(task.id, '文件损坏')
@@ -460,7 +460,7 @@ describe('DecompressView', () => {
     expect(wrapper.findComponent({ name: 'AeroTable' }).props('taskIds')).toEqual([task.id])
     expect(wrapper.find('[data-testid="decompression-batch-config-mode"]').exists()).toBe(false)
     expect(wrapper.findAll('button').some(button => button.text().includes(useAppStore().t('decompress.clear_finished')))).toBe(false)
-    expect(wrapper.findAll('button').some(button => button.text().includes(useAppStore().t('decompress.start_queue')))).toBe(false)
+    expect(wrapper.findAll('button').some(button => button.attributes('data-testid') === 'start-decompression-queue')).toBe(false)
     expect(mocks.decompressFile).toHaveBeenCalledTimes(1)
     await wrapper.get('[data-testid="show-all-decompression-tasks"]').trigger('click')
     expect(new Set(wrapper.findComponent({ name: 'AeroTable' }).props('taskIds'))).toEqual(new Set(store.tasks.map(task=>task.id)))
@@ -668,7 +668,7 @@ describe('DecompressView', () => {
     // Explicit user choice after importing, independent of the opt-in analysis.
     await wrapper.get('[data-testid="global-subfolder"]').trigger('click')
     const appStore = useAppStore()
-    const startButton = wrapper.findAll('button').find(button => button.text().includes(appStore.t('decompress.start_queue')))
+    const startButton = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-decompression-queue')
     await startButton!.trigger('click')
     await flushPromises()
 
@@ -709,7 +709,7 @@ describe('DecompressView', () => {
     expect(taskStore.tasks[1].recycleSourceAfterExtract).toBe(true)
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(appStore.t('decompress.start_queue')),
+      button => button.attributes('data-testid') === 'start-decompression-queue',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -736,7 +736,7 @@ describe('DecompressView', () => {
     const appStore = useAppStore()
     const taskStore = useTaskStore()
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(appStore.t('decompress.start_queue')),
+      button => button.attributes('data-testid') === 'start-decompression-queue',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -781,7 +781,7 @@ describe('DecompressView', () => {
     }])
     await flushPromises()
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('decompress.start_queue')),
+      button => button.attributes('data-testid') === 'start-decompression-queue',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -815,7 +815,7 @@ describe('DecompressView', () => {
     expect(table.props('taskType')).toBe('decompression')
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(useAppStore().t('decompress.start_queue')),
+      button => button.attributes('data-testid') === 'start-decompression-queue',
     )
     await startButton!.trigger('click')
 
@@ -976,7 +976,7 @@ describe('DecompressView', () => {
     await flushPromises()
 
     const appStore = useAppStore()
-    const startButton = wrapper.findAll('button').find(button => button.text().includes(appStore.t('decompress.start_queue')))
+    const startButton = wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-decompression-queue')
     await startButton!.trigger('click')
     await flushPromises()
 
@@ -1003,7 +1003,7 @@ describe('DecompressView', () => {
     const wrapper = mountView()
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [{ name: 'encrypted.zip', path: 'C:/encrypted.zip' }])
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text().includes(useAppStore().t('decompress.start_queue')))!.trigger('click')
+    await wrapper.findAll('button').find(button => button.attributes('data-testid') === 'start-decompression-queue')!.trigger('click')
     await flushPromises()
     expect(useTaskStore().tasks[0]).toMatchObject({ status: 'failed', passwordRequired: true, error: '需要输入密码才能解压' })
     expect(useTaskStore().tasks[0].logs).toEqual(originalLogs)
@@ -1022,7 +1022,7 @@ describe('DecompressView', () => {
 
     const appStore = useAppStore()
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(appStore.t('decompress.start_queue')),
+      button => button.attributes('data-testid') === 'start-decompression-queue',
     )
     await startButton!.trigger('click')
     await flushPromises()
@@ -1116,7 +1116,7 @@ describe('DecompressView', () => {
     await nextTick()
 
     const startButton = wrapper.findAll('button').find(
-      button => button.text().includes(appStore.t('decompress.start_queue')),
+      button => button.attributes('data-testid') === 'start-decompression-queue',
     )
     await startButton!.trigger('click')
     await flushPromises()

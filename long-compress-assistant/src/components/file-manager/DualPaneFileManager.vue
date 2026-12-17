@@ -3,12 +3,13 @@ import Modal from '@/components/ui/Modal.vue'
 
 import { usePageEvent } from '@/composables/usePageEvent'
 import HelpHint from '@/components/ui/HelpHint.vue'
-import { computed, markRaw, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
 import { open } from '@tauri-apps/api/dialog'
 import { listen } from '@tauri-apps/api/event'
 import type { ArchiveReadOptions } from '@/stores/app'
-import type { ArchivePaneSource, BrowserCompressionOrigin, BrowserReturnRequest, FilePanePosition } from '@/types/fileBrowser'
+import { useBrowserSession } from '@/stores/browserSession'
+import type { BrowserTabPosition, ArchivePaneSource, BrowserCompressionOrigin, BrowserReturnRequest, FilePanePosition } from '@/types/fileBrowser'
 import ArchiveBrowserView from '@/views/ArchiveBrowserView.vue'
 import LocalFilePreview from './LocalFilePreview.vue'
 import FilePaneNavigation from './FilePaneNavigation.vue'
@@ -50,12 +51,14 @@ interface PaneState {
   error: string
   archive: ArchivePaneSource | null
   archiveCache?: ArchivePaneSource
+  deferred?: BrowserTabPosition
   archiveBusy: boolean
   archiveSelected: number
   scrollTop: number
 }
 
 const props = defineProps<{ archiveRequest?: ArchivePaneSource; returnRequest?: BrowserReturnRequest }>()
+const session = useBrowserSession()
 const managerRoot = ref<HTMLElement | null>(null)
 const previewEntry = ref<LocalFileEntry | null>(null)
 let archiveId = 0, unmounted = false, unlistenDrop: (() => void) | undefined
@@ -203,13 +206,17 @@ function rememberPanePosition(pane: PaneState): FilePanePosition {
     selectedPaths: [...pane.selected],
     history: [...pane.history],
     historyIndex: pane.historyIndex,
-    scrollTop: diskList(pane)?.scrollTop ?? 0,
+    scrollTop: current[pane.id] === pane ? diskList(pane)?.scrollTop ?? pane.scrollTop : pane.scrollTop,
     selectionMode: pane.selectionMode,
   }
 }
 
-async function restorePanePosition(pane: PaneState, position: FilePanePosition) {
+async function restorePanePosition(pane: PaneState, position: FilePanePosition & Partial<BrowserTabPosition>) {
   if (!await loadPane(pane, position.path, false)) return false
+  if (unmounted) return false
+  pane.search = position.search || ''
+  pane.searching = !!position.searching
+  pane.scrollTop = position.scrollTop
   const selected = new Set(position.selectedPaths.map(pathKey))
   pane.selected = new Set(pane.entries.filter(entry => selected.has(pathKey(entry.path))).map(entry => entry.path))
   pane.history = [...position.history]
@@ -217,7 +224,7 @@ async function restorePanePosition(pane: PaneState, position: FilePanePosition) 
   pane.selectionMode = position.selectionMode
   await nextTick()
   const list = diskList(pane)
-  if (list) list.scrollTop = position.scrollTop
+  if (list && current[pane.id] === pane && !pane.archive) await diskLists.get(pane.id)?.setScrollPosition(position.scrollTop)
   return true
 }
 
@@ -278,6 +285,12 @@ const breadcrumbs = (path: string) => {
   return result
 }
 
+function scrollTabs(event: WheelEvent) {
+  const strip = event.currentTarget as HTMLElement
+  if (strip.scrollWidth <= strip.clientWidth || event.deltaX || event.ctrlKey) return
+  event.preventDefault()
+  strip.scrollLeft += event.deltaY
+}
 function tabLabel(tab: PaneState) {
   const path = tab.archive?.path || tab.path
   return path.split(/[\\/]/).filter(Boolean).at(-1) || path || '新标签'
@@ -292,6 +305,14 @@ function activateTab(tab: PaneState) {
   linked.value = false
   if (!old.archive) old.scrollTop = diskList(old)?.scrollTop || 0
   current[tab.id] = tab
+  void nextTick(() => {
+    const active = managerRoot.value?.querySelector('[data-file-pane="' + tab.id + '"] .pane-tabs .current')
+    active?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+  })
+  if (tab.deferred) {
+    void restoreTab(tab)
+    return
+  }
   if (tab.archive) {
     tab.archiveCache = tab.archive
     if (!tab.path) loadSourceDirectory(tab, tab.archive)
@@ -323,7 +344,7 @@ function loadSourceDirectory(tab: PaneState, source: ArchivePaneSource) {
       return loadPane(tab, directory)
   }).catch(() => { /* The archive pane reports an unavailable source itself. */ })
 }
-function openPackages(pane: PaneState, paths: string[], options?: ArchiveReadOptions) {
+function openPackages(pane: PaneState, paths: string[], options?: ArchiveReadOptions, preserveTab = false) {
   const group = tabs[pane.id]
   // Index the already open tabs once, including those which have not loaded yet.
   const existing = new Map<string, PaneState>()
@@ -342,7 +363,7 @@ function openPackages(pane: PaneState, paths: string[], options?: ArchiveReadOpt
     const requestedOptions = first ? undefined : options
     let tab = requestedOptions && Object.keys(requestedOptions).length ? undefined : existing.get(key)
     if (!tab) {
-      if (!first && !pane.archiveCache && !pane.archive && !pane.archiveBusy && !busy.value) {
+      if (!preserveTab && !first && !pane.archiveCache && !pane.archive && !pane.archiveBusy && !busy.value) {
         openInPane(pane, path, requestedOptions)
         tab = pane
       } else {
@@ -451,6 +472,11 @@ function finishDrag(event: PointerEvent) {
   activePane.value = pane.id
   void copyAcross(pane)
 }
+const copyLabel = computed(() => {
+  const pane = activePaneState()
+  if (otherPane(pane).archive) return '加入另一栏并另存'
+  return pane.archive ? '解压到另一栏' : '复制到另一栏'
+})
 async function copyAcross(pane: PaneState) {
   const peer = otherPane(pane)
   if (busy.value || pane.archiveBusy || peer.archiveBusy || peer.loading) return
@@ -501,9 +527,24 @@ async function closeLocalPreview() {
   await nextTick()
   await diskLists.get(origin.pane)?.focusPath(origin.path, origin.button)
 }
+let browserReady = false
+function openRequestedArchive(request: ArchivePaneSource, preserveTab: boolean) {
+  const pane = current[activePane.value]
+  const extras = request.additionalPaths || []
+  if (!extras.length && !Object.keys(request.options || {}).length) {
+    const existing = [...tabs[pane.id], ...tabs[pane.id === 'left' ? 'right' : 'left']]
+      .find(tab => tab.archive && pathKey(tab.archive.path) === pathKey(request.path))
+    if (existing) {
+      activePane.value = existing.id
+      activateTab(existing)
+      return
+    }
+  }
+  openPackages(pane, [request.path, ...extras], request.options, preserveTab)
+}
 watch(() => props.archiveRequest, request => {
-  if (request?.path) openPackages(current[activePane.value], [request.path, ...(request.additionalPaths || [])], request.options)
-}, { immediate: true })
+  if (browserReady && request?.path) openRequestedArchive(request, true)
+})
 
 const activate = (pane: PaneState, entry: LocalFileEntry) => {
   activePane.value = pane.id
@@ -692,6 +733,51 @@ const handleKeydown = (event: KeyboardEvent) => {
     toggleSelectionMode(pane)
   }
 }
+// Preserve positions only. Directory contents and archive credentials are never cached here.
+function snapshotTab(pane: PaneState): BrowserTabPosition {
+  if (pane.deferred) return pane.deferred
+  const archive = pane.archive
+  return {
+    ...rememberPanePosition(pane), search: pane.search, searching: pane.searching,
+    archive: archive ? {
+      path: archive.path,
+      options: { zipPasswordEncoding: archive.options?.zipPasswordEncoding, zpaqSnapshot: archive.options?.zpaqSnapshot },
+      position: archiveApis.get(pane.uid)?.snapshotPosition?.() ?? archive.position,
+    } : undefined,
+  }
+}
+onBeforeUnmount(() => {
+  if (unmounted || !current.left.path && !current.left.archive && !current.right.path && !current.right.archive) return
+  session.remember({
+    active: activePane.value,
+    left: tabs.left.map(snapshotTab), right: tabs.right.map(snapshotTab),
+    leftIndex: tabs.left.indexOf(current.left), rightIndex: tabs.right.indexOf(current.right),
+  })
+})
+async function restoreTab(tab: PaneState) {
+  const saved = tab.deferred
+  if (!saved) return
+  tab.deferred = undefined
+  if (tab.archive) {
+    tab.archiveCache = tab.archive
+    if (!saved.path) return loadSourceDirectory(tab, tab.archive)
+  }
+  if (saved.path && await restorePanePosition(tab, saved)) {
+    if (saved.selectedPaths.length !== tab.selected.size) notice.value = '部分文件已移动或删除，已取消对应选择。'
+  } else if (!unmounted && tab.error) notice.value = '无法重新打开目录，请检查磁盘或网络连接。'
+}
+function restoreTabs(side: PaneState['id'], positions: BrowserTabPosition[], index: number) {
+  tabs[side] = positions.map(saved => {
+    const tab = createPane(side)
+    tab.path = tab.pathDraft = saved.path
+    tab.deferred = saved
+    if (saved.archive) tab.archive = { ...saved.archive, id: ++archiveId }
+    return tab
+  })
+  current[side] = tabs[side][index] || tabs[side][0]
+  return restoreTab(current[side])
+}
+
 onMounted(async () => {
   window.addEventListener('pointerdown', handleGlobalPointer)
   window.addEventListener('keydown', handleKeydown)
@@ -705,13 +791,19 @@ onMounted(async () => {
   const defaults = locations.value.filter(item => item.kind === 'drive')
   const first = locations.value.find(item => item.kind === 'home') || defaults[0] || locations.value[0]
   const second = defaults.find(item => item.path !== first?.path) || locations.value.find(item => item.kind === 'known') || first
-  if (props.returnRequest && !props.archiveRequest) {
+  const previous = session.take()
+  if (previous && (!props.returnRequest || props.archiveRequest)) {
+    activePane.value = previous.active
+    await Promise.all([restoreTabs('left', previous.left, previous.leftIndex), restoreTabs('right', previous.right, previous.rightIndex)])
+  } else if (props.returnRequest && !props.archiveRequest) {
     await restoreCompressionOrigin(props.returnRequest)
   } else {
     if (first && !current.left.archive && !current.left.path) await loadPane(current.left, first.path)
     if (second && !current.right.archive && !current.right.path) await loadPane(current.right, second.path)
   }
   if (unmounted) return
+  browserReady = true
+  if (props.archiveRequest?.path) openRequestedArchive(props.archiveRequest, !!previous)
   if (import.meta.env.MODE !== 'test') {
     const unlisten = await listen<string[]>('tauri://file-drop', event => { const pane=activePaneState(); if (!pane.archive && event.payload[0]) openPackages(pane,event.payload) })
     if (unmounted) unlisten(); else unlistenDrop=unlisten
@@ -758,12 +850,12 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
     </header>
     <main class="pane-grid flex-1 min-h-0">
       <section v-for="pane in [left, right]" :key="pane.id" class="file-pane" :data-file-pane="pane.id" :class="{ active: activePane === pane.id, receiving: dragTarget === pane.id }" @pointerdown="activePane = pane.id; startDrag(pane, $event)" @focusin="activePane = pane.id">
-        <div v-if="tabs[pane.id].length > 1" class="pane-tabs">
+        <div v-if="tabs.left.length > 1 || tabs.right.length > 1" class="pane-tabs" @wheel="scrollTabs">
           <div v-for="tab in tabs[pane.id]" :key="tab.uid" :class="{ current: tab === pane }">
             <button type="button" :title="tab.archive?.path || tab.path" :aria-pressed="tab === pane" @click="activateTab(tab)">
               <i :class="tab.archive ? 'pi pi-box' : 'pi pi-folder'" /><span>{{ tabLabel(tab) }}</span>
             </button>
-            <button type="button" :aria-label="'关闭 ' + tabLabel(tab)" :disabled="tab.archiveBusy || pane.archiveBusy || busy" @click="closeTab(tab)"><i class="pi pi-times" /></button>
+            <button v-if="tabs[pane.id].length > 1" type="button" :aria-label="'关闭 ' + tabLabel(tab)" :disabled="tab.archiveBusy || pane.archiveBusy || busy" @click="closeTab(tab)"><i class="pi pi-times" /></button>
           </div>
         </div>
         <template v-for="tab in tabs[pane.id]" :key="tab.uid">
@@ -790,8 +882,8 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
     </main>
     <footer class="transfer-bar shrink-0">
       <span>当前栏已选 <b>{{ activeSelectionCount }}</b> 项</span>
-      <button title="复制到另一栏" :disabled="!activeSelectionCount || busy || activePaneState().archiveBusy || otherPane(activePaneState()).archiveBusy || otherPane(activePaneState()).loading"
-        @click="copyAcross(activePaneState())"><i class="pi pi-copy"></i><span>{{ otherPane(activePaneState()).archive ? '加入另一栏并另存' : '复制到另一栏' }}</span></button>
+      <button :title="copyLabel" :disabled="!activeSelectionCount || busy || activePaneState().archiveBusy || otherPane(activePaneState()).archiveBusy || otherPane(activePaneState()).loading"
+        @click="copyAcross(activePaneState())"><i class="pi pi-copy"></i><span>{{ copyLabel }}</span></button>
       <button :title="`移动到另一栏 ${transferDirection(activePaneState())}`" :disabled="!activeSelectionCount || busy || !!activePaneState().archive || !!otherPane(activePaneState()).archive" @click="runTransfer('move', activePaneState())"><i :class="transferIcon(activePaneState())"></i><span>移动到另一栏 {{ transferDirection(activePaneState()) }}</span></button>
       <button title="压缩到另一栏" :disabled="!activeSelectionCount || busy || !!activePaneState().archive || !!otherPane(activePaneState()).archive" @click="compressToOther(activePane === 'left' ? left : right)"><i class="pi pi-box"></i><span>压缩到另一栏</span></button>
     </footer>
@@ -853,6 +945,7 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
   .file-manager .file-pane>.pane-search{padding:1px 8px}
   .file-manager .file-pane>.pane-search input{font-size:.75rem;padding:4px}
   .file-manager .file-pane>footer.hints{display:none}
+  .file-manager .file-pane>footer:not(.hints){min-height:32px;padding:4px 10px;font-size:clamp(12px,.62rem,16px)}
   .file-manager .file-pane :deep(.file-head){padding-top:.22rem;padding-bottom:.22rem}
 }
 .file-pane.receiving{outline:2px dashed var(--dynamic-accent);outline-offset:-4px}
@@ -860,36 +953,49 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
 .file-pane :deep(.file-row){user-select:none}
 .pane-tabs,.pane-tabs>div,.pane-tabs button,.pane-search{display:flex;align-items:center;gap:.4rem;min-width:0}
 .pane-tabs,.pane-search{flex:none;padding:.3rem .55rem;border-bottom:1px solid var(--border-subtle)}
-.pane-tabs{overflow-x:auto;scrollbar-width:thin}
+.pane-tabs{overflow-x:auto;scrollbar-width:none}
+.pane-tabs::-webkit-scrollbar{display:none}
+.pane-tabs button { min-height: 28px }
+.pane-tabs>div:only-child { max-width: 100% }
 .pane-tabs>div{flex:0 0 auto;max-width:45%;border-radius:.6rem;padding:0 .35rem}
-.pane-tabs>div.current{background:color-mix(in srgb,var(--dynamic-accent) 12%,transparent);color:var(--dynamic-accent)}
+.pane-tabs>div.current{background:color-mix(in srgb,var(--dynamic-accent) 12%,transparent);color:var(--work-ink-accent, var(--dynamic-accent))}
 .pane-tabs button,.pane-search button{padding:.35rem .2rem;font-size:.78rem}
 .pane-tabs button+button{flex-shrink:0}
+@container file-pane (max-width: 360px) {
+  .file-pane > .pane-tabs > div { padding-inline: 3px; gap: 2px; max-width: 47% }
+  .file-pane > .pane-tabs > div:only-child { max-width: 100% }
+  .file-pane > .pane-tabs > div > button:first-child {min-width: 0}
+  .file-pane > .pane-tabs > div:not(:only-child) > button:first-child i {display:none}
+  .file-pane > .pane-tabs > div > button { gap: 4px; font-size: clamp(13px,.7rem,16px); padding-inline: 3px }
+  .pane-tabs button:first-child > i {font-size:14px}
+  .pane-tabs button+button { min-width:24px; justify-content:center }
+  .pane-tabs button+button > i {font-size:13px}
+}
 .pane-tabs span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .pane-search input{flex:1;min-width:0;padding:.3rem;background:transparent;font-size:.85rem}
 
 .manager-header h1 { line-height: 1; }
 .file-manager{overflow:hidden}
 .status-pill { display:flex; align-items:center; gap:.45rem; padding:.55rem .8rem; border:1px solid var(--border-subtle); border-radius:999px; color:var(--text-muted); background:var(--bg-input); font-size:.66rem; font-weight:800; }
-.status-pill i { color:var(--dynamic-accent); }
+.status-pill i { color:var(--work-ink-accent, var(--dynamic-accent)); }
 .manager-actions{display:flex;align-items:center;gap:.55rem}.manager-actions>button{height:2.35rem;padding:0 .75rem;display:flex;align-items:center;gap:.4rem;border-radius:.72rem;background:var(--dynamic-accent);color:var(--accent-ink, white);font-size:.68rem;font-weight:850}
 .pane-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.65rem; }
 .file-pane { min-width:0; min-height:0; overflow:hidden; display:flex; flex-direction:column; border:1px solid var(--border-subtle); border-radius:1rem; background:color-mix(in srgb,var(--bg-card) 92%,transparent); box-shadow:0 12px 32px rgb(0 0 0 / .08); }
 .file-pane.active { border-color:color-mix(in srgb,var(--dynamic-accent) 58%,var(--border-subtle)); box-shadow:0 0 0 1px color-mix(in srgb,var(--dynamic-accent) 18%,transparent),0 12px 32px rgb(0 0 0 / .1); }
-.pane-nav { position:relative;display:flex; align-items:center; gap:.3rem; padding:.55rem; border-bottom:1px solid var(--border-subtle); }.pane-nav>button{width:2.1rem;height:2.1rem;border-radius:.6rem;color:var(--text-muted)}.pane-nav>button:hover:not(:disabled){background:var(--bg-input);color:var(--dynamic-accent)}.pane-nav>button:disabled{opacity:.28}.pane-nav>button.selection-mode-button.active{background:color-mix(in srgb,var(--dynamic-accent) 14%,transparent);color:var(--dynamic-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dynamic-accent) 38%,transparent)}
-.path-combobox{position:relative;display:flex;min-width:5.5rem;height:2.1rem;flex:1;align-items:center;border:1px solid var(--border-subtle);border-radius:.65rem;background:var(--bg-input);transition:border-color .18s ease,box-shadow .18s ease,background-color .18s ease}.path-combobox:focus-within,.path-combobox.open{border-color:color-mix(in srgb,var(--dynamic-accent) 65%,var(--border-subtle));background:color-mix(in srgb,var(--dynamic-accent) 5%,var(--bg-input));box-shadow:0 0 0 3px color-mix(in srgb,var(--dynamic-accent) 10%,transparent)}.path-combobox-icon{flex:0 0 auto;margin-left:.65rem;color:var(--dynamic-accent);font-size:.7rem}.path-combobox input{min-width:0;height:100%;flex:1;border:0;background:transparent;padding:0 .45rem;color:var(--text-content);font-size:.67rem;font-weight:780;outline:none;text-overflow:ellipsis}.path-combobox input::selection{background:color-mix(in srgb,var(--dynamic-accent) 28%,transparent)}.path-combobox .path-combobox-toggle{display:grid;width:2rem;height:100%;flex:0 0 2rem;place-items:center;border-left:1px solid transparent;border-radius:0 .6rem .6rem 0;color:var(--text-muted);font-size:.55rem;transition:color .18s ease,background-color .18s ease}.path-combobox .path-combobox-toggle:hover,.path-combobox .path-combobox-toggle.open{background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);color:var(--dynamic-accent)}.path-combobox .path-combobox-toggle i{transition:transform .18s ease}.path-combobox .path-combobox-toggle.open i{transform:rotate(180deg)}
-.location-menu{position:absolute;z-index:30;top:calc(100% + .45rem);left:0;display:grid;width:max(100%,16rem);max-width:min(23rem,calc(100vw - 5rem));max-height:18rem;gap:.18rem;overflow-x:hidden;overflow-y:auto;border:1px solid color-mix(in srgb,var(--dynamic-accent) 25%,var(--border-subtle));border-radius:.8rem;background:color-mix(in srgb,var(--bg-card) 96%,transparent);padding:.4rem;box-shadow:0 18px 45px rgb(0 0 0 / .28);backdrop-filter:blur(18px)}.location-menu-heading{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.4rem .5rem .5rem;color:var(--text-content);font-size:.6rem;font-weight:900}.location-menu-heading small{color:var(--text-muted);font-size:.52rem;font-weight:700}.location-menu>button{display:grid;width:100%;min-height:2.45rem;grid-template-columns:1.5rem minmax(0,1fr) 1rem;align-items:center;gap:.45rem;border-radius:.58rem;padding:.35rem .45rem;color:var(--text-muted);text-align:left;transition:background-color .15s ease,color .15s ease}.location-menu>button:hover,.location-menu>button.selected{background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);color:var(--dynamic-accent)}.location-menu>button>i:first-child{display:grid;width:1.5rem;height:1.5rem;place-items:center;border-radius:.45rem;background:color-mix(in srgb,var(--dynamic-accent) 9%,transparent);color:var(--dynamic-accent);font-size:.67rem}.location-menu>button span{display:block;min-width:0}.location-menu strong,.location-menu small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.location-menu strong{color:var(--text-content);font-size:.65rem}.location-menu small{margin-top:.08rem;color:var(--text-muted);font-size:.54rem;font-weight:650}.location-menu .selected-mark{color:var(--dynamic-accent);font-size:.58rem}
-.path-strip { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.45rem; padding:.42rem .75rem; color:var(--text-muted); font-size:.64rem; border-bottom:1px solid color-mix(in srgb,var(--border-subtle) 70%,transparent); }.path-strip>i{color:var(--dynamic-accent)}.path-breadcrumbs{display:flex;min-width:0;align-items:center;gap:.1rem;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.path-breadcrumbs::-webkit-scrollbar{display:none}.path-breadcrumbs>i{flex:0 0 auto;color:var(--text-muted);font-size:.5rem}.path-breadcrumbs button{flex:0 0 auto;max-width:9rem;overflow:hidden;border-radius:.45rem;padding:.28rem .38rem;color:var(--text-muted);font-size:.63rem;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.path-breadcrumbs button:hover,.path-breadcrumbs button.current{background:color-mix(in srgb,var(--dynamic-accent) 9%,transparent);color:var(--dynamic-accent)}
-.file-head,.file-row { box-sizing:border-box;display:grid;grid-template-columns:minmax(9rem,1fr) 5rem 8rem;gap:.5rem;align-items:center; }.file-head{padding:.5rem .75rem;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-size:.62rem;font-weight:900}.file-list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}.file-row{width:100%;padding:.52rem .75rem;border-bottom:1px solid color-mix(in srgb,var(--border-subtle) 55%,transparent);color:var(--text-muted);font-size:.64rem;text-align:left}.file-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-row:hover{background:color-mix(in srgb,var(--dynamic-accent) 6%,transparent)}.file-row.selected{background:color-mix(in srgb,var(--dynamic-accent) 13%,transparent);outline:1px solid color-mix(in srgb,var(--dynamic-accent) 48%,transparent);outline-offset:-1px}.file-name{min-width:0;display:flex;align-items:center;gap:.6rem}.file-name>i{width:1.2rem;color:var(--dynamic-accent);font-size:1rem}.file-name strong,.file-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-name strong{color:var(--text-content);font-size:.72rem}.file-name small{margin-top:.12rem;color:var(--text-muted);font-size:.54rem}.pane-empty{height:100%;display:grid;place-items:center;align-content:center;gap:.6rem;color:var(--text-muted);font-size:.7rem}.pane-empty i{font-size:1.6rem;color:var(--dynamic-accent)}.pane-empty.error{padding:2rem;text-align:center;color:#ef4444}.file-pane>footer{display:flex;min-height:2rem;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem .7rem;border-top:1px solid var(--border-subtle);color:var(--text-muted);font-size:.6rem;font-weight:700}.file-pane>footer button{flex:0 0 auto;border-radius:.45rem;background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);padding:.25rem .45rem;color:var(--dynamic-accent);font-weight:850}
-.transfer-bar{display:flex;align-items:center;justify-content:flex-end;gap:.5rem}.transfer-bar>span{margin-right:auto;color:var(--text-muted);font-size:.7rem}.transfer-bar b{color:var(--dynamic-accent)}.transfer-bar button{height:2.45rem;padding:0 .8rem;border:1px solid var(--border-subtle);border-radius:.72rem;background:var(--bg-input);color:var(--text-content);font-size:.68rem;font-weight:850}.transfer-bar button:hover:not(:disabled){border-color:var(--dynamic-accent);color:var(--dynamic-accent)}.transfer-bar button:disabled{opacity:.35}
+.pane-nav { position:relative;display:flex; align-items:center; gap:.3rem; padding:.55rem; border-bottom:1px solid var(--border-subtle); }.pane-nav>button{width:2.1rem;height:2.1rem;border-radius:.6rem;color:var(--text-muted)}.pane-nav>button:hover:not(:disabled){background:var(--bg-input);color:var(--work-ink-accent, var(--dynamic-accent))}.pane-nav>button:disabled{opacity:.28}.pane-nav>button.selection-mode-button.active{background:color-mix(in srgb,var(--dynamic-accent) 14%,transparent);color:var(--work-ink-accent, var(--dynamic-accent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dynamic-accent) 38%,transparent)}
+.path-combobox{position:relative;display:flex;min-width:5.5rem;height:2.1rem;flex:1;align-items:center;border:1px solid var(--border-subtle);border-radius:.65rem;background:var(--bg-input);transition:border-color .18s ease,box-shadow .18s ease,background-color .18s ease}.path-combobox:focus-within,.path-combobox.open{border-color:color-mix(in srgb,var(--dynamic-accent) 65%,var(--border-subtle));background:color-mix(in srgb,var(--dynamic-accent) 5%,var(--bg-input));box-shadow:0 0 0 3px color-mix(in srgb,var(--dynamic-accent) 10%,transparent)}.path-combobox-icon{flex:0 0 auto;margin-left:.65rem;color:var(--work-ink-accent, var(--dynamic-accent));font-size:.7rem}.path-combobox input{min-width:0;height:100%;flex:1;border:0;background:transparent;padding:0 .45rem;color:var(--text-content);font-size:.67rem;font-weight:780;outline:none;text-overflow:ellipsis}.path-combobox input::selection{background:color-mix(in srgb,var(--dynamic-accent) 28%,transparent)}.path-combobox .path-combobox-toggle{display:grid;width:2rem;height:100%;flex:0 0 2rem;place-items:center;border-left:1px solid transparent;border-radius:0 .6rem .6rem 0;color:var(--text-muted);font-size:.55rem;transition:color .18s ease,background-color .18s ease}.path-combobox .path-combobox-toggle:hover,.path-combobox .path-combobox-toggle.open{background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);color:var(--work-ink-accent, var(--dynamic-accent))}.path-combobox .path-combobox-toggle i{transition:transform .18s ease}.path-combobox .path-combobox-toggle.open i{transform:rotate(180deg)}
+.location-menu{position:absolute;z-index:30;top:calc(100% + .45rem);left:0;display:grid;width:max(100%,16rem);max-width:min(23rem,calc(100vw - 5rem));max-height:18rem;gap:.18rem;overflow-x:hidden;overflow-y:auto;border:1px solid color-mix(in srgb,var(--dynamic-accent) 25%,var(--border-subtle));border-radius:.8rem;background:color-mix(in srgb,var(--bg-card) 96%,transparent);padding:.4rem;box-shadow:0 18px 45px rgb(0 0 0 / .28);backdrop-filter:blur(18px)}.location-menu-heading{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.4rem .5rem .5rem;color:var(--text-content);font-size:.6rem;font-weight:900}.location-menu-heading small{color:var(--text-muted);font-size:.52rem;font-weight:700}.location-menu>button{display:grid;width:100%;min-height:2.45rem;grid-template-columns:1.5rem minmax(0,1fr) 1rem;align-items:center;gap:.45rem;border-radius:.58rem;padding:.35rem .45rem;color:var(--text-muted);text-align:left;transition:background-color .15s ease,color .15s ease}.location-menu>button:hover,.location-menu>button.selected{background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);color:var(--work-ink-accent, var(--dynamic-accent))}.location-menu>button>i:first-child{display:grid;width:1.5rem;height:1.5rem;place-items:center;border-radius:.45rem;background:color-mix(in srgb,var(--dynamic-accent) 9%,transparent);color:var(--work-ink-accent, var(--dynamic-accent));font-size:.67rem}.location-menu>button span{display:block;min-width:0}.location-menu strong,.location-menu small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.location-menu strong{color:var(--text-content);font-size:.65rem}.location-menu small{margin-top:.08rem;color:var(--text-muted);font-size:.54rem;font-weight:650}.location-menu .selected-mark{color:var(--work-ink-accent, var(--dynamic-accent));font-size:.58rem}
+.path-strip { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.45rem; padding:.42rem .75rem; color:var(--text-muted); font-size:.64rem; border-bottom:1px solid color-mix(in srgb,var(--border-subtle) 70%,transparent); }.path-strip>i{color:var(--work-ink-accent, var(--dynamic-accent))}.path-breadcrumbs{display:flex;min-width:0;align-items:center;gap:.1rem;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.path-breadcrumbs::-webkit-scrollbar{display:none}.path-breadcrumbs>i{flex:0 0 auto;color:var(--text-muted);font-size:.5rem}.path-breadcrumbs button{flex:0 0 auto;max-width:9rem;overflow:hidden;border-radius:.45rem;padding:.28rem .38rem;color:var(--text-muted);font-size:.63rem;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.path-breadcrumbs button:hover,.path-breadcrumbs button.current{background:color-mix(in srgb,var(--dynamic-accent) 9%,transparent);color:var(--work-ink-accent, var(--dynamic-accent))}
+.file-head,.file-row { box-sizing:border-box;display:grid;grid-template-columns:minmax(9rem,1fr) 5rem 8rem;gap:.5rem;align-items:center; }.file-head{padding:.5rem .75rem;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-size:.62rem;font-weight:900}.file-list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}.file-row{width:100%;padding:.52rem .75rem;border-bottom:1px solid color-mix(in srgb,var(--border-subtle) 55%,transparent);color:var(--text-muted);font-size:.64rem;text-align:left}.file-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-row:hover{background:color-mix(in srgb,var(--dynamic-accent) 6%,transparent)}.file-row.selected{background:color-mix(in srgb,var(--dynamic-accent) 13%,transparent);outline:1px solid color-mix(in srgb,var(--dynamic-accent) 48%,transparent);outline-offset:-1px}.file-name{min-width:0;display:flex;align-items:center;gap:.6rem}.file-name>i{width:1.2rem;color:var(--work-ink-accent, var(--dynamic-accent));font-size:1rem}.file-name strong,.file-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-name strong{color:var(--text-content);font-size:.72rem}.file-name small{margin-top:.12rem;color:var(--text-muted);font-size:.54rem}.pane-empty{height:100%;display:grid;place-items:center;align-content:center;gap:.6rem;color:var(--text-muted);font-size:.7rem}.pane-empty i{font-size:1.6rem;color:var(--work-ink-accent, var(--dynamic-accent))}.pane-empty.error{padding:2rem;text-align:center;color:#ef4444}.file-pane>footer{display:flex;min-height:2rem;align-items:center;justify-content:space-between;gap:.5rem;padding:.4rem .7rem;border-top:1px solid var(--border-subtle);color:var(--text-muted);font-size:.6rem;font-weight:700}.file-pane>footer button{flex:0 0 auto;border-radius:.45rem;background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);padding:.25rem .45rem;color:var(--work-ink-accent, var(--dynamic-accent));font-weight:850}
+.transfer-bar{display:flex;align-items:center;justify-content:flex-end;gap:.5rem}.transfer-bar>span{margin-right:auto;color:var(--text-muted);font-size:.7rem}.transfer-bar b{color:var(--work-ink-accent, var(--dynamic-accent))}.transfer-bar button{height:2.45rem;padding:0 .8rem;border:1px solid var(--border-subtle);border-radius:.72rem;background:var(--bg-input);color:var(--text-content);font-size:.68rem;font-weight:850}.transfer-bar button:hover:not(:disabled){border-color:var(--dynamic-accent);color:var(--work-ink-accent, var(--dynamic-accent))}.transfer-bar button:disabled{opacity:.35}
 @media(max-width:900px){.file-manager{overflow:hidden;padding:.65rem;gap:.55rem}.manager-header{gap:.65rem}.manager-header h1{font-size:1.15rem}.manager-header p{margin-top:.2rem;font-size:.6rem}.status-pill{display:none}.pane-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:.45rem}.pane-nav{overflow:visible}.pane-nav>button{flex:0 0 1.85rem;width:1.85rem;height:1.85rem}.path-combobox{height:1.85rem}.file-head,.file-row{grid-template-columns:minmax(0,1fr) 3.9rem}.file-head span:last-child,.file-row>span:last-child{display:none}.file-pane>footer span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.transfer-bar{gap:.35rem}.transfer-bar button{height:2.15rem;padding:0 .55rem}}
 @media(max-width:620px){.manager-actions>button{width:2.2rem;padding:0;justify-content:center}.manager-actions>button span{display:none}.file-head,.file-row{grid-template-columns:minmax(0,1fr)}.file-head span:nth-child(n+2),.file-row>span:nth-child(n+2){display:none}.path-strip{grid-template-columns:auto minmax(0,1fr)}.path-strip>span{display:none}.transfer-bar>span{display:none}.transfer-bar button{width:2.15rem;padding:0;justify-content:center}.transfer-bar button span{display:none}.transfer-bar button i{font-size:.8rem}.file-pane>footer{padding:.35rem .45rem}.file-pane>footer button{display:none}}
 @media(max-width:1100px){.pane-nav{flex-wrap:wrap}.pane-nav>.path-combobox{order:2;flex:1 0 100%;min-width:0}.pane-nav>button{flex-shrink:0}}
 @media(min-width:901px) and (max-width:1100px){.file-head,.file-row{grid-template-columns:minmax(0,1fr) 4rem 6rem}}
-.file-pane{container:file-pane / inline-size}.file-pane>.archive-pane-browser{flex:1;min-height:0}.file-row{cursor:pointer}.file-row:focus-visible{outline:2px solid var(--dynamic-accent);outline-offset:-2px}.file-preview-trigger{display:grid;place-items:center;flex-shrink:0;width:25px;height:28px;margin-left:auto;border-radius:7px;color:var(--dynamic-accent);background:color-mix(in srgb,var(--dynamic-accent) 9%,transparent)}.file-preview-trigger:hover{background:color-mix(in srgb,var(--dynamic-accent) 18%,transparent)}.file-name>.truncate{min-width:0;flex:1}.file-context button:disabled{opacity:.4;cursor:default}
+.file-pane{container:file-pane / inline-size}.file-pane>.archive-pane-browser{flex:1;min-height:0}.file-row{cursor:pointer}.file-row:focus-visible{outline:2px solid var(--dynamic-accent);outline-offset:-2px}.file-preview-trigger{display:grid;place-items:center;flex-shrink:0;width:25px;height:28px;margin-left:auto;border-radius:7px;color:var(--work-ink-accent, var(--dynamic-accent));background:color-mix(in srgb,var(--dynamic-accent) 9%,transparent)}.file-preview-trigger:hover{background:color-mix(in srgb,var(--dynamic-accent) 18%,transparent)}.file-name>.truncate{min-width:0;flex:1}.file-context button:disabled{opacity:.4;cursor:default}
 </style>
 
 <style>
-.file-context { position:fixed;z-index:1000;width:15rem;padding:.45rem;border:1px solid var(--border-subtle);border-radius:.9rem;background:var(--bg-card);box-shadow:0 18px 55px rgb(0 0 0 / .25); }.file-context header{display:flex;align-items:center;gap:.55rem;padding:.65rem;color:var(--text-content)}.file-context header i{color:var(--dynamic-accent)}.file-context button{width:100%;display:flex;align-items:center;gap:.65rem;padding:.62rem .7rem;border-radius:.58rem;color:var(--text-content);font-size:.7rem;font-weight:750;text-align:left}.file-context button:hover{background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);color:var(--dynamic-accent)}.file-context button i{width:1rem}.file-context button span{min-width:0;flex:1}.file-context button kbd{margin-left:auto;color:var(--text-muted);font-size:.56rem}.file-context button.danger{color:#ef4444}.file-context>div{height:1px;margin:.35rem;background:var(--border-subtle)}
+.file-context { position:fixed;z-index:1000;width:15rem;padding:.45rem;border:1px solid var(--border-subtle);border-radius:.9rem;background:var(--bg-card);box-shadow:0 18px 55px rgb(0 0 0 / .25); }.file-context header{display:flex;align-items:center;gap:.55rem;padding:.65rem;color:var(--text-content)}.file-context header i{color:var(--work-ink-accent, var(--dynamic-accent))}.file-context button{width:100%;display:flex;align-items:center;gap:.65rem;padding:.62rem .7rem;border-radius:.58rem;color:var(--text-content);font-size:.7rem;font-weight:750;text-align:left}.file-context button:hover{background:color-mix(in srgb,var(--dynamic-accent) 10%,transparent);color:var(--work-ink-accent, var(--dynamic-accent))}.file-context button i{width:1rem}.file-context button span{min-width:0;flex:1}.file-context button kbd{margin-left:auto;color:var(--text-muted);font-size:.56rem}.file-context button.danger{color:#ef4444}.file-context>div{height:1px;margin:.35rem;background:var(--border-subtle)}
 .properties-dialog dl{margin-top:.8rem}.properties-dialog dl div{display:grid;grid-template-columns:5rem minmax(0,1fr);gap:.7rem;padding:.5rem 0;border-bottom:1px solid var(--border-subtle);font-size:.7rem}.properties-dialog dt{color:var(--text-muted)}.properties-dialog dd{color:var(--text-content);overflow-wrap:anywhere}
 </style>

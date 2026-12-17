@@ -1,3 +1,4 @@
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ language: 'zh-CN' }) }))
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import SavedLocationPicker from '../SavedLocationPicker.vue'

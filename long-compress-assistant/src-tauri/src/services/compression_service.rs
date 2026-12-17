@@ -431,12 +431,13 @@ impl CompressionService {
                 output_estimated: false,
             },
         );
-        self.emit_log(
-            window, task_id,
-            &format!("解压数据统计完成：实际产出 {} 字节", final_expanded_bytes),
-            TaskLogSeverity::Success,
-        );
-        self.emit_log(window, task_id, if options.zpaq_retrieval.is_some(){"所选文件部分取回完成；不代表整包已恢复，请查看取回说明"}else{"全部解压任务已完成"}, TaskLogSeverity::Success);
+        let message = if options.zpaq_retrieval.is_some() {
+            "已提取可恢复的文件，未恢复的文件请查看报告".to_owned()
+        } else {
+            let size = crate::utils::formatting::format_file_size(final_expanded_bytes);
+            format!("解压完成，共 {size}")
+        };
+        self.emit_log(window, task_id, &message, TaskLogSeverity::Success);
         Ok(final_output.to_string_lossy().to_string())
     }
 
@@ -2247,7 +2248,7 @@ impl CompressionService {
     }
 
     pub async fn extract(&self, window: Window, task_id: String, file_path: String, output_dir: Option<String>, password: Option<String>, mut options: DecompressOptions) -> Result<String> {
-        anyhow::ensure!(!options.delete_after || crate::services::zpaq_multipart::details(Path::new(&file_path))?.is_none(),"原生多部分只读取回请关闭回收来源；本版保留整组原件");
+        anyhow::ensure!(!options.delete_after || crate::services::zpaq_multipart::details(Path::new(&file_path))?.is_none(),"解压分卷备份时需要保留原文件，请关闭解压后删除选项");
         let file_path = Self::resolve_extraction_source(Path::new(&file_path))?;
         let snapshot = Self::source_file_snapshot(Path::new(&file_path), "Pre-checking")?;
         crate::services::image_reader::apply_selection(Path::new(&file_path), &mut options)?;
@@ -2352,7 +2353,7 @@ impl CompressionService {
         anyhow::ensure!(options.zpaq_catalog_id.is_none() || (format==ArchiveFormat::Zpaq&&options.zpaq_snapshot.is_some()), "变化提取必须使用原ZPAQ快照，请重新对比");
         anyhow::ensure!(options.zpaq_snapshot.is_none() || format == ArchiveFormat::Zpaq,
             "所选快照只适用于 ZPAQ 日志归档，请重新选择原归档");
-        anyhow::ensure!(options.zpaq_retrieval.is_none() || format==ArchiveFormat::Zpaq,"部分取回必须使用原 ZPAQ 来源");
+        anyhow::ensure!(options.zpaq_retrieval.is_none() || format==ArchiveFormat::Zpaq,"请从原 ZPAQ 备份中提取文件");
         let native_seven_zip = Self::uses_native_seven_zip_volumes(path, &format);
         let native_stream = matches!(format, ArchiveFormat::Wim | ArchiveFormat::Zpaq | ArchiveFormat::AesEncrypted | ArchiveFormat::Tar | ArchiveFormat::Gzip | ArchiveFormat::Bzip2 | ArchiveFormat::Xz | ArchiveFormat::Zstd | ArchiveFormat::Lz4 | ArchiveFormat::Brotli | ArchiveFormat::Lzip | ArchiveFormat::Lzma | ArchiveFormat::Lzop);
         if is_split_archive && !native_seven_zip && !native_stream && format != ArchiveFormat::Zip && format != ArchiveFormat::Unknown && format != ArchiveFormat::Universal {
@@ -2375,7 +2376,6 @@ impl CompressionService {
                 format: Self::extraction_history_format(path, &format),
             },
         );
-        service.emit_log(&window, &task_id, &format!("确定解压格式: {:?} (后缀: {})", format, ext), TaskLogSeverity::Info);
 
         let mut final_password = password.clone();
         let mut password_verified = false;
@@ -2402,23 +2402,14 @@ impl CompressionService {
         };
 
         if password_required == Some(false) {
-            if final_password.is_some() {
-                service.emit_log(&window, &task_id, "本次解压内容无需密码，已忽略多余的密码参数", TaskLogSeverity::Info);
-                final_password = None;
-            }
-            service.emit_log(
-                &window,
-                &task_id,
-                "加密状态检测完成：本次解压内容无需密码，正在准备解压...",
-                TaskLogSeverity::Success,
-            );
+            final_password = None;
         }
 
         if final_password.is_none() && password_required == Some(true) {
             let needs_pwd = true;
 
             if needs_pwd {
-                service.emit_log(&window, &task_id, "检测到加密格式，正在启动自动解锁流程...", TaskLogSeverity::Info);
+                service.emit_log(&window, &task_id, "压缩包已加密，正在匹配密码…", TaskLogSeverity::Info);
                 if let Some(smart_pwd) = service.resolve_archive_password(&window, &task_id, &file_path, &options).await? {
                     service.emit_log(
                         &window,
@@ -2644,8 +2635,8 @@ impl CompressionService {
             ArchiveFormat::Zpaq => {
                 let directory=crate::services::zpaq_engine::browse_at(path,final_password.as_deref(),options.zpaq_snapshot.as_ref(),service.cancellation_flag.clone()).await?;
                 if let Some(history)=directory.zpaq_history.as_ref().filter(|h|h.interrupted_tail.is_some()) {
-                    anyhow::ensure!(options.zpaq_snapshot.is_some(),"尾部更新中断，请先在浏览器明确选择完整快照取回；未自动回退或改动原件");
-                    service.emit_log(&window,&task_id,&format!("取回完整旧快照 {}（{}）；中断事务的新增、修改和删除未取回，具体条目范围无法确定。原件保留。",history.selected.version,history.selected.date),TaskLogSeverity::Warning);
+                    anyhow::ensure!(options.zpaq_snapshot.is_some(),"最近一次备份中断，请在文件浏览器中选择一次完整备份");
+                    service.emit_log(&window,&task_id,&format!("正在恢复第 {} 次完整备份（{}）。最近一次备份中断，其中的更改无法恢复。",history.selected.version,history.selected.date),TaskLogSeverity::Warning);
                 }
                 if let Some(selection)=&options.zpaq_retrieval {
                     match crate::services::zpaq_engine::retrieval::extract(path,&out_dir,final_password.as_deref(),selection,service.cancellation_flag.clone()).await {Ok(receipt)=>{retrieval_receipt=Some(receipt);Ok(())},Err(e)=>Err(e)}
@@ -2930,7 +2921,7 @@ impl CompressionService {
         }
         if let (Some(selection),Some(receipt))=(&options.zpaq_retrieval,&retrieval_receipt) {
             crate::services::zpaq_engine::retrieval::write_receipt(&out_dir,selection,receipt)?;
-            service.emit_log(&window,&task_id,&format!("部分取回：已校验所选 {} 个文件；其余 {} 个文件未取回。具体范围保存在独立取回说明，原包保持不变。",selection.paths.len(),receipt.entries.len()-selection.paths.len()),TaskLogSeverity::Warning);
+            service.emit_log(&window,&task_id,&format!("已校验并提取 {} 个文件，另有 {} 个文件未提取。详情见输出文件夹中的说明文件。",selection.paths.len(),receipt.entries.len()-selection.paths.len()),TaskLogSeverity::Warning);
         }
         service.check_cancellation()?;
         if let Some(mark) = mark_of_web.as_ref() {
@@ -5893,7 +5884,8 @@ mod tests_continued {
                 let format = CompressionService::detect_password_format(&first.to_string_lossy()).unwrap();
                 assert!(CompressionService::uses_native_seven_zip_volumes(&first, &format));
                 let stats = service.preflight_extraction(&first, &format, password, temp.path(), &DecompressOptions::default()).await.unwrap().unwrap();
-                assert_eq!(stats, (4, 28));
+                // Three files (including the empty file) and two explicit directories.
+                assert_eq!(stats, (5, 28));
                 assert_eq!(native_extraction::seven_zip::requires_password(&first).unwrap(), password.is_some());
                 if let Some(password) = password {
                     assert!(service.verify_archive_password_candidate(&first.to_string_lossy(), password).await.unwrap());

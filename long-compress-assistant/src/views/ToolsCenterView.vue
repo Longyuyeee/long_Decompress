@@ -20,7 +20,7 @@ function open(name: string) { void router.push({ name }) }
         <HelpHint v-if="activeTool && help" :key="activeTool.name" :label="app.t(activeTool.label) + '使用说明'">{{ help }}</HelpHint>
       </div>
       <button v-if="activeTool?.name === 'SourceComparison'" type="button" class="tool-queue-link" @click="router.push('/decompress')">
-        <i class="pi pi-list" aria-hidden="true" />取回任务
+        <i class="pi pi-list" aria-hidden="true" />提取任务
       </button>
     </header>
     <div class="workspace-panel">

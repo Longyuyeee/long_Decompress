@@ -2854,9 +2854,9 @@ async function runVaultUsageDesktopGate() {
     const modal = document.querySelector('[data-testid="vault-analytics-modal"]')
     const text = modal?.textContent || ''
     return {
-      hasArchiveTitle: text.includes('解压密码库数据全景'),
-      hasHitTiers: text.includes('调用层级分布'),
-      hasArchiveCoverage: text.includes('归档线索覆盖'),
+      hasArchiveTitle: text.includes('密码使用统计'),
+      hasHitTiers: text.includes('使用频率分布'),
+      hasArchiveCoverage: text.includes('密码整理情况'),
       hasTraditionalStrength: text.includes('密码强度分布'),
       hasRiskRadar: text.includes('风险雷达'),
     }
@@ -2892,10 +2892,10 @@ async function runVaultUsageDesktopGate() {
     const text = modal?.textContent || ''
     return {
       hasEntryName: text.includes('Desktop E2E 当天趋势'),
-      hasEntryTimeline: text.includes('单条解压密码使用趋势'),
-      hasArchiveContext: text.includes('归档适用信息'),
-      hasOverallHitTiers: text.includes('调用层级分布'),
-      hasPasswordLength: text.includes('正文长度'),
+      hasEntryTimeline: text.includes('近 14 天使用次数'),
+      hasArchiveContext: text.includes('密码详情'),
+      hasOverallHitTiers: text.includes('使用频率分布'),
+      hasPasswordLength: text.includes('密码长度'),
     }
   })
   assert.deepEqual(entrySemantics, {

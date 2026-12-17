@@ -103,7 +103,7 @@ const mediumLabel = computed(() => ({
 .resource-preflight-card.is-ready { border-color: color-mix(in srgb, #22c55e 38%, var(--border-subtle)); }
 .resource-preflight-card.is-warning { border-color: color-mix(in srgb, #f59e0b 44%, var(--border-subtle)); }
 .resource-preflight-card.is-blocked { border-color: color-mix(in srgb, #ef4444 48%, var(--border-subtle)); }
-.is-ready .status-badge { color: #22c55e; background: color-mix(in srgb, #22c55e 12%, transparent); }
+.is-ready .status-badge { color: var(--work-success, #22c55e); background: color-mix(in srgb, #22c55e 12%, transparent); }
 .is-warning .status-badge { color: #f59e0b; background: color-mix(in srgb, #f59e0b 12%, transparent); }
 .is-blocked .status-badge { color: #ef4444; background: color-mix(in srgb, #ef4444 12%, transparent); }
 

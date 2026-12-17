@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import MediaSizeTarget from '../MediaSizeTarget.vue'
+
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ language: 'zh-CN' }) }))
 
 describe('media goals', () => {
   it.each([['pdf', 5], ['video', 20]] as const)('opts in and out of %s without changing the other settings', async (kind, goal) => {

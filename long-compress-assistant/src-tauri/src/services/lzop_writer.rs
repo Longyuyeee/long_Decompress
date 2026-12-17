@@ -175,7 +175,7 @@ pub(crate) fn compress<R: CompressionRuntime>(
             runtime.emit_log(
                 window,
                 task_id,
-                "名称超过 LZOP 头部长度；取回时沿用输出文件名，请保留原扩展名。",
+                "文件名太长，解压时将沿用压缩包名。请保留原扩展名。",
                 crate::models::compression::TaskLogSeverity::Info,
             );
         }

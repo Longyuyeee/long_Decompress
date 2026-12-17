@@ -6,6 +6,7 @@ export interface ArchivePaneSource {
   path: string
   options?: ArchiveReadOptions
   additionalPaths?: string[]
+  position?: ArchivePosition
 }
 
 export interface FilePanePosition {
@@ -27,4 +28,20 @@ export interface BrowserCompressionOrigin {
 export interface BrowserReturnRequest {
   origin: BrowserCompressionOrigin
   outputPath?: string
+}
+
+export interface ArchivePosition {
+  directory: string
+  revision?: string
+  selected: string[]
+  query: string
+  filter: string
+  scrollTop: number
+  selectionMode: boolean
+}
+
+export interface BrowserTabPosition extends FilePanePosition {
+  search: string
+  searching: boolean
+  archive?: Pick<ArchivePaneSource, 'path' | 'position' | 'options'>
 }

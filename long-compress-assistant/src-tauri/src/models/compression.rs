@@ -202,6 +202,10 @@ pub struct DecompressOptions {
     /// An empty list keeps the historical "extract everything" behavior.
     #[serde(default)]
     pub selected_entries: Vec<String>,
+    /// Top-level items the user picked in a file pane. The engine still reads
+    /// selected_entries by their original paths, including nested files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pane_roots: Vec<String>,
     #[serde(default = "default_conflict_policy")]
     pub conflict_policy: String,
     #[serde(default)]
@@ -268,6 +272,7 @@ impl Default for DecompressOptions {
             preserve_mark_of_web: true,
             file_filter: None,
             selected_entries: Vec::new(),
+            pane_roots: Vec::new(),
             conflict_policy: default_conflict_policy(),
             enable_bruteforce: false,
             bruteforce_wordlists: Vec::new(),

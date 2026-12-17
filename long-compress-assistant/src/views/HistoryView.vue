@@ -189,8 +189,8 @@ const formatDateTime = (value?: string | null) => {
   }).format(time) : '—'
 }
 
-const typeLabel = (record: TaskHistoryRecord) => isRecovery(record) ? `${record.format||'LZOP'} 部分取回` : isEdit(record) ? 'ZIP 编辑另存' : isConversion(record) ? (record.executionConfig?.kind === 'archive-conversion' && record.executionConfig.operation === 'zpaq-update' ? 'ZPAQ 增量更新' : '归档转换') : appStore.t(`history.type.${record.taskType}`)
-const statusLabel = (record: TaskHistoryRecord) => isRecovery(record) && record.status==='completed' ? '已部分取回' : appStore.t(`history.status.${record.status}`)
+const typeLabel = (record: TaskHistoryRecord) => isRecovery(record) ? `${record.format||'LZOP'} 部分提取` : isEdit(record) ? 'ZIP 编辑另存' : isConversion(record) ? (record.executionConfig?.kind === 'archive-conversion' && record.executionConfig.operation === 'zpaq-update' ? 'ZPAQ 增量更新' : '归档转换') : appStore.t(`history.type.${record.taskType}`)
+const statusLabel = (record: TaskHistoryRecord) => isRecovery(record) && record.status==='completed' ? '已提取' : appStore.t(`history.status.${record.status}`)
 
 const refresh = async () => {
   clearTimeout(searchTimer)
@@ -273,23 +273,23 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 
       <Modal v-model:visible="showStatistics" title="统计与趋势" size="lg" cancel-text="关闭统计" :show-footer="false">
       <div class="space-y-4" data-testid="history-statistics-content">
-      <p class="text-sm text-muted">仅统计当前显示的 {{ historyStore.records.length }} 条记录，不代表全部历史；趋势展示其中最近 14 天的任务。</p>
+      <p class="text-sm text-muted">统计范围为已加载的 {{ historyStore.records.length }} 条记录</p>
       <section class="grid grid-cols-2 xl:grid-cols-4 gap-3" data-testid="history-kpis">
         <article class="history-kpi history-kpi-primary">
           <div><span>{{ appStore.t('history.total_tasks') }}</span><i class="pi pi-inbox"></i></div>
-          <strong>{{ stats.total }}</strong><small>{{ appStore.t('history.persisted_hint') }}</small>
+          <strong>{{ stats.total }}</strong>
         </article>
         <article class="history-kpi">
           <div><span>{{ appStore.t('history.success_rate') }}</span><i class="pi pi-check-circle text-emerald-500"></i></div>
-          <strong>{{ stats.successRate }}<em>%</em></strong><small>{{ appStore.t('history.all_time') }}</small>
+          <strong>{{ stats.successRate }}<em>%</em></strong>
         </article>
         <article class="history-kpi">
           <div><span>{{ appStore.t('history.processed_volume') }}</span><i class="pi pi-database text-sky-500"></i></div>
-          <strong class="text-[clamp(1.2rem,2vw,2rem)]">{{ formatBytes(stats.processed) }}</strong><small>{{ appStore.t('history.real_bytes_hint') }}</small>
+          <strong class="text-[clamp(1.2rem,2vw,2rem)]">{{ formatBytes(stats.processed) }}</strong>
         </article>
         <article class="history-kpi">
           <div><span>{{ appStore.t('history.average_duration') }}</span><i class="pi pi-stopwatch text-amber-500"></i></div>
-          <strong class="text-[clamp(1.2rem,2vw,2rem)]">{{ formatDuration(stats.averageDuration) }}</strong><small>{{ appStore.t('history.completed_samples') }}</small>
+          <strong class="text-[clamp(1.2rem,2vw,2rem)]">{{ formatDuration(stats.averageDuration) }}</strong>
         </article>
       </section>
 
@@ -367,7 +367,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 
       <section v-else-if="filteredRecords.length" class="space-y-5" data-testid="history-list">
         <div v-for="group in groupedRecords" :key="group.label">
-          <div class="history-day flex items-center gap-3"><h2 class="text-xs font-black uppercase tracking-[0.16em] text-muted">{{ group.label }}</h2><span class="h-px bg-subtle flex-1"></span><span class="text-[10px] text-dim">{{ group.records.length }}</span></div>
+          <div class="history-day flex items-center gap-3"><h2 class="text-xs font-black uppercase tracking-[0.16em] text-muted">{{ group.label }}</h2><span class="h-px bg-subtle flex-1"></span><span class="text-xs text-muted">{{ group.records.length }}</span></div>
           <div class="history-panel divide-y divide-subtle/60 overflow-hidden">
             <article v-for="record in group.records" :key="record.id" class="history-row grid gap-3 p-4 cursor-pointer hover:bg-primary/5 transition-colors" tabindex="0" data-testid="history-record-row" @click="selectedRecord = record" @keydown.enter="selectedRecord = record">
               <div class="flex items-center gap-3 min-w-0">
@@ -420,7 +420,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
             </section>
             <div class="grid grid-cols-2 gap-3 mb-5"><div class="detail-metric"><span>{{ appStore.t('history.detail.status') }}</span><strong :class="isRecovery(selectedRecord) && selectedRecord.status==='completed' ? 'text-amber-600' : terminalColor[selectedRecord.status].split(' ')[0]">{{ statusLabel(selectedRecord) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.duration') }}</span><strong>{{ formatDuration(selectedRecord.durationMs) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.volume') }}</span><strong>{{ formatBytes(Math.max(selectedRecord.processedBytes, selectedRecord.totalBytes)) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.completed_at') }}</span><strong>{{ formatDateTime(selectedRecord.completedAt) }}</strong></div></div>
             <section class="detail-section"><h3><i class="pi pi-sign-in"></i>{{ appStore.t('history.detail.sources') }}</h3><div class="space-y-2 mt-3"><code v-for="source in selectedRecord.sourcePaths" :key="source" class="detail-path">{{ source }}</code><p v-if="!selectedRecord.sourcePaths.length" class="text-sm text-dim">—</p></div></section>
-            <section v-if="selectedRecord.executionConfig?.kind==='archive-recovery'" class="detail-section" data-testid="history-recovery-details"><h3 class="text-amber-600">部分取回记录</h3><p class="mt-2 text-sm">已取回 {{selectedRecord.executionConfig.recoveredFiles}} 个完整文件<template v-if="selectedRecord.executionConfig.recoveredDirectories">、{{selectedRecord.executionConfig.recoveredDirectories}} 个目录</template>；后续内容未确认。</p><p v-if="selectedRecord.executionConfig.timePreservation&&(selectedRecord.executionConfig.recoveredFiles||selectedRecord.executionConfig.recoveredDirectories)" class="mt-2 text-xs text-muted" data-testid="history-recovery-time">{{recoveryTimeDescription(selectedRecord.executionConfig.timePreservation)}}</p><p class="mt-2 break-words text-xs text-muted">{{archiveInspectionMessageForDisplay(selectedRecord.executionConfig.stopReason)}}</p><button class="history-chip text-primary mt-3" @click="inspectRecovery(selectedRecord)">重新检查原包</button></section>
+            <section v-if="selectedRecord.executionConfig?.kind==='archive-recovery'" class="detail-section" data-testid="history-recovery-details"><h3 class="text-amber-600">部分提取记录</h3><p class="mt-2 text-sm">已提取 {{selectedRecord.executionConfig.recoveredFiles}} 个完整文件<template v-if="selectedRecord.executionConfig.recoveredDirectories">、{{selectedRecord.executionConfig.recoveredDirectories}} 个目录</template>；后续内容未确认。</p><p v-if="selectedRecord.executionConfig.timePreservation&&(selectedRecord.executionConfig.recoveredFiles||selectedRecord.executionConfig.recoveredDirectories)" class="mt-2 text-xs text-muted" data-testid="history-recovery-time">{{recoveryTimeDescription(selectedRecord.executionConfig.timePreservation)}}</p><p class="mt-2 break-words text-xs text-muted">{{archiveInspectionMessageForDisplay(selectedRecord.executionConfig.stopReason)}}</p><button class="history-chip text-primary mt-3" @click="inspectRecovery(selectedRecord)">重新检查原包</button></section>
             <section v-if="selectedRecord.retryOfTaskId" class="detail-section" data-testid="history-retry-origin"><h3>从失败任务重新创建</h3><p class="text-xs text-muted mt-2">这是独立的新任务，原失败记录保持不变。原任务编号：</p><code class="detail-path mt-2">{{ selectedRecord.retryOfTaskId }}</code></section>
             <section v-if="!isRecovery(selectedRecord) && selectedRecord.status === 'completed' && selectedRecord.taskType === 'decompression' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive')" class="detail-section"><CompletedExtractionOutput :path="selectedRecord.outputPath" :retrieval="selectedRecord.executionConfig?.kind==='archive-extraction'?selectedRecord.executionConfig.zpaqRetrieval:undefined" /></section>
             <section v-else class="detail-section"><h3><i class="pi pi-sign-out"></i>{{ appStore.t('history.detail.output') }}</h3><code class="detail-path mt-3">{{ selectedRecord.outputPath || '—' }}</code><ArchiveOutputSummary v-if="selectedRecord.status === 'completed' && selectedRecord.archiveOutput" :output="selectedRecord.archiveOutput" /><ResultActions v-else-if="resultLocation(selectedRecord)" class="mt-3" :path="selectedRecord.outputPath" /></section>
@@ -473,7 +473,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 .history-panel{border-radius:1.5rem}.history-detail{background:var(--bg-modal);backdrop-filter:none}.history-detail-solid{box-shadow:-18px 0 48px rgba(15,23,42,.2)}
 .history-kpi{min-width:0;padding:1.05rem;border-radius:1.35rem;border:1px solid var(--border-subtle);background:linear-gradient(145deg,color-mix(in srgb,var(--bg-card) 94%,transparent),color-mix(in srgb,var(--dynamic-accent) 4%,var(--bg-card)));box-shadow:0 12px 28px rgba(20,30,60,.06)}
 .history-kpi-primary{background:linear-gradient(145deg,color-mix(in srgb,var(--dynamic-accent) 16%,var(--bg-card)),var(--bg-card))}.history-kpi>div{display:flex;justify-content:space-between;gap:.5rem;color:var(--text-muted);font-size:.7rem;font-weight:900;text-transform:uppercase;letter-spacing:.1em}.history-kpi strong{display:block;font-size:2rem;line-height:1.05;margin-top:.75rem;color:var(--text-base);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.history-kpi em{font-size:.85rem;font-style:normal;color:var(--text-muted);margin-left:.15rem}.history-kpi small{display:block;color:var(--text-dim);font-size:.65rem;margin-top:.4rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.history-ghost-button{min-height:2.6rem;padding:.65rem .9rem;border:1px solid var(--border-subtle);border-radius:.85rem;background:var(--bg-input);display:flex;align-items:center;gap:.5rem;font-size:.75rem;font-weight:900;transition:.2s}.history-ghost-button:hover:not(:disabled){border-color:color-mix(in srgb,var(--dynamic-accent) 45%,var(--border-subtle));color:var(--dynamic-accent)}.history-ghost-button:disabled{opacity:.45}
+.history-ghost-button{min-height:2.6rem;padding:.65rem .9rem;border:1px solid var(--border-subtle);border-radius:.85rem;background:var(--bg-input);display:flex;align-items:center;gap:.5rem;font-size:.75rem;font-weight:900;transition:.2s}.history-ghost-button:hover:not(:disabled){border-color:color-mix(in srgb,var(--dynamic-accent) 45%,var(--border-subtle));color:var(--work-ink-accent, var(--dynamic-accent))}.history-ghost-button:disabled{opacity:.45}
 .history-control{height:2.75rem;min-width:0;border:1px solid var(--border-subtle);border-radius:.9rem;background:var(--bg-input);color:var(--text-base);font-size:.75rem;font-weight:800;padding:.65rem .85rem;outline:none}.history-control:focus{border-color:var(--dynamic-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--dynamic-accent) 12%,transparent)}
 .history-chart{background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(33.33% - 1px),var(--border-subtle) 33.33%);border-radius:1rem;padding:.5rem .2rem 0}.history-chip{padding:.3rem .55rem;border-radius:.55rem;background:var(--bg-input);border:1px solid var(--border-subtle);font-weight:800}.history-status-cluster{display:grid;grid-template-columns:auto minmax(7.6rem,auto) auto;align-items:center;justify-content:end;gap:.75rem;min-width:0}.history-status-badge{display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap;word-break:keep-all;flex:none}.history-completed-at{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 .history-icon-button{width:2.6rem;height:2.6rem;flex:none;border-radius:.9rem;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-muted)}.detail-metric,.detail-section{border:1px solid var(--border-subtle);background:var(--bg-input);border-radius:1.1rem;padding:1rem;min-width:0}.detail-metric span{display:block;color:var(--text-muted);font-size:.68rem;font-weight:900;text-transform:uppercase;letter-spacing:.08em}.detail-metric strong{display:block;margin-top:.45rem;font-size:.9rem;overflow:hidden;text-overflow:ellipsis}.detail-section{margin-top:.75rem}.detail-section h3{font-size:.75rem;font-weight:900;display:flex;align-items:center;gap:.55rem}.detail-path{display:block;width:100%;font-size:.72rem;color:var(--text-muted);white-space:pre-wrap;overflow-wrap:anywhere;background:color-mix(in srgb,var(--bg-card) 70%,transparent);border-radius:.65rem;padding:.65rem}.detail-log{display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:.7rem;font-size:.7rem}.detail-log time{color:var(--text-dim)}.detail-log span{overflow-wrap:anywhere}
@@ -511,6 +511,6 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
   .history-size { display: none; }
   .history-record-actions { padding-left: 0; }
 }
-.history-repeat-action{display:inline-flex;flex-shrink:0;align-items:center;height:2rem;padding:0 .7rem;border:1px solid var(--border-subtle);border-radius:.6rem;color:var(--dynamic-accent);font-size:.75rem;font-weight:700;white-space:nowrap;transition:background .15s}
+.history-repeat-action{display:inline-flex;flex-shrink:0;align-items:center;height:2rem;padding:0 .7rem;border:1px solid var(--border-subtle);border-radius:.6rem;color:var(--work-ink-accent, var(--dynamic-accent));font-size:.75rem;font-weight:700;white-space:nowrap;transition:background .15s}
 .history-repeat-action:hover:not(:disabled){background:color-mix(in srgb,var(--dynamic-accent) 10%,var(--bg-input))}.history-repeat-action:focus-visible{outline:2px solid var(--dynamic-accent);outline-offset:2px}.history-repeat-action:disabled{opacity:.5}
 </style>

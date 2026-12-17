@@ -3,6 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { invoke } from '@tauri-apps/api/tauri'
 import CompletedExtractionOutput from '../CompletedExtractionOutput.vue'
 
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({}) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@tauri-apps/api/tauri', () => ({ invoke: vi.fn() }))
 
 it('does not open a different result when the directory check returns after switching records', async () => {

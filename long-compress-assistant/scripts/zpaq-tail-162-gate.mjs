@@ -43,7 +43,7 @@ export async function runZpaqTail162Gate({driver,bridge,application,root}){
  await click('[data-testid="nav-Decompress"]');await click('[data-testid="start-decompression-queue"]')
  for(const q of queued){
   const record=await driver.wait(async()=>(await bridge('taskHistory')).find(r=>r.id===q.id)||false,120000)
-  assert.equal(record.status,'completed',JSON.stringify(record));assert.equal(record.executionConfig.zpaqSnapshot.version,q.version);assert.ok(record.logs.some(l=>l.message.includes('中断事务')&&l.message.includes('未取回')));assert.ok(!JSON.stringify(record).includes(manifest.password));assert.deepEqual(tree(record.outputPath),q.c.snapshots[q.version-1].expected)
+  assert.equal(record.status,'completed',JSON.stringify(record));assert.equal(record.executionConfig.zpaqSnapshot.version,q.version);assert.ok(record.logs.some(l=>l.message.includes('中断事务')&&l.message.includes('最近一次备份中断')));assert.ok(!JSON.stringify(record).includes(manifest.password));assert.deepEqual(tree(record.outputPath),q.c.snapshots[q.version-1].expected)
   for(let i=0;i<q.members.length;i++)assert.equal(sha(q.members[i]),q.c.parts[i].sha256)
   state.checks.push({name:'retrieval-'+q.c.name,version:q.version,id:q.id,outputPath:record.outputPath,allHashes:true,originalsUnchanged:true,record});save()
  }

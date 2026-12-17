@@ -118,7 +118,7 @@ async function createDraft() {
     })
     store.tasks.find(task => task.id === id)!.logs.push({
       task_id: id, severity: 'info', timestamp: new Date().toISOString(),
-      message: `从历史任务 ${recordId} 创建${restoredConfig.value?.tarSelection?"TAR.LZO 所选文件":restoredConfig.value?.zpaqRetrieval?"部分取回所选文件":restoredConfig.value?.readerSelection ? "阅读所选图片" : restoredConfig.value?.librarySourceId ? "资料库所选文件" : restoredConfig.value?.zpaqCatalogId ? "所选变化" : "完整解压"}草稿；输出目录和子目录使用本次确认的设置。`,
+      message: `从历史任务 ${recordId} 创建${restoredConfig.value?.tarSelection?"TAR.LZO 所选文件":restoredConfig.value?.zpaqRetrieval?"部分提取所选文件":restoredConfig.value?.readerSelection ? "阅读所选图片" : restoredConfig.value?.librarySourceId ? "资料库所选文件" : restoredConfig.value?.zpaqCatalogId ? "所选变化" : "完整解压"}草稿；输出目录和子目录使用本次确认的设置。`,
     })
     created.value = true
     password.value = ''
