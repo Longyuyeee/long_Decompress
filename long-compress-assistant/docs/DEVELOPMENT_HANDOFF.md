@@ -1,5 +1,11 @@
 # 开发交接
 
+## 2026-12-27 · v1.10.5 ZIP Zstandard 可跳过帧
+
+[原规划](ARCHIVE_ROADMAP_1.7.37.md) · [审计、复测及互读证据](ZIP_ZSTD_1105.md) · [候选说明](RELEASE_NOTES_1.10.5.md)。接续 [PR #379](https://github.com/Longyuyeee/long_Decompress/pull/379) 的 `a621c7d3`。分支 `codex/zip-zstd-skips-1105` 相对 master 包含 #377 至 #379 的在审改动。正常读取和独立样本 `1e3ddcf2`，非加密未知尺寸恢复 `1a3c435d`，桌面实测 `91dfb49f`。候选本地定向 Rust 126 项、单独 7-Zip 与 WinRAR 2 项，生产构建、Vitest 1608 项和 Chromium 19 项通过。
+
+封板依据为该分支 PR 同一提交的两个 Windows 作业、安装升级报告、桌面和资源核对。保持正式版下载入口。后续优先核对外部字典需求与错误提示，先取得独立实物并对照原工具，再决定可读范围。历史方法 20、加密未知尺寸和跨缺卷救援均未纳入本版。
+
 ## 2026-12-27 · v1.10.4 ZIPX 多流及部分恢复
 
 [原需求](ARCHIVE_ROADMAP_1.8.2.md) · [分步审计、实测与页面](ZIPX_XZ_1104.md) · [候选说明](RELEASE_NOTES_1.10.4.md)。接续 [PR #378](https://github.com/Longyuyeee/long_Decompress/pull/378) 的 `c5565dc5`，分支 `codex/zipx-xz-streams-1104` 也含 #377 与 #378 尚未合入的改动。方法 95 正常读取 `b29c2533`，丢目录取回 `ca938d67`，实际桌面与小窗修正 `d08871fa`。定向 Rust 113 项加外部 WinRAR 1 项、生产构建、Vitest 182 文件 1608 项及 Chromium 19 项通过。
