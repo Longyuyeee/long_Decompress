@@ -37,7 +37,24 @@ pub fn apply_selection(path:&Path,options:&mut crate::models::compression::Decom
 }
 pub fn revision(path:&Path)->Result<String>{
  let source=super::split_archive_detector::SplitArchiveDetector::complete_source(path)?;
- let identity=super::archive_library::source_revision(&source)?.0;
+ // Renaming a volume changes ChangeTime even when the original is put back.
+ // For small confirmed ZPAQ sets, verify the actual bytes on explicit reads.
+ // Keep the conservative metadata check for large sets and all idle scans.
+ let identity=match super::zpaq_multipart::inspect(&source)? {
+     Some(group) if group.total_size <= 16 * 1024 * 1024 => {
+         let mut digest = blake3::Hasher::new();
+         for part in group.parts {
+             let file = std::fs::File::open(&part)?;
+             let size = file.metadata()?.len();
+             let id = super::delivery_inputs::identity(&file)?;
+             digest.update(&serde_json::to_vec(&(part, id, size))?);
+             let mut bounded = std::io::Read::take(file, size + 1);
+             ensure!(std::io::copy(&mut bounded, &mut digest)? == size, "来源已变化，请刷新后重试");
+         }
+         digest.finalize().to_hex().to_string()
+     }
+     _ => super::archive_library::source_revision(&source)?.0,
+ };
  Ok(blake3::hash(format!("{}:{identity}",source.canonicalize()?.to_string_lossy()).as_bytes()).to_hex().to_string())
 }
 pub fn check_source(path:&Path,expected:&str)->Result<()>{ensure!(!expected.is_empty()&&revision(path).context("IMAGE_READER_CHANGED|来源无法确认，请返回刷新来源后重新阅读")?==expected,"IMAGE_READER_CHANGED|来源已变化，请返回刷新来源后重新阅读");Ok(())}
