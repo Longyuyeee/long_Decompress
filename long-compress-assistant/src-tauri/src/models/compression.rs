@@ -167,6 +167,10 @@ pub struct CompressionOptions {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DecompressOptions {
+    #[serde(default, skip_serializing)]
+    pub queued_revision: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub queued_inputs: Vec<std::path::PathBuf>,
     #[serde(skip)]
     pub(crate) delivery: Option<std::sync::Arc<crate::services::compression_service::ExtractionDelivery>>,
     #[serde(skip)]
@@ -258,6 +262,8 @@ fn default_true() -> bool {
 impl Default for DecompressOptions {
     fn default() -> Self {
         Self {
+            queued_revision: None,
+            queued_inputs: Vec::new(),
             delivery: None,
             nested_receipt: None,
             zpaq_retrieval: None,

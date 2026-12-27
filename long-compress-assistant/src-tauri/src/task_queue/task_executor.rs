@@ -69,7 +69,7 @@ impl TaskExecutor {
                     compression_task.source_files.clone(),
                     compression_task.output_path.clone(),
                     options,
-                ).await
+                ).await.map(|_| ())
             }
             TaskType::Extract => {
                 let service = CompressionService::new_with_defaults().await;

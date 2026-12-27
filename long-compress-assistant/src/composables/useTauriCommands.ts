@@ -386,6 +386,10 @@ export const useTauriCommands = () => {
 
     try {
       taskStore.updateTaskStatus(taskId, 'preparing')
+      const queued = await taskStore.queuedInputs(taskId)
+      if (trackedTask && (!taskStore.tasks.includes(trackedTask) || ['cancelled', 'cancelling'].includes(trackedTask.status))) {
+        throw new Error('任务已取消')
+      }
       taskStore.updateTaskStatus(taskId, 'extracting')
 
       let comparisonResult: {path:string;outputBytes:number} | undefined
@@ -401,6 +405,8 @@ export const useTauriCommands = () => {
         outputPath: options.outputPath,
         password: options.password || null,
         options: {
+          ...(queued.revision ? { queued_revision: queued.revision } : {}),
+          ...(queued.paths.length ? { queued_inputs: queued.paths } : {}),
           ...(options.readerSelection?{reader_selection:options.readerSelection}:{}),
           ...(options.librarySourceId ? {library_source_id:options.librarySourceId,library_revision:options.libraryRevision} : {}),
           ...(options.zpaqRetrieval?{zpaq_retrieval:options.zpaqRetrieval}:{}),

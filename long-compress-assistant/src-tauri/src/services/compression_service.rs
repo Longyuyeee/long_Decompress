@@ -1023,6 +1023,7 @@ impl CompressionService {
         if output.exists() {
             return Err(CompressionError::OutputConflictBeforeProcessing(output.display().to_string()).into());
         }
+        output_publish_transaction::check_zip_family(output).map_err(Self::publication_error)?;
         let resolved_output = Self::canonicalize_with_missing_tail(output)?;
         let split_requested = options.split_size.is_some_and(|size| size > 0);
         let has_password = options.password.as_deref().is_some_and(|password| !password.is_empty());
@@ -1150,7 +1151,7 @@ impl CompressionService {
             }.into(),
             PublishError::TargetAppeared(path) => CompressionError::PublicationFailed {
                 code: "output-conflict",
-                cause: anyhow::anyhow!("目标文件在处理期间出现，未覆盖已有文件：{}", path.display()),
+                cause: anyhow::anyhow!("目标文件或同名分卷已存在，请改名或更换目录。未覆盖已有文件：{}", path.display()),
             }.into(),
             other => CompressionError::PublicationFailed {
                 code: "publication-failed", cause: other.into(),
@@ -1311,13 +1312,14 @@ impl CompressionService {
         }
     }
 
-    pub async fn compress(&self, window: Window, task_id: String, source_files: Vec<String>, output_path: String, options: CompressionOptions) -> Result<()> {
+    pub async fn compress(&self, window: Window, task_id: String, source_files: Vec<String>, output_path: String, options: CompressionOptions) -> Result<crate::commands::compression::PublishedArchiveOutput> {
         let service = self.clone();
         tokio::task::spawn_blocking(move || {
             let requested_format = Self::validate_compression_request(&source_files, &output_path, &options)?;
             Self::validate_compression_io_paths(&source_files, &output_path, &options)?;
             service.begin_progress_telemetry(&task_id);
             let delete_after = options.delete_after;
+            let cleanup = delete_after.then(|| super::delivery_inputs::CleanupInputs::capture(&source_files));
             let requested_verify_after = options.verify_after;
             let verify_after = requested_verify_after || delete_after;
             let verification_password = options.password.clone();
@@ -1463,14 +1465,18 @@ impl CompressionService {
                 split_requested,
                 service.cancellation_flag.load(Ordering::Relaxed),
             ) };
-            if res.is_ok() {
-                if delete_after {
-                    let verified_output = if split_requested {
-                        crate::services::archive_volumes::first_volume_path(&final_output).to_string_lossy().into_owned()
+            let res = res.and_then(|()| {
+                crate::commands::compression::published_archive_output(&final_output, split_requested)
+                    .context("压缩产物已发布，但读取结果清单失败。已保留源文件，请检查输出")
+            });
+            if let Ok(receipt) = &res {
+                if let Some(before) = cleanup {
+                    let current = super::delivery_inputs::CleanupInputs::capture(&source_files);
+                    if matches!((before, current), (Ok(a), Ok(b)) if a == b) && !service.cancellation_flag.load(Ordering::Relaxed) {
+                        service.delete_sources_after_success(&window, &task_id, &source_files, &receipt.primary_path);
                     } else {
-                        output_path.clone()
-                    };
-                    service.delete_sources_after_success(&window, &task_id, &source_files, &verified_output);
+                        service.emit_log(&window, &task_id, "压缩包已生成。来源已变化或无法确认，未删除任何源文件。", TaskLogSeverity::Warning);
+                    }
                 }
                 service.emit_log(&window, &task_id, "压缩完成", TaskLogSeverity::Success);
                 service.register_compression_progress_output(
@@ -2278,6 +2284,12 @@ impl CompressionService {
         Ok(())
     }
 
+    pub(crate) fn observe_queued_archive(selected: &Path) -> Result<super::delivery_inputs::QueuedArchive> {
+        let source = Self::resolve_extraction_source(selected)?;
+        let snapshot = Self::source_file_snapshot(Path::new(&source), "Pre-checking")?;
+        super::delivery_inputs::observe(snapshot.members.into_iter().map(|member| member.0).collect())
+    }
+
     pub(super) fn resolve_extraction_source(selected: &Path) -> Result<String> {
         Self::source_file_snapshot(selected, "Pre-checking")?;
         if crate::services::egg_volumes::is_candidate(selected) {
@@ -2304,8 +2316,19 @@ impl CompressionService {
         anyhow::ensure!(!options.delete_after || crate::services::zpaq_multipart::details(Path::new(&file_path))?.is_none(),"解压分卷备份时需要保留原文件，请关闭解压后删除选项");
         let file_path = Self::resolve_extraction_source(Path::new(&file_path))?;
         let snapshot = Self::source_file_snapshot(Path::new(&file_path), "Pre-checking")?;
-        let inputs = snapshot.members.iter().map(|member| member.0.canonicalize())
+        if let Some(expected) = options.queued_revision.take() {
+            let observed = super::delivery_inputs::observe(snapshot.members.iter().map(|m| m.0.clone()).collect())?;
+            anyhow::ensure!(expected == observed.revision, "源压缩包或分卷在排队后已更换，未解压。请核对后重新添加任务。");
+        }
+        let mut inputs = snapshot.members.iter().map(|member| member.0.canonicalize())
             .collect::<std::io::Result<HashSet<_>>>()?;
+        let queued: HashSet<_> = std::mem::take(&mut options.queued_inputs).into_iter()
+            .filter_map(|path| path.canonicalize().ok()).collect();
+        if options.delete_after && !inputs.is_disjoint(&queued) {
+            options.delete_after = false;
+            self.emit_log(&window, &task_id, "其他任务仍需使用源压缩包，已保留全部原卷。", TaskLogSeverity::Warning);
+        }
+        inputs.extend(queued);
         options.delivery = Some(Arc::new(ExtractionDelivery {
             original: snapshot.clone(), inputs, report: Default::default(),
         }));

@@ -136,6 +136,22 @@ export const useTaskStore = defineStore('task', () => {
   const tasksFor = (type: TaskType) => tasks.value.filter(task => task.type === type)
   let listenerInitialization: Promise<void> | null = null
   const historyPersistence = new Map<string, Promise<boolean>>()
+  // Session-only, deliberately absent from history, drafts and IPC logs.
+  type Observation = { revision: string; parts: string[] }
+  const observations = new Map<string, Promise<Observation | { error: string } | undefined>>()
+  const queuedInputs = async (taskId: string) => {
+    const pending = tasks.value.filter(t => !['failed', 'cancelled', 'completed'].includes(t.status))
+    const snapshots = await Promise.all(pending.map(t => observations.get(t.id)))
+    const own = snapshots[pending.findIndex(t => t.id === taskId)]
+    if (own && 'error' in own) throw new Error(own.error)
+    const paths = new Set<string>()
+    pending.forEach((task, index) => {
+      if (task.id === taskId) return
+      const entry = snapshots[index]
+      for (const path of entry && 'parts' in entry ? entry.parts : task.sourceFiles) paths.add(path)
+    })
+    return { revision: own?.revision, paths: [...paths] }
+  }
   const missingFailureReason = '任务失败：执行流程未返回具体错误原因'
 
   const persistTerminalHistory = (task: Task) => {
@@ -363,6 +379,10 @@ export const useTaskStore = defineStore('task', () => {
       conflicts: []
     }
     tasks.value.push(newTask)
+    if (task.type === 'decompression' && task.sourceFiles[0] && '__TAURI_IPC__' in window) {
+      observations.set(task.id, invoke<Observation>('observe_queued_archive', { filePath: task.sourceFiles[0] })
+        .catch(error => ({ error: String(error) })))
+    }
     return newTask.id
   }
 
@@ -383,6 +403,7 @@ export const useTaskStore = defineStore('task', () => {
         task.startTime = new Date()
       }
       if (terminalStatuses.includes(status)) {
+        observations.delete(taskId)
         delete task.zstdDictionaryPath
         task.pausedFromStatus = undefined
         task.endTime = new Date()
@@ -419,6 +440,7 @@ export const useTaskStore = defineStore('task', () => {
     if (index !== -1 && (tasks.value[index].historySaving || tasks.value[index].historySaveError)) return
     if (index !== -1) {
       tasks.value.splice(index, 1)
+      observations.delete(taskId)
       historyPersistence.delete(taskId)
     }
   }
@@ -520,6 +542,7 @@ export const useTaskStore = defineStore('task', () => {
     activeTaskCount,
     tasksFor,
     initListeners,
+    queuedInputs,
     addTask,
     updateTaskStatus,
     failTask,

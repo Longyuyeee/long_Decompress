@@ -88,6 +88,23 @@ pub(crate) fn cleanup_staged_output_family(staged_output: &Path) {
     }
 }
 
+/// A .zip and a .zip.001 can both be absent while an old .z01 is present.
+/// Check both naming conventions before creating any member of a new family.
+pub(crate) fn check_zip_family(output: &Path) -> Result<(), PublishError> {
+    if !output.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("zipx")) {
+        return Ok(());
+    }
+    if output.parent().is_some_and(|parent| !parent.exists()) {
+        return Ok(());
+    }
+    let paths = super::archive_volumes::volume_paths(output)
+        .map_err(|_| PublishError::InvalidStagedOutput(output.to_owned()))?;
+    if let Some((_, existing)) = paths.first() {
+        return Err(PublishError::TargetAppeared(existing.clone()));
+    }
+    Ok(())
+}
+
 pub(crate) fn publish_verified_file(
     staged_output: &Path,
     final_output: &Path,
@@ -112,6 +129,10 @@ pub(crate) fn publish_verified_file(
             return Err(PublishError::TargetAppeared(final_output.to_path_buf()));
         }
 
+        check_zip_family(final_output)?;
+        #[cfg(windows)]
+        transfer_no_replace(staged_output, final_output)?;
+        #[cfg(not(windows))]
         std::fs::rename(staged_output, final_output)?;
         Ok(())
     })();
@@ -164,6 +185,7 @@ pub(crate) fn publish_verified_volumes(
             return Err(PublishError::InvalidStagedOutput(staged.to_path_buf()));
         }
         let parent = staged.parent().unwrap_or_else(|| Path::new("."));
+        check_zip_family(destination)?;
         let rar = destination.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("rar"));
         let prefix = if rar { format!("{}.part", staged.file_stem().unwrap().to_string_lossy()) }
             else { format!("{}.", staged.file_name().unwrap().to_string_lossy()) };
@@ -305,6 +327,27 @@ mod tests {
                 if scenario == "success" { assert_eq!(std::fs::read(recovery(&target, index)).unwrap(), b"recovery"); }
                 else if scenario == "recovery-conflict" && index == 2 { assert_eq!(std::fs::read(recovery(&target, index)).unwrap(), b"existing recovery"); }
                 else { assert!(!recovery(&target, index).exists()); }
+            }
+        }
+    }
+
+    #[test]
+    fn delivery_refuses_old_zip_siblings_before_single_or_split_publication() {
+        for (name, other) in [("交付.zip", "交付.Z01"), ("交付.zipx", "交付.zx02"), ("交付.zip", "交付.zip.002")] {
+            for split in [false, true] {
+                let temp = tempfile::tempdir().unwrap();
+                let target = temp.path().join(name);
+                let neighbor = temp.path().join(other);
+                std::fs::write(&neighbor, b"original").unwrap();
+                let stage = staged_output_path(&target, "compress").unwrap();
+                let numeric = |path: &Path| PathBuf::from(format!("{}.001", path.display()));
+                let content = if split { numeric(&stage) } else { stage.clone() };
+                std::fs::write(&content, b"new").unwrap();
+                let result = if split { publish_verified_volumes(&stage, &target, || false) }
+                    else { publish_verified_file(&stage, &target, || false) };
+                assert!(matches!(result, Err(PublishError::TargetAppeared(_))), "{name} {other} {split}");
+                assert!(!target.exists() && !numeric(&target).exists() && !content.exists());
+                assert_eq!(std::fs::read(&neighbor).unwrap(), b"original");
             }
         }
     }

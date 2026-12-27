@@ -572,6 +572,19 @@ const runCompression = async (jobIds?: string[]) => {
         failed++
         return
       }
+      let deleteAfter = job.settings.deleteAfter
+      if (deleteAfter) {
+        const { paths } = await taskStore.queuedInputs(taskId)
+        const others = paths.map(path => normalizeOutputPath(path).replace(/\\+$/, ''))
+        if (job.files.some(file => {
+          const source = normalizeOutputPath(file.path)
+          return others.some(path => source === path || source.startsWith(path + '\\') || path.startsWith(source + '\\'))
+        })) {
+          deleteAfter = false
+          queuedTask.logs.push({ task_id: taskId, message: '其他任务仍需使用这些来源，本次将保留全部源文件。', severity: 'warning', timestamp: new Date().toISOString() })
+        }
+      }
+      if (['cancelled', 'cancelling'].includes(queuedTask.status)) return
       taskStore.updateTaskStatus(taskId, 'compressing')
       const publishedOutput = await tauriCommands.compressFiles(
         taskId,
@@ -593,8 +606,8 @@ const runCompression = async (jobIds?: string[]) => {
         rar_recovery_percent: effectiveFormat === 'rar' ? (job.settings.rarRecoveryPercent ?? 0) : 0,
         rar_recovery_volumes: effectiveFormat === 'rar' && job.settings.splitArchive ? (job.settings.rarRecoveryVolumes ?? 0) : 0,
           preserve_paths: job.settings.keepStructure,
-          delete_after: job.settings.deleteAfter,
-          verify_after: job.settings.verifyAfter,
+          delete_after: deleteAfter,
+          verify_after: job.settings.verifyAfter || job.settings.deleteAfter,
           allow_insecure_password_cli: effectiveFormat === 'rar' && allowRarPasswordCli
         }
       )

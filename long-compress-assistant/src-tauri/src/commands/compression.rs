@@ -164,6 +164,12 @@ impl Drop for CompressionOutputGuard {
 }
 
 #[command]
+pub async fn observe_queued_archive(file_path: String) -> Result<crate::services::delivery_inputs::QueuedArchive, String> {
+    tokio::task::spawn_blocking(move || CompressionService::observe_queued_archive(Path::new(&file_path)))
+        .await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+}
+
+#[command]
 pub async fn extract_file(
     _app: AppHandle,
     window: Window,
@@ -445,16 +451,10 @@ pub async fn compress_files(
     let service = service_for_task(&task_id).await?;
     let _task_guard = TaskCancellationGuard::new(&task_id);
     let opts = options.unwrap_or_default();
-    let split = opts.split_size.is_some_and(|size| size > 0);
-
-    let result = match service
+    let result = service
         .compress(window, task_id.clone(), files, output_path.clone(), opts)
         .await
-    {
-        Ok(_) => published_archive_output(Path::new(&output_path), split)
-            .map_err(|error| format!("压缩产物已发布，但读取结果清单失败；请保留输出并检查：{error}")),
-        Err(e) => Err(compression_command_error(&e)),
-    };
+        .map_err(|e| compression_command_error(&e));
 
     cleanup_task(&task_id);
     result
@@ -465,7 +465,7 @@ pub async fn compress_files(
 pub struct PublishedArchiveOutput {
     #[serde(default, skip_serializing_if="Option::is_none")]
     update_summary: Option<crate::services::zpaq_update::UpdateSummary>,
-    primary_path: String,
+    pub(crate) primary_path: String,
     files: Vec<PublishedArchiveFile>,
     total_bytes: u64,
     split: bool,
@@ -589,10 +589,8 @@ pub async fn convert_archive(
     crate::services::extraction_transaction::validate_staging_disk_reserve(staging.path())
         .map_err(|error| format!("转换写入新包前空间检查失败：{}", crate::services::archive_io::message(&error)))?;
     let _ = window.emit("archive-conversion-phase", serde_json::json!({"taskId": task_id, "phase": "writing"}));
-    let split = options.split_size.is_some_and(|size| size > 0);
     service.compress(window, task_id, files, output_path.clone(), options)
-        .await.map_err(|error| format!("转换写入新包失败：{}", compression_command_error(&error)))?;
-    published_archive_output(Path::new(&output_path), split).map_err(|error| error.to_string())
+        .await.map_err(|error| format!("转换写入新包失败：{}", compression_command_error(&error)))
 }
 
 #[command]
@@ -2015,6 +2013,8 @@ pub async fn open_archive_entry(
         enable_bruteforce: false,
         bruteforce_wordlists: Vec::new(),
         nested_receipt: None,
+        queued_revision: None,
+        queued_inputs: Vec::new(),
         delivery: None,
     };
     let task_id = format!("archive-open-{}", uuid::Uuid::new_v4());

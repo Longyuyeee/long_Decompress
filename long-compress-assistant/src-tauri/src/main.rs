@@ -494,6 +494,7 @@ fn main() {
             long_compress_assistant::commands::updater::desktop_e2e_legacy_update_check,
             long_compress_assistant::commands::updater::install_app_update,
             long_compress_assistant::commands::compression::extract_file,
+            long_compress_assistant::commands::compression::observe_queued_archive,
             long_compress_assistant::commands::compression::extract_nested,
             long_compress_assistant::commands::compression::resolve_extraction_conflict,
             long_compress_assistant::commands::compression::verify_archive_password,

@@ -78,6 +78,8 @@ pub(crate) fn volume_paths(output: &Path) -> Result<Vec<(usize, PathBuf)>> {
         parts.push((index, entry.path()));
     }
     parts.sort_by_key(|part| part.0);
+    ensure!(parts.is_empty() || standard.is_empty(),
+        "同名标准卷与数字卷混在一起，请分开存放不同批次的文件");
     if !standard.is_empty() || (standard_matcher.is_some() && output.is_file() && parts.is_empty()) {
         standard.sort_by_key(|part| part.0);
         if output.is_file() { standard.push((standard.last().map(|part| part.0 + 1).unwrap_or(1), output.to_path_buf())); }
