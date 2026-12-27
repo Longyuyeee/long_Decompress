@@ -1,0 +1,2235 @@
+{
+  "sameBytes": {
+    "rows": [
+      {
+        "label": "整包",
+        "bytes": 65761,
+        "sha256": "afbc21a44c08a879386e3920488bfe075cb65cb7884f621ed69b1f301919fc47",
+        "browse": [
+          "明文.zip",
+          "清单.txt"
+        ],
+        "verify": "Archive integrity verified",
+        "compare": [
+          "明文.zip",
+          "清单.txt"
+        ],
+        "sevenTest": {
+          "exit": 0,
+          "message": "Everything is Ok"
+        }
+      },
+      {
+        "label": "包尾注释",
+        "bytes": 65785,
+        "sha256": "d83db07a04c302957674f82ef4052a39d9e4d76f092d6c7782060da12855bd42",
+        "browse": [
+          "明文.zip",
+          "清单.txt"
+        ],
+        "verify": "Archive integrity verified",
+        "compare": [
+          "明文.zip",
+          "清单.txt"
+        ],
+        "sevenTest": {
+          "exit": 0,
+          "message": "Everything is Ok"
+        }
+      },
+      {
+        "label": "尾部附加",
+        "bytes": 65785,
+        "sha256": "bb7730b962f99b06ad768e18b5a439dbff053a63c774f1e10feb5f9adf873804",
+        "browse": [
+          "明文.zip",
+          "清单.txt"
+        ],
+        "verify": "Archive integrity verified",
+        "compare": "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑",
+        "sevenTest": {
+          "exit": 0,
+          "message": "Everything is Ok"
+        }
+      },
+      {
+        "label": "缺尾单包",
+        "bytes": 65536,
+        "sha256": "a34267ca1bef3d010a0597564fd6ea36c4b8bf1b2242c62b5c4dae3b4e33a766",
+        "browse": [
+          "交付说明.txt"
+        ],
+        "verify": "Archive integrity verified",
+        "compare": "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑",
+        "sevenTest": {
+          "exit": 2,
+          "message": "Unexpected end of archive"
+        }
+      },
+      {
+        "label": "缺尾一片",
+        "bytes": 65536,
+        "sha256": "a34267ca1bef3d010a0597564fd6ea36c4b8bf1b2242c62b5c4dae3b4e33a766",
+        "browse": [
+          "交付说明.txt"
+        ],
+        "verify": "Archive integrity verified",
+        "compare": "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑",
+        "sevenTest": {
+          "exit": 2,
+          "message": "Unexpected end of archive"
+        }
+      },
+      {
+        "label": "缺尾两片",
+        "bytes": 65536,
+        "sha256": "a34267ca1bef3d010a0597564fd6ea36c4b8bf1b2242c62b5c4dae3b4e33a766",
+        "browse": [
+          "交付说明.txt"
+        ],
+        "verify": "Archive integrity verified",
+        "compare": "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑",
+        "sevenTest": {
+          "exit": 2,
+          "message": "Unexpected end of archive"
+        }
+      },
+      {
+        "label": "整包两片",
+        "bytes": 65761,
+        "sha256": "afbc21a44c08a879386e3920488bfe075cb65cb7884f621ed69b1f301919fc47",
+        "browse": [
+          "明文.zip",
+          "清单.txt"
+        ],
+        "verify": "Archive integrity verified",
+        "compare": [
+          "明文.zip",
+          "清单.txt"
+        ],
+        "sevenTest": {
+          "exit": 0,
+          "message": "Everything is Ok"
+        }
+      }
+    ],
+    "library": [
+      [
+        [
+          "包尾注释",
+          "文档.zip"
+        ],
+        "ready",
+        2,
+        [
+          "明文.zip",
+          "清单.txt"
+        ],
+        ""
+      ],
+      [
+        [
+          "尾部附加",
+          "文档.zip"
+        ],
+        "failed",
+        0,
+        [],
+        "ZIP 目录不完整，无法唯一索引: ZIP 目录不完整，不能编辑"
+      ],
+      [
+        [
+          "整包",
+          "文档.zip"
+        ],
+        "ready",
+        2,
+        [
+          "明文.zip",
+          "清单.txt"
+        ],
+        ""
+      ],
+      [
+        [
+          "缺尾单包",
+          "文档.zip"
+        ],
+        "failed",
+        0,
+        [],
+        "ZIP 目录不完整，无法唯一索引: ZIP 目录不完整，不能编辑"
+      ],
+      [
+        [
+          "整包两片",
+          "文档.zip.001"
+        ],
+        "ready",
+        2,
+        [
+          "明文.zip",
+          "清单.txt"
+        ],
+        ""
+      ],
+      [
+        [
+          "缺尾一片",
+          "文档.zip.001"
+        ],
+        "failed",
+        0,
+        [],
+        "ZIP 目录不完整，无法唯一索引: ZIP 目录不完整，不能编辑"
+      ],
+      [
+        [
+          "缺尾两片",
+          "文档.zip.001"
+        ],
+        "ready",
+        1,
+        [
+          "交付说明.txt"
+        ],
+        ""
+      ]
+    ]
+  },
+  "sampleDate": "2026-12-27 +08:00",
+  "head": "8ec63b512bc80379b9c50f0d307e53ea96d32cba",
+  "desktopE2ESha256": "fd8802338fc3615351250ad14709b03358770f9d9ffb0eae5cdf9d90994364a4",
+  "sevenZip": "26.04 x64",
+  "sevenZipSha256": "95fff19b73eff77c87c0d7bd32822e43fb90dd2932459f962eb532d8dfb6ba53",
+  "scope": "Synthetic inputs. Observations before fixes. Tauri desktop-e2e optimized --built. Hidden WebView2. No production user data. Successful shutdown is not a functional verdict.",
+  "github": {
+    "source": "GET https://api.github.com/repos/{owner}/{repo} stargazers_count",
+    "collected": "2026-12-27T13:47:38.5931687+08:00",
+    "stars": {
+      "shadcn-ui/ui": 131713,
+      "microsoft/playwright": 103545,
+      "ant-design/ant-design": 100787,
+      "element-plus/element-plus": 27910,
+      "vueComponent/ant-design-vue": 21756,
+      "microsoft/fluentui": 20493,
+      "vitest-dev/vitest": 17695,
+      "M2Team/NanaZip": 17149,
+      "Stuk/jszip": 10411,
+      "peazip/PeaZip": 8348,
+      "aonez/Keka": 7842,
+      "mcmilk/7-Zip-zstd": 7689,
+      "unovue/reka-ui": 7024,
+      "ip7z/7zip": 4905,
+      "gildas-lormeau/zip.js": 3924,
+      "libarchive/libarchive": 3698
+    }
+  },
+  "split": [
+    {
+      "group": "明文整组",
+      "is_complete": true,
+      "hashReference": "清单.txt from corresponding intact split group via 7-Zip x -so, other files from fixture inputs",
+      "partBytes": [
+        65536,
+        225
+      ],
+      "browse": [
+        [
+          "明文.zip",
+          false
+        ],
+        [
+          "清单.txt",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "waiting": 0,
+      "outputAndHashMatch": [
+        [
+          "明文.zip",
+          true
+        ],
+        [
+          "清单.txt",
+          true
+        ]
+      ],
+      "sevenTest": {
+        "exit": 0,
+        "message": "Everything is Ok"
+      }
+    },
+    {
+      "group": "明文少尾",
+      "is_complete": true,
+      "hashReference": "清单.txt from corresponding intact split group via 7-Zip x -so, other files from fixture inputs",
+      "partBytes": [
+        65536
+      ],
+      "browse": [
+        [
+          "交付说明.txt",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "waiting": 0,
+      "outputAndHashMatch": [
+        [
+          "交付说明.txt",
+          true
+        ]
+      ],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    },
+    {
+      "group": "有密码整组",
+      "is_complete": true,
+      "hashReference": "清单.txt from corresponding intact split group via 7-Zip x -so, other files from fixture inputs",
+      "partBytes": [
+        65536,
+        65536,
+        65536,
+        65536,
+        225
+      ],
+      "browse": [
+        [
+          "清单.txt",
+          false
+        ],
+        [
+          "资料.zip",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "waiting": 0,
+      "outputAndHashMatch": [
+        [
+          "清单.txt",
+          true
+        ],
+        [
+          "资料.zip",
+          true
+        ]
+      ],
+      "sevenTest": {
+        "exit": 0,
+        "message": "Everything is Ok"
+      }
+    },
+    {
+      "group": "有密码少尾",
+      "is_complete": true,
+      "hashReference": "清单.txt from corresponding intact split group via 7-Zip x -so, other files from fixture inputs",
+      "partBytes": [
+        65536,
+        65536,
+        65536,
+        65536
+      ],
+      "browse": [
+        [
+          "资料.bin",
+          true
+        ]
+      ],
+      "verify": "unsupported Zip archive: Password required to decrypt file",
+      "status": "failed",
+      "history": "failed",
+      "category": "unknown",
+      "error": "需要输入密码才能解压",
+      "waiting": 0,
+      "outputAndHashMatch": [],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    }
+  ],
+  "zip": [
+    {
+      "file": "明文子包-0.zip",
+      "browse": [
+        [
+          "外层清单.txt",
+          false
+        ],
+        [
+          "明文.zip",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "outputHashMatched": [
+        "外层清单.txt",
+        "明文.zip"
+      ],
+      "sevenTest": {
+        "exit": 0,
+        "message": "Everything is Ok"
+      }
+    },
+    {
+      "file": "明文子包-10.zip",
+      "browse": [
+        [
+          "交付说明.txt",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "outputHashMatched": [
+        "交付说明.txt"
+      ],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    },
+    {
+      "file": "明文子包-22.zip",
+      "browse": [
+        [
+          "交付说明.txt",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "outputHashMatched": [
+        "交付说明.txt"
+      ],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    },
+    {
+      "file": "明文子包-10.zip.001",
+      "browse": [
+        [
+          "交付说明.txt",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "outputHashMatched": [
+        "交付说明.txt"
+      ],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    },
+    {
+      "file": "有密码子包-0.zip",
+      "browse": [
+        [
+          "外层清单.txt",
+          false
+        ],
+        [
+          "资料.zip",
+          false
+        ]
+      ],
+      "verify": "Archive integrity verified",
+      "status": "completed",
+      "history": "completed",
+      "category": null,
+      "error": "",
+      "outputHashMatched": [
+        "外层清单.txt",
+        "资料.zip"
+      ],
+      "sevenTest": {
+        "exit": 0,
+        "message": "Everything is Ok"
+      }
+    },
+    {
+      "file": "有密码子包-10.zip",
+      "browse": [
+        [
+          "资料.bin",
+          true
+        ]
+      ],
+      "verify": "unsupported Zip archive: Password required to decrypt file",
+      "status": "failed",
+      "history": "failed",
+      "category": "unknown",
+      "error": "需要输入密码才能解压",
+      "outputHashMatched": [],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    },
+    {
+      "file": "有密码子包-22.zip",
+      "browse": [
+        [
+          "资料.bin",
+          true
+        ]
+      ],
+      "verify": "unsupported Zip archive: Password required to decrypt file",
+      "status": "failed",
+      "history": "failed",
+      "category": "unknown",
+      "error": "需要输入密码才能解压",
+      "outputHashMatched": [],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    },
+    {
+      "file": "有密码子包-10.zip.001",
+      "browse": [
+        [
+          "资料.bin",
+          true
+        ]
+      ],
+      "verify": "unsupported Zip archive: Password required to decrypt file",
+      "status": "failed",
+      "history": "failed",
+      "category": "unknown",
+      "error": "需要输入密码才能解压",
+      "outputHashMatched": [],
+      "sevenTest": {
+        "exit": 2,
+        "message": "Unexpected end of archive"
+      }
+    }
+  ],
+  "cross": {
+    "columns": [
+      "source",
+      "comparison entries or error"
+    ],
+    "comparison": [
+      [
+        "明文子包-0.zip",
+        [
+          "外层清单.txt",
+          "明文.zip"
+        ]
+      ],
+      [
+        "明文子包-10.zip",
+        "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑"
+      ],
+      [
+        "有密码子包-0.zip",
+        [
+          "外层清单.txt",
+          "资料.zip"
+        ]
+      ],
+      [
+        "有密码子包-10.zip",
+        "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑"
+      ]
+    ],
+    "libraryColumns": [
+      "source",
+      "state",
+      "count",
+      "hits"
+    ],
+    "library": [
+      [
+        "明文子包-0.zip",
+        "ready",
+        2,
+        [
+          "外层清单.txt",
+          "明文.zip"
+        ]
+      ],
+      [
+        "明文子包-10.zip",
+        "failed",
+        0,
+        []
+      ],
+      [
+        "有密码子包-0.zip",
+        "ready",
+        2,
+        [
+          "外层清单.txt",
+          "资料.zip"
+        ]
+      ],
+      [
+        "有密码子包-10.zip",
+        "failed",
+        0,
+        []
+      ]
+    ],
+    "conversionColumns": [
+      "source",
+      "status",
+      "reason",
+      "outputEntries"
+    ],
+    "conversion": [
+      [
+        "明文子包-0.zip",
+        "completed",
+        "",
+        [
+          "外层清单.txt",
+          "明文.zip"
+        ]
+      ],
+      [
+        "明文子包-10.zip",
+        "completed",
+        "",
+        [
+          "交付说明.txt"
+        ]
+      ],
+      [
+        "有密码子包-0.zip",
+        "completed",
+        "",
+        [
+          "外层清单.txt",
+          "资料.zip"
+        ]
+      ],
+      [
+        "有密码子包-10.zip",
+        "failed",
+        "转换读取原包失败：需要输入密码才能解压",
+        null
+      ]
+    ],
+    "convertedSevenList": [
+      {
+        "file": "明文子包-0.zip",
+        "bytes": 477,
+        "exit": 0,
+        "entries": [
+          "外层清单.txt",
+          "明文.zip"
+        ]
+      },
+      {
+        "file": "明文子包-10.zip",
+        "bytes": 197,
+        "exit": 0,
+        "entries": [
+          "交付说明.txt"
+        ]
+      },
+      {
+        "file": "有密码子包-0.zip",
+        "bytes": 220573,
+        "exit": 0,
+        "entries": [
+          "外层清单.txt",
+          "资料.zip"
+        ]
+      }
+    ]
+  },
+  "workflow": {
+    "columns": [
+      "group",
+      "comparison entries or error",
+      "success",
+      "reason",
+      "tasks",
+      "outputEntries"
+    ],
+    "rows": [
+      [
+        "明文整组",
+        [
+          "明文.zip",
+          "清单.txt"
+        ],
+        true,
+        "",
+        [
+          [
+            "decompression",
+            "completed"
+          ],
+          [
+            "compression",
+            "completed"
+          ]
+        ],
+        [
+          "明文.zip",
+          "清单.txt"
+        ]
+      ],
+      [
+        "明文少尾",
+        "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑",
+        true,
+        "",
+        [
+          [
+            "decompression",
+            "completed"
+          ],
+          [
+            "compression",
+            "completed"
+          ]
+        ],
+        [
+          "交付说明.txt"
+        ]
+      ],
+      [
+        "有密码整组",
+        [
+          "清单.txt",
+          "资料.zip"
+        ],
+        true,
+        "",
+        [
+          [
+            "decompression",
+            "completed"
+          ],
+          [
+            "compression",
+            "completed"
+          ]
+        ],
+        [
+          "清单.txt",
+          "资料.zip"
+        ]
+      ],
+      [
+        "有密码少尾",
+        "请使用完整可读取的 ZIP 来源；缺卷请补齐后重新读取: ZIP 目录不完整，不能编辑",
+        false,
+        "需要输入密码才能解压",
+        [
+          [
+            "decompression",
+            "failed"
+          ]
+        ],
+        null
+      ]
+    ],
+    "library": [
+      [
+        [
+          "明文少尾",
+          "明文包.zip.001"
+        ],
+        "failed",
+        0,
+        []
+      ],
+      [
+        [
+          "明文整组",
+          "明文包.zip.001"
+        ],
+        "ready",
+        2,
+        [
+          "明文.zip",
+          "清单.txt"
+        ]
+      ],
+      [
+        [
+          "有密码少尾",
+          "有密码包.zip.001"
+        ],
+        "locked",
+        0,
+        []
+      ],
+      [
+        [
+          "有密码整组",
+          "有密码包.zip.001"
+        ],
+        "ready",
+        2,
+        [
+          "清单.txt",
+          "资料.zip"
+        ]
+      ]
+    ],
+    "repackedSevenList": [
+      {
+        "file": "交付.zip",
+        "bytes": 197,
+        "exit": 0,
+        "entries": [
+          "交付说明.txt"
+        ]
+      },
+      {
+        "file": "交付.zip",
+        "bytes": 506,
+        "exit": 0,
+        "entries": [
+          "明文.zip",
+          "清单.txt"
+        ]
+      },
+      {
+        "file": "交付.zip",
+        "bytes": 220580,
+        "exit": 0,
+        "entries": [
+          "清单.txt",
+          "资料.zip"
+        ]
+      }
+    ]
+  },
+  "variants": {
+    "inspectColumns": [
+      "input",
+      "removedBytes",
+      "extension",
+      "browse",
+      "integrity"
+    ],
+    "rows": [
+      [
+        "普通",
+        0,
+        "zip",
+        "ok",
+        "ok"
+      ],
+      [
+        "普通",
+        0,
+        "zip.001",
+        "ok",
+        "ok"
+      ],
+      [
+        "普通",
+        1,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通",
+        1,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通",
+        10,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通",
+        10,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通",
+        21,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "普通",
+        21,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "普通",
+        22,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "普通",
+        22,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "普通",
+        40,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "普通",
+        40,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "保护",
+        0,
+        "zip",
+        "ok",
+        "ok"
+      ],
+      [
+        "保护",
+        0,
+        "zip.001",
+        "ok",
+        "ok"
+      ],
+      [
+        "保护",
+        1,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "保护",
+        1,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "保护",
+        10,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "保护",
+        10,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock",
+        "invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "保护",
+        21,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "保护",
+        21,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "保护",
+        22,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "保护",
+        22,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "保护",
+        40,
+        "zip",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "保护",
+        40,
+        "zip.001",
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "内层",
+        0,
+        "zip",
+        "ok",
+        "ok"
+      ],
+      [
+        "内层",
+        0,
+        "zip.001",
+        "ok",
+        "ok"
+      ],
+      [
+        "内层",
+        1,
+        "zip",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        1,
+        "zip.001",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        10,
+        "zip",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        10,
+        "zip.001",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        21,
+        "zip",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        21,
+        "zip.001",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        22,
+        "zip",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        22,
+        "zip.001",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        40,
+        "zip",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ],
+      [
+        "内层",
+        40,
+        "zip.001",
+        "ok",
+        "unsupported Zip archive: Password required to decrypt file"
+      ]
+    ],
+    "extractColumns": [
+      "file",
+      "taskStatus",
+      "historyCategory",
+      "message"
+    ],
+    "actual": [
+      [
+        "普通-0.zip.001",
+        "completed",
+        null,
+        ""
+      ],
+      [
+        "普通-10.zip.001",
+        "failed",
+        "damaged",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通-10.zip",
+        "failed",
+        "damaged",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通-22.zip.001",
+        "failed",
+        "damaged",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "内层-10.zip",
+        "failed",
+        "unknown",
+        "需要输入密码才能解压"
+      ],
+      [
+        "内层-10.zip.001",
+        "failed",
+        "unknown",
+        "需要输入密码才能解压"
+      ],
+      [
+        "内层-22.zip.001",
+        "failed",
+        "unknown",
+        "需要输入密码才能解压"
+      ]
+    ],
+    "details": [
+      [
+        "内层-22.zip (1 个分卷)",
+        "最终失败原因\n\n未分类 · 阶段未知\n\n需要输入密码才能解压"
+      ],
+      [
+        "内层-10.zip (1 个分卷)",
+        "最终失败原因\n\n未分类 · 阶段未知\n\n需要输入密码才能解压"
+      ],
+      [
+        "内层-10.zip",
+        "最终失败原因\n\n未分类 · 阶段未知\n\n需要输入密码才能解压"
+      ],
+      [
+        "普通-22.zip (1 个分卷)",
+        "最终失败原因\n\n文件损坏或不完整 · 归档检测\n\n解压失败: 归档检测失败：ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "普通-10.zip",
+        "最终失败原因\n\n文件损坏或不完整 · 归档检测\n\n解压失败: 归档检测失败：ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通-10.zip (1 个分卷)",
+        "最终失败原因\n\n文件损坏或不完整 · 归档检测\n\n解压失败: 归档检测失败：ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Unexpected end of zip::spec::Zip32CDEBlock"
+      ],
+      [
+        "普通-0.zip (1 个分卷)",
+        ""
+      ]
+    ]
+  },
+  "parts": {
+    "columns": [
+      "case",
+      "file",
+      "split",
+      "is_complete",
+      "first",
+      "parts",
+      "missing",
+      "browse",
+      "integrity"
+    ],
+    "rows": [
+      [
+        "全",
+        "原.zipx",
+        true,
+        true,
+        "原.zipx",
+        3,
+        [],
+        "ok",
+        "Archive integrity verified"
+      ],
+      [
+        "全",
+        "工作.zip.001",
+        true,
+        true,
+        "工作.zip.001",
+        4,
+        [],
+        "ok",
+        "Archive integrity verified"
+      ],
+      [
+        "缺首",
+        "原.zipx",
+        true,
+        false,
+        "原.zipx",
+        2,
+        [
+          "原.zx01"
+        ],
+        "ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：原.zx01|[archive-inspection:incomplete] 缺少分卷：原.zx01",
+        "[archive-inspection:incomplete] 缺少分卷：原.zx01"
+      ],
+      [
+        "缺首",
+        "工作.zip.002",
+        true,
+        false,
+        "工作.zip.001",
+        3,
+        [
+          "工作.zip.001"
+        ],
+        "ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：工作.zip.001|[archive-inspection:incomplete] 缺少分卷：工作.zip.001",
+        "[archive-inspection:incomplete] 缺少分卷：工作.zip.001"
+      ],
+      [
+        "缺中",
+        "原.zipx",
+        true,
+        false,
+        "原.zipx",
+        2,
+        [
+          "原.zx02"
+        ],
+        "ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：原.zx02|[archive-inspection:incomplete] 缺少分卷：原.zx02",
+        "[archive-inspection:incomplete] 缺少分卷：原.zx02"
+      ],
+      [
+        "缺中",
+        "工作.zip.001",
+        true,
+        false,
+        "工作.zip.001",
+        3,
+        [
+          "工作.zip.002"
+        ],
+        "ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：工作.zip.002|[archive-inspection:incomplete] 缺少分卷：工作.zip.002",
+        "[archive-inspection:incomplete] 缺少分卷：工作.zip.002"
+      ],
+      [
+        "缺尾",
+        "原.zx01",
+        true,
+        false,
+        "原.zipx",
+        2,
+        [
+          "原.zipx"
+        ],
+        "ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：原.zipx|[archive-inspection:incomplete] 缺少分卷：原.zipx",
+        "[archive-inspection:incomplete] 缺少分卷：原.zipx"
+      ],
+      [
+        "缺尾",
+        "工作.zip.001",
+        true,
+        true,
+        "工作.zip.001",
+        3,
+        [],
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "仅首",
+        "原.zx01",
+        true,
+        false,
+        "原.zipx",
+        1,
+        [
+          "原.zipx"
+        ],
+        "ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：原.zipx|[archive-inspection:incomplete] 缺少分卷：原.zipx",
+        "[archive-inspection:incomplete] 缺少分卷：原.zipx"
+      ],
+      [
+        "仅首",
+        "工作.zip.001",
+        true,
+        true,
+        "工作.zip.001",
+        1,
+        [],
+        "ARCHIVE_BROWSE_DAMAGED|压缩包结构损坏或内容不完整|Unable to read ZIP metadata: invalid Zip archive: Could not find EOCD",
+        "invalid Zip archive: Could not find EOCD"
+      ],
+      [
+        "多余",
+        "原.zipx",
+        true,
+        true,
+        "原.zipx",
+        4,
+        [],
+        "ARCHIVE_BROWSE_INCOMPLETE|ZIP 终卷声明的卷数与实际文件不符|[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符"
+      ],
+      [
+        "异源",
+        "原.zipx",
+        true,
+        true,
+        "原.zipx",
+        4,
+        [],
+        "ARCHIVE_BROWSE_INCOMPLETE|ZIP 终卷声明的卷数与实际文件不符|[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符"
+      ],
+      [
+        "单包",
+        "下载.zip",
+        false,
+        true,
+        null,
+        0,
+        [],
+        "ok",
+        "Archive integrity verified"
+      ],
+      [
+        "孤卷",
+        "下载.zip",
+        true,
+        true,
+        "下载.zip",
+        2,
+        [],
+        "ARCHIVE_BROWSE_INCOMPLETE|ZIP 终卷声明的卷数与实际文件不符|[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符"
+      ]
+    ],
+    "extractColumns": [
+      "case",
+      "file",
+      "error",
+      "history",
+      "message",
+      "failure"
+    ],
+    "direct": [
+      [
+        "全",
+        "工作.zip.001",
+        "",
+        "completed",
+        "",
+        null
+      ],
+      [
+        "缺尾",
+        "工作.zip.001",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD",
+        "failed",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD",
+        {
+          "schemaVersion": 1,
+          "category": "damaged",
+          "stage": "inspection",
+          "evidence": "recorded-marker"
+        }
+      ],
+      [
+        "仅首",
+        "工作.zip.001",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD",
+        "failed",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD",
+        {
+          "schemaVersion": 1,
+          "category": "damaged",
+          "stage": "inspection",
+          "evidence": "recorded-marker"
+        }
+      ],
+      [
+        "缺中",
+        "工作.zip.001",
+        "[archive-inspection:incomplete] 缺少分卷：工作.zip.002",
+        "failed",
+        "[archive-inspection:incomplete] 缺少分卷：工作.zip.002",
+        {
+          "schemaVersion": 1,
+          "category": "incomplete",
+          "stage": "inspection",
+          "evidence": "recorded-marker"
+        }
+      ],
+      [
+        "全",
+        "原.zipx",
+        "",
+        "completed",
+        "",
+        null
+      ],
+      [
+        "多余",
+        "原.zipx",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        "failed",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        {
+          "schemaVersion": 1,
+          "category": "incomplete",
+          "stage": "inspection",
+          "evidence": "recorded-marker"
+        }
+      ],
+      [
+        "异源",
+        "原.zipx",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        "failed",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        {
+          "schemaVersion": 1,
+          "category": "incomplete",
+          "stage": "inspection",
+          "evidence": "recorded-marker"
+        }
+      ],
+      [
+        "单包",
+        "下载.zip",
+        "",
+        "completed",
+        "",
+        null
+      ],
+      [
+        "孤卷",
+        "下载.zip",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        "failed",
+        "[archive-inspection:incomplete] ZIP 终卷声明的卷数与实际文件不符",
+        {
+          "schemaVersion": 1,
+          "category": "incomplete",
+          "stage": "inspection",
+          "evidence": "recorded-marker"
+        }
+      ]
+    ],
+    "contextColumns": [
+      "case",
+      "file",
+      "task",
+      "missing by group",
+      "all tasks",
+      "waiting"
+    ],
+    "context": [
+      [
+        "全",
+        "工作.zip.001",
+        "pending",
+        [],
+        1,
+        0
+      ],
+      [
+        "缺中",
+        "工作.zip.001",
+        "-",
+        [
+          [
+            "工作.zip.002"
+          ]
+        ],
+        1,
+        1
+      ],
+      [
+        "缺尾",
+        "工作.zip.001",
+        "pending",
+        [],
+        2,
+        1
+      ],
+      [
+        "仅首",
+        "工作.zip.001",
+        "pending",
+        [],
+        3,
+        1
+      ],
+      [
+        "缺尾",
+        "原.zx01",
+        "-",
+        [
+          [
+            "原.zipx"
+          ]
+        ],
+        3,
+        2
+      ],
+      [
+        "多余",
+        "原.zipx",
+        "pending",
+        [],
+        4,
+        2
+      ],
+      [
+        "孤卷",
+        "下载.zip",
+        "pending",
+        [],
+        5,
+        2
+      ],
+      [
+        "单包",
+        "下载.zip",
+        "pending",
+        [],
+        6,
+        2
+      ]
+    ],
+    "historyDetails": [
+      "detail 最终失败原因\n\n卷组不完整或无效 · 归档检测\n\nZIP 终卷声明的卷数与实际文件不符",
+      "detail 最终失败原因\n\n卷组不完整或无效 · 归档检测\n\nZIP 终卷声明的卷数与实际文件不符",
+      "detail 最终失败原因\n\n文件损坏或不完整 · 归档检测\n\n解压失败: 归档检测失败：ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD"
+    ],
+    "afterCopy": [
+      [
+        "缺尾",
+        "工作.zip.001",
+        [
+          [
+            "failed",
+            "工作.zip.001"
+          ],
+          [
+            "pending",
+            "工作.zip.001"
+          ]
+        ],
+        2
+      ],
+      [
+        "缺中",
+        "工作.zip.001",
+        [
+          [
+            "pending",
+            "工作.zip.001"
+          ]
+        ],
+        1
+      ],
+      [
+        "缺尾",
+        "原.zx01",
+        [
+          [
+            "failed",
+            "工作.zip.001"
+          ],
+          [
+            "pending",
+            "工作.zip.001"
+          ],
+          [
+            "pending",
+            "原.zipx"
+          ]
+        ],
+        0
+      ]
+    ],
+    "edgeColumns": [
+      "case",
+      "split",
+      "is_complete",
+      "parts",
+      "integrity",
+      "waiting",
+      "task",
+      "history category",
+      "message",
+      "hashMatch"
+    ],
+    "edge": [
+      [
+        "仅一卷",
+        true,
+        true,
+        1,
+        "Archive integrity verified",
+        0,
+        "completed",
+        null,
+        "",
+        true
+      ],
+      [
+        "正常两卷",
+        true,
+        true,
+        2,
+        "Archive integrity verified",
+        0,
+        "completed",
+        null,
+        "",
+        true
+      ],
+      [
+        "末卷十字节",
+        true,
+        true,
+        2,
+        "Archive integrity verified",
+        0,
+        "completed",
+        null,
+        "",
+        true
+      ],
+      [
+        "截断十字节",
+        true,
+        true,
+        1,
+        "unsupported Zip archive: Password required to decrypt file",
+        0,
+        "failed",
+        "unknown",
+        "需要输入密码才能解压",
+        false
+      ],
+      [
+        "末卷未到",
+        true,
+        true,
+        1,
+        "invalid Zip archive: Could not find EOCD",
+        0,
+        "failed",
+        "damaged",
+        "解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD",
+        false
+      ]
+    ]
+  },
+  "writeColumns": "Stages record the most recent task after each action, including the previous task if no new job was created. [status, error, target, files, kind]. History [status,kind,zipSplitMode,fileCount].",
+  "writeConfig": {
+    "pack4": {
+      "config": "ZIP standard 1 MiB",
+      "stages": [
+        [
+          "中心",
+          [
+            "completed",
+            "",
+            "分开.zip",
+            [
+              "分开.zip",
+              "分开.z01",
+              "分开.z02"
+            ],
+            "archive-compression"
+          ]
+        ],
+        [
+          "转换",
+          [
+            "completed",
+            "",
+            "转换.zip",
+            [
+              "转换.zip",
+              "转换.z01",
+              "转换.z02"
+            ],
+            "archive-conversion"
+          ]
+        ],
+        [
+          "工作流",
+          [
+            "completed",
+            "",
+            "工作流.zip",
+            [
+              "工作流.zip",
+              "工作流.z01",
+              "工作流.z02"
+            ],
+            "archive-compression"
+          ]
+        ]
+      ],
+      "history": [
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          3
+        ],
+        [
+          "completed",
+          "archive-conversion",
+          "standard",
+          3
+        ],
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          3
+        ]
+      ],
+      "containsSamplePassword": false,
+      "otherChecks": [
+        "分开.zip hash true",
+        "转换.zip hash true",
+        "工作流.zip hash true"
+      ]
+    },
+    "redo4": {
+      "config": "ZIP standard 1 MiB + history",
+      "stages": [
+        [
+          "中心",
+          [
+            "completed",
+            "",
+            "分开.zip",
+            [
+              "分开.zip",
+              "分开.z01",
+              "分开.z02"
+            ],
+            "archive-compression"
+          ]
+        ],
+        [
+          "转换",
+          [
+            "completed",
+            "",
+            "转换.zip",
+            [
+              "转换.zip",
+              "转换.z01",
+              "转换.z02"
+            ],
+            "archive-conversion"
+          ]
+        ],
+        [
+          "工作流",
+          [
+            "completed",
+            "",
+            "工作流.zip",
+            [
+              "工作流.zip",
+              "工作流.z01",
+              "工作流.z02"
+            ],
+            "archive-compression"
+          ]
+        ]
+      ],
+      "history": [
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          3
+        ],
+        [
+          "completed",
+          "archive-conversion",
+          "standard",
+          3
+        ],
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          3
+        ]
+      ],
+      "containsSamplePassword": false,
+      "otherChecks": [
+        "retry [\"已带入上次执行参数，请确认后创建新草稿。\",\"1\",\"标准 ZIP · .z01/.zip\",true]",
+        "no pw 上次任务使用了加密，请重新填写本次密码；历史不保存密码。",
+        "new [[true,\"standard\",\"1\",false,\"改名\"]]",
+        "replay [4,\"completed\",\"分开.zip\",[\"分开.zip\",\"分开.z01\",\"分开.z02\"],false]",
+        "hash true"
+      ]
+    },
+    "lim4": {
+      "config": "ZIP standard 4096 MiB",
+      "stages": [
+        [
+          "中心",
+          [
+            "failed",
+            "压缩失败: 标准 ZIP 每卷大小需要在 64 KiB 至 4 GiB（不含）之间",
+            "分开.zip",
+            null,
+            "archive-compression"
+          ]
+        ],
+        [
+          "转换 标准 ZIP 每卷大小需要在 64 KiB 至 4 GiB（不含）之间",
+          [
+            "failed",
+            "压缩失败: 标准 ZIP 每卷大小需要在 64 KiB 至 4 GiB（不含）之间",
+            "分开.zip",
+            null,
+            "archive-compression"
+          ]
+        ],
+        [
+          "工作流 压缩失败: 标准 ZIP 每卷大小需要在 64 KiB 至 4 GiB（不含）之间",
+          [
+            "failed",
+            "压缩失败: 标准 ZIP 每卷大小需要在 64 KiB 至 4 GiB（不含）之间",
+            "工作流.zip",
+            null,
+            "archive-compression"
+          ]
+        ]
+      ],
+      "history": [
+        [
+          "failed",
+          "archive-compression",
+          "standard",
+          null
+        ],
+        [
+          "failed",
+          "archive-compression",
+          "standard",
+          null
+        ]
+      ],
+      "containsSamplePassword": false,
+      "otherChecks": []
+    },
+    "below4": {
+      "config": "ZIP standard 4095 MiB",
+      "stages": [
+        [
+          "中心",
+          [
+            "completed",
+            "",
+            "分开.zip",
+            [
+              "分开.zip"
+            ],
+            "archive-compression"
+          ]
+        ],
+        [
+          "转换",
+          [
+            "completed",
+            "",
+            "转换.zip",
+            [
+              "转换.zip"
+            ],
+            "archive-conversion"
+          ]
+        ],
+        [
+          "工作流",
+          [
+            "completed",
+            "",
+            "工作流.zip",
+            [
+              "工作流.zip"
+            ],
+            "archive-compression"
+          ]
+        ]
+      ],
+      "history": [
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          1
+        ],
+        [
+          "completed",
+          "archive-conversion",
+          "standard",
+          1
+        ],
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          1
+        ]
+      ],
+      "containsSamplePassword": false,
+      "otherChecks": []
+    },
+    "num4": {
+      "config": "ZIP numeric 4096 MiB",
+      "stages": [
+        [
+          "中心",
+          [
+            "completed",
+            "",
+            "分开.zip",
+            [
+              "分开.zip.001"
+            ],
+            "archive-compression"
+          ]
+        ],
+        [
+          "转换",
+          [
+            "completed",
+            "",
+            "转换.zip",
+            [
+              "转换.zip.001"
+            ],
+            "archive-conversion"
+          ]
+        ],
+        [
+          "工作流",
+          [
+            "completed",
+            "",
+            "工作流.zip.001",
+            [
+              "工作流.zip.001"
+            ],
+            "archive-compression"
+          ]
+        ]
+      ],
+      "history": [
+        [
+          "completed",
+          "archive-compression",
+          "numeric",
+          1
+        ],
+        [
+          "completed",
+          "archive-conversion",
+          "numeric",
+          1
+        ],
+        [
+          "completed",
+          "archive-compression",
+          "numeric",
+          1
+        ]
+      ],
+      "containsSamplePassword": false,
+      "otherChecks": []
+    },
+    "format4": {
+      "config": "7Z 1 MiB with retained zipSplitMode=standard",
+      "stages": [
+        [
+          "中心",
+          [
+            "completed",
+            "",
+            "分开.7z",
+            [
+              "分开.7z.001",
+              "分开.7z.002",
+              "分开.7z.003"
+            ],
+            "archive-compression"
+          ]
+        ],
+        [
+          "转换",
+          [
+            "completed",
+            "",
+            "转换.7z",
+            [
+              "转换.7z.001",
+              "转换.7z.002",
+              "转换.7z.003"
+            ],
+            "archive-conversion"
+          ]
+        ],
+        [
+          "工作流",
+          [
+            "completed",
+            "",
+            "工作流.7z.001",
+            [
+              "工作流.7z.001",
+              "工作流.7z.002",
+              "工作流.7z.003"
+            ],
+            "archive-compression"
+          ]
+        ]
+      ],
+      "history": [
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          3
+        ],
+        [
+          "completed",
+          "archive-conversion",
+          "standard",
+          3
+        ],
+        [
+          "completed",
+          "archive-compression",
+          "standard",
+          3
+        ]
+      ],
+      "containsSamplePassword": false,
+      "otherChecks": []
+    }
+  },
+  "chromium": [
+    {
+      "width": 760,
+      "content": "Split Archive ?每卷大小MiBZIP 卷型标准 ZIP · .z01/.zip?",
+      "scroll": 502,
+      "client": 502,
+      "value": "4096",
+      "max": "",
+      "valid": true,
+      "canStart": true,
+      "pageErrors": []
+    },
+    {
+      "width": 920,
+      "content": "分卷压缩 ?每卷大小MiBZIP 卷型标准 ZIP · .z01/.zip?",
+      "scroll": 309,
+      "client": 309,
+      "value": "4096",
+      "max": "",
+      "valid": true,
+      "canStart": true,
+      "pageErrors": []
+    },
+    {
+      "width": 1280,
+      "content": "Split Archive ?每卷大小MiBZIP 卷型标准 ZIP · .z01/.zip?",
+      "scroll": 432,
+      "client": 432,
+      "value": "4096",
+      "max": "",
+      "valid": true,
+      "canStart": true,
+      "pageErrors": []
+    }
+  ],
+  "vitest": {
+    "files": 8,
+    "tests": 175
+  },
+  "shutdown": {
+    "mix4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "dec4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "ctx4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "edge4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "simple4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "nested4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "cross4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "real4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "flow4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "pack4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "redo4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "lim4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "below4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "num4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "format4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    "same4": {
+      "optimized": true,
+      "stage": "main",
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    }
+  }
+}
