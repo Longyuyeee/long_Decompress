@@ -14,6 +14,61 @@ afterEach(() => { session?.dispose(); session = undefined })
 function file(path: string) { return { path, name: path.split('/').pop()!, size: 20, type: 'file', isDirectory: false } }
 function reopen() { session?.dispose(); setActivePinia(createPinia()); session = usePendingDraftStore(); session.initialize(); return session }
 describe('pending archive draft recovery', () => {
+  it('keeps the cancelled run and gives its restored draft a separate history identity', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const store = useTaskStore()
+    store.addTask({ id: 'cancelled-order', name: 'order.zip', type: 'decompression',
+      sourceFiles: ['C:/order.zip'], outputPath: 'D:/交付材料' })
+    store.updateTaskStatus('cancelled-order', 'extracting')
+    store.updateTaskStatus('cancelled-order', 'pending')
+    session.prepareExit()
+    store.updateTaskStatus('cancelled-order', 'cancelled')
+    await store.waitForHistoryPersistence('cancelled-order')
+    await reopen().restore()
+    const [task] = useTaskStore().tasks
+    expect(task.id).not.toBe('cancelled-order')
+    expect(task.retryOfTaskId).toBe('cancelled-order')
+    session.flush()
+    const saved = JSON.parse(localStorage.getItem(PENDING_DRAFTS_KEY)!)
+    expect(saved.extraction.items[0].id).toBe('cancelled-order')
+    useTaskStore().updateTaskStatus(task.id, 'completed')
+    await useTaskStore().waitForHistoryPersistence(task.id)
+    const records = mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'save_task_history').map(([, args]) => args.record)
+    expect(records.map(row => [row.id, row.status])).toEqual([['cancelled-order', 'cancelled'], [task.id, 'completed']])
+  })
+
+  it('keeps separate conversion orders from two sessions for the same archive', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const old = useArchiveConversionStore()
+    old.addSources(['C:/order.zip'])
+    old.updateItem(old.pending[0].id, { format: '7z', outputDirectory: 'D:/财务' })
+    const restored = reopen()
+    const current = useArchiveConversionStore()
+    current.addSources(['C:/order.zip'])
+    current.updateItem(current.pending[0].id, { format: 'zip', outputDirectory: 'E:/寄送' })
+    await restored.restore()
+    expect(current.pending.map(item => [item.settings?.format, item.settings?.outputDirectory]))
+      .toEqual([['zip', 'E:/寄送'], ['7z', 'D:/财务']])
+    restored.flush()
+    expect(JSON.parse(localStorage.getItem(PENDING_DRAFTS_KEY)!).conversion.items).toHaveLength(2)
+  })
+
+  it('keeps two formats and destinations even with identical group names and input paths', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const compression = useCompressionStore()
+    for (const format of ['7z', 'zip'] as const) {
+      compression.addExplorerDraft([file('C:/报价.txt') as FileObject], '发货', 'D:/' + format, 'custom')
+      compression.groups.at(-1)!.settings!.format = format
+    }
+    const original = compression.groups.map(group => [group.id, group.outputPath, group.settings?.format])
+    expect(original).toHaveLength(2)
+    await reopen().restore()
+    expect(useCompressionStore().groups.map(group => [group.id, group.outputPath, group.settings?.format])).toEqual(original)
+  })
+
   it.each([['D:/交付','E:/交付'], ['E:/交付','D:/交付']])('restores both destinations in order %s then %s', async (first, second) => {
     session = usePendingDraftStore()
     session.initialize()

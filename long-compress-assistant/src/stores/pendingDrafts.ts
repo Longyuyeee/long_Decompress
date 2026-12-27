@@ -1,7 +1,6 @@
 import {copyZpaqRetrieval} from '@/types/zpaqRetrieval'
 import {copyExecutionConfig, type ExtractionConfigV1} from '@/types/executionConfig'
 import {copyReaderSelection} from '@/types/archiveReading'
-import { snapshotKey } from '@/types/zpaqSnapshot'
 import { defineStore } from 'pinia'
 import { computed, ref, watch, type WatchStopHandle } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -10,7 +9,6 @@ import { useTaskStore } from './task'
 import { useArchiveConversionStore } from './archiveConversion'
 import { useDecompressionPreferences } from './decompressionPreferences'
 import type { ConversionDraft, ConversionSettings } from '@/types/archiveConversion'
-import { archiveGroupKey } from '@/utils/archiveSource'
 import type { ZipPasswordEncoding } from '@/types/zipPassword'
 
 export const PENDING_DRAFTS_KEY = 'long-pending-archive-drafts-v1'
@@ -58,10 +56,12 @@ function parseSnapshot(raw: string | null): DraftSnapshot | null {
     if(value.extraction.items.some(item=>item.readerSelection&&!copyReaderSelection(item.readerSelection)))return null
     if(value.extraction.items.some(item=>item.tarSelection!==undefined&&!copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:item.outputPath,extractToSubfolder:item.extractToSubfolder??false,tarSelection:item.tarSelection})))return null
     // Legacy snapshots may lack an ID. Give each saved intent its own ID before merging sessions.
-    const ids = new Set<string>()
-    for (const draft of value.extraction.items) {
-      if (typeof draft.id !== "string" || !draft.id.trim() || ids.has(draft.id)) draft.id = crypto.randomUUID()
-      ids.add(draft.id)
+    for (const collection of [value.extraction.items, value.compression.groups, value.conversion.items]) {
+      const ids = new Set<string>()
+      for (const draft of collection) {
+        if (typeof draft.id !== 'string' || !draft.id.trim() || ids.has(draft.id)) draft.id = crypto.randomUUID()
+        ids.add(draft.id)
+      }
     }
     return value
   } catch { return null }
@@ -94,13 +94,14 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
       extraction: { defaults: { outputPath: extraction.outputPath, sameDirectory: extraction.sameDirectory,
         extractToSubfolder: extraction.extractToSubfolder, recycleSource: extraction.recycleSource },
         items: tasks.tasks.filter(task => task.type === 'decompression' && (!task.workloadKind || task.workloadKind === 'archive') && task.status === 'pending')
-          .map(task => ({ id: task.id, name: task.name, sourceFiles: [...task.sourceFiles], outputPath: task.outputPath,
+          .map(task => ({ id: task.draftId || task.id, name: task.name, sourceFiles: [...task.sourceFiles], outputPath: task.outputPath,
             tarSelection:task.executionConfig?.kind==='archive-extraction' && task.executionConfig.tarSelection ? {paths:[...task.executionConfig.tarSelection.paths],keepStructure:task.executionConfig.tarSelection.keepStructure,conflictPolicy:task.executionConfig.tarSelection.conflictPolicy}:undefined,
             extractToSubfolder: task.extractToSubfolder, recycleSourceAfterExtract: task.recycleSourceAfterExtract,
             configurationMode: task.configurationMode, fileFilter: task.fileFilter, selectedEntries: task.selectedEntries,format:task.format,comparisonSelection:task.comparisonSelection,readerSelection:task.readerSelection,
             librarySourceId:task.librarySourceId,libraryRevision:task.libraryRevision,libraryKeepStructure:task.libraryKeepStructure,libraryConflictPolicy:task.libraryConflictPolicy,
             zipPasswordEncoding: task.zipPasswordEncoding, zpaqSnapshot: task.zpaqSnapshot, zpaqCatalogId: task.zpaqCatalogId,zpaqRetrieval:task.zpaqRetrieval,
-            retryOfTaskId: task.retryOfTaskId, draftPasswordRequired: task.draftPasswordRequired || !!task.password })) },
+            retryOfTaskId: task.startTime || task.conflicts.length ? task.id : task.retryOfTaskId,
+            draftPasswordRequired: task.draftPasswordRequired || !!task.password })) },
       conversion: { defaults: cleanConversion(conversion.defaults), items: conversion.pending.map(item => ({
         id: item.id, sourcePath: item.sourcePath, sourceParts: item.sourceParts, sourceReference: item.sourceReference, intent: item.intent, defaultFormat: item.defaultFormat, expanded: item.expanded, selected: item.selected,
         settings: item.settings ? cleanConversion(item.settings) : undefined, retryOfTaskId: item.retryOfTaskId,
@@ -177,7 +178,7 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
       if (!hadExtraction) Object.assign(extraction, saved.extraction.defaults)
       if (!hadConversion) conversion.defaults = cleanConversion(saved.conversion.defaults)
       let restored = 0
-      const occupied = new Set([...compression.selectedFiles.map(file => key(file.path)), ...compression.groups.flatMap(group => group.files.map(file => key(file.path)))])
+      const occupied = new Set(compression.selectedFiles.map(file => key(file.path)))
       const hydrateFile = (file: FileObject): FileObject => ({ ...file, taskId: undefined,
         settings: file.settings ? withoutPasswords(file.settings) : hadCompression ? { ...saved.compression.defaults, password: '' } : undefined,
         outputPath: file.outputPath ?? (hadCompression ? saved.compression.outputDirectory : undefined),
@@ -187,30 +188,30 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
         compression.selectedFiles.push(hydrateFile(file)); occupied.add(key(file.path)); restored++
       }
       for (const group of saved.compression.groups) {
-        if (!group.files.length || compression.groups.some(current => current.name === group.name
-          && current.files.map(file => key(file.path)).sort().join('|') === group.files.map(file => key(file.path)).sort().join('|'))) continue
-        compression.groups.push({ ...group, id: 'recovered-' + crypto.randomUUID(), taskId: undefined,
+        if (!group.files.length || compression.groups.some(current => !current.taskId && current.id === group.id)) continue
+        const id = compression.groups.some(current => current.id === group.id) ? crypto.randomUUID() : group.id
+        compression.groups.push({ ...group, id, taskId: undefined,
           files: group.files.map(hydrateFile), expanded: group.expanded || group.files.some(file => missing.has(file.path)),
           settings: group.settings ? withoutPasswords(group.settings) : hadCompression ? { ...saved.compression.defaults, password: '' } : undefined,
           outputPath: group.outputPath ?? (hadCompression ? saved.compression.outputDirectory : undefined) })
-        group.files.forEach(file => occupied.add(key(file.path))); restored++
+        restored++
       }
       // A user may have confirmed multiple deliveries of the same selection.
       // Only coalesce the very same pending draft, never a matching source.
-      const taskIds = new Set(tasks.tasks.map(task => task.id))
-      const pendingIds = new Set(tasks.tasks.filter(task => task.status === 'pending' && task.type === 'decompression').map(task => task.id))
+      const pendingIds = new Set(tasks.tasks.filter(task => task.status === 'pending' && task.type === 'decompression')
+        .map(task => task.draftId || task.id))
       for (const item of saved.extraction.items) {
         if (pendingIds.has(item.id)) continue
-        const id = taskIds.has(item.id) ? crypto.randomUUID() : item.id
-        tasks.addTask({ ...item, id, type: 'decompression',
+        tasks.addTask({ ...item, draftId: item.id, id: crypto.randomUUID(), type: 'decompression',
           ...(item.tarSelection?{selectedEntries:[...item.tarSelection.paths],executionConfig:copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:item.outputPath,extractToSubfolder:item.extractToSubfolder??false,tarSelection:item.tarSelection})!}:{}),
           configurationMode: hadExtraction ? 'individual' : item.configurationMode,
           sourceIssue: item.sourceFiles.some(path => missing.has(path)) ? '来源不存在或无法访问，请重新选择。' : undefined })
-        taskIds.add(id); restored++
+        pendingIds.add(item.id); restored++
       }
       for (const item of saved.conversion.items) {
-        if (conversion.pending.some(current => (current.intent === 'zpaq-update') === (item.intent === 'zpaq-update') && archiveGroupKey(current.sourcePath) === archiveGroupKey(item.sourcePath) && snapshotKey(conversion.effectiveSettings(current).sourceZpaqSnapshot) === snapshotKey((item.settings || saved.conversion.defaults).sourceZpaqSnapshot))) continue
-        conversion.items.push({ ...item, id: 'recovered-' + crypto.randomUUID(), taskId: undefined,
+        if (conversion.pending.some(current => current.id === item.id)) continue
+        const id = conversion.items.some(current => current.id === item.id) ? crypto.randomUUID() : item.id
+        conversion.items.push({ ...item, id, taskId: undefined,
           settings: item.settings ? cleanConversion(item.settings) : hadConversion ? { ...cleanConversion(saved.conversion.defaults), format: item.defaultFormat || saved.conversion.defaults.format } : undefined,
           sourceIssue: [item.sourcePath,...(item.settings?.updateSources || [])].some(path => missing.has(path)) ? '来源不存在或无法访问，请重新选择：' + [item.sourcePath,...(item.settings?.updateSources || [])].filter(path => missing.has(path)).map(path => path.split(/[\\/]/).pop()).join('、') : undefined })
         restored++

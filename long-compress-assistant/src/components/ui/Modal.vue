@@ -170,7 +170,11 @@ function handleKeydown(e: KeyboardEvent) {
 
   const first = focusable[0]
   const last = focusable[focusable.length - 1]
-  if (e.shiftKey && (document.activeElement === first || document.activeElement === modalContent.value)) {
+  if (!modalContent.value.contains(document.activeElement)) {
+    e.preventDefault()
+    const target = e.shiftKey ? last : first
+    target.focus()
+  } else if (e.shiftKey && (document.activeElement === first || document.activeElement === modalContent.value)) {
     e.preventDefault()
     last.focus()
   } else if (!e.shiftKey && document.activeElement === last) {

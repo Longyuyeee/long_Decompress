@@ -38,6 +38,8 @@ export const canConfigureTask = (task: Task) =>
 
 export interface Task {
   id: string
+  /** Stable recovery identity. History always uses the current execution id. */
+  draftId?: string
   name: string
   sourceIssue?: string
   draftPasswordRequired?: boolean
