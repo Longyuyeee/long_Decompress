@@ -221,6 +221,7 @@ fn recovery_missing(group: &Group) -> Vec<String> {
 struct VerificationFailure {
     detail: String,
     encrypted: bool,
+    has_recovery_record: bool,
     category: &'static str,
     missing_volume: Option<String>,
 }
@@ -240,6 +241,7 @@ fn verify(path: &Path, password: Option<&str>, flag: &AtomicBool) -> Result<Cont
         None => unrar::Archive::new(path),
     };
     let observed_encrypted = std::cell::Cell::new(false);
+    let has_recovery_record = std::cell::Cell::new(false);
     let password_proven = std::cell::Cell::new(false);
     let error = |e: unrar::error::UnrarError| {
         use unrar::error::Code;
@@ -249,7 +251,7 @@ fn verify(path: &Path, password: Option<&str>, flag: &AtomicBool) -> Result<Cont
         let requested = e.volume.as_ref().filter(|v| v.requested);
         let missing = requested.filter(|v| v.unavailable_kind == Some(std::io::ErrorKind::NotFound));
         let category = if missing.is_some() { "missing-volume" }
-            else if requested.is_some() { "io" }
+            else if requested.is_some() || matches!(e.code, Code::EOpen | Code::ERead | Code::EWrite | Code::ECreate | Code::EClose) { "io" }
             else if native.is_some() { "rar-later-data" }
             else { match e.code { Code::MissingPassword => "password_required", Code::BadPassword => "wrong_password", _ => "damaged" } };
         let missing_volume = missing.map(|v| v.path.file_name().unwrap_or(v.path.as_os_str()).to_string_lossy().into_owned());
@@ -258,11 +260,13 @@ fn verify(path: &Path, password: Option<&str>, flag: &AtomicBool) -> Result<Cont
             Code::BadPassword => "RAR 密码错误，请修改后重新检查".into(),
             _ => format!("RAR 内容未通过完整校验：{e:?}"),
         });
-        anyhow::Error::new(VerificationFailure { detail, encrypted, category, missing_volume })
+        anyhow::Error::new(VerificationFailure { detail, encrypted, category, missing_volume,
+            has_recovery_record: has_recovery_record.get() && e.code == Code::BadData })
     };
     let mut archive = archive.open_for_processing().map_err(error)?;
     super::sfx_volumes::validate_native_volume(path, !matches!(archive.volume_info(), unrar::VolumeInfo::None))?;
     observed_encrypted.set(archive.has_encrypted_headers());
+    has_recovery_record.set(archive.has_recovery_record());
     let encrypted_headers = archive.has_encrypted_headers();
     let mut contents = Contents {
         volume: !matches!(archive.volume_info(), unrar::VolumeInfo::None),
@@ -371,6 +375,7 @@ pub async fn diagnose(
         if !group.rejected_recovery.is_empty() {
             report.issues.push(DiagnosticIssue { code: "invalid_recovery_volume".into(), severity: "warning".into(), title: "已忽略无效恢复卷".into(), detail: group.rejected_recovery.join("；") });
         }
+        let mut recorded_damage = false;
         let readable = split
             .as_ref()
             .map(|g| &g.first_part)
@@ -414,6 +419,10 @@ pub async fn diagnose(
                     report.encrypted = failure.is_some_and(|e| e.encrypted);
                     let detail = e.to_string();
                     if let Some(failure) = failure {
+                        // A proven password plus a failed data CRC can still be
+                        // repaired on a copy if UnRAR saw a recovery record.
+                        // An unverified mixed set without that record stays blocked.
+                        recorded_damage = failure.has_recovery_record && failure.category == "rar-later-data";
                         report.status = match failure.category {
                             "missing-volume" => "missing_volume",
                             "password_required" => "password_required",
@@ -447,7 +456,8 @@ pub async fn diagnose(
         }
         let unresolved_input = report.status.contains("password")
             || (report.status == "missing_volume" && group.recovery.is_empty())
-            || report.issues.iter().any(|issue| matches!(issue.code.as_str(), "rar_later_data" | "rar_volume_unavailable"));
+            || report.issues.iter().any(|issue| issue.code == "rar_volume_unavailable"
+                || (issue.code == "rar_later_data" && !recorded_damage));
         if !tool {
             if !unresolved_input { report.issues.push(DiagnosticIssue {
                 code: "rar_tool_required".into(),
@@ -459,8 +469,7 @@ pub async fn diagnose(
             report.issues.push(DiagnosticIssue { code: "insufficient_recovery_volumes".into(), severity: "warning".into(), title: "恢复卷不足".into(), detail: format!("缺少 {} 个数据卷，仅有 {} 个校验通过的恢复卷；请补齐原卷或更多同组恢复卷。", report.missing_volumes.len(), group.recovery.len()) });
         } else if first.is_some()
             && (!group.recovery.is_empty() || report.missing_volumes.is_empty())
-            && !report.status.contains("password")
-            && !report.issues.iter().any(|issue| matches!(issue.code.as_str(), "rar_later_data" | "rar_volume_unavailable"))
+            && !unresolved_input
         {
             report.can_repair = true;
             report.recoverability = if group.recovery.is_empty() {
@@ -547,7 +556,10 @@ async fn run(
         .arg("-cfg-")
         .arg(source.file_name().context("无效的来源文件名")?);
     if operation == "r" {
-        command.arg(work);
+        // The working directory is already our private copy. RAR 7.11
+        // rewrites the Windows extended path prefix and fails with code 9
+        // when it is passed again as the output argument.
+        command.arg(".");
     }
     let output = if password_prompts > 0 && input.is_some() {
         crate::utils::process::cancellable_output_with_rar_prompts(
