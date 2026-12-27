@@ -347,32 +347,38 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       check(linkedEntryId((await identifyArchive(input)).identity)===undefined,'Unrelated archive inherited a link')
       check(!JSON.stringify(localStorage).includes(secret),'Fixture password leaked into browser storage')
     })
-    if (volumes?.length || selected.includes('xz-streams')) {
+    const framedCases = [
+      { step:'xz-streams', label:'xz', format:'zipx', root:'多流', damaged:'有目录后流损坏.zipx',
+        repair:[['丢目录.zipx','取回全部',3],['后流损坏.zipx','取回首件',1]] },
+      { step:'zstd-skips', label:'zstd', format:'zip', root:'附加帧', damaged:'附加帧损坏.zip',
+        repair:[['目录丢失.zip','取回全部',4],['目录和帧损坏.zip','取回前两件',2],['分片交付.zip.004','分片恢复',4]] },
+    ].filter(item=>selected.includes(item.step))
+    if (volumes?.length || framedCases.length) {
       await report('memory',{stage:'waiting-start'})
       await wait(5000)
       await report('memory',{stage:'waiting-end'})
     }
-    if (selected.includes('xz-streams')) await run('xz-streams', async () => {
-      const path = name => fixture('多流', name)
+    for (const scenario of framedCases) await run(scenario.step, async () => {
+      const path = name => fixture(scenario.root, name)
       const extract = async (id, source, destination, success) => {
         let rejected = false
         try { await api.decompressFile(source,options(destination),id) }
         catch { rejected = true }
         const task = tasks.tasks.find(t=>t.id===id)
-        check(rejected !== success && task.status === (success ? 'completed' : 'failed'), 'Unexpected XZ task result')
-        check(!task.passwordRequired && (success || task.error), 'Missing XZ reason or unexpected password prompt')
-        check(await tasks.waitForHistoryPersistence(id), 'XZ history did not persist')
+        check(rejected !== success && task.status === (success ? 'completed' : 'failed'), 'Unexpected task result for '+source)
+        check(!task.passwordRequired && (success || task.error), 'Missing reason or unexpected password prompt for '+source)
+        check(await tasks.waitForHistoryPersistence(id), 'History did not persist for '+source)
         const records = (await invoke('list_task_history',{limit:500})).filter(r=>r.id===id)
-        check(records.length===1 && records[0].status===task.status && records[0].sourcePaths[0]===source, 'Wrong XZ history')
+        check(records.length===1 && records[0].status===task.status && records[0].sourcePaths[0]===source, 'Wrong history for '+source)
       }
-      await report('memory',{stage:'xz-start'})
-      for (const [name, folder, valid] of [['完整.zipx','直接解压',true],['有目录后流损坏.zipx','失败输出',false]]) {
+      await report('memory',{stage:scenario.label+'-start'})
+      for (const [name, folder, valid] of [['完整.'+scenario.format,'直接解压',true],[scenario.damaged,'失败输出',false]]) {
         const source=path(name), outputPath=path(folder)
-        const id=tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:'zipx'})
+        const id=tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:scenario.format})
         await extract(id, source, outputPath, valid)
       }
       await router.push('/integrity')
-      for (const [name, folder, count] of [['丢目录.zipx','取回全部',3],['后流损坏.zipx','取回首件',1]]) {
+      for (const [name, folder, count] of scenario.repair) {
         const source=path(name), outputPath=path(folder), saved=path(folder+'.zip')
         const before=tasks.tasks.length
         useAppStore().openArchiveForDiagnosis({path:source,outputPath,extractToSubfolder:false})
@@ -392,7 +398,7 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
           !task.extractToSubfolder && !task.recycleSourceAfterExtract, 'Recovery duplicate or wrong target')
         await extract(task.id, saved, outputPath, true)
       }
-      await report('memory',{stage:'xz-end'})
+      await report('memory',{stage:scenario.label+'-end'})
     })
     for (const [step,total] of [['volume-zip',4],['volume-7z',3],['volume-rar',9]]) if (selected.includes(step)) await run(step,async()=>{
       const cases = volumes.filter(row=>row.step===step)

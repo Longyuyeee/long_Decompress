@@ -216,7 +216,11 @@ const xzStreams = selected.includes('xz-streams')
 const xzControl = action => execFileSync('python', ['scripts/zipx-stream-desktop.py',action,path('多流')],
   {cwd:root, windowsHide:true, timeout:120000})
 if (xzStreams) xzControl('prepare')
-const profileVolumes = (volumes.length > 0 || xzStreams) && process.argv.includes('--measure-volumes')
+const zstdStreams = selected.includes('zstd-skips')
+const zstdControl = action => execFileSync('python', ['scripts/zip-zstd-skips-1105.py',action,path('附加帧')],
+  {cwd:root, windowsHide:true, timeout:120000})
+if (zstdStreams) zstdControl('prepare')
+const profileVolumes = (volumes.length > 0 || xzStreams || zstdStreams) && process.argv.includes('--measure-volumes')
 const config = { volumes:volumes.map(item=>item.config), dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
 process.env.VITE_DESKTOP_E2E = '1'
 const testPlugin = {
@@ -420,6 +424,7 @@ try {
   assert.equal(readFileSync(marker,'utf8'),'hidden')
   if (success) for (const item of volumes) item.verify()
   if (success && xzStreams) xzControl('verify')
+  if (success && zstdStreams) zstdControl('verify')
   for (const [name, original] of originals) assert.equal(digest(readFileSync(path(name))),original)
   assert.equal(digest(readFileSync(path(launchFiles[0]))),digest(readFileSync(path('外层.zip'))))
   assert.equal(digest(readFileSync(path('资料.zip'))),sourceBefore)

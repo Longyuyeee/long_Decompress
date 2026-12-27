@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'tests/fixtures/archives'
@@ -85,8 +86,50 @@ def probe():
                 external(path, spec['entries'])
                 controls.append(dict(name=path.name, sha256=digest(raw),
                                      lostSha256=digest(raw[:central]), entries=len(spec['entries'])))
-    print(json.dumps(controls, indent=2))
+    expected = ROOT / 'docs/evidence/zip-zstd-1105/controls.json'
+    assert controls == json.loads(expected.read_text(encoding='utf-8'))
+    print(f'{len(controls)} Zstandard controls verified with 7-Zip')
+
+
+def desktop(action, folder):
+    spec = next(s for s in specs if s['zip64'] and not s['signed'])
+    entries = spec['entries']
+    raw, central, middle = control(spec, 'mixed')
+    bad = raw.copy()
+    bad[middle + 4] -= 1
+    inputs = {'完整.zip': raw, '附加帧损坏.zip': bad, '目录丢失.zip': raw[:central],
+              '目录和帧损坏.zip': bad[:central]}
+    cuts = [0, middle+2, middle+6, middle+15, central]
+    for i, (start, end) in enumerate(zip(cuts, cuts[1:]), 1):
+        inputs[f'分片交付.zip.{i:03}'] = raw[start:end]
+    recovered = {'取回全部': entries, '取回前两件': entries[:3], '分片恢复': entries}
+    if action == 'prepare':
+        folder.mkdir()
+        for name, content in inputs.items():
+            (folder / name).write_bytes(content)
+        for name in ['直接解压', '失败输出', *recovered]:
+            (folder / name).mkdir()
+        external(folder / '完整.zip', entries)
+    elif action == 'verify':
+        for name, content in inputs.items():
+            assert (folder / name).read_bytes() == content
+        check_tree(folder / '直接解压', entries)
+        check_tree(folder / '失败输出', [])
+        for name, expected in recovered.items():
+            check_tree(folder / name, expected)
+            path = folder / (name + '.zip')
+            with zipfile.ZipFile(path) as archive:
+                assert sorted(archive.namelist()) == sorted(e['name'] for e in expected)
+                for e in expected:
+                    assert digest(archive.read(e['name'])) == e['sha256']
+            external(path, expected)
+        assert not list(folder.rglob('.long-*'))
+    else:
+        raise ValueError(action)
 
 
 if __name__ == '__main__':
-    probe()
+    if len(sys.argv) == 1:
+        probe()
+    else:
+        desktop(sys.argv[1], Path(sys.argv[2]))
