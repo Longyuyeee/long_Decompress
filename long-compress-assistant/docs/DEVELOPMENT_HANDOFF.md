@@ -1,5 +1,11 @@
 # 开发交接
 
+## 2026-12-27 · v1.10.4 ZIPX 多流及部分恢复
+
+[原需求](ARCHIVE_ROADMAP_1.8.2.md) · [分步审计、实测与页面](ZIPX_XZ_1104.md) · [候选说明](RELEASE_NOTES_1.10.4.md)。接续 [PR #378](https://github.com/Longyuyeee/long_Decompress/pull/378) 的 `c5565dc5`，分支 `codex/zipx-xz-streams-1104` 也含 #377 与 #378 尚未合入的改动。方法 95 正常读取 `b29c2533`，丢目录取回 `ca938d67`，实际桌面与小窗修正 `d08871fa`。定向 Rust 113 项加外部 WinRAR 1 项、生产构建、Vitest 182 文件 1608 项及 Chromium 19 项通过。
+
+以该分支 PR 最新提交的两个 Windows 作业、隔离升级报告、安装包与实际桌面核对结果判定封板。未合并前保留正式版下载入口。后续兼容建议先做 Zstandard 可跳过帧的独立样本和读回对照，再评估未知尺寸恢复，不承诺外部字典。
+
 ## 2026-12-27 · v1.10.3 多卷互操作
 
 [分步审计与复测命令](VOLUME_INTEROP_1103.md) · [候选说明](RELEASE_NOTES_1.10.3.md)。标准 ZIP / ZIPX、7Z、RAR 十六组 Windows 补卷取回已通过，另修正中文 RAR 修复。基于 PR #377 的 `be913fa5`，保留其封板提交。当前分支 `codex/multivolume-interop-1103` 的封板依据为同一提交的两个 Windows 作业、安装包升级报告、隔离桌面实测和资源复核。最终记录见该分支 PR。未合并前不更新正式下载入口。
