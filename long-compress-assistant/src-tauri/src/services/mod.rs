@@ -66,6 +66,8 @@ pub(crate) mod numeric_volume_reader;
 pub mod zip_password;
 pub mod zip_method;
 pub(crate) mod zip_selection;
+#[cfg(test)]
+mod zip_outer_tests;
 pub(crate) mod sfx_archive;
 pub(crate) mod sfx_volumes;
 pub mod split_archive_detector;

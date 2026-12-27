@@ -2,6 +2,7 @@
 
 use crate::compression::CompressionMethod;
 use crate::read::config::Config;
+use crate::read::magic_finder::{Forward, MagicFinder};
 use crate::read::readers::{ZipFileReader, ZipFileSeekReader, make_crypto_reader, make_reader};
 use crate::read::{
     ArchiveOffset, CentralDirectoryInfo, RootDirFilter, ZipFile, ZipFileSeek, ZipReadOptions,
@@ -9,6 +10,7 @@ use crate::read::{
 };
 use crate::result::{ZipError, ZipResult};
 use crate::spec;
+use crate::spec::{FixedSizeBlock, ZipLocalEntryBlock};
 use crate::types::ZipFileData;
 use crate::unstable::path_to_string;
 use core::ops::Range;
@@ -127,6 +129,38 @@ impl<R> ZipArchive<R> {
 }
 
 impl<R: Read + Seek> ZipArchive<R> {
+    // A stored child can have an intact directory even when the outer footer
+    // was lost. Only inspect the prefix when the parser inferred a shift.
+    // An ordinary ZIP (including a normalized multi-disk stream) pays no I/O.
+    fn inside_outer_zip(reader: &mut R, offset: u64) -> ZipResult<bool> {
+        if offset < 30 {
+            return Ok(false);
+        }
+        // Match the application's SFX module scan budget. Don't scan payloads
+        // looking for the end of an incomplete outer archive.
+        let mut finder = MagicFinder::<Forward<'static>>::new(
+            b"PK\x03\x04", 0, offset.min(16 * 1024 * 1024),
+        );
+        while let Some(at) = finder.next(reader)? {
+            if offset - at < 30 {
+                break;
+            }
+            let local = ZipLocalEntryBlock::parse(reader)?;
+            let data = at + 30 + u64::from(local.file_name_length) + u64::from(local.extra_field_length);
+            if data > offset || local.file_name_length == 0 {
+                continue;
+            }
+            // A local header at the stream origin belongs to the outer ZIP,
+            // including when earlier entries precede the stored child.
+            if at == 0 || (local.compression_method == 0
+                && (data == offset || offset - data < u64::from(local.compressed_size)))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Get the directory start offset and number of files. This is done in a
     /// separate function to ease the control flow design.
     pub(crate) fn get_metadata(config: Config, reader: &mut R) -> ZipResult<ZipArchiveMetadata> {
@@ -134,6 +168,7 @@ impl<R: Read + Seek> ZipArchive<R> {
         let file_len = reader.seek(SeekFrom::End(0))?;
         let mut end_exclusive = file_len;
         let mut last_err = None;
+        let mut rejected_inner = false;
 
         loop {
             // Find the EOCD and possibly EOCD64 entries and determine the archive offset.
@@ -155,6 +190,22 @@ impl<R: Read + Seek> ZipArchive<R> {
                 .and_then(|info| Self::read_central_header(&info, config, reader))
             {
                 Ok(shared) => {
+                    if matches!(config.archive_offset, ArchiveOffset::Detect)
+                        && Self::inside_outer_zip(reader, shared.offset)?
+                    {
+                        let error = ZipError::InvalidArchive(
+                            "外层 ZIP 目录不完整，仅识别到内部压缩包。请检查是否缺少分卷或重新下载".into(),
+                        );
+                        // An actual EOCD can also occur inside a legal archive
+                        // comment. Try the enclosing footer within comment range.
+                        if rejected_inner || file_len - cde.eocd.position > 65_557 {
+                            return Err(error);
+                        }
+                        rejected_inner = true;
+                        last_err = Some(error);
+                        end_exclusive = cde.eocd.position;
+                        continue;
+                    }
                     let zip64_extensible_data_sector = if let Some(eocd64) = cde.eocd64 {
                         eocd64.data.zip64_extensible_data_sector
                     } else {
