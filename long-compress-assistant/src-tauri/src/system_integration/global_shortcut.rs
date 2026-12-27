@@ -249,16 +249,13 @@ impl AppShortcutManager {
     /// 显示/隐藏窗口
     fn toggle_window(app_handle: &AppHandle) {
         if let Some(window) = app_handle.get_window("main") {
-            if window.is_visible().unwrap_or(false) {
-                window.hide().unwrap_or_else(|e| {
+            if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+                super::window_activity::hide(&window).unwrap_or_else(|e| {
                     log::error!("隐藏窗口失败: {}", e);
                 });
             } else {
-                window.show().unwrap_or_else(|e| {
+                super::window_activity::restore(&window).unwrap_or_else(|e| {
                     log::error!("显示窗口失败: {}", e);
-                });
-                window.set_focus().unwrap_or_else(|e| {
-                    log::error!("设置窗口焦点失败: {}", e);
                 });
             }
         }

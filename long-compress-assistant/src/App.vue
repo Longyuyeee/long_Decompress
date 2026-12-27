@@ -118,7 +118,7 @@ const exitInProgress = ref(false)
 
 const continueInBackground = async () => {
   showExitConfirmation.value = false
-  await appWindow.hide()
+  await invoke('hide_to_tray')
 }
 
 const cancelTasksAndExit = async () => {
@@ -160,6 +160,16 @@ watch(() => appStore.successMessage, message => {
 watch(
   () => taskStore.activeTaskCount,
   count => { void invoke('set_has_active_tasks', { active: count > 0 }).catch(() => {}) },
+  { immediate: true }
+)
+
+// A draft or paused task still needs exit confirmation, but neither needs
+// a live rendering loop. Running work and automation keep their timers.
+watch(
+  () => workflows.busy || workflowAutomation.needsPolling || taskStore.tasks.some(
+    task => !['pending', 'paused', 'completed', 'failed', 'cancelled'].includes(task.status)
+  ),
+  active => { void invoke('set_background_activity', { active }).catch(() => {}) },
   { immediate: true }
 )
 

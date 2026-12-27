@@ -32,8 +32,38 @@ for (const [width, height, scale, theme] of [
     await page.goto('/#/decompress',{waitUntil:'domcontentloaded'})
     await page.waitForFunction(()=>Boolean(window.__LONG_DECOMPRESS_DESKTOP_E2E__))
     await expect(page.locator('.decompress-view .drop-browse')).toBeInViewport({ratio:1})
+    if (width === 920 || width === 1280) {
+      for (const center of ['Decompress','Compress']) {
+        await page.getByTestId('nav-'+center).click()
+        const zones = page.locator('.drop-target')
+        await expect(zones).toHaveCount(center === 'Compress' ? 2 : 1)
+        await page.evaluate(()=>document.fonts.ready)
+        const plus = zones.last().locator('.pi-plus').locator('..')
+        await expect(plus).toHaveCSS('animation-name','none')
+        await expect(plus).toHaveCSS('opacity','0')
+        await page.screenshot({path:info.outputPath(center+'-idle.png'),animations:'disabled'})
+        await zones.last().hover()
+        await expect(plus).toHaveCSS('opacity','1')
+        await page.screenshot({path:info.outputPath(center+'-hover.png'),animations:'disabled'})
+        await page.mouse.move(3,3)
+        await expect(plus).toHaveCSS('opacity','0')
+      }
+      await page.getByTestId('nav-Decompress').click()
+      await expect(page.locator('.decompress-view .drop-browse')).toBeVisible()
+    }
     await page.evaluate(()=>window.__LONG_DECOMPRESS_DESKTOP_E2E__!.seedResponsiveWorkspace('decompression','running',true))
     await expect.poll(()=>page.evaluate(()=>parseFloat(getComputedStyle(document.documentElement).fontSize))).toBe(scale*.16)
+    if (width === 920) {
+      await page.locator('.progress-summary-actions button').click()
+      const dot = page.locator('.sidebar-task-area > button')
+      await expect(dot).toHaveCSS('animation-name','pulse')
+      await page.getByRole('button',{name:'暂停全部'}).click()
+      await expect(dot).toHaveCSS('animation-name','none')
+      await page.screenshot({path:info.outputPath('paused-indicator.png'),animations:'disabled'})
+      await page.getByRole('button',{name:'继续全部'}).click()
+      await expect(dot).toHaveCSS('animation-name','pulse')
+      await dot.click()
+    }
 
     const destinations = [
       ['nav-Decompress','.decompress-view'], ['nav-Compress','.compression-view'],

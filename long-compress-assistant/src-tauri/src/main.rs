@@ -15,6 +15,7 @@ use interprocess::local_socket::{
 use std::io::{BufRead, BufReader, Read, Write};
 use tauri::Manager;
 use long_compress_assistant::system_integration::window_memory::WindowMemory;
+use long_compress_assistant::system_integration::window_activity;
 use window_shadows::set_shadow;
 
 use long_compress_assistant::commands::system_integration::{ContextAction, DesktopBehaviorState};
@@ -306,7 +307,7 @@ fn main() {
             // finishes loading, so enforce the logon activation contract at
             // the final native page-load boundary as well as during setup.
             if auto_start_activation {
-                let _ = window.hide();
+                let _ = window_activity::hide(&window);
                 #[cfg(feature = "desktop-e2e")]
                 if let Some(marker_path) = auto_start_probe_path.as_ref() {
                     let visibility = if window.is_visible().unwrap_or(false) {
@@ -318,6 +319,7 @@ fn main() {
                 }
             } else if window.label() == "main" {
                 let _ = window.show();
+                window_activity::sync(&window);
             }
         })
         .manage(EncryptedPasswordServiceState::new(data_dir.clone()))
@@ -329,6 +331,9 @@ fn main() {
         .system_tray(long_compress_assistant::system_integration::setup_tray())
         .on_system_tray_event(long_compress_assistant::system_integration::handle_tray_event)
         .on_window_event(|event| {
+            if matches!(event.event(), tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true)) {
+                window_activity::sync(event.window());
+            }
             if let Some(memory) = event.window().try_state::<WindowMemory>() {
                 memory.on_event(event.window(), event.event());
             }
@@ -471,9 +476,7 @@ fn main() {
                                 let _ = connection_handle.emit_all("context-actions-available", ());
                             }
                             if let Some(window) = connection_handle.get_window("main") {
-                                let _ = window.show();
-                                let _ = window.unminimize();
-                                let _ = window.set_focus();
+                                let _ = window_activity::restore(&window);
                                 #[cfg(feature = "desktop-e2e")]
                                 write_restore_visibility_probe(&args, &window);
                             }
@@ -637,6 +640,8 @@ fn main() {
             long_compress_assistant::commands::system_integration::open_default_archive_apps,
             long_compress_assistant::commands::system_integration::set_close_to_tray,
             long_compress_assistant::commands::system_integration::request_window_close,
+            long_compress_assistant::commands::system_integration::hide_to_tray,
+            long_compress_assistant::commands::system_integration::set_background_activity,
             long_compress_assistant::commands::system_integration::set_has_active_tasks,
             long_compress_assistant::commands::system_integration::desktop_e2e_get_behavior_state,
             long_compress_assistant::commands::system_integration::desktop_e2e_request_exit_confirmation,

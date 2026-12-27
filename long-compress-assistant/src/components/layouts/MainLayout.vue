@@ -84,7 +84,7 @@ const navigateTo = (name: string) => {
 
       <div class="main-layout flex flex-1 overflow-hidden relative">
         <!-- 侧边栏 - 华丽扁平版 -->
-        <aside class="app-sidebar h-full flex flex-col border-r border-subtle/60 bg-card/75 backdrop-blur-2xl z-50 shrink-0 relative">
+        <aside class="app-sidebar h-full flex flex-col border-r border-subtle/60 bg-card/75 z-50 shrink-0 relative">
           <div class="sidebar-brand flex items-center gap-3 px-4 h-20 border-b border-subtle/50 shrink-0">
             <div class="w-10 h-10 flex items-center justify-center shrink-0">
               <img :src="brandIcon" alt="" class="w-10 h-10 object-contain" aria-hidden="true">

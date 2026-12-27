@@ -455,7 +455,7 @@ const copyToClipboard = async (text: string) => {
       v-if="isVisible && isMinimized"
       @click="isMinimized = false"
       class="relative z-[600] mx-auto block w-3 h-3 rounded-full bg-primary shadow-[0_0_12px_rgba(14,165,233,0.6)] hover:scale-125 hover:shadow-[0_0_20px_rgba(14,165,233,0.8)] transition-all duration-300 cursor-pointer"
-      :class="{ 'animate-pulse': hasActiveTasks }"
+      :class="{ 'animate-pulse': hasRunningTasks }"
       :title="appStore.t('tasks.show_progress')">
     </button>
   </transition>

@@ -4,6 +4,7 @@ use tauri::{
 };
 use std::sync::atomic::Ordering;
 use crate::commands::system_integration::DesktopBehaviorState;
+use super::window_activity;
 
 pub fn setup_tray() -> SystemTray {
     let open = CustomMenuItem::new("open".to_string(), "打开 Long解压");
@@ -27,9 +28,7 @@ pub fn setup_tray() -> SystemTray {
 
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        let _ = window_activity::restore(&window);
     }
 }
 
@@ -55,16 +54,10 @@ pub fn handle_tray_event(app: &AppHandle, event: SystemTrayEvent) {
             "compress" => navigate_to(app, "/compress"),
             "toggle" => {
                 if let Some(window) = app.get_window("main") {
-                    if window.is_minimized().unwrap_or(false) {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
-                    } else if window.is_visible().unwrap_or(false) {
-                        let _ = window.hide();
+                    if window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false) {
+                        let _ = window_activity::hide(&window);
                     } else {
-                        let _ = window.show();
-                        let _ = window.unminimize();
-                        let _ = window.set_focus();
+                        let _ = window_activity::restore(&window);
                     }
                 }
             }

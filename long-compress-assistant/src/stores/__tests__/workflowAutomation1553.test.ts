@@ -19,7 +19,56 @@ beforeEach(()=>{
  mocks.invoke.mockImplementation(async(command,args)=>{if(command==='workflow_trigger_claim'){entry.state='running';entry.runId=args.runId;return structuredClone(entry)}if(command==='workflow_trigger_finish'){entry.state='completed'}if(command==='workflow_trigger_pause')state.paused=args.paused;if(command==='workflow_trigger_enabled')state.rules[0].enabled=args.enabled;return structuredClone(state)})
  store=useWorkflowAutomationStore()
 })
-afterEach(()=>store.dispose())
+afterEach(()=>{store.dispose();vi.useRealTimers()})
+it('sleeps without rules, wakes on enable and stops on disable or exit',async()=>{
+ vi.useFakeTimers()
+ state.schedules=[];state.items=[]
+ store.begin()
+ await vi.advanceTimersByTimeAsync(12000)
+ expect(store.needsPolling).toBe(false)
+ expect(vi.getTimerCount()).toBe(0)
+ expect(mocks.invoke).toHaveBeenCalledTimes(1)
+ state.rules=[{id:'new',enabled:true}]
+ await store.enable('new',true)
+ await vi.advanceTimersByTimeAsync(2000)
+ expect(mocks.invoke).toHaveBeenCalledWith('workflow_trigger_poll',{busy:false})
+ expect(vi.getTimerCount()).toBe(1)
+ store.prepareExit()
+ await vi.advanceTimersByTimeAsync(0)
+ expect(vi.getTimerCount()).toBe(0)
+ store.resumeAfterExitFailure()
+ await vi.advanceTimersByTimeAsync(0)
+ expect(vi.getTimerCount()).toBe(1)
+ await store.enable('new',false)
+ await vi.advanceTimersByTimeAsync(12000)
+ expect(vi.getTimerCount()).toBe(0)
+ expect(mocks.invoke.mock.calls.filter(([cmd])=>cmd==='workflow_trigger_poll')).toHaveLength(1)
+})
+it('keeps explicit work on a paused schedule alive until the executor is free',async()=>{
+ vi.useFakeTimers()
+ state.schedules[0].enabled=false
+ store.begin()
+ await vi.advanceTimersByTimeAsync(0)
+ expect(vi.getTimerCount()).toBe(0)
+ mocks.workflow.busy=true;entry.explicit=true
+ await store.scheduleAction('rule','run')
+ await vi.advanceTimersByTimeAsync(2000)
+ expect(mocks.workflow.startQueued).not.toHaveBeenCalled()
+ mocks.workflow.busy=false
+ await vi.advanceTimersByTimeAsync(2000)
+ expect(mocks.workflow.startQueued).toHaveBeenCalledTimes(1)
+ expect(vi.getTimerCount()).toBe(0)
+})
+it('retries a failed initial snapshot and then goes idle',async()=>{
+ vi.useFakeTimers()
+ state.schedules=[];state.items=[]
+ mocks.invoke.mockRejectedValueOnce(Error('not ready'))
+ store.begin()
+ await vi.advanceTimersByTimeAsync(2000)
+ expect(mocks.invoke).toHaveBeenCalledTimes(2)
+ expect(store.error).toBe('')
+ expect(vi.getTimerCount()).toBe(0)
+})
 it('1553 schedules alone initialize and dispatch in the shared executor away from the view',async()=>{
  store.begin();await flushPromises();expect(mocks.workflow.initialize).toHaveBeenCalled();expect(mocks.workflow.startQueued).toHaveBeenCalledTimes(1);expect(mocks.invoke).toHaveBeenCalledWith('workflow_trigger_poll',{busy:false});expect(store.schedules[0].name).toBe('每日交付')
 })

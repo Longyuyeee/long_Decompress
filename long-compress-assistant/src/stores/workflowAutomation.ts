@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed,ref } from 'vue'
+import { computed,ref,watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
 import { useWorkflowStore } from './workflows'
 import { normalizeWorkflowPlan,validateWorkflow,workflowClone } from '@/utils/workflow'
@@ -8,17 +8,29 @@ import { workflowQueueTerminal,type WorkflowDirectoryRule,type WorkflowQueueItem
 export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  const workflow=useWorkflowStore(),rules=ref<WorkflowDirectoryRule[]>([]),schedules=ref<WorkflowScheduleRule[]>([]),items=ref<WorkflowQueueItem[]>([]),paused=ref(false),error=ref(''),saving=ref(false),polling=ref(false),closing=ref(false),holds=ref<string[]>([])
  const credentials=new Map<string,WorkflowSessionCredentials>()
- let initialized=false,initializing:Promise<void>|undefined,pending:Promise<void>|undefined,execution:Promise<void>|undefined,timer:ReturnType<typeof setInterval>|undefined
+ let initializing:Promise<void>|undefined,pending:Promise<void>|undefined,execution:Promise<void>|undefined
+ const started=ref(false),initialized=ref(false)
+ const needsPolling=computed(()=>!initialized.value
+  ||rules.value.some(rule=>rule.enabled)
+  ||schedules.value.some(rule=>rule.enabled)
+  ||items.value.some(item=>item.state==='running'||(item.trigger==='schedule'&&item.explicit&&['queued','needs_input'].includes(item.state))))
+ // Retain the retry timer if startup failed. A paused schedule can still
+ // have an explicit "run now" request waiting for a free executor.
+ watch(()=>started.value&&!closing.value&&needsPolling.value,(active,_,onCleanup)=>{
+  if(!active)return
+  const timer=setInterval(()=>void tick(),2000)
+  onCleanup(()=>clearInterval(timer))
+ })
  const waiting=computed(()=>items.value.filter(item=>!workflowQueueTerminal(item.state)&&item.state!=='running'))
  function accept(state:WorkflowTriggerState){rules.value=state?.rules||[];schedules.value=state?.schedules||[];items.value=state?.items||[];paused.value=state?.paused||false}
  function hold(key:string,on:boolean){holds.value=[...holds.value.filter(value=>value!==key),...(on?[key]:[])]}
- async function initialize(){if(initialized)return;if(initializing)return initializing;initializing=(async()=>{try{accept(await invoke<WorkflowTriggerState>('workflow_trigger_state'));if(rules.value.length||schedules.value.length)await workflow.initialize();initialized=true;error.value=''}catch(cause){error.value=String(cause)}finally{initializing=undefined}})();return initializing}
+ async function initialize(){if(initialized.value)return;if(initializing)return initializing;initializing=(async()=>{try{accept(await invoke<WorkflowTriggerState>('workflow_trigger_state'));if(rules.value.length||schedules.value.length)await workflow.initialize();initialized.value=true;error.value=''}catch(cause){error.value=String(cause)}finally{initializing=undefined}})();return initializing}
  function missingCredentials(item:WorkflowQueueItem){const session=credentials.get(item.ruleId);return item.plan.steps.some(step=>step.passwordRequired&&!session?.passwords[step.id])}
  function request(item:WorkflowQueueItem):WorkflowRunRequest{const session=credentials.get(item.ruleId);return {paths:[...item.paths],outputDirectory:item.outputDirectory,sourcePassword:session?.sourcePassword||'',sourceEncoding:session?.sourceEncoding,passwords:{...session?.passwords}}}
  function sessionFor(ruleId:string){return workflowClone(credentials.get(ruleId)||{sourcePassword:'',passwords:{}})}
  function remember(ruleId:string,value:WorkflowSessionCredentials){credentials.set(ruleId,workflowClone(value));error.value='';void tick()}
  function forget(ruleId:string){credentials.delete(ruleId)}
- async function change(command:string,args:Record<string,unknown>){saving.value=true;error.value='';try{accept(await invoke<WorkflowTriggerState>(command,args));initialized=true;return true}catch(cause){error.value=String(cause);return false}finally{saving.value=false}}
+ async function change(command:string,args:Record<string,unknown>){saving.value=true;error.value='';try{accept(await invoke<WorkflowTriggerState>(command,args));initialized.value=true;return true}catch(cause){error.value=String(cause);return false}finally{saving.value=false}}
  const saveRule=(rule:WorkflowDirectoryRule)=>change('workflow_trigger_save',{rule})
  const saveSchedule=(rule:WorkflowScheduleRule)=>change('workflow_schedule_save',{rule})
  async function scheduleAction(id:string,action:string){const ok=await change('workflow_schedule_action',{id,action});if(ok&&action==='delete')credentials.delete(id);return ok}
@@ -45,17 +57,20 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  async function tick(){
   if(pending||closing.value)return pending
   pending=(async()=>{polling.value=true;try{
-   await initialize();if(!initialized||closing.value||!rules.value.length&&!schedules.value.length)return
-   accept(await invoke<WorkflowTriggerState>('workflow_trigger_poll',{busy:workflow.busy}))
+   await initialize();if(!initialized.value||closing.value||!rules.value.length&&!schedules.value.length)return
+   const before=items.value
+   const snapshot=await invoke<WorkflowTriggerState>('workflow_trigger_poll',{busy:workflow.busy})
+   if(before!==items.value)return // A newer edit or completion already replaced the snapshot.
+   accept(snapshot)
    if(closing.value||execution||workflow.busy||paused.value||saving.value||holds.value.length)return
    const item=[...items.value].reverse().find(item=>['queued','needs_input'].includes(item.state)&&!missingCredentials(item)&&(item.trigger==='schedule'?schedules.value.some(rule=>rule.id===item.ruleId&&(rule.enabled||item.explicit)):rules.value.some(rule=>rule.id===item.ruleId&&rule.enabled)))
    if(item){await workflow.initialize();if(closing.value||holds.value.length||paused.value)return;execution=dispatch(item).finally(()=>{execution=undefined})}
   }catch(cause){error.value=String(cause)}finally{polling.value=false;pending=undefined}})();return pending
  }
- function begin(){if(timer)return;closing.value=false;void tick();timer=setInterval(()=>void tick(),2000)}
+ function begin(){if(started.value)return;started.value=true;closing.value=false;void tick()}
  function prepareExit(){closing.value=true}
  function resumeAfterExitFailure(){closing.value=false}
- async function flush(){try{await pending;await execution;if(initialized&&(rules.value.length||schedules.value.length))accept(await invoke<WorkflowTriggerState>('workflow_trigger_finish'));return true}catch(cause){error.value='自动化队列暂未保存：'+String(cause);return false}}
- function dispose(){closing.value=true;if(timer)clearInterval(timer);timer=undefined;credentials.clear();holds.value=[]}
- return {rules,schedules,saveSchedule,scheduleAction,items,waiting,paused,error,saving,polling,closing,initialize,tick,begin,dispose,hold,saveRule,enable,removeRule,pause,action,missingCredentials,remember,forget,sessionFor,prepareExit,resumeAfterExitFailure,flush}
+ async function flush(){try{await pending;await execution;if(initialized.value&&(rules.value.length||schedules.value.length))accept(await invoke<WorkflowTriggerState>('workflow_trigger_finish'));return true}catch(cause){error.value='自动化队列暂未保存：'+String(cause);return false}}
+ function dispose(){started.value=false;closing.value=true;credentials.clear();holds.value=[]}
+ return {rules,schedules,saveSchedule,scheduleAction,items,waiting,needsPolling,paused,error,saving,polling,closing,initialize,tick,begin,dispose,hold,saveRule,enable,removeRule,pause,action,missingCredentials,remember,forget,sessionFor,prepareExit,resumeAfterExitFailure,flush}
 })

@@ -257,7 +257,7 @@ const handleFiles = (files: File[]) => {
         <div class="drop-glyph rounded-3xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center text-primary group-hover:scale-110 group-hover:shadow-xl group-hover:shadow-primary/25 transition-all duration-400">
           <i :class="props.mode === 'folder' ? 'pi pi-folder-open' : 'pi pi-cloud-upload'" class="text-4xl"></i>
         </div>
-        <div class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 shadow-lg animate-pulse">
+        <div class="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 shadow-lg">
           <i class="pi pi-plus text-white text-sm"></i>
         </div>
       </div>
@@ -334,8 +334,7 @@ const handleFiles = (files: File[]) => {
   right: -6rem;
   top: -7rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--dynamic-accent) 8%, transparent);
-  filter: blur(12px);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--dynamic-accent) 8%, transparent) 72%, transparent);
   z-index: -1;
 }
 
@@ -357,8 +356,4 @@ const handleFiles = (files: File[]) => {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12), 0 0 0 4px color-mix(in srgb, var(--dynamic-accent) 10%, transparent);
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
 </style>

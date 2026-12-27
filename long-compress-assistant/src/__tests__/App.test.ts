@@ -20,7 +20,6 @@ const mocks = vi.hoisted(() => {
       return vi.fn()
     }),
     routerPush: vi.fn(),
-    hide: vi.fn(),
     setPosition: vi.fn(),
     setSize: vi.fn(),
     outerPosition: vi.fn(async () => ({ x: 20, y: 30 })),
@@ -42,7 +41,6 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
 vi.mock('@tauri-apps/api/tauri', () => ({ invoke: mocks.invoke }))
 vi.mock('@tauri-apps/api/window', () => ({
   appWindow: {
-    hide: mocks.hide,
     setPosition: mocks.setPosition,
     setSize: mocks.setSize,
     outerPosition: mocks.outerPosition,
@@ -143,7 +141,6 @@ describe('App orchestration', () => {
     mocks.invoke.mockReset()
     mocks.listen.mockClear()
     mocks.routerPush.mockReset()
-    mocks.hide.mockReset()
     mocks.setPosition.mockReset()
     mocks.setSize.mockReset()
     mocks.outerPosition.mockClear()
@@ -186,6 +183,26 @@ describe('App orchestration', () => {
     await nextTick()
     expect(ui.toasts.some(toast => toast.message === '请填写密码')).toBe(false)
     expect(ui.toasts.some(toast => toast.message === '另一个任务失败')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps draft exit protection independent from background rendering', async () => {
+    mocks.contextActions = []
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(App, { global: { plugins: [pinia], stubs: { MainLayout: true, ToastContainer: true, UpdateDialog: true, Modal: true } } })
+    await flushPromises()
+    const tasks = useTaskStore()
+    const id = tasks.addTask({ id: 'queued', name: 'draft.zip', type: 'decompression', sourceFiles: ['draft.zip'], outputPath: 'C:/out' })
+    await nextTick()
+    const rendering = () => mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'set_background_activity').at(-1)?.[1].active
+    expect(mocks.invoke).toHaveBeenCalledWith('set_has_active_tasks', { active: true })
+    expect(rendering()).toBe(false)
+    for (const [status, active] of [['preparing',true],['paused',false],['extracting',true],['completed',false]] as const) {
+      tasks.updateTaskStatus(id, status)
+      await nextTick()
+      expect(rendering()).toBe(active)
+    }
     wrapper.unmount()
   })
 
@@ -247,7 +264,9 @@ describe('App orchestration', () => {
     )
     await backgroundButton?.trigger('click')
     await flushPromises()
-    expect(mocks.hide).toHaveBeenCalledOnce()
+    expect(mocks.invoke.mock.calls.filter(([command]) => command === 'hide_to_tray')).toHaveLength(1)
+    expect(mocks.invoke).not.toHaveBeenCalledWith('exit_app')
+    expect(taskStore.tasks.map(task => task.id)).toContain('active-task')
 
     mocks.listeners.get('exit-confirmation-requested')?.({ payload: null })
     await nextTick()

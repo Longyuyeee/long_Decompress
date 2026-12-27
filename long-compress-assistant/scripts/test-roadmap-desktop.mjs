@@ -1,5 +1,5 @@
 // Run with node scripts/test-roadmap-desktop.mjs on Windows.
-// Uses only a hidden desktop-e2e instance, generated fixtures and local resources.
+// Uses an isolated desktop-e2e instance. Only --only=idle shows the window.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -42,6 +42,9 @@ const marker = path('visibility.txt')
 const dist = path('web')
 for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
 const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
+const idle = selected.includes('idle')
+if (idle) assert.deepEqual(selected,['idle'])
+const desktopEnv = {...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token}
 const secret = 'sample-' + randomUUID()
 const data = randomBytes(220000)
 const digest = input => createHash('sha256').update(input).digest('hex')
@@ -230,7 +233,10 @@ function desktopFootprint(pid) {
     '$ids = @('+pid+') + @($rows | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($env:ROADMAP_PROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -ExpandProperty ProcessId)',
     'do { $count = $ids.Count; $ids += @($rows | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | Select-Object -ExpandProperty ProcessId) } while ($ids.Count -gt $count)',
     '$own = @($rows | Where-Object { $_.ProcessId -in $ids })',
+    '$time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()',
+    '$working = if ($own.Count -gt 0 -and $env:ROADMAP_IDLE -eq "1") { (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.IDProcess -in $ids } | Measure-Object WorkingSetPrivate -Sum).Sum }',
     '$bytes = @{app=0L;browser=0L;renderer=0L;gpu=0L;utility=0L;other=0L}',
+    '$cpu = 0L; $appCpu = 0L; $handles = 0',
     'foreach ($row in $own) {',
     '  $role = if ($row.ProcessId -eq '+pid+') { "app" }',
     '    elseif ($row.CommandLine -match "--type=gpu-process") { "gpu" }',
@@ -239,13 +245,18 @@ function desktopFootprint(pid) {
     '    elseif (!$row.CommandLine -or $row.CommandLine -match "--type=") { "other" }',
     '    else { "browser" }',
     '  $bytes[$role] += [long]$row.PrivatePageCount',
+    '  $ticks = [long]$row.UserModeTime + [long]$row.KernelModeTime',
+    '  $cpu += $ticks',
+    '  if ($role -eq "app") { $appCpu = $ticks; $handles = $row.HandleCount }',
     '}',
     '$groups = @{}',
     'foreach ($key in $bytes.Keys) { $groups[$key] = [math]::Round($bytes[$key]/1MB,1) }',
-    '[pscustomobject]@{processes=$own.Count; privateMiB=[math]::Round(($bytes.Values | Measure-Object -Sum).Sum/1MB,1); byRoleMiB=$groups} | ConvertTo-Json -Compress',
+    '$sample = @{processes=$own.Count; privateMiB=[math]::Round(($bytes.Values | Measure-Object -Sum).Sum/1MB,1); byRoleMiB=$groups}',
+    'if ($null -ne $working) { $sample += @{privateWorkingMiB=[math]::Round($working/1MB,1); appHandles=$handles; cpuMs=$cpu/10000; appCpuMs=$appCpu/10000; timeMs=$time; pids=@($own.ProcessId | Sort-Object)} }',
+    '$sample | ConvertTo-Json -Compress',
   ].join('\n')
   return JSON.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],
-    {windowsHide:true,encoding:'utf8',timeout:30000,env:{...process.env,ROADMAP_PROFILE:path('webview')}}))
+    {windowsHide:true,encoding:'utf8',timeout:30000,env:{...process.env,ROADMAP_PROFILE:path('webview'),ROADMAP_IDLE:idle?'1':'0'}}))
 }
 const samples=[]
 const shutdowns=[]
@@ -265,8 +276,22 @@ const control = {
             assert.equal(readFileSync(marker,'utf8'), 'hidden')
             assert(existsSync(join(home, 'data.db')))
             response(launchingArchives ? 'explorer-open' : reopening ? 'reopen' : 'init')
+          } else if (idle && event.step === 'restore') {
+            execFileSync(exe,[],{cwd:root,env:desktopEnv,windowsHide:true,timeout:15000})
+            response('ok')
           } else if (event.step === 'memory') {
             const sample={stage:event.stage,optimized,variedPreviews,...desktopFootprint(child.pid)}
+            if (idle) {
+              sample.visibility=event.visibility
+              sample.animations=event.animations
+              if (event.stage.endsWith('-end')) {
+                const start=samples.at(-1)
+                assert.deepEqual(sample.pids,start.pids,'Process set changed during idle measurement, retry the sample')
+                sample.elapsedMs=sample.timeMs-start.timeMs
+                sample.cpuDeltaMs=sample.cpuMs-start.cpuMs
+                sample.appCpuDeltaMs=sample.appCpuMs-start.appCpuMs
+              }
+            }
             assert(sample.byRoleMiB.app>0 && sample.byRoleMiB.renderer>0,'Missing app or renderer in process snapshot')
             if (event.timings) {
               for (const values of Object.values(event.timings)) assert(values.every(ms=>Number.isFinite(ms) && ms>=0))
@@ -318,7 +343,7 @@ async function runDesktop() {
   if (launchingArchives) args.push('--browse-archive', ...launchFiles.map(name => path(name)))
   child = spawn(exe,args,{
     cwd:root, windowsHide:true, stdio:['ignore','ignore','pipe'],
-    env:{...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token},
+    env:desktopEnv,
   })
   console.log('Testing isolated desktop in '+dir)
   let stderrTail = ''

@@ -1,6 +1,7 @@
 // This module is included only by the isolated desktop test build.
 import { createDefaultImageSettings, createImageCompressionRequest } from '@/utils/imageCompressionWorkspace'
 import { invoke } from '@tauri-apps/api/tauri'
+import { appWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 import router from '@/router'
 import { useCompressionStore } from '@/stores/compression'
@@ -53,22 +54,86 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
-    async function checkOpenedTabs(first,expectedRight) {
+    if (selected.includes('idle')) {
+      await run('idle',async()=>{
+        const sample=stage=>report('memory',{stage,visibility:document.visibilityState,
+          animations:document.getAnimations().filter(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName)})
+        const measure=async name=>{
+          await wait(6000)
+          await sample(name+'-start')
+          await wait(15000)
+          await sample(name+'-end')
+          check(document.hidden===(name!=='open'),'Unexpected renderer visibility during '+name)
+        }
+        const restore=async()=>{
+          await report('restore')
+          await wait(1000)
+          check(await bridge.isWindowVisible() && !await appWindow.isMinimized() && !document.hidden,'Restore failed')
+          await new Promise(resolve=>requestAnimationFrame(resolve))
+        }
+        await measure('autostart')
+        await restore()
+        await measure('open')
+        document.querySelector('.window-titlebar [aria-label="最小化"]').click()
+        await wait(1000)
+        check(await appWindow.isMinimized(),'Did not minimize')
+        await measure('minimized')
+        await restore()
+        document.querySelector('.window-titlebar [aria-label="关闭"]').click()
+        await wait(1000)
+        check(!await bridge.isWindowVisible(),'Did not close to tray')
+        await measure('tray')
+        await wait(60000)
+        await sample('tray-long')
+        check(document.hidden && !await bridge.isWindowVisible(),'Long idle did not stay in the tray')
+        const tasks=useTaskStore()
+        const source=fixture('内层.zip'),destination=fixture('取回')
+        const id=tasks.addTask({id:key(),type:'decompression',name:'内层.zip',sourceFiles:[source],outputPath:destination,format:'zip'})
+        await wait(1000)
+        check(document.hidden && !await bridge.isWindowVisible() && (await bridge.desktopBehaviorState()).has_active_tasks,
+          'Pending task woke the renderer or lost exit protection')
+        const woke=new Promise(resolve=>{
+          const changed=()=>{if (!document.hidden) { document.removeEventListener('visibilitychange',changed); resolve(true) }}
+          document.addEventListener('visibilitychange',changed)
+        })
+        await useTauriCommands().decompressFile(source,{outputPath:destination,overwrite:false,deleteAfter:false,keepStructure:true},id)
+        check(await Promise.race([woke,wait(2000).then(()=>false)]),'Extraction did not wake the renderer')
+        check(await hash(fixture('取回','资料.zip'))===await hash(fixture('资料.zip')),'Background extraction mismatch')
+        await wait(1500)
+        check(!await bridge.isWindowVisible() && document.hidden,'Renderer did not return to idle')
+        await restore()
+      })
+      return
+    }
+    async function checkOpenedTabs(first,expectedRight,existingDirectory) {
       const left='[data-file-pane="left"] '
       const tabs=()=>[...document.querySelectorAll(left+'.pane-tabs button[aria-pressed]')]
       const panels=()=>[...document.querySelectorAll(left+'[data-testid="archive-pane-browser"]')]
       const showing=name=>panels().some(panel=>panel.style.display!=='none' && panel.textContent.includes(name))
-      await until(()=>tabs().length===3 && showing('内层.zip'),'Multi-open did not show first archive')
+      // v1.10.1 preserves the existing disk tab when a batch arrives in an
+      // already open browser. Cold launch still starts with just three archives.
+      const offset=existingDirectory ? 1 : 0
+      await until(()=>tabs().length===3+offset && showing('内层.zip'),'Multi-open did not show first archive')
       const rightPath=()=>document.querySelector('[data-testid="file-manager-path-input-right"]')?.value
       const opposite=expectedRight || await until(rightPath,'Opposite pane did not open')
       const paths=[first,'目标.zipx','内层.zip'].map(name=>fixture(name))
+      if (existingDirectory) paths.unshift(existingDirectory)
       check(tabs().every((tab,index)=>tab.title===paths[index]),'Tab paths or order changed')
+      check(tabs()[offset].getAttribute('aria-pressed')==='true','First archive not active')
       check(panels().length===1,'Inactive package tabs loaded early')
-      tabs()[1].click()
+      tabs()[offset+1].click()
       await until(()=>showing('说明.txt'),'Second tab did not load ZIPX contents')
       check(panels().length===2,'Unexpected number of loaded tabs')
-      tabs()[0].click()
+      tabs()[offset].click()
       await until(()=>showing('内层.zip'),'Could not restore first package')
+      if (existingDirectory) {
+        tabs()[0].click()
+        // Cached archive panels also have a path input. Check the disk pane itself.
+        await until(()=>tabs()[0].getAttribute('aria-pressed')==='true' &&
+          document.querySelector(left+'> .pane-chrome [data-testid="file-manager-path-input-left"]')?.value===existingDirectory &&
+          document.querySelector(left+'> .file-pane-content .file-list[data-entry-count="2048"]'),
+          'Original directory was not restored')
+      }
       check(rightPath()===opposite,'Opposite pane changed')
     }
     if (stage==='explorer-open') {
@@ -459,7 +524,7 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
       const last=previewRows ? String(previewRows.at(-1)+1)+'.txt' : '0000.png'
       check(rows().length<160 && row(last),'Directory lost position after preview')
       useAppStore().openArchiveInBrowser(fixture('外层.zip'),{},[fixture('目标.zipx'),fixture('内层.zip'),fixture('外层.zip')])
-      await checkOpenedTabs('外层.zip',fixture('交付'))
+      await checkOpenedTabs('外层.zip',fixture('交付'),fixture('目录'))
       check(!await bridge.isWindowVisible(),'Unexpected window activation')
     })
     await run('rotation',async()=>{
