@@ -19,6 +19,8 @@ use std::{
 use tokio::sync::Mutex;
 const MAX_VISITS: usize = 20000;
 const MAX_CANDIDATES: usize = 1000;
+pub(crate) const FULL: &str = "已有 200 份等待来源";
+const WAIT_CAPACITY: &str = "已有 200 份等待来源，腾出位置后自动补入";
 pub(crate) const PENDING: &str =
     "'settling','waiting_parts','queued','needs_input','missing','missed'";
 #[derive(Clone, Serialize, Deserialize)]
@@ -100,6 +102,7 @@ impl Watch {
 #[derive(Default)]
 pub(crate) struct Runtime {
     watchers: HashMap<String, Watch>,
+    next_directory: usize,
 }
 pub(crate) static RUNS_CHANGED: AtomicBool = AtomicBool::new(true);
 pub(crate) static RUNTIME: Lazy<Mutex<Runtime>> = Lazy::new(|| Mutex::new(Runtime::default()));
@@ -659,15 +662,22 @@ pub async fn pause(pool: &SqlitePool, paused: bool) -> Result<State> {
 }
 // Only time passing or a writer releasing a file needs a prompt follow-up.
 // Waiting for parts, a password or a free executor does not change the files.
-async fn observe(
+#[cfg(test)]
+async fn observe(pool: &SqlitePool, rule: &Rule, candidates: Vec<Candidate>, at: i64) -> Result<bool> {
+    Ok(observe_batch(pool, rule, candidates, at).await?.0)
+}
+
+async fn observe_batch(
     pool: &SqlitePool,
     rule: &Rule,
     candidates: Vec<Candidate>,
     at: i64,
-) -> Result<bool> {
+) -> Result<(bool, bool)> {
     let mut recheck = false;
     let mut visible = HashSet::new();
     let existing = items(pool).await?;
+    let mut pending_count = existing.iter().filter(|item| !terminal(&item.state) && item.state != "running").count();
+    let mut full = false;
     for value in candidates {
         visible.insert(value.key.clone());
         let row:Option<(String,i64,String)>=sqlx::query_as("SELECT revision,changed_at,ack FROM workflow_trigger_seen WHERE rule_id=? AND source_key=?").bind(&rule.id).bind(&value.key).fetch_optional(pool).await?;
@@ -698,12 +708,11 @@ async fn observe(
         let mut item = if let Some(item) = pending {
             item.clone()
         } else {
-            let count: i64 = sqlx::query_scalar(&format!(
-                "SELECT COUNT(*) FROM workflow_trigger_queue WHERE state IN ({PENDING})"
-            ))
-            .fetch_one(pool)
-            .await?;
-            ensure!(count < 200, "已有 200 份等待来源，请处理或取消后再继续观察");
+            if pending_count >= 200 {
+                full = true;
+                continue;
+            }
+            pending_count += 1;
             Item {
                 id: uuid::Uuid::new_v4().to_string(),
                 rule_id: rule.id.clone(),
@@ -754,6 +763,7 @@ async fn observe(
                     && super::workflow_schedules::same_delivery(other, &item)
             })
         {
+            pending_count -= 1;
             item.state = "skipped".into();
             item.reason = "相同方案、完整来源和保存位置已在队列中，本次目录变化不重复派发".into();
             acknowledge(pool, &item).await?;
@@ -777,19 +787,30 @@ async fn observe(
         .execute(pool)
         .await?;
     }
-    Ok(recheck)
+    Ok((recheck || full && pending_count < 200, full))
 }
 pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
     let mut runtime = RUNTIME.lock().await;
     sync_runs(pool, false).await?;
-    let all = rules(pool).await?;
+    // Give due schedules a chance before a busy directory consumes every slot.
+    super::workflow_schedules::poll_at(pool, now(), false, busy).await?;
+    let mut all = rules(pool).await?;
+    if !all.is_empty() {
+        let first = runtime.next_directory % all.len();
+        all.rotate_left(first);
+        runtime.next_directory = (first + 1) % all.len();
+    }
+    let has_capacity = all.iter().any(|r| r.enabled && r.note.starts_with(FULL))
+        && sqlx::query_scalar::<_, i64>(&format!(
+            "SELECT COUNT(*) FROM workflow_trigger_queue WHERE state IN ({PENDING})"
+        )).fetch_one(pool).await? < 200;
     let mut excludes: Option<Vec<PathBuf>> = None;
     runtime
         .watchers
         .retain(|id, _| all.iter().any(|r| r.id == *id && r.enabled));
     for mut rule in all.iter().filter(|r| r.enabled).cloned() {
         let signature = format!("{}:{}", rule.root, rule.recursive);
-        if runtime.watchers.get(&rule.id).is_some_and(|watch| !watch.needs_scan(&signature)) {
+        if !(has_capacity && rule.note.starts_with(FULL)) && runtime.watchers.get(&rule.id).is_some_and(|watch| !watch.needs_scan(&signature)) {
             continue;
         }
         let excluded_paths = match &excludes {
@@ -803,10 +824,16 @@ pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
         match outcome {
             Ok(candidates) => {
                 rule.note.clear();
-                let recheck = observe(pool, &rule, candidates, now()).await.unwrap_or_else(|e| {
-                    rule.note = format!("{e:#}");
-                    true
-                });
+                let recheck = match observe_batch(pool, &rule, candidates, now()).await {
+                    Ok((recheck, full)) => {
+                        if full { rule.note = WAIT_CAPACITY.into(); }
+                        recheck
+                    }
+                    Err(e) => {
+                        rule.note = format!("{e:#}");
+                        true
+                    }
+                };
                 if runtime.watchers.get(&rule.id).is_none_or(|watch| watch.signature != signature) {
                     runtime.watchers.remove(&rule.id);
                     match Watch::start(&rule, signature) {
@@ -833,7 +860,6 @@ pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
             put_rule(pool, &rule).await?;
         }
     }
-    super::workflow_schedules::poll_at(pool, now(), false, busy).await?;
     // Keep the latest 500 visible receipts; deduplication remains in observations.
     sqlx::query("DELETE FROM workflow_trigger_queue WHERE state IN ('completed','failed','stopped','cancelled','interrupted','skipped') AND id NOT IN (SELECT id FROM workflow_trigger_queue ORDER BY created_at DESC,id LIMIT 500)").execute(pool).await?;
     snapshot(pool).await
@@ -1032,6 +1058,35 @@ mod tests {
         observed(&pool, &rule, 6000).await;
         observed(&pool, &rule, 10000).await;
         assert_eq!(items(&pool).await.unwrap()[0].state, "queued");
+    }
+
+    #[tokio::test]
+    async fn full_queue_keeps_tracking_later_items_and_refills_when_space_opens() {
+        let (pool, dir, rule) = setup().await;
+        let input = dir.path().join("in");
+        for n in 1..=200 {
+            fs::write(input.join(format!("{n:03}.txt")), b"base").unwrap();
+        }
+        observed(&pool, &rule, 1000).await;
+        observed(&pool, &rule, 5000).await;
+        let full = items(&pool).await.unwrap();
+        assert_eq!(full.len(), 200);
+        fs::write(input.join("000.txt"), b"new").unwrap();
+        fs::write(input.join("200.txt"), b"changed").unwrap();
+        fs::remove_file(input.join("199.txt")).unwrap();
+        let mut candidates = scan(&rule, &[]).unwrap();
+        candidates.sort_by_key(|v| v.key.clone());
+        let _ = observe(&pool, &rule, candidates.clone(), 6000).await;
+        let items_before = items(&pool).await.unwrap();
+        assert!(items_before.iter().any(|i| i.source_key.ends_with("200.txt") && i.state=="settling"));
+        assert!(items_before.iter().any(|i| i.source_key.ends_with("199.txt") && i.state=="missing"));
+        assert!(!items_before.iter().any(|i| i.source_key.ends_with("000.txt")));
+        let remove = full.iter().find(|i| i.source_key.ends_with("001.txt")).unwrap();
+        action(&pool, &remove.id, "cancel").await.unwrap();
+        observe(&pool, &rule, candidates, 10000).await.unwrap();
+        let after = items(&pool).await.unwrap();
+        assert_eq!(after.iter().filter(|i| !terminal(&i.state)).count(), 200);
+        assert!(after.iter().any(|i| i.source_key.ends_with("000.txt") && i.state=="queued"));
     }
 
     #[tokio::test]

@@ -109,3 +109,20 @@ it('1553 deleting a schedule clears its current session and uses the dedicated r
 it('1553 schedule editor has plain time and weekday controls and cannot save an empty weekly choice',async()=>{
  const view=mount(WorkflowScheduleDialog,{props:{rule:{...state.schedules[0],kind:'weekly',weekdays:[]},plans:mocks.workflow.plans,busy:false,error:''},global:{stubs:{Modal:{template:'<div><slot/><slot name="footer"/></div>'}}}});expect(view.get('[data-testid="workflow-schedule-save"]').attributes('disabled')).toBeDefined();await view.find('.weekdays input').setValue(true);expect(view.get('[data-testid="workflow-schedule-save"]').attributes('disabled')).toBeUndefined();await view.get('[data-testid="workflow-schedule-save"]').trigger('click');expect((view.emitted('save')![0][0] as any).weekdays).toEqual([1]);view.unmount()
 })
+
+it('sleeps after a one-off schedule completes and wakes when a paused delivery resumes',async()=>{
+ vi.useFakeTimers()
+ Object.assign(state.schedules[0],{kind:'once',nextAt:null})
+ state.paused=true
+ store.begin()
+ await vi.advanceTimersByTimeAsync(0)
+ expect(store.needsPolling).toBe(false)
+ await store.pause(false)
+ expect(store.needsPolling).toBe(true)
+ await vi.advanceTimersByTimeAsync(4000)
+ expect(mocks.workflow.startQueued).toHaveBeenCalledTimes(1)
+ expect(store.needsPolling).toBe(false)
+ expect(vi.getTimerCount()).toBe(0)
+ await vi.advanceTimersByTimeAsync(30000)
+ expect(mocks.workflow.startQueued).toHaveBeenCalledTimes(1)
+})

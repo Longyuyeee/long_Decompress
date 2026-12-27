@@ -236,7 +236,11 @@ async fn enqueue(
     });
     if missed {
         item.state = "missed".into();
-        item.reason="此时段应用未运行、休眠或长时间挂起，尚未执行。错过的多次合并为一条，请选择现在补跑或跳过".into();
+        item.reason = if rule.note.contains(queue::FULL) {
+            "到点时队列已满，尚未执行。请选择现在补跑或跳过"
+        } else {
+            "未能按时执行，原因未确认。多次错过合并为一条，请选择补跑或跳过"
+        }.into();
     } else if duplicate || !explicit && rule.busy_policy == "skip" && busy {
         item.state = "skipped".into();
         item.reason = if duplicate {
@@ -320,6 +324,13 @@ pub(crate) async fn poll_at(pool: &SqlitePool, at: i64, restart: bool, _busy: bo
         if due > at {
             continue;
         }
+        if rule.note.contains(queue::FULL)
+            && sqlx::query_scalar::<_, i64>(&format!(
+                "SELECT COUNT(*) FROM workflow_trigger_queue WHERE state IN ({})", queue::PENDING
+            )).fetch_one(pool).await? >= 200
+        {
+            continue;
+        }
         let running: Vec<(String,)> =
             sqlx::query_as("SELECT record FROM workflow_runs ORDER BY started_at DESC LIMIT 100")
                 .fetch_all(pool)
@@ -351,7 +362,7 @@ pub(crate) async fn poll_at(pool: &SqlitePool, at: i64, restart: bool, _busy: bo
     }
     // Persist only a lightweight heartbeat at most once per minute, needed for suspend detection.
     for mut rule in list(pool).await? {
-        if rule.enabled && at.saturating_sub(rule.checked_at) >= 60_000 {
+        if rule.enabled && rule.next_at.is_some() && at.saturating_sub(rule.checked_at) >= 60_000 {
             rule.checked_at = at;
             put(pool, &rule).await?;
         }
@@ -491,6 +502,24 @@ mod tests {
             &["c:/a/source-copy/file.zip".into()]
         ));
     }
+    #[tokio::test]
+    async fn capacity_delay_does_not_claim_the_computer_slept() {
+        for seconds in [89,90,91] {
+            let (pool, _dir, mut rule) = setup().await;
+            let at = Utc::now().timestamp_millis();
+            rule.next_at = Some(stamp(at));
+            rule.note = "尚未执行：已有 200 份等待来源，请处理或取消后再继续".into();
+            rule.checked_at = at + (seconds-1)*1000;
+            put(&pool, &rule).await.unwrap();
+            poll_at(&pool, at + seconds*1000, false, false).await.unwrap();
+            let item = queue::items(&pool).await.unwrap().remove(0);
+            assert_eq!(item.state, if seconds > 90 {"missed"} else {"queued"});
+            if seconds > 90 {
+                assert!(item.reason.contains("已满") && !item.reason.contains("休眠"));
+            }
+        }
+    }
+
     #[tokio::test]
     async fn workflow1553_restart_missed_coalesces_and_explicit_skip() {
         let (pool, _dir, mut rule) = setup().await;

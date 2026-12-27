@@ -13,8 +13,11 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  const started=ref(false),initialized=ref(false)
  const needsPolling=computed(()=>!initialized.value
   ||rules.value.some(rule=>rule.enabled)
-  ||schedules.value.some(rule=>rule.enabled)
-  ||items.value.some(item=>item.state==='running'||(item.trigger==='schedule'&&item.explicit&&['queued','needs_input'].includes(item.state))))
+  ||schedules.value.some(rule=>rule.enabled&&(rule.kind!=='once'||!!rule.nextAt))
+  ||items.value.some(item=>item.state==='running'||(!paused.value && item.trigger==='schedule'
+    && ['queued','needs_input'].includes(item.state)
+    && (item.explicit||schedules.value.some(rule=>rule.id===item.ruleId&&rule.enabled))
+    && !missingCredentials(item))))
  // Retain the retry timer if startup failed. A paused schedule can still
  // have an explicit "run now" request waiting for a free executor.
  watch(()=>started.value&&!closing.value&&needsPolling.value,(active,_,onCleanup)=>{
