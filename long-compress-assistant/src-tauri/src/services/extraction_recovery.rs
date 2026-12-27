@@ -4,7 +4,7 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -15,6 +15,8 @@ struct Registration {
     workspace: PathBuf,
     output: PathBuf,
     identity: (u64, u64),
+    #[serde(default)]
+    parent_identity: Option<(u64, u64)>,
     created: std::time::SystemTime,
 }
 
@@ -50,6 +52,7 @@ impl Journal {
             workspace: workspace.to_owned(),
             output: std::path::absolute(output)?,
             identity: directory_id(workspace)?,
+            parent_identity: Some(directory_id(workspace.parent().context("暂存位置不可用")?)?),
             created: workspace.metadata()?.created()?,
         };
         serde_json::to_writer(&mut file, &record)?;
@@ -89,7 +92,7 @@ fn recover_one(path: &Path) -> Result<Option<String>> {
     }
     let mut reader = BufReader::new(&file);
     let mut line = String::new();
-    reader.read_line(&mut line)?;
+    reader.by_ref().take(262144).read_line(&mut line)?;
     ensure!(
         line.ends_with('\n') && line.len() < 262144,
         "登记记录不完整"
@@ -121,10 +124,9 @@ fn recover_one(path: &Path) -> Result<Option<String>> {
         )));
     }
     let parent = dir.parent().context("暂存位置不可用")?;
-    ensure!(
-        directory_id(parent)?.0 == registration.identity.0,
-        "磁盘不可用或已更换"
-    );
+    let current = directory_id(parent)?;
+    ensure!(current.0 == registration.identity.0 && registration.parent_identity.is_none_or(|p| p == current),
+        "磁盘或暂存父目录不可用或已更换，请恢复原位置后重试：{}", parent.display());
     if dir.try_exists()? {
         ensure!(
             directory_id(dir)? == registration.identity
@@ -204,6 +206,28 @@ mod tests {
         assert!(recover_from(&root).unwrap().is_empty());
         assert!(!dir.exists());
         assert!(recover_from(&root).unwrap().is_empty());
+    }
+
+    #[test]
+    fn delivery_restart_preserves_registration_until_original_parent_returns() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("registry");
+        let base = temp.path().join("disk");
+        let held = temp.path().join("offline");
+        let dir = base.join(format!(".long-extract-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let journal = Journal::create(&root, "order", &dir, temp.path()).unwrap();
+        let record = journal.path.clone();
+        drop(journal);
+        fs::rename(&base, &held).unwrap();
+        assert_eq!(recover_from(&root).unwrap().len(), 1);
+        fs::create_dir(&base).unwrap();
+        assert_eq!(recover_from(&root).unwrap().len(), 1);
+        assert!(record.is_file());
+        fs::remove_dir(&base).unwrap();
+        fs::rename(&held, &base).unwrap();
+        assert!(recover_from(&root).unwrap().is_empty());
+        assert!(!dir.exists() && !record.exists());
     }
 
     #[test]

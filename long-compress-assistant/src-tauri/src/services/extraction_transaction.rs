@@ -133,6 +133,7 @@ pub(crate) fn check_selection(path: &Path) -> Result<()> {
 pub(crate) struct ExtractionStaging {
     path: PathBuf,
     identity: (u64, u64),
+    parent_identity: (u64, u64),
     journal: Option<std::sync::Arc<super::extraction_recovery::Journal>>,
     cleanup_started: bool,
     cleaned: bool,
@@ -168,10 +169,11 @@ impl ExtractionStaging {
             bases.push(local.as_path());
         }
         bases.push(parent.parent().unwrap_or(&parent));
-        let path = bases.into_iter().find_map(|base| {
-            if directory_id(base).ok()?.0 != volume { return None; }
+        let (path, parent_identity) = bases.into_iter().find_map(|base| {
+            let parent_identity = directory_id(base).ok()?;
+            if parent_identity.0 != volume { return None; }
             let path = base.join(&name);
-            std::fs::create_dir(&path).ok().map(|_| path)
+            std::fs::create_dir(&path).ok().map(|_| (path, parent_identity))
         }).ok_or_else(|| anyhow::anyhow!("无法在同一盘上创建独立解压暂存，请选择其他输出目录"))?;
         let identity = match conceal_staging_directory(&path).map_err(anyhow::Error::from)
             .and_then(|_| directory_id(&path)) {
@@ -184,6 +186,7 @@ impl ExtractionStaging {
         Ok(Self {
             path,
             identity,
+            parent_identity,
             journal: None,
             cleanup_started: false,
             cleaned: false,
@@ -219,6 +222,7 @@ impl ExtractionStaging {
             return Ok(());
         }
         self.cleanup_started = true;
+        self.verify_parent().map_err(std::io::Error::other)?;
         if self.path.try_exists()? {
             self.verify_directory().map_err(std::io::Error::other)?;
         } else {
@@ -234,6 +238,8 @@ impl ExtractionStaging {
                 Ok(())
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.verify_parent().map_err(std::io::Error::other)?;
+                if self.path.try_exists()? { return Err(error); }
                 self.cleaned = true;
                 if let Some(parent) = self.path.parent() {
                     notify_explorer_directory_changed(parent);
@@ -246,7 +252,16 @@ impl ExtractionStaging {
 
     pub(crate) fn check_identity(&self) -> Result<()> {
         anyhow::ensure!(!self.cleanup_started, "任务已开始清理，请重新解压");
+        self.verify_parent()?;
         self.verify_directory()
+    }
+
+    fn verify_parent(&self) -> Result<()> {
+        let parent = self.path.parent().ok_or_else(|| anyhow::anyhow!("暂存位置不可用"))?;
+        ensure_no_link_ancestors(parent)?;
+        anyhow::ensure!(directory_id(parent).ok() == Some(self.parent_identity),
+            "暂存位置不可用或已更换，请接回原磁盘并恢复原目录后重试：{}", parent.display());
+        Ok(())
     }
 
     fn verify_directory(&self) -> Result<()> {
@@ -1197,6 +1212,30 @@ mod tests {
         std::fs::remove_dir_all(&stage).unwrap();
         file_manager::copy_to_directory(sources, &other).unwrap();
         assert_eq!(std::fs::read(other.join("交付材料/.long-extract-notes/说明")).unwrap(), b"notes");
+    }
+
+    #[test]
+    fn delivery_disconnected_or_replaced_parent_is_not_a_clean_workspace() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("work");
+        let held = temp.path().join("offline");
+        let path = base.join("order");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("quote"), b"private").unwrap();
+        let mut stage = ExtractionStaging {
+            identity: super::directory_id(&path).unwrap(),
+            parent_identity: super::directory_id(&base).unwrap(),
+            path: path.clone(), journal: None, cleaned: false, cleanup_started: false, retained_for_recovery: false,
+        };
+        std::fs::rename(&base, &held).unwrap();
+        assert!(stage.cleanup().is_err() && !stage.cleaned);
+        std::fs::create_dir(&base).unwrap();
+        assert!(stage.cleanup().is_err() && !stage.cleaned);
+        assert_eq!(std::fs::read(held.join("order/quote")).unwrap(), b"private");
+        std::fs::remove_dir(&base).unwrap();
+        std::fs::rename(&held, &base).unwrap();
+        stage.cleanup().unwrap();
+        assert!(!path.exists());
     }
 
     #[test]
