@@ -101,6 +101,7 @@ jobs:
             src/stores/__tests__/waitingVolumes.test.ts
             src/stores/__tests__/workflowAutomation1553.test.ts
             src/utils/__tests__/archiveSizeUnits.test.ts
+            src/utils/__tests__/taskFailure.test.ts
       - name: Archive, menu and workflow regression tests
         env:
           LONG_TEST_MENU_REGISTRATION: '1'
@@ -109,7 +110,7 @@ jobs:
           zip_outer_tests standard_zip_disks workflow_triggers workflow_schedules
           import_standard_disks_requires_real_terminal_record volume_import localized_rar_prompts
           xz1104 xz1563 xzrescue1738
-          zstd1105 zstd1561 zstdrescue1736 zstdmulti1737
+          zstd1106 zstd1105 zstd1561 zstdrescue1736 zstdmulti1737
           original_159_missing_tail original_159_mixed_tail
           archive_library system_integration::context_menu recycle_bin --test-threads=3
       - name: Cross-check recovered ZIPX streams with Python and bundled 7-Zip
@@ -117,6 +118,8 @@ jobs:
       - name: Verify Zstandard frame controls and rescued members
         run: |
           python scripts/zip-zstd-skips-1105.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scripts/zip-zstd-dictionary-1106.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python scripts/verify-zip-zstd-multiframe-1737.py --skips-1105
       - name: Recycle both synthetic split volumes on this disposable machine

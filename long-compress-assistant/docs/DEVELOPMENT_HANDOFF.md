@@ -1,5 +1,11 @@
 # 开发交接
 
+## 2026-12-27 · v1.10.6 ZIP 外部字典
+
+[审计与验证步骤](ZIP_ZSTD_1106.md) · [候选说明](RELEASE_NOTES_1.10.6.md)。从 [PR #380](https://github.com/Longyuyeee/long_Decompress/pull/380) 的 `72dfa176` 接续，分支 `codex/zip-dictionary-1106` 相对 master 累计含 #377 至 #380。独立实物与诊断 `282263e0`，任务隔离读取 `1612261b`，失败项交互 `2fb9299f`，Windows 实测 `1a6f3081`。本地定向 Rust 130 项，7-Zip、WinRAR 单跑 2 项，生产构建、Vitest 1609 项、Chromium 21 项和优化桌面通过。
+
+封板以本分支同一提交的 Windows 回归、打包、安装升级报告与资源复核为准，记录在 PR。正式版入口保持不动。后续优先核对字典 ID 展示、同包多字典和重启后重新选择的需求，先做独立样本。未纳入丢目录附加字典、加密字典 ZIP、旧方法 20、缺卷跨越和写入支持。
+
 ## 2026-12-27 · v1.10.5 ZIP Zstandard 可跳过帧
 
 [原规划](ARCHIVE_ROADMAP_1.7.37.md) · [审计、复测及互读证据](ZIP_ZSTD_1105.md) · [候选说明](RELEASE_NOTES_1.10.5.md)。接续 [PR #379](https://github.com/Longyuyeee/long_Decompress/pull/379) 的 `a621c7d3`。分支 `codex/zip-zstd-skips-1105` 相对 master 包含 #377 至 #379 的在审改动。正常读取和独立样本 `1e3ddcf2`，非加密未知尺寸恢复 `1a3c435d`，桌面实测 `91dfb49f`。候选本地定向 Rust 126 项、单独 7-Zip 与 WinRAR 2 项，生产构建、Vitest 1608 项和 Chromium 19 项通过。
