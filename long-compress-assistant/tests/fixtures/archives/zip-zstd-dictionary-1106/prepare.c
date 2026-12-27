@@ -49,6 +49,11 @@ int main(int argc, char **argv) {
     save(argv[1], "other.dict", wrong, b);
     save(argv[1], "order.bin", text, len);
     save(argv[1], "order.zst", frame, c);
+    size_t second = ZSTD_compress_usingDict(cc, frame, sizeof(frame), text, len, wrong, b, 5);
+    CHECK(!ZSTD_isError(second) && ZSTD_getDictID_fromFrame(frame, second) == ZSTD_getDictID_fromDict(wrong, b));
+    CHECK(ZSTD_decompress_usingDict(dc, result, sizeof(result), frame, second, wrong, b) == len);
+    CHECK(memcmp(text, result, len) == 0);
+    save(argv[1], "second.zst", frame, second);
     ZSTD_freeCCtx(cc);
     ZSTD_freeDCtx(dc);
     return 0;

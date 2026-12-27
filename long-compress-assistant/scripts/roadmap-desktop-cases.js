@@ -353,11 +353,33 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       { step:'zstd-skips', label:'zstd', format:'zip', root:'附加帧', damaged:'附加帧损坏.zip',
         repair:[['目录丢失.zip','取回全部',4],['目录和帧损坏.zip','取回前两件',2],['分片交付.zip.004','分片恢复',4]] },
     ].filter(item=>selected.includes(item.step))
-    if (volumes?.length || framedCases.length || selected.includes('zstd-dictionary')) {
+    if (volumes?.length || framedCases.length || selected.includes('zstd-dictionary') || selected.includes('zstd-selection')) {
       await report('memory',{stage:'waiting-start'})
       await wait(5000)
       await report('memory',{stage:'waiting-end'})
     }
+    if (selected.includes('zstd-selection')) await run('zstd-selection', async () => {
+      const path = name => fixture('字典选取', name)
+      let index = 0
+      for (const [dictionary, entry] of [['orders.dict', 'A.txt'], ['other.dict', 'B.txt']]) {
+        for (const [name, selectedEntries] of [['frames.zip'], ['entries.zip'], ['entries.zip', ['A.txt']], ['entries.zip', ['B.txt']]]) {
+          const file = path(name), outputPath = path(String(index++))
+          const id = tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[file],outputPath,
+            format:'zip',configurationMode:'individual',extractToSubfolder:false})
+          const shouldSucceed = selectedEntries?.[0] === entry
+          let error
+          try {
+            await api.decompressFile(file,{...options(outputPath),selectedEntries,zstdDictionaryPath:path(dictionary)},id)
+          } catch (cause) { error = String(cause) }
+          const task = tasks.tasks.find(t => t.id === id)
+          check(!task.passwordRequired && !task.zstdDictionaryPath, 'Unexpected password or retained dictionary')
+          check(shouldSucceed ? !error && task.status === 'completed'
+            : task.status === 'failed' && error?.includes('[archive-inspection:zstd-dictionary]'),
+          'Unexpected dictionary selection result '+index+' '+error)
+          check(await tasks.waitForHistoryPersistence(id), 'Missing selection history')
+        }
+      }
+    })
     if (selected.includes('zstd-dictionary')) await run('zstd-dictionary', async () => {
       await router.push('/decompress')
       await report('memory',{stage:'dictionary-start'})

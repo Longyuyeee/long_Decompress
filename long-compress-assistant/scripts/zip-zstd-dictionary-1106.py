@@ -8,15 +8,26 @@ root = Path(__file__).resolve().parents[1] / "tests/fixtures/archives"
 folder = root / "zip-zstd-dictionary-1106"
 
 
-def archive():
+def samples():
     frame = (folder / "order.zst").read_bytes()
+    second = (folder / "second.zst").read_bytes()
     plain = (folder / "order.bin").read_bytes()
     skip = (root / "zip-zstd-skips-1105/frames.bin").read_bytes()
-    entries = [
+    yield "orders.zip", archive([
         ("说明.txt", 0, b"start", b"start"),
         ("订单/明细.txt", 93, skip + frame + skip + frame, plain * 2),
         ("end.txt", 0, b"end", b"end"),
-    ]
+    ])
+    yield "entries.zip", archive([
+        ("A.txt", 93, skip + frame, plain),
+        ("B.txt", 93, skip + second, plain),
+    ])
+    yield "frames.zip", archive([
+        ("AB.txt", 93, skip + frame + skip + second, plain * 2),
+    ])
+
+
+def archive(entries):
     local, central = bytearray(), bytearray()
     for name, method, data, source in entries:
         path = name.encode()
@@ -31,9 +42,11 @@ def archive():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
-    sample = folder / "orders.zip"
-    if parser.parse_args().write:
-        sample.write_bytes(archive())
-    if sample.read_bytes() != archive():
-        raise SystemExit("fixture mismatch")
-    print("orders.zip verified")
+    args = parser.parse_args()
+    for name, data in samples():
+        sample = folder / name
+        if args.write:
+            sample.write_bytes(data)
+        if sample.read_bytes() != data:
+            raise SystemExit(f"{name} fixture mismatch")
+        print(f"{name} verified")

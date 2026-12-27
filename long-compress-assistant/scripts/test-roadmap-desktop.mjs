@@ -221,9 +221,17 @@ const zstdControl = action => execFileSync('python', ['scripts/zip-zstd-skips-11
   {cwd:root, windowsHide:true, timeout:120000})
 if (zstdStreams) zstdControl('prepare')
 const dictionary = selected.includes('zstd-dictionary')
+const dictionarySelection = selected.includes('zstd-selection')
 const dictSource = name => join(root,'tests/fixtures/archives/zip-zstd-dictionary-1106',name)
 const dictPath = (...parts) => path('字典',...parts)
 const dictionaryInputs = new Map()
+if (dictionarySelection) {
+  mkdirSync(path('字典选取'))
+  for (const name of ['entries.zip','frames.zip','orders.dict','other.dict']) {
+    copyFileSync(dictSource(name), path('字典选取', name))
+  }
+  for (let i=0; i<8; i++) mkdirSync(path('字典选取', String(i)))
+}
 if (dictionary) {
   mkdirSync(dictPath())
   const zip = readFileSync(dictSource('orders.zip'))
@@ -443,6 +451,17 @@ try {
   if (success) for (const item of volumes) item.verify()
   if (success && xzStreams) xzControl('verify')
   if (success && zstdStreams) zstdControl('verify')
+  if (success && dictionarySelection) {
+    for (const name of ['entries.zip','frames.zip','orders.dict','other.dict']) {
+      assert.deepEqual(readFileSync(path('字典选取', name)), readFileSync(dictSource(name)))
+    }
+    for (let i=0; i<8; i++) {
+      const out = path('字典选取', String(i))
+      const expected = i === 2 ? ['A.txt'] : i === 7 ? ['B.txt'] : []
+      assert.deepEqual(readdirSync(out), expected)
+      for (const name of expected) assert.deepEqual(readFileSync(join(out,name)), readFileSync(dictSource('order.bin')))
+    }
+  }
   if (success && dictionary) {
     for (const [name,sha] of dictionaryInputs) assert.equal(digest(readFileSync(dictPath(name))),sha)
     for (const folder of ['缺字典','选错']) assert.deepEqual(readdirSync(dictPath(folder)),[])
