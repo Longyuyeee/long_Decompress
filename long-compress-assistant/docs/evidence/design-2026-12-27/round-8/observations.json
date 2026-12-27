@@ -1,0 +1,3940 @@
+{
+  "date": "2026-12-27 UTC+08:00",
+  "candidate": "8e1c10a60d64d5ae570c96fc0ffb4203d8bd3cb8",
+  "baseline": "53b8ebd874cdf8eda42f81536f75cb43c3b4ed01",
+  "sha256DesktopE2E": "b6315f3fdf9777d3518acce914f9fc033af62bcf111e94cf529abd31c1a6b876",
+  "probeCount": 10,
+  "probeProcesses": 12,
+  "historyRows": 54,
+  "scope": "Generated inputs only. Windows desktop-e2e, app-side queued requests or store fixtures and rendered controls. Each observation describes current behavior, not a release acceptance. Toolkit launch checks only, see disk, history and UI for actual outcomes.",
+  "setupNotes": [
+    "An initial draft fixture sent compression through the extraction queue. Stopped that isolated probe without a result. The recorded recovery case creates drafts through addExplorerDraft, then restarts the app and clicks Restore.",
+    "External CLI tests used separate equivalent samples. Presence, matching bytes and exit code were checked separately.",
+    "Source path prefixes and local drive capacity omitted. Password flags are booleans. Raw app profiles, scripts and generated files excluded."
+  ],
+  "cases": {
+    "self": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "同名保留": {
+              "before": {
+                "id": "同名保留",
+                "files": {
+                  "发货.zip": "outer"
+                },
+                "stage": 0
+              },
+              "task": {
+                "status": "pending",
+                "recycle": false,
+                "output": "同名保留\\",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "发货.zip"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "dialog": "发现同名文件\n目标路径冲突\n<test>\\测试\\同名保留\\发货.zip\n现有文件\n559 B\n2026/12/27 22:17:57\n即将解压\n202 B\n2026/12/27 22:17:58\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "action": "rename",
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "同名保留\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "disk": {
+                "id": "同名保留",
+                "files": {
+                  "发货 (1).zip": "incoming",
+                  "发货.zip": "outer",
+                  "说明.txt": "msg"
+                },
+                "stage": 0
+              }
+            },
+            "同名覆盖": {
+              "before": {
+                "id": "同名覆盖",
+                "files": {
+                  "发货.zip": "outer"
+                },
+                "stage": 0
+              },
+              "task": {
+                "status": "pending",
+                "recycle": false,
+                "output": "同名覆盖\\",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "发货.zip"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "dialog": "发现同名文件\n目标路径冲突\n<test>\\测试\\同名覆盖\\发货.zip\n现有文件\n559 B\n2026/12/27 22:17:57\n即将解压\n202 B\n2026/12/27 22:17:58\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "action": "overwrite",
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "同名覆盖\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "disk": {
+                "id": "同名覆盖",
+                "files": {
+                  "发货.zip": "incoming",
+                  "说明.txt": "msg"
+                },
+                "stage": 0
+              }
+            },
+            "同名自动": {
+              "before": {
+                "id": "同名自动",
+                "files": {
+                  "发货.zip": "outer"
+                },
+                "stage": 0
+              },
+              "task": {
+                "status": "completed",
+                "recycle": false,
+                "output": "同名自动\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "同名自动\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "disk": {
+                "id": "同名自动",
+                "files": {
+                  "发货.zip": "incoming",
+                  "说明.txt": "msg"
+                },
+                "stage": 0
+              }
+            },
+            "兄弟保留": {
+              "before": {
+                "id": "兄弟保留",
+                "files": {
+                  "发货.zip": "outer",
+                  "另单.zip": "original"
+                },
+                "stage": 0
+              },
+              "task": {
+                "status": "pending",
+                "recycle": false,
+                "output": "兄弟保留\\",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "另单.zip"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "dialog": "发现同名文件\n目标路径冲突\n<test>\\测试\\兄弟保留\\另单.zip\n现有文件\n197 B\n2026/12/27 22:17:58\n即将解压\n202 B\n2026/12/27 22:18:00\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "action": "rename",
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "兄弟保留\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "disk": {
+                "id": "兄弟保留",
+                "files": {
+                  "发货.zip": "outer",
+                  "另单 (1).zip": "incoming",
+                  "另单.zip": "original",
+                  "说明.txt": "msg"
+                },
+                "stage": 0
+              }
+            },
+            "兄弟覆盖": {
+              "before": {
+                "id": "兄弟覆盖",
+                "files": {
+                  "发货.zip": "outer",
+                  "另单.zip": "original"
+                },
+                "stage": 0
+              },
+              "task": {
+                "status": "pending",
+                "recycle": false,
+                "output": "兄弟覆盖\\",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "另单.zip"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "dialog": "发现同名文件\n目标路径冲突\n<test>\\测试\\兄弟覆盖\\另单.zip\n现有文件\n197 B\n2026/12/27 22:17:58\n即将解压\n202 B\n2026/12/27 22:18:00\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "action": "overwrite",
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "兄弟覆盖\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "disk": {
+                "id": "兄弟覆盖",
+                "files": {
+                  "发货.zip": "outer",
+                  "另单.zip": "incoming",
+                  "说明.txt": "msg"
+                },
+                "stage": 0
+              }
+            },
+            "单一正常": {
+              "before": {
+                "id": "单一正常",
+                "files": {
+                  "发货.zip": "outer"
+                },
+                "stage": 0
+              },
+              "task": {
+                "status": "completed",
+                "recycle": false,
+                "output": "单一正常\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "单一正常\\",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "disk": {
+                "id": "单一正常",
+                "files": {
+                  "发货.zip": "outer",
+                  "另单.zip": "incoming",
+                  "说明.txt": "msg"
+                },
+                "stage": 0
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "单一正常\\发货.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "兄弟覆盖\\发货.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "兄弟保留\\发货.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "同名自动\\发货.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "同名覆盖\\发货.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "同名保留\\发货.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 205.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "同名保留",
+          "files": {
+            "发货 (1).zip": "incoming",
+            "发货.zip": "outer",
+            "说明.txt": "msg"
+          },
+          "stage": 0
+        },
+        {
+          "id": "同名覆盖",
+          "files": {
+            "发货.zip": "incoming",
+            "说明.txt": "msg"
+          },
+          "stage": 0
+        },
+        {
+          "id": "同名自动",
+          "files": {
+            "发货.zip": "incoming",
+            "说明.txt": "msg"
+          },
+          "stage": 0
+        },
+        {
+          "id": "兄弟保留",
+          "files": {
+            "发货.zip": "outer",
+            "另单 (1).zip": "incoming",
+            "另单.zip": "original",
+            "说明.txt": "msg"
+          },
+          "stage": 0
+        },
+        {
+          "id": "兄弟覆盖",
+          "files": {
+            "发货.zip": "outer",
+            "另单.zip": "incoming",
+            "说明.txt": "msg"
+          },
+          "stage": 0
+        },
+        {
+          "id": "单一正常",
+          "files": {
+            "发货.zip": "outer",
+            "另单.zip": "incoming",
+            "说明.txt": "msg"
+          },
+          "stage": 0
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "queue": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "全队覆盖": {
+              "before": {
+                "id": "全队覆盖",
+                "files": {
+                  "A.zip": "outer",
+                  "B.zip": "original"
+                },
+                "delivered": null,
+                "stage": 0
+              },
+              "ready": [
+                {
+                  "state": "pending",
+                  "source": [
+                    "全队覆盖\\A.zip"
+                  ],
+                  "target": "全队覆盖"
+                },
+                {
+                  "state": "pending",
+                  "source": [
+                    "全队覆盖\\B.zip"
+                  ],
+                  "target": "全队覆盖\\寄送"
+                }
+              ],
+              "a": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全队覆盖",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：A.zip",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "b": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全队覆盖\\寄送",
+                "progress": 100,
+                "bytes": 14,
+                "total": 14,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 14 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：B.zip",
+                  "解压完成，共 14.00 B"
+                ]
+              },
+              "after": {
+                "id": "全队覆盖",
+                "files": {
+                  "A.zip": "outer",
+                  "B.zip": "incoming",
+                  "说明.txt": "msg"
+                },
+                "delivered": "incoming-order",
+                "stage": 0
+              }
+            },
+            "全队保留": {
+              "before": {
+                "id": "全队保留",
+                "files": {
+                  "A.zip": "outer",
+                  "B.zip": "original"
+                },
+                "delivered": null,
+                "stage": 0
+              },
+              "ready": [
+                {
+                  "state": "pending",
+                  "source": [
+                    "全队保留\\A.zip"
+                  ],
+                  "target": "全队保留"
+                },
+                {
+                  "state": "pending",
+                  "source": [
+                    "全队保留\\B.zip"
+                  ],
+                  "target": "全队保留\\寄送"
+                }
+              ],
+              "a": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全队保留",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：A.zip",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "b": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全队保留\\寄送",
+                "progress": 100,
+                "bytes": 9,
+                "total": 9,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：B.zip",
+                  "解压完成，共 9.00 B"
+                ]
+              },
+              "after": {
+                "id": "全队保留",
+                "files": {
+                  "A.zip": "outer",
+                  "B (1).zip": "incoming",
+                  "B.zip": "original",
+                  "说明.txt": "msg"
+                },
+                "delivered": "old-order",
+                "stage": 0
+              }
+            },
+            "全队确认": {
+              "before": {
+                "id": "全队确认",
+                "files": {
+                  "A.zip": "outer",
+                  "B.zip": "original"
+                },
+                "delivered": null,
+                "stage": 0
+              },
+              "ready": [
+                {
+                  "state": "pending",
+                  "source": [
+                    "全队确认\\A.zip"
+                  ],
+                  "target": "全队确认"
+                },
+                {
+                  "state": "pending",
+                  "source": [
+                    "全队确认\\B.zip"
+                  ],
+                  "target": "全队确认\\寄送"
+                }
+              ],
+              "dialog": "发现同名文件\n目标路径冲突\n<test>\\测试\\全队确认\\B.zip\n现有文件\n197 B\n2026/12/27 22:20:54\n即将解压\n202 B\n2026/12/27 22:20:56\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "waiting": {
+                "state": "completed",
+                "source": [
+                  "全队确认\\B.zip"
+                ],
+                "target": "全队确认\\寄送"
+              },
+              "a": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全队确认",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "b": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全队确认\\寄送",
+                "progress": 100,
+                "bytes": 9,
+                "total": 9,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：B.zip",
+                  "解压完成，共 9.00 B"
+                ]
+              },
+              "after": {
+                "id": "全队确认",
+                "files": {
+                  "A.zip": "outer",
+                  "B.zip": "incoming",
+                  "说明.txt": "msg"
+                },
+                "delivered": "old-order",
+                "stage": 0
+              }
+            },
+            "独立输出": {
+              "before": {
+                "id": "独立输出",
+                "files": {
+                  "A.zip": "outer",
+                  "B.zip": "original"
+                },
+                "delivered": null,
+                "stage": 0
+              },
+              "ready": [
+                {
+                  "state": "pending",
+                  "source": [
+                    "独立输出\\A.zip"
+                  ],
+                  "target": "独立输出\\财务"
+                },
+                {
+                  "state": "pending",
+                  "source": [
+                    "独立输出\\B.zip"
+                  ],
+                  "target": "独立输出\\寄送"
+                }
+              ],
+              "a": {
+                "status": "completed",
+                "recycle": false,
+                "output": "独立输出\\财务",
+                "progress": 100,
+                "bytes": 205,
+                "total": 205,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：A.zip",
+                  "解压完成，共 205.00 B"
+                ]
+              },
+              "b": {
+                "status": "completed",
+                "recycle": false,
+                "output": "独立输出\\寄送",
+                "progress": 100,
+                "bytes": 9,
+                "total": 9,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：B.zip",
+                  "解压完成，共 9.00 B"
+                ]
+              },
+              "after": {
+                "id": "独立输出",
+                "files": {
+                  "A.zip": "outer",
+                  "B.zip": "original"
+                },
+                "delivered": "old-order",
+                "stage": 0
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "B.zip",
+              "status": "completed",
+              "source": "独立输出\\B.zip",
+              "bytes": 9,
+              "total": 9,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                "正在检测归档加密状态...",
+                "开始解压：B.zip",
+                "解压完成，共 9.00 B"
+              ]
+            },
+            {
+              "name": "A.zip",
+              "status": "completed",
+              "source": "独立输出\\A.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                "正在检测归档加密状态...",
+                "开始解压：A.zip",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "A.zip",
+              "status": "completed",
+              "source": "全队确认\\A.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "B.zip",
+              "status": "completed",
+              "source": "全队确认\\B.zip",
+              "bytes": 9,
+              "total": 9,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                "正在检测归档加密状态...",
+                "开始解压：B.zip",
+                "解压完成，共 9.00 B"
+              ]
+            },
+            {
+              "name": "B.zip",
+              "status": "completed",
+              "source": "全队保留\\B.zip",
+              "bytes": 9,
+              "total": 9,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                "正在检测归档加密状态...",
+                "开始解压：B.zip",
+                "解压完成，共 9.00 B"
+              ]
+            },
+            {
+              "name": "A.zip",
+              "status": "completed",
+              "source": "全队保留\\A.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                "正在检测归档加密状态...",
+                "开始解压：A.zip",
+                "解压完成，共 205.00 B"
+              ]
+            },
+            {
+              "name": "B.zip",
+              "status": "completed",
+              "source": "全队覆盖\\B.zip",
+              "bytes": 14,
+              "total": 14,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 14 B）",
+                "正在检测归档加密状态...",
+                "开始解压：B.zip",
+                "解压完成，共 14.00 B"
+              ]
+            },
+            {
+              "name": "A.zip",
+              "status": "completed",
+              "source": "全队覆盖\\A.zip",
+              "bytes": 205,
+              "total": 205,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 205 B）",
+                "正在检测归档加密状态...",
+                "开始解压：A.zip",
+                "解压完成，共 205.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "全队覆盖",
+          "files": {
+            "A.zip": "outer",
+            "B.zip": "incoming",
+            "说明.txt": "msg"
+          },
+          "delivered": "incoming-order",
+          "stage": 0
+        },
+        {
+          "id": "全队保留",
+          "files": {
+            "A.zip": "outer",
+            "B (1).zip": "incoming",
+            "B.zip": "original",
+            "说明.txt": "msg"
+          },
+          "delivered": "old-order",
+          "stage": 0
+        },
+        {
+          "id": "全队确认",
+          "files": {
+            "A.zip": "outer",
+            "B.zip": "incoming",
+            "说明.txt": "msg"
+          },
+          "delivered": "old-order",
+          "stage": 0
+        },
+        {
+          "id": "独立输出",
+          "files": {
+            "A.zip": "outer",
+            "B.zip": "original"
+          },
+          "delivered": "old-order",
+          "stage": 0
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "swap": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "未动": {
+              "before": {
+                "id": "未动",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "ready": {
+                "state": "pending",
+                "source": [
+                  "未动\\发货.zip"
+                ],
+                "target": "未动\\寄送"
+              },
+              "now": {
+                "id": "未动",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "未动\\寄送",
+                "progress": 100,
+                "bytes": 9,
+                "total": 9,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 9.00 B"
+                ]
+              },
+              "disk": {
+                "id": "未动",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": "price-100"
+              }
+            },
+            "换包": {
+              "before": {
+                "id": "换包",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "ready": {
+                "state": "pending",
+                "source": [
+                  "换包\\发货.zip"
+                ],
+                "target": "换包\\寄送"
+              },
+              "now": {
+                "id": "换包",
+                "state": {
+                  "发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  },
+                  "原价.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "换包\\寄送",
+                "progress": 100,
+                "bytes": 9,
+                "total": 9,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 9.00 B"
+                ]
+              },
+              "disk": {
+                "id": "换包",
+                "state": {
+                  "发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  },
+                  "原价.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  }
+                },
+                "delivered": "price-950"
+              }
+            },
+            "移回": {
+              "before": {
+                "id": "移回",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "ready": {
+                "state": "pending",
+                "source": [
+                  "移回\\发货.zip"
+                ],
+                "target": "移回\\寄送"
+              },
+              "now": {
+                "id": "移回",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "移回\\寄送",
+                "progress": 100,
+                "bytes": 9,
+                "total": 9,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 9.00 B"
+                ]
+              },
+              "disk": {
+                "id": "移回",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": "price-100"
+              }
+            },
+            "改名": {
+              "before": {
+                "id": "改名",
+                "state": {
+                  "发货.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "ready": {
+                "state": "pending",
+                "source": [
+                  "改名\\发货.zip"
+                ],
+                "target": "改名\\寄送"
+              },
+              "now": {
+                "id": "改名",
+                "state": {
+                  "原价.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              },
+              "end": {
+                "status": "failed",
+                "recycle": false,
+                "output": "改名\\寄送",
+                "progress": 0,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：已验证目标盘安全预留，但输出体积仍需在运行时确认。（<disk>，预计输出 未知）",
+                  "最终失败原因：[archive-source:Pre-checking:source-missing] 源压缩包不存在或已被移动，请重新选择源文件：系统找不到指定的文件。 (os error 2)"
+                ],
+                "error": "[archive-source:Pre-checking:source-missing] 源压缩包不存在或已被移动，请重新选择源文件：系统找不到指定的文件。 (os error 2)"
+              },
+              "disk": {
+                "id": "改名",
+                "state": {
+                  "原价.zip": {
+                    "version": "original",
+                    "bytes": 197
+                  },
+                  "备用/发货.zip": {
+                    "version": "incoming",
+                    "bytes": 197
+                  }
+                },
+                "delivered": null
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "failed",
+              "source": "改名\\发货.zip",
+              "bytes": 0,
+              "total": 0,
+              "metrics": null,
+              "error": "[archive-source:Pre-checking:source-missing] 源压缩包不存在或已被移动，请重新选择源文件：系统找不到指定的文件。 (os error 2)",
+              "logs": [
+                "资源预检：已验证目标盘安全预留，但输出体积仍需在运行时确认。（<disk>，预计输出 未知）",
+                "最终失败原因：[archive-source:Pre-checking:source-missing] 源压缩包不存在或已被移动，请重新选择源文件：系统找不到指定的文件。 (os error 2)"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "移回\\发货.zip",
+              "bytes": 9,
+              "total": 9,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 9.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "换包\\发货.zip",
+              "bytes": 9,
+              "total": 9,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 9.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "未动\\发货.zip",
+              "bytes": 9,
+              "total": 9,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 9 B）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 9.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "换包",
+          "state": {
+            "发货.zip": {
+              "version": "incoming",
+              "bytes": 197
+            },
+            "原价.zip": {
+              "version": "original",
+              "bytes": 197
+            }
+          },
+          "delivered": "price-950"
+        },
+        {
+          "id": "改名",
+          "state": {
+            "原价.zip": {
+              "version": "original",
+              "bytes": 197
+            },
+            "备用/发货.zip": {
+              "version": "incoming",
+              "bytes": 197
+            }
+          },
+          "delivered": null
+        },
+        {
+          "id": "未动",
+          "state": {
+            "发货.zip": {
+              "version": "original",
+              "bytes": 197
+            },
+            "备用/发货.zip": {
+              "version": "incoming",
+              "bytes": 197
+            }
+          },
+          "delivered": "price-100"
+        },
+        {
+          "id": "移回",
+          "state": {
+            "发货.zip": {
+              "version": "original",
+              "bytes": 197
+            },
+            "备用/发货.zip": {
+              "version": "incoming",
+              "bytes": 197
+            }
+          },
+          "delivered": "price-100"
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "parts": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "标准覆盖": {
+              "before": {
+                "id": "标准覆盖",
+                "source": "发货.zip",
+                "match": "发货.z01",
+                "state": {
+                  "发货.z01": "original",
+                  "发货.z02": "original",
+                  "发货.zip": "original"
+                },
+                "valid": true,
+                "payload": false
+              },
+              "start": {
+                "state": "completed",
+                "source": [
+                  "标准覆盖\\发货.zip"
+                ],
+                "target": "标准覆盖\\"
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "标准覆盖\\",
+                "progress": 100,
+                "bytes": 164250,
+                "total": 164250,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 160.40 KB"
+                ]
+              },
+              "after": {
+                "id": "标准覆盖",
+                "source": "发货.zip",
+                "match": "发货.z01",
+                "state": {
+                  "发货.z01": "new-file",
+                  "发货.z02": "original",
+                  "发货.zip": "original"
+                },
+                "valid": false,
+                "payload": true
+              }
+            },
+            "标准保留": {
+              "before": {
+                "id": "标准保留",
+                "source": "发货.zip",
+                "match": "发货.z01",
+                "state": {
+                  "发货.z01": "original",
+                  "发货.z02": "original",
+                  "发货.zip": "original"
+                },
+                "valid": true,
+                "payload": false
+              },
+              "start": {
+                "state": "completed",
+                "source": [
+                  "标准保留\\发货.zip"
+                ],
+                "target": "标准保留\\"
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "标准保留\\",
+                "progress": 100,
+                "bytes": 164250,
+                "total": 164250,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 160.40 KB"
+                ]
+              },
+              "after": {
+                "id": "标准保留",
+                "source": "发货.zip",
+                "match": "发货.z01",
+                "state": {
+                  "发货 (1).z01": "new-file",
+                  "发货.z01": "original",
+                  "发货.z02": "original",
+                  "发货.zip": "original"
+                },
+                "valid": true,
+                "payload": true
+              }
+            },
+            "数字覆盖": {
+              "before": {
+                "id": "数字覆盖",
+                "source": "发货.zip.001",
+                "match": "发货.zip.002",
+                "state": {
+                  "发货.zip.001": "original",
+                  "发货.zip.002": "original",
+                  "发货.zip.003": "original"
+                },
+                "valid": true,
+                "payload": false
+              },
+              "start": {
+                "state": "completed",
+                "source": [
+                  "数字覆盖\\发货.zip.001"
+                ],
+                "target": "数字覆盖\\"
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "数字覆盖\\",
+                "progress": 100,
+                "bytes": 164250,
+                "total": 164250,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip.001",
+                  "解压完成，共 160.40 KB"
+                ]
+              },
+              "after": {
+                "id": "数字覆盖",
+                "source": "发货.zip.001",
+                "match": "发货.zip.002",
+                "state": {
+                  "发货.zip.001": "original",
+                  "发货.zip.002": "new-file",
+                  "发货.zip.003": "original"
+                },
+                "valid": false,
+                "payload": true
+              }
+            },
+            "数字保留": {
+              "before": {
+                "id": "数字保留",
+                "source": "发货.zip.001",
+                "match": "发货.zip.002",
+                "state": {
+                  "发货.zip.001": "original",
+                  "发货.zip.002": "original",
+                  "发货.zip.003": "original"
+                },
+                "valid": true,
+                "payload": false
+              },
+              "start": {
+                "state": "completed",
+                "source": [
+                  "数字保留\\发货.zip.001"
+                ],
+                "target": "数字保留\\"
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "数字保留\\",
+                "progress": 100,
+                "bytes": 164250,
+                "total": 164250,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip.001",
+                  "解压完成，共 160.40 KB"
+                ]
+              },
+              "after": {
+                "id": "数字保留",
+                "source": "发货.zip.001",
+                "match": "发货.zip.002",
+                "state": {
+                  "发货.zip (1).002": "new-file",
+                  "发货.zip.001": "original",
+                  "发货.zip.002": "original",
+                  "发货.zip.003": "original"
+                },
+                "valid": true,
+                "payload": true
+              }
+            },
+            "七字覆盖": {
+              "before": {
+                "id": "七字覆盖",
+                "source": "发货.7z.001",
+                "match": "发货.7z.002",
+                "state": {
+                  "发货.7z.001": "original",
+                  "发货.7z.002": "original",
+                  "发货.7z.003": "original"
+                },
+                "valid": true,
+                "payload": false
+              },
+              "start": {
+                "state": "completed",
+                "source": [
+                  "七字覆盖\\发货.7z.001"
+                ],
+                "target": "七字覆盖\\"
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "七字覆盖\\",
+                "progress": 100,
+                "bytes": 164250,
+                "total": 164250,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.7z.001",
+                  "解压完成，共 160.40 KB"
+                ]
+              },
+              "after": {
+                "id": "七字覆盖",
+                "source": "发货.7z.001",
+                "match": "发货.7z.002",
+                "state": {
+                  "发货.7z.001": "original",
+                  "发货.7z.002": "new-file",
+                  "发货.7z.003": "original"
+                },
+                "valid": false,
+                "payload": true
+              }
+            },
+            "七字保留": {
+              "before": {
+                "id": "七字保留",
+                "source": "发货.7z.001",
+                "match": "发货.7z.002",
+                "state": {
+                  "发货.7z.001": "original",
+                  "发货.7z.002": "original",
+                  "发货.7z.003": "original"
+                },
+                "valid": true,
+                "payload": false
+              },
+              "start": {
+                "state": "completed",
+                "source": [
+                  "七字保留\\发货.7z.001"
+                ],
+                "target": "七字保留\\"
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "七字保留\\",
+                "progress": 100,
+                "bytes": 164250,
+                "total": 164250,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.7z.001",
+                  "解压完成，共 160.40 KB"
+                ]
+              },
+              "after": {
+                "id": "七字保留",
+                "source": "发货.7z.001",
+                "match": "发货.7z.002",
+                "state": {
+                  "发货.7z (1).002": "new-file",
+                  "发货.7z.001": "original",
+                  "发货.7z.002": "original",
+                  "发货.7z.003": "original"
+                },
+                "valid": true,
+                "payload": true
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货 (3 个分卷)",
+              "status": "completed",
+              "source": "七字保留\\发货.7z.001",
+              "bytes": 164250,
+              "total": 164250,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.7z.001",
+                "解压完成，共 160.40 KB"
+              ]
+            },
+            {
+              "name": "发货 (3 个分卷)",
+              "status": "completed",
+              "source": "七字覆盖\\发货.7z.001",
+              "bytes": 164250,
+              "total": 164250,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.7z.001",
+                "解压完成，共 160.40 KB"
+              ]
+            },
+            {
+              "name": "发货.zip (3 个分卷)",
+              "status": "completed",
+              "source": "数字保留\\发货.zip.001",
+              "bytes": 164250,
+              "total": 164250,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip.001",
+                "解压完成，共 160.40 KB"
+              ]
+            },
+            {
+              "name": "发货.zip (3 个分卷)",
+              "status": "completed",
+              "source": "数字覆盖\\发货.zip.001",
+              "bytes": 164250,
+              "total": 164250,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip.001",
+                "解压完成，共 160.40 KB"
+              ]
+            },
+            {
+              "name": "发货 (3 个分卷)",
+              "status": "completed",
+              "source": "标准保留\\发货.zip",
+              "bytes": 164250,
+              "total": 164250,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 160.40 KB"
+              ]
+            },
+            {
+              "name": "发货 (3 个分卷)",
+              "status": "completed",
+              "source": "标准覆盖\\发货.zip",
+              "bytes": 164250,
+              "total": 164250,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 160.4 KiB）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 160.40 KB"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "标准覆盖",
+          "source": "发货.zip",
+          "match": "发货.z01",
+          "state": {
+            "发货.z01": "new-file",
+            "发货.z02": "original",
+            "发货.zip": "original"
+          },
+          "valid": false,
+          "payload": true
+        },
+        {
+          "id": "标准保留",
+          "source": "发货.zip",
+          "match": "发货.z01",
+          "state": {
+            "发货 (1).z01": "new-file",
+            "发货.z01": "original",
+            "发货.z02": "original",
+            "发货.zip": "original"
+          },
+          "valid": true,
+          "payload": true
+        },
+        {
+          "id": "数字覆盖",
+          "source": "发货.zip.001",
+          "match": "发货.zip.002",
+          "state": {
+            "发货.zip.001": "original",
+            "发货.zip.002": "new-file",
+            "发货.zip.003": "original"
+          },
+          "valid": false,
+          "payload": true
+        },
+        {
+          "id": "数字保留",
+          "source": "发货.zip.001",
+          "match": "发货.zip.002",
+          "state": {
+            "发货.zip (1).002": "new-file",
+            "发货.zip.001": "original",
+            "发货.zip.002": "original",
+            "发货.zip.003": "original"
+          },
+          "valid": true,
+          "payload": true
+        },
+        {
+          "id": "七字覆盖",
+          "source": "发货.7z.001",
+          "match": "发货.7z.002",
+          "state": {
+            "发货.7z.001": "original",
+            "发货.7z.002": "new-file",
+            "发货.7z.003": "original"
+          },
+          "valid": false,
+          "payload": true
+        },
+        {
+          "id": "七字保留",
+          "source": "发货.7z.001",
+          "match": "发货.7z.002",
+          "state": {
+            "发货.7z (1).002": "new-file",
+            "发货.7z.001": "original",
+            "发货.7z.002": "original",
+            "发货.7z.003": "original"
+          },
+          "valid": true,
+          "payload": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "shared": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "先删": {
+              "before": {
+                "id": "先删",
+                "targets": {},
+                "sources": [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              },
+              "settings": [
+                [
+                  "先删财务",
+                  true,
+                  true
+                ],
+                [
+                  "先删寄送",
+                  false,
+                  true
+                ]
+              ],
+              "done": [
+                {
+                  "state": "completed",
+                  "source": [
+                    "先删\\报价.txt"
+                  ],
+                  "target": "先删\\财务\\报价.zip",
+                  "parts": 1
+                },
+                {
+                  "state": "failed",
+                  "source": [
+                    "先删\\报价.txt"
+                  ],
+                  "target": "先删\\寄送\\报价.zip",
+                  "reason": "压缩失败: 文件不存在: <test>\\测试\\先删\\报价.txt"
+                }
+              ],
+              "after": {
+                "id": "先删",
+                "targets": {
+                  "财务": "price"
+                },
+                "sources": [
+                  "清单.txt"
+                ]
+              }
+            },
+            "双保": {
+              "before": {
+                "id": "双保",
+                "targets": {},
+                "sources": [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              },
+              "settings": [
+                [
+                  "双保财务",
+                  false,
+                  true
+                ],
+                [
+                  "双保寄送",
+                  false,
+                  true
+                ]
+              ],
+              "done": [
+                {
+                  "state": "completed",
+                  "source": [
+                    "双保\\报价.txt"
+                  ],
+                  "target": "双保\\财务\\报价.zip",
+                  "parts": 1
+                },
+                {
+                  "state": "completed",
+                  "source": [
+                    "双保\\报价.txt"
+                  ],
+                  "target": "双保\\寄送\\报价.zip",
+                  "parts": 1
+                }
+              ],
+              "after": {
+                "id": "双保",
+                "targets": {
+                  "财务": "price",
+                  "寄送": "price"
+                },
+                "sources": [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              }
+            },
+            "末删": {
+              "before": {
+                "id": "末删",
+                "targets": {},
+                "sources": [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              },
+              "settings": [
+                [
+                  "末删财务",
+                  false,
+                  true
+                ],
+                [
+                  "末删寄送",
+                  true,
+                  true
+                ]
+              ],
+              "done": [
+                {
+                  "state": "completed",
+                  "source": [
+                    "末删\\报价.txt"
+                  ],
+                  "target": "末删\\财务\\报价.zip",
+                  "parts": 1
+                },
+                {
+                  "state": "completed",
+                  "source": [
+                    "末删\\报价.txt"
+                  ],
+                  "target": "末删\\寄送\\报价.zip",
+                  "parts": 1
+                }
+              ],
+              "after": {
+                "id": "末删",
+                "targets": {
+                  "财务": "price",
+                  "寄送": "price"
+                },
+                "sources": [
+                  "清单.txt"
+                ]
+              }
+            },
+            "不同源": {
+              "before": {
+                "id": "不同源",
+                "targets": {},
+                "sources": [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              },
+              "settings": [
+                [
+                  "不同源财务",
+                  true,
+                  true
+                ],
+                [
+                  "不同源寄送",
+                  false,
+                  true
+                ]
+              ],
+              "done": [
+                {
+                  "state": "completed",
+                  "source": [
+                    "不同源\\报价.txt"
+                  ],
+                  "target": "不同源\\财务\\报价.zip",
+                  "parts": 1
+                },
+                {
+                  "state": "completed",
+                  "source": [
+                    "不同源\\清单.txt"
+                  ],
+                  "target": "不同源\\寄送\\报价.zip",
+                  "parts": 1
+                }
+              ],
+              "after": {
+                "id": "不同源",
+                "targets": {
+                  "财务": "price",
+                  "寄送": "all"
+                },
+                "sources": [
+                  "清单.txt"
+                ]
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "不同源寄送",
+              "status": "completed",
+              "source": "不同源\\清单.txt",
+              "bytes": 3,
+              "total": 3,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 3,
+                "outputBytes": 141,
+                "savingsRatio": -46,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "不同源财务",
+              "status": "completed",
+              "source": "不同源\\报价.txt",
+              "bytes": 5,
+              "total": 5,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 5,
+                "outputBytes": 143,
+                "savingsRatio": -27.6,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "末删寄送",
+              "status": "completed",
+              "source": "末删\\报价.txt",
+              "bytes": 5,
+              "total": 5,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 5,
+                "outputBytes": 143,
+                "savingsRatio": -27.6,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "末删财务",
+              "status": "completed",
+              "source": "末删\\报价.txt",
+              "bytes": 5,
+              "total": 5,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 5,
+                "outputBytes": 143,
+                "savingsRatio": -27.6,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "双保寄送",
+              "status": "completed",
+              "source": "双保\\报价.txt",
+              "bytes": 5,
+              "total": 5,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 5,
+                "outputBytes": 143,
+                "savingsRatio": -27.6,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "双保财务",
+              "status": "completed",
+              "source": "双保\\报价.txt",
+              "bytes": 5,
+              "total": 5,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 5,
+                "outputBytes": 143,
+                "savingsRatio": -27.6,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "先删寄送",
+              "status": "failed",
+              "source": "先删\\报价.txt",
+              "bytes": 0,
+              "total": 0,
+              "metrics": null,
+              "error": "压缩失败: 文件不存在: <test>\\测试\\先删\\报价.txt",
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 6 B）",
+                "最终失败原因：压缩失败: 文件不存在: <test>\\测试\\先删\\报价.txt"
+              ]
+            },
+            {
+              "name": "先删财务",
+              "status": "completed",
+              "source": "先删\\报价.txt",
+              "bytes": 5,
+              "total": 5,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 5,
+                "outputBytes": 143,
+                "savingsRatio": -27.6,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "先删",
+          "targets": {
+            "财务": "price"
+          },
+          "sources": [
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "双保",
+          "targets": {
+            "财务": "price",
+            "寄送": "price"
+          },
+          "sources": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "末删",
+          "targets": {
+            "财务": "price",
+            "寄送": "price"
+          },
+          "sources": [
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "不同源",
+          "targets": {
+            "财务": "price",
+            "寄送": "all"
+          },
+          "sources": [
+            "清单.txt"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "publish": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "旧标准": {
+              "state": "completed",
+              "source": [
+                "旧标准\\图纸.bin"
+              ],
+              "target": "旧标准\\财务\\交付.zip",
+              "parts": 1
+            },
+            "旧数字": {
+              "state": "completed",
+              "source": [
+                "旧数字\\图纸.bin"
+              ],
+              "target": "旧数字\\财务\\交付.zip",
+              "parts": 1
+            },
+            "标准跨数字": {
+              "state": "failed",
+              "source": [
+                "标准跨数字\\图纸.bin"
+              ],
+              "target": "标准跨数字\\财务\\交付.zip",
+              "reason": "压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\标准跨数字\\财务\\交付.zip.001: 目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\标准跨数字\\财务\\交付.zip.001"
+            },
+            "数字跨标准": {
+              "state": "failed",
+              "source": [
+                "数字跨标准\\图纸.bin"
+              ],
+              "target": "数字跨标准\\财务\\交付.zip",
+              "reason": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字跨标准\\\\财务\\\\交付.zip\"]"
+            },
+            "七字旧卷": {
+              "state": "failed",
+              "source": [
+                "七字旧卷\\图纸.bin"
+              ],
+              "target": "七字旧卷\\财务\\交付.7z",
+              "reason": "压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\七字旧卷\\财务\\交付.7z.002: 目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\七字旧卷\\财务\\交付.7z.002"
+            },
+            "标准全新": {
+              "state": "completed",
+              "source": [
+                "标准全新\\图纸.bin"
+              ],
+              "target": "标准全新\\财务\\交付.zip",
+              "parts": 3
+            },
+            "数字全新": {
+              "state": "completed",
+              "source": [
+                "数字全新\\图纸.bin"
+              ],
+              "target": "数字全新\\财务\\交付.zip",
+              "parts": 3
+            },
+            "七字全新": {
+              "state": "completed",
+              "source": [
+                "七字全新\\图纸.bin"
+              ],
+              "target": "七字全新\\财务\\交付.7z",
+              "parts": 3
+            }
+          },
+          "history": [
+            {
+              "name": "七字全新",
+              "status": "completed",
+              "source": "七字全新\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300458,
+                "savingsRatio": -0.000106077086740625,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "分卷压缩完成：3 个分卷",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "七字旧卷",
+              "status": "failed",
+              "source": "七字旧卷\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": "压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\七字旧卷\\财务\\交付.7z.002: 目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\七字旧卷\\财务\\交付.7z.002",
+              "logs": [
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\七字旧卷\\财务\\交付.7z.002",
+                "最终失败原因：压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\七字旧卷\\财务\\交付.7z.002: 目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\七字旧卷\\财务\\交付.7z.002"
+              ]
+            },
+            {
+              "name": "数字全新",
+              "status": "completed",
+              "source": "数字全新\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300715,
+                "savingsRatio": -0.0002178058215452997,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "分卷压缩完成：3 个分卷",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "标准全新",
+              "status": "completed",
+              "source": "标准全新\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300795,
+                "savingsRatio": -0.00025258519424714397,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "分卷压缩完成：3 个分卷",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "数字跨标准",
+              "status": "failed",
+              "source": "数字跨标准\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字跨标准\\\\财务\\\\交付.zip\"]",
+              "logs": [
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成",
+                "最终失败原因：压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字跨标准\\\\财务\\\\交付.zip\"]"
+              ]
+            },
+            {
+              "name": "标准跨数字",
+              "status": "failed",
+              "source": "标准跨数字\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": "压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\标准跨数字\\财务\\交付.zip.001: 目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\标准跨数字\\财务\\交付.zip.001",
+              "logs": [
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\标准跨数字\\财务\\交付.zip.001",
+                "最终失败原因：压缩失败: [archive-output:Publishing:output-conflict] 输出提交未完成，请检查目标目录和原始详情：目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\标准跨数字\\财务\\交付.zip.001: 目标文件在处理期间出现，未覆盖已有文件：<test>\\测试\\标准跨数字\\财务\\交付.zip."
+              ]
+            },
+            {
+              "name": "旧标准",
+              "status": "completed",
+              "source": "旧标准\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300715,
+                "savingsRatio": -0.0002178058215452997,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "旧数字",
+              "status": "completed",
+              "source": "旧数字\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300715,
+                "savingsRatio": -0.0002178058215452997,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "旧标准",
+          "files": [
+            "交付.z01",
+            "交付.zip"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": null
+        },
+        {
+          "id": "旧数字",
+          "files": [
+            "交付.zip",
+            "交付.zip.001"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": null
+        },
+        {
+          "id": "标准跨数字",
+          "files": [
+            "交付.zip.001"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": null
+        },
+        {
+          "id": "数字跨标准",
+          "files": [
+            "交付.z01",
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": null
+        },
+        {
+          "id": "七字旧卷",
+          "files": [
+            "交付.7z.002"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": null
+        },
+        {
+          "id": "标准全新",
+          "files": [
+            "交付.z01",
+            "交付.z02",
+            "交付.zip"
+          ],
+          "preserved": null,
+          "src": true,
+          "checked": true
+        },
+        {
+          "id": "数字全新",
+          "files": [
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": null,
+          "src": true,
+          "checked": true
+        },
+        {
+          "id": "七字全新",
+          "files": [
+            "交付.7z.001",
+            "交付.7z.002",
+            "交付.7z.003"
+          ],
+          "preserved": null,
+          "src": true,
+          "checked": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "mixed": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "数字旧首卷": {
+              "state": "failed",
+              "source": [
+                "数字旧首卷\\图纸.bin"
+              ],
+              "target": "数字旧首卷\\财务\\交付.zip",
+              "reason": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字旧首卷\\\\财务\\\\交付.zip\"]",
+              "detect": {
+                "format": "GenericNumeric",
+                "split": true,
+                "complete": true,
+                "count": 3
+              }
+            },
+            "数字不删": {
+              "state": "failed",
+              "source": [
+                "数字不删\\图纸.bin"
+              ],
+              "target": "数字不删\\财务\\交付.zip",
+              "reason": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字不删\\\\财务\\\\交付.zip\"]",
+              "detect": {
+                "format": "GenericNumeric",
+                "split": true,
+                "complete": true,
+                "count": 3
+              }
+            },
+            "单包旧首卷": {
+              "state": "completed",
+              "source": [
+                "单包旧首卷\\图纸.bin"
+              ],
+              "target": "单包旧首卷\\财务\\交付.zip",
+              "parts": 1,
+              "detect": "[archive-inspection:incomplete] ZIP 终卷与同名分卷冲突，请核对并分开放置不同批次的文件：交付.z01"
+            },
+            "数字独立": {
+              "state": "completed",
+              "source": [
+                "数字独立\\图纸.bin"
+              ],
+              "target": "数字独立\\财务\\交付.zip",
+              "parts": 3,
+              "detect": {
+                "format": "GenericNumeric",
+                "split": true,
+                "complete": true,
+                "count": 3
+              }
+            },
+            "标准独立": {
+              "state": "completed",
+              "source": [
+                "标准独立\\图纸.bin"
+              ],
+              "target": "标准独立\\财务\\交付.zip",
+              "parts": 3,
+              "detect": {
+                "format": "ZipSplit",
+                "split": true,
+                "complete": true,
+                "count": 3
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "标准独立",
+              "status": "completed",
+              "source": "标准独立\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300795,
+                "savingsRatio": -0.00025258519424714397,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "分卷压缩完成：3 个分卷",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "数字独立",
+              "status": "completed",
+              "source": "数字独立\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300715,
+                "savingsRatio": -0.0002178058215452997,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "分卷压缩完成：3 个分卷",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "单包旧首卷",
+              "status": "completed",
+              "source": "单包旧首卷\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300715,
+                "savingsRatio": -0.0002178058215452997,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "数字旧首卷",
+              "status": "failed",
+              "source": "数字旧首卷\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字旧首卷\\\\财务\\\\交付.zip\"]",
+              "logs": [
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成",
+                "最终失败原因：压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字旧首卷\\\\财务\\\\交付.zip\"]"
+              ]
+            },
+            {
+              "name": "数字不删",
+              "status": "failed",
+              "source": "数字不删\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字不删\\\\财务\\\\交付.zip\"]",
+              "logs": [
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成",
+                "最终失败原因：压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字不删\\\\财务\\\\交付.zip\"]"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "数字旧首卷",
+          "files": [
+            "交付.z01",
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": true
+        },
+        {
+          "id": "数字不删",
+          "files": [
+            "交付.z01",
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": true
+        },
+        {
+          "id": "单包旧首卷",
+          "files": [
+            "交付.z01",
+            "交付.zip"
+          ],
+          "preserved": true,
+          "src": false,
+          "checked": true
+        },
+        {
+          "id": "数字独立",
+          "files": [
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": null,
+          "src": false,
+          "checked": true
+        },
+        {
+          "id": "标准独立",
+          "files": [
+            "交付.z01",
+            "交付.z02",
+            "交付.zip"
+          ],
+          "preserved": null,
+          "src": false,
+          "checked": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "again": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "数字旧首卷": {
+              "state": "failed",
+              "source": [
+                "数字旧首卷\\图纸.bin"
+              ],
+              "target": "数字旧首卷\\财务\\交付.zip",
+              "reason": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字旧首卷\\\\财务\\\\交付.zip\"]",
+              "detect": {
+                "format": "GenericNumeric",
+                "split": true,
+                "complete": true,
+                "count": 3
+              },
+              "reopened": {
+                "state": "completed",
+                "source": [
+                  "数字旧首卷\\财务\\交付.zip.001"
+                ],
+                "target": "数字旧首卷\\寄送"
+              },
+              "directory": {
+                "id": "数字旧首卷",
+                "files": [
+                  "交付.z01",
+                  "交付.zip.001",
+                  "交付.zip.002",
+                  "交付.zip.003"
+                ],
+                "preserved": true,
+                "src": true,
+                "checked": true,
+                "readBack": true
+              }
+            },
+            "数字不删": {
+              "state": "failed",
+              "source": [
+                "数字不删\\图纸.bin"
+              ],
+              "target": "数字不删\\财务\\交付.zip",
+              "reason": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字不删\\\\财务\\\\交付.zip\"]",
+              "detect": {
+                "format": "GenericNumeric",
+                "split": true,
+                "complete": true,
+                "count": 3
+              },
+              "reopened": {
+                "state": "completed",
+                "source": [
+                  "数字不删\\财务\\交付.zip.001"
+                ],
+                "target": "数字不删\\寄送"
+              },
+              "directory": {
+                "id": "数字不删",
+                "files": [
+                  "交付.z01",
+                  "交付.zip.001",
+                  "交付.zip.002",
+                  "交付.zip.003"
+                ],
+                "preserved": true,
+                "src": true,
+                "checked": true,
+                "readBack": true
+              }
+            },
+            "单包旧首卷": {
+              "state": "completed",
+              "source": [
+                "单包旧首卷\\图纸.bin"
+              ],
+              "target": "单包旧首卷\\财务\\交付.zip",
+              "parts": 1,
+              "detect": "[archive-inspection:incomplete] ZIP 终卷与同名分卷冲突，请核对并分开放置不同批次的文件：交付.z01",
+              "reopened": {
+                "noTask": true,
+                "message": "<test>\\测试\\单包旧首卷\\财务\\交付.zip：分卷识别失败（ZIP 终卷与同名分卷冲突，请核对并分开放置不同批次的文件：交付.z01）"
+              },
+              "directory": {
+                "id": "单包旧首卷",
+                "files": [
+                  "交付.z01",
+                  "交付.zip"
+                ],
+                "preserved": true,
+                "src": false,
+                "checked": true,
+                "readBack": false
+              }
+            },
+            "数字独立": {
+              "state": "completed",
+              "source": [
+                "数字独立\\图纸.bin"
+              ],
+              "target": "数字独立\\财务\\交付.zip",
+              "parts": 3,
+              "detect": {
+                "format": "GenericNumeric",
+                "split": true,
+                "complete": true,
+                "count": 3
+              },
+              "reopened": {
+                "state": "completed",
+                "source": [
+                  "数字独立\\财务\\交付.zip.001"
+                ],
+                "target": "数字独立\\寄送"
+              },
+              "directory": {
+                "id": "数字独立",
+                "files": [
+                  "交付.zip.001",
+                  "交付.zip.002",
+                  "交付.zip.003"
+                ],
+                "preserved": null,
+                "src": false,
+                "checked": true,
+                "readBack": true
+              }
+            },
+            "标准独立": {
+              "state": "completed",
+              "source": [
+                "标准独立\\图纸.bin"
+              ],
+              "target": "标准独立\\财务\\交付.zip",
+              "parts": 3,
+              "detect": {
+                "format": "ZipSplit",
+                "split": true,
+                "complete": true,
+                "count": 3
+              },
+              "reopened": {
+                "state": "completed",
+                "source": [
+                  "标准独立\\财务\\交付.zip"
+                ],
+                "target": "标准独立\\寄送"
+              },
+              "directory": {
+                "id": "标准独立",
+                "files": [
+                  "交付.z01",
+                  "交付.z02",
+                  "交付.zip"
+                ],
+                "preserved": null,
+                "src": false,
+                "checked": true,
+                "readBack": true
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "交付 (3 个分卷)",
+              "status": "completed",
+              "source": "标准独立\\财务\\交付.zip",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 2.19 MiB）",
+                "正在检测归档加密状态...",
+                "开始解压：交付.zip",
+                "解压完成，共 2.19 MB"
+              ]
+            },
+            {
+              "name": "交付.zip (3 个分卷)",
+              "status": "completed",
+              "source": "数字独立\\财务\\交付.zip.001",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 2.19 MiB）",
+                "正在检测归档加密状态...",
+                "开始解压：交付.zip.001",
+                "解压完成，共 2.19 MB"
+              ]
+            },
+            {
+              "name": "交付.zip (3 个分卷)",
+              "status": "completed",
+              "source": "数字不删\\财务\\交付.zip.001",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 2.19 MiB）",
+                "正在检测归档加密状态...",
+                "开始解压：交付.zip.001",
+                "解压完成，共 2.19 MB"
+              ]
+            },
+            {
+              "name": "交付.zip (3 个分卷)",
+              "status": "completed",
+              "source": "数字旧首卷\\财务\\交付.zip.001",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 2.19 MiB）",
+                "正在检测归档加密状态...",
+                "开始解压：交付.zip.001",
+                "解压完成，共 2.19 MB"
+              ]
+            },
+            {
+              "name": "标准独立",
+              "status": "completed",
+              "source": "标准独立\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300795,
+                "savingsRatio": -0.00025258519424714397,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "分卷压缩完成：3 个分卷",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "数字独立",
+              "status": "completed",
+              "source": "数字独立\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300715,
+                "savingsRatio": -0.0002178058215452997,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "分卷压缩完成：3 个分卷",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "单包旧首卷",
+              "status": "completed",
+              "source": "单包旧首卷\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 2300214,
+                "outputBytes": 2300715,
+                "savingsRatio": -0.0002178058215452997,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "数字旧首卷",
+              "status": "failed",
+              "source": "数字旧首卷\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字旧首卷\\\\财务\\\\交付.zip\"]",
+              "logs": [
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成",
+                "最终失败原因：压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字旧首卷\\\\财务\\\\交付.zip\"]"
+              ]
+            },
+            {
+              "name": "数字不删",
+              "status": "failed",
+              "source": "数字不删\\图纸.bin",
+              "bytes": 2300214,
+              "total": 2300214,
+              "metrics": null,
+              "error": "压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字不删\\\\财务\\\\交付.zip\"]",
+              "logs": [
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成",
+                "最终失败原因：压缩产物已发布，但读取结果清单失败；请保留输出并检查：缺少 ZIP 分卷：[\"<test>\\测试\\\\数字不删\\\\财务\\\\交付.zip\"]"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "数字旧首卷",
+          "files": [
+            "交付.z01",
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": true,
+          "readBack": true
+        },
+        {
+          "id": "数字不删",
+          "files": [
+            "交付.z01",
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": true,
+          "src": true,
+          "checked": true,
+          "readBack": true
+        },
+        {
+          "id": "单包旧首卷",
+          "files": [
+            "交付.z01",
+            "交付.zip"
+          ],
+          "preserved": true,
+          "src": false,
+          "checked": true,
+          "readBack": false
+        },
+        {
+          "id": "数字独立",
+          "files": [
+            "交付.zip.001",
+            "交付.zip.002",
+            "交付.zip.003"
+          ],
+          "preserved": null,
+          "src": false,
+          "checked": true,
+          "readBack": true
+        },
+        {
+          "id": "标准独立",
+          "files": [
+            "交付.z01",
+            "交付.z02",
+            "交付.zip"
+          ],
+          "preserved": null,
+          "src": false,
+          "checked": true,
+          "readBack": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "recovery": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "before": [
+            {
+              "name": "报价",
+              "path": "双目标\\报价.txt",
+              "output": "双目标\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双目标\\报价.txt",
+              "output": "双目标\\寄送",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双格式\\报价.txt",
+              "output": "双格式\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双格式\\报价.txt",
+              "output": "双格式\\财务",
+              "format": "7z",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "另一个报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\寄送",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双预设\\报价.txt",
+              "output": "双预设",
+              "format": "7z",
+              "split": true,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双预设\\报价.txt",
+              "output": "双预设",
+              "format": "7z",
+              "split": false,
+              "requirePassword": true
+            }
+          ],
+          "saved": [
+            {
+              "name": "报价",
+              "path": "双目标\\报价.txt",
+              "output": "双目标\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双目标\\报价.txt",
+              "output": "双目标\\寄送",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双格式\\报价.txt",
+              "output": "双格式\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双格式\\报价.txt",
+              "output": "双格式\\财务",
+              "format": "7z",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "另一个报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\寄送",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双预设\\报价.txt",
+              "output": "双预设",
+              "format": "7z",
+              "split": true,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双预设\\报价.txt",
+              "output": "双预设",
+              "format": "7z",
+              "split": false,
+              "requirePassword": true
+            }
+          ]
+        },
+        {
+          "stage": "reopen",
+          "rows": {},
+          "count": 8,
+          "restored": [
+            {
+              "name": "报价",
+              "path": "双目标\\报价.txt",
+              "output": "双目标\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双格式\\报价.txt",
+              "output": "双格式\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "另一个报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\寄送",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双预设\\报价.txt",
+              "output": "双预设",
+              "format": "7z",
+              "split": true,
+              "requirePassword": false
+            }
+          ],
+          "feedback": "",
+          "next": [
+            {
+              "name": "报价",
+              "path": "双目标\\报价.txt",
+              "output": "双目标\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双格式\\报价.txt",
+              "output": "双格式\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\财务",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "另一个报价",
+              "path": "不同名\\报价.txt",
+              "output": "不同名\\寄送",
+              "format": "zip",
+              "split": false,
+              "requirePassword": false
+            },
+            {
+              "name": "报价",
+              "path": "双预设\\报价.txt",
+              "output": "双预设",
+              "format": "7z",
+              "split": true,
+              "requirePassword": false
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "双目标",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "双格式",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "不同名",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "双预设",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "conversion": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "saved": [
+            {
+              "file": "双目标\\发货.zip",
+              "target": "双目标\\财务",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "双格式\\发货.zip",
+              "target": "双格式\\财务",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "不同名\\发货.zip",
+              "target": "不同名\\财务",
+              "format": "7z",
+              "split": 0
+            }
+          ]
+        },
+        {
+          "stage": "reopen",
+          "rows": {},
+          "offered": 3,
+          "before": [
+            {
+              "file": "双目标\\发货.zip",
+              "target": "双目标\\寄送",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "双格式\\发货.zip",
+              "target": "双格式\\财务",
+              "format": "zip",
+              "split": 0
+            },
+            {
+              "file": "双预设\\发货.zip",
+              "target": "双预设\\寄送",
+              "format": "zip",
+              "split": 0
+            }
+          ],
+          "preMerge": [
+            {
+              "file": "双目标\\发货.zip",
+              "target": "双目标\\财务",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "双格式\\发货.zip",
+              "target": "双格式\\财务",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "不同名\\发货.zip",
+              "target": "不同名\\财务",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "双目标\\发货.zip",
+              "target": "双目标\\寄送",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "双格式\\发货.zip",
+              "target": "双格式\\财务",
+              "format": "zip",
+              "split": 0
+            },
+            {
+              "file": "双预设\\发货.zip",
+              "target": "双预设\\寄送",
+              "format": "zip",
+              "split": 0
+            }
+          ],
+          "restored": [
+            {
+              "file": "双目标\\发货.zip",
+              "target": "双目标\\寄送",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "双格式\\发货.zip",
+              "target": "双格式\\财务",
+              "format": "zip",
+              "split": 0
+            },
+            {
+              "file": "双预设\\发货.zip",
+              "target": "双预设\\寄送",
+              "format": "zip",
+              "split": 0
+            },
+            {
+              "file": "不同名\\发货.zip",
+              "target": "不同名\\财务",
+              "format": "7z",
+              "split": 0
+            }
+          ],
+          "saved": [
+            {
+              "file": "双目标\\发货.zip",
+              "target": "双目标\\寄送",
+              "format": "7z",
+              "split": 0
+            },
+            {
+              "file": "双格式\\发货.zip",
+              "target": "双格式\\财务",
+              "format": "zip",
+              "split": 0
+            },
+            {
+              "file": "双预设\\发货.zip",
+              "target": "双预设\\寄送",
+              "format": "zip",
+              "split": 0
+            },
+            {
+              "file": "不同名\\发货.zip",
+              "target": "不同名\\财务",
+              "format": "7z",
+              "split": 0
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "双目标",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "双格式",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "不同名",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        },
+        {
+          "id": "双预设",
+          "files": [
+            "报价.txt",
+            "清单.txt"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    }
+  },
+  "controls": {
+    "tests": {
+      "vitest": [
+        "Test Files  9 passed (9)",
+        "Tests  197 passed (197)"
+      ],
+      "rust": [
+        "test services::extraction_transaction::tests::ask_conflict_reports_without_mutating_destination ... ok",
+        "test services::extraction_transaction::tests::compiled_file_filter_preserves_multi_pattern_matching ... ok",
+        "test services::extraction_transaction::tests::archive_opening_selected_folders_preserve_empty_children_and_exclude_other_folders ... ok",
+        "test services::extraction_transaction::tests::confirmed_conflicts_return_only_current_published_bytes ... ok",
+        "test services::extraction_transaction::tests::committed_cleanup_lock_warns_without_changing_published_output ... ok",
+        "test services::extraction_transaction::tests::extract_only_newer_handles_older_equal_and_newer_staged_files ... ok",
+        "test services::extraction_transaction::tests::directory_conflict_never_replaces_contents_and_rolls_back_previous_files ... ok",
+        "test services::extraction_transaction::tests::conflict_dates_come_from_zip_headers_for_nested_and_flat_output ... ok",
+        "test services::extraction_transaction::tests::incomplete_rollback_disables_explicit_and_drop_cleanup ... ok",
+        "test services::extraction_transaction::tests::failed_commit_restores_staging_for_a_complete_retry ... ok",
+        "test services::extraction_transaction::tests::full_extraction_preserves_empty_directories_but_filtered_layout_prunes_them ... ok",
+        "test services::extraction_transaction::tests::pane_extraction_keeps_only_the_selected_subtrees_and_renames_conflicts ... ok",
+        "test services::extraction_transaction::tests::published_bytes_exclude_existing_contents_skips_and_backups ... ok",
+        "test services::extraction_transaction::tests::resolved_conflicts_commit_once_with_mixed_actions ... ok",
+        "test services::extraction_transaction::tests::rollback_does_not_delete_output_when_staging_restore_is_blocked ... ok",
+        "test services::extraction_transaction::tests::rollback_failures_are_reported_instead_of_silently_ignored ... ok",
+        "test services::extraction_transaction::tests::selected_entries_are_exact_safe_archive_paths ... ok",
+        "test services::extraction_transaction::tests::sparse_accounting_changes_only_validated_holes_not_global_limits ... ok",
+        "test services::extraction_transaction::tests::numeric_volume_expansion_ratio_uses_the_whole_archive ... ok",
+        "test services::extraction_transaction::tests::staged_resource_scan_counts_directories_and_files ... ok",
+        "test services::extraction_transaction::tests::staged_sparse_accounting_still_rejects_output_beyond_validated_plan ... ok",
+        "test services::extraction_transaction::tests::staging_directory_is_hidden_from_explorer ... ok",
+        "test services::extraction_transaction::tests::rollback_restores_the_original_mark_of_web_stream ... ok",
+        "test services::extraction_transaction::tests::staging_guard_removes_output_on_drop ... ok",
+        "test services::extraction_transaction::tests::staging_layout_rejects_empty_explicit_selection_results ... ok",
+        "test services::extraction_transaction::tests::volume_root_staging_stays_on_the_selected_volume ... ok",
+        "test services::output_publish_transaction::tests::arbitrary_neighbor_cannot_be_published_or_family_cleaned ... ok",
+        "test services::output_publish_transaction::tests::cancellation_keeps_destination_absent_and_cleans_staging ... ok",
+        "test services::output_publish_transaction::tests::missing_staged_file_never_creates_destination ... ok",
+        "test services::extraction_transaction::tests::staging_layout_keeps_only_exact_selected_files ... ok",
+        "test services::extraction_transaction::tests::zpaq1537_selected_empty_directory_is_published_without_unselected_remnants ... ok",
+        "test services::output_publish_transaction::tests::target_race_preserves_existing_file_and_cleans_staged_family ... ok",
+        "test services::output_publish_transaction::tests::real_file_publish_preserves_bytes_and_removes_staging ... ok",
+        "test services::split_archive_detector::tests::detects_numeric_group_from_a_middle_volume ... ok",
+        "test services::output_publish_transaction::tests::rar_volumes_publish_together_and_preserve_existing_parts_on_failure ... ok",
+        "test services::split_archive_detector::tests::forum_zip_any_member_uses_first_volume_and_exact_missing_names ... ok",
+        "test services::split_archive_detector::tests::extra_standard_disks_identify_conflicting_names_from_either_side ... ok",
+        "test services::output_publish_transaction::tests::volume_publication_handles_success_conflict_cancellation_and_gaps ... ok",
+        "test services::split_archive_detector::tests::forum_zip_output_preview_removes_the_volume_marker ... ok",
+        "test services::split_archive_detector::tests::forum_zip_rejects_duplicate_numeric_members ... ok",
+        "test services::split_archive_detector::tests::invalid_file_names_return_an_error_instead_of_panicking ... ok",
+        "test services::split_archive_detector::tests::forum_zip_continuous_names_do_not_prove_the_final_volume_exists ... ok",
+        "test services::split_archive_detector::tests::plain_zip_and_rar_are_not_reported_as_split ... ok",
+        "test services::split_archive_detector::tests::reports_gaps_instead_of_silently_truncating_the_group ... ok",
+        "test services::split_archive_detector::tests::shared_patterns_still_require_a_file_and_keep_disk_families_separate ... ok",
+        "test services::split_archive_detector::tests::handles_zip_rar_and_seven_zip_naming_conventions ... ok",
+        "test services::split_archive_detector::tests::volume_import_rar_rejects_ambiguous_names_and_wrong_disk ... ok",
+        "test services::split_archive_detector::tests::volume_import_rejects_duplicate_zero_and_overflow_ordinals ... ok",
+        "test services::split_archive_detector::tests::volume_import_seven_zip_waits_then_refuses_leftovers ... ok",
+        "test services::split_archive_detector::tests::volume_import_rar4_visible_ends_name_the_next_member_only ... ok",
+        "test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1594 filtered out; finished in 0.50s"
+      ]
+    },
+    "defaultDesktop": [
+      {
+        "name": "explorer-open",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "explorer-open",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      },
+      {
+        "name": "vault",
+        "ok": true
+      },
+      {
+        "name": "protection",
+        "ok": true
+      },
+      {
+        "name": "identity",
+        "ok": true
+      },
+      {
+        "name": "volumes",
+        "ok": true
+      },
+      {
+        "name": "nested",
+        "ok": true
+      },
+      {
+        "name": "retained",
+        "ok": true
+      },
+      {
+        "name": "cancel",
+        "ok": true
+      },
+      {
+        "name": "failed-summary",
+        "ok": true
+      },
+      {
+        "name": "image",
+        "ok": true
+      },
+      {
+        "name": "image-batch",
+        "ok": true
+      },
+      {
+        "name": "pdf",
+        "ok": true
+      },
+      {
+        "name": "pdf-guard",
+        "ok": true
+      },
+      {
+        "name": "signed-pdf",
+        "ok": true
+      },
+      {
+        "name": "video",
+        "ok": true
+      },
+      {
+        "name": "multi-audio",
+        "ok": true
+      },
+      {
+        "name": "transfer",
+        "ok": true
+      },
+      {
+        "name": "browser",
+        "ok": true
+      },
+      {
+        "name": "rotation",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      },
+      {
+        "name": "reopened",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "reopen",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ],
+    "dictionaryAndVolumes": [
+      {
+        "name": "zstd-dictionary",
+        "ok": true
+      },
+      {
+        "name": "volume-zip",
+        "ok": true
+      },
+      {
+        "name": "volume-7z",
+        "ok": true
+      },
+      {
+        "name": "volume-rar",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ],
+    "tools": [
+      {
+        "label": "7-Zip 26.04",
+        "mode": "-aoa",
+        "exitCode": 2,
+        "files": {
+          "发货.zip": "outer",
+          "说明.txt": "msg"
+        }
+      },
+      {
+        "label": "7-Zip 26.04",
+        "mode": "-aou",
+        "exitCode": 0,
+        "files": {
+          "发货.zip": "outer",
+          "发货_1.zip": "incoming",
+          "说明.txt": "msg"
+        }
+      },
+      {
+        "label": "7-Zip 26.04",
+        "mode": "-aos",
+        "exitCode": 0,
+        "files": {
+          "发货.zip": "outer",
+          "说明.txt": "msg"
+        }
+      },
+      {
+        "label": "Bandizip 7.38",
+        "mode": "-aoa",
+        "exitCode": 2,
+        "files": {
+          "发货.zip": "outer",
+          "说明.txt": "msg"
+        }
+      },
+      {
+        "label": "Bandizip 7.38",
+        "mode": "-aou",
+        "exitCode": 0,
+        "files": {
+          "发货 (2).zip": "incoming",
+          "发货.zip": "outer",
+          "说明.txt": "msg"
+        }
+      },
+      {
+        "label": "Bandizip 7.38",
+        "mode": "-aos",
+        "exitCode": 0,
+        "files": {
+          "发货.zip": "outer",
+          "说明.txt": "msg"
+        }
+      }
+    ]
+  },
+  "chromium": {
+    "ipc": "simulated",
+    "observations": {
+      "count": 5,
+      "notice": [
+        "待处理任务已恢复",
+        "已恢复 5 项待处理任务，已有 3 项，可核对后开始。"
+      ]
+    },
+    "images": [
+      {
+        "file": "same.png",
+        "sha256": "eb022e23a491b62d5296e32471d0042490eb4eb7519a76bd3c65f8424be62bf7"
+      },
+      {
+        "file": "compact.png",
+        "sha256": "b7de9b5e0af4e88fc72989093a451344caecc844a0eca8ac111a70606e88142d"
+      },
+      {
+        "file": "receive.png",
+        "sha256": "ed056ffe92cb7cc993baa07a04a25c5b6ffedcfe81bd66a17da0d2833aebc56f"
+      },
+      {
+        "file": "restored.png",
+        "sha256": "0b4e273cc301f56f01e492310a53f2412f94b04770fb877f31426d93d35f433a"
+      }
+    ]
+  }
+}
