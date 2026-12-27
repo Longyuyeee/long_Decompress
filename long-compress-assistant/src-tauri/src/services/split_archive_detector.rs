@@ -157,7 +157,7 @@ impl SplitArchiveDetector {
             if entry
                 .file_name()
                 .to_string_lossy()
-                .eq_ignore_ascii_case(expected_name)
+                .eq_ignore_ascii_case(expected_name) && entry.file_type()?.is_file()
             {
                 return Ok(Some(entry.path()));
             }
@@ -310,9 +310,7 @@ impl SplitArchiveDetector {
             let tail_size = size.min(65_557) as usize;
             file.seek(SeekFrom::End(-(tail_size as i64)))?;
             let mut tail = vec![0; tail_size]; file.read_exact(&mut tail)?;
-            if let Some(index) = (0..tail.len().saturating_sub(21)).rev().find(|&index|
-                &tail[index..index + 4] == b"PK\x05\x06"
-                    && index + 22 + u16::from_le_bytes(tail[index + 20..index + 22].try_into().unwrap()) as usize == tail.len()) {
+            if let Some(index) = super::standard_zip_reader::find_eocd(&tail) {
                 let disk = u16::from_le_bytes(tail[index + 4..index + 6].try_into().unwrap()) as usize;
                 let declared = if index >= 20 && &tail[index - 20..index - 16] == b"PK\x06\x07" {
                     (u32::from_le_bytes(tail[index - 4..index].try_into().unwrap()) as usize).saturating_sub(1)
@@ -334,7 +332,7 @@ impl SplitArchiveDetector {
         }
         let mut missing = Vec::new();
         for index in 1..=max {
-            if !indexed.iter().any(|(found, _)| *found == index) {
+            if indexed.binary_search_by_key(&index, |item| item.0).is_err() {
                 missing.push(parent.join(format!("{base}.{marker}{index:0width$}")));
             }
         }

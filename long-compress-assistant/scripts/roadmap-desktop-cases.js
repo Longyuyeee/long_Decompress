@@ -40,7 +40,7 @@ function until(find, message) {
   })
 }
 
-export async function runChecks({dir, secret, token, selected, launchFiles, previewStress, previewRows, hash: expected}) {
+export async function runChecks({dir, secret, token, selected, volumes, launchFiles, previewStress, previewRows, hash: expected}) {
   const fixture = (...parts) => [dir,...parts].join('\\')
   const report = async (step, fields) => {
     const res = await fetch('/'+token, {method:'POST', body:JSON.stringify({step, ...fields})})
@@ -346,6 +346,31 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
       check(linkedEntryId(renamed.identity)===entry.id,'Renamed set lost association')
       check(linkedEntryId((await identifyArchive(input)).identity)===undefined,'Unrelated archive inherited a link')
       check(!JSON.stringify(localStorage).includes(secret),'Fixture password leaked into browser storage')
+    })
+    if (selected.includes('volume-zip')) await run('volume-zip',async()=>{
+      check(volumes.length===4,'Missing producer cases')
+      for (const {id,encrypted,output,source,first,count} of volumes) {
+        const group = await detectArchiveGroup(source)
+        const waiting = useWaitingVolumes()
+        check(group.is_split && !group.is_complete && group.unconfirmed_tail && !group.missing_parts.length,id+' incomplete tail accepted')
+        const settings = {outputPath:output,extractToSubfolder:false,recycleSourceAfterExtract:true}
+        waiting.remember(source,group,settings)
+        waiting.remember(source,group,settings)
+        const before = tasks.tasks.length
+        const key = waiting.groups[0].key
+        check(waiting.groups.length===1 && !await waiting.check(key) && tasks.tasks.length===before,id+' queued too soon')
+        await report('supply-volume',{id})
+        const complete = await detectArchiveGroup(source)
+        check(complete.is_complete && complete.parts.length===count && complete.first_part===first,id+' incorrect member set')
+        const [ready,second] = await Promise.all([waiting.check(key),waiting.check(key)])
+        check(ready && !second && !ready.start && !waiting.groups.length && tasks.tasks.length===before+1,id+' queue mismatch')
+        const task = tasks.tasks.find(t=>t.id===ready.id)
+        check(task.status==='pending' && task.outputPath===output && task.sourceFiles[0]===first && !task.recycleSourceAfterExtract,id+' lost settings')
+        await api.decompressFile(first,{...options(output),password:encrypted ? secret : undefined},task.id)
+        check(task.status==='completed' && !task.passwordRequired && await tasks.waitForHistoryPersistence(task.id),id+' did not complete')
+        const history = (await invoke('list_task_history',{limit:500})).filter(row=>row.id===task.id)
+        check(history.length===1 && history[0].sourcePaths[0]===first && history[0].status==='completed' && !JSON.stringify(history).includes(secret),id+' incorrect history')
+      }
     })
     await run('volumes',async()=>{
       const source = fixture('补齐','工作.zip.001')

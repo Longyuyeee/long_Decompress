@@ -92,7 +92,7 @@ pub struct SplitArchiveResponse {
 // Numeric names do not declare a final disk. Read across boundaries without
 // parsing every central entry during import. A shifted directory might belong
 // to a stored child, so leave that case to the regular ZIP reader.
-fn numeric_zip_tail(parts: &[std::path::PathBuf]) -> anyhow::Result<bool> {
+fn zip_tail(parts: &[std::path::PathBuf], standard: bool) -> anyhow::Result<bool> {
     use crate::services::numeric_volume_reader::NumericVolumeReader;
     use std::io::{Seek, SeekFrom};
     let mut stream = NumericVolumeReader::from_paths(parts.to_vec())?;
@@ -101,6 +101,10 @@ fn numeric_zip_tail(parts: &[std::path::PathBuf]) -> anyhow::Result<bool> {
     stream.seek(SeekFrom::Start(start))?;
     let mut tail = vec![0; (len - start) as usize];
     stream.read_exact(&mut tail)?;
+    if standard {
+        // Standard ZIP offsets are disk-relative. Never validate these as numeric slices.
+        return Ok(crate::services::standard_zip_reader::find_eocd(&tail).is_some());
+    }
     let mut ambiguous = false;
     for at in (0..tail.len().saturating_sub(21)).rev() {
         let record = &tail[at..];
@@ -131,14 +135,20 @@ pub async fn detect_split_archive(path: String) -> Result<SplitArchiveResponse, 
         let info = SplitArchiveDetector::detect_split_archive(Path::new(&path))
             .map_err(|error| error.to_string())?;
         let first = info.as_ref().map_or(Path::new(&path), |group| group.first_part.as_path());
+        use crate::services::split_archive_detector::SplitFormat;
         let archive_format = input_archive_format(first);
         let mut unconfirmed_tail = false;
-        if let Some(group) = &info {
-            if group.is_complete
-                && group.format == crate::services::split_archive_detector::SplitFormat::GenericNumeric
-                && matches!(archive_format.as_deref(), Some("zip" | "zipx"))
-            {
-                unconfirmed_tail = !numeric_zip_tail(&group.parts).map_err(|e| e.to_string())?;
+        if let Some(group) = info.as_ref().filter(|group| group.is_complete) {
+            // A successful standard reader has already checked the terminal record.
+            // Only re-read the bounded logical tail on failure. Recovery can still
+            // inspect local records on the original disks without an end record.
+            let standard = group.format == SplitFormat::ZipSplit && archive_format.is_none()
+                && SplitArchiveDetector::forum_zip_disk(first).is_none();
+            let numeric = group.format == SplitFormat::GenericNumeric
+                && matches!(archive_format.as_deref(), Some("zip" | "zipx"));
+            if standard || numeric {
+                unconfirmed_tail = (standard && first.metadata().map_err(|e| e.to_string())?.len() == 0)
+                    || !zip_tail(&group.parts, standard).map_err(|e| e.to_string())?;
             }
         }
         Ok(match info {

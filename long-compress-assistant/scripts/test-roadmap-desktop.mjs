@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import zlib, { deflateSync } from 'node:zlib'
 import { build, preview } from 'vite'
+import { prepareVolumes } from './volume-interop.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 process.chdir(root)
@@ -210,7 +211,8 @@ const originals = ['单页.pdf','透明.png','字幕.mp4','签名栏.pdf','扫�
   .filter(name=>existsSync(path(name))).map(name=>[name,digest(readFileSync(path(name)))])
 const sourceBefore = digest(readFileSync(path('资料.zip')))
 const targetBefore = digest(readFileSync(path('目标.zipx')))
-const config = { dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
+const volumes = prepareVolumes(dir,secret,selected)
+const config = { volumes:volumes.map(item=>item.config), dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
 process.env.VITE_DESKTOP_E2E = '1'
 const testPlugin = {
   name:'roadmap-desktop',
@@ -325,6 +327,9 @@ const control = {
               if ((file === parts[1]) === event.complete) copyFileSync(path(file), path('目录', file))
             }
             response('ok')
+          } else if (event.step === 'supply-volume') {
+            volumes.find(item=>item.config.id===event.id).restore()
+            response('ok')
           } else if (event.step === 'complete-parts') {
             clearInterval(writing)
             copyFileSync(path(parts[1]), path('补齐',parts[1]))
@@ -402,6 +407,7 @@ try {
     success = await runDesktop()
   }
   assert.equal(readFileSync(marker,'utf8'),'hidden')
+  if (success) for (const item of volumes) item.verify()
   for (const [name, original] of originals) assert.equal(digest(readFileSync(path(name))),original)
   assert.equal(digest(readFileSync(path(launchFiles[0]))),digest(readFileSync(path('外层.zip'))))
   assert.equal(digest(readFileSync(path('资料.zip'))),sourceBefore)

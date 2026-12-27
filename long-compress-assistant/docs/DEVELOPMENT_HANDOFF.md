@@ -1,5 +1,9 @@
 # 开发交接
 
+## 2026-12-27 · v1.10.3 多卷互操作
+
+[分步审计与复测命令](VOLUME_INTEROP_1103.md)。标准 ZIP / ZIPX 导入及四组 Windows 补卷取回已通过，接续 7Z 与 RAR。基于未合并的 v1.10.2 封板提交独立开发。
+
 ## 2026-12-27 · v1.10.2 封板核对
 
 本版修复范围为第四轮 0A 至 0C、第三轮 1A 至 4 和空闲占用，含密码等待及小窗失败提示。封板提交与两个 Windows 作业以 [PR #377 当前结果](https://github.com/Longyuyeee/long_Decompress/pull/377/checks) 为准。[更新说明](RELEASE_NOTES_1.10.2.md) · [ZIP 验收与界面截图](ZIP_OUTER_AUDIT.md) · [空闲占用](IDLE_RESOURCE_USAGE.md)。
