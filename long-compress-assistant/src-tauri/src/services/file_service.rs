@@ -59,6 +59,8 @@ impl FileService {
     }
 
     pub async fn list_files(&self, path: &str, recursive: bool) -> Result<Vec<FileInfo>, FileServiceError> {
+        super::extraction_transaction::check_selection(Path::new(path))
+            .map_err(|error| FileServiceError::Unknown(error.to_string()))?;
         let mut files = Vec::new();
 
         if recursive {
@@ -82,6 +84,10 @@ impl FileService {
 
     fn get_file_info_sync(&self, path: &Path) -> Result<FileInfo, FileServiceError> {
         let metadata = std::fs::metadata(path)?;
+        if metadata.is_dir() {
+            super::extraction_transaction::check_directory(path)
+                .map_err(|error| FileServiceError::Unknown(error.to_string()))?;
+        }
         Ok(FileInfo {
             path: path.to_string_lossy().to_string(),
             name: path.file_name().unwrap_or_default().to_string_lossy().to_string(),

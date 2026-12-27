@@ -319,6 +319,7 @@ fn fingerprint(
             },
         );
         if meta.is_dir() {
+            super::extraction_transaction::check_directory(&path)?;
             for e in fs::read_dir(&path)? {
                 pending.push(e?.path())
             }
@@ -400,6 +401,7 @@ fn candidate_with_budget(
 }
 fn scan(rule: &Rule, excludes: &[PathBuf]) -> Result<Vec<Candidate>> {
     let root = path_dir(&rule.root)?;
+    super::extraction_transaction::check_selection(&root)?;
     ensure!(
         !excluded(&root, excludes),
         "来源目录处于已注册输出目录中，请调整目录，避免循环触发"
@@ -424,6 +426,7 @@ fn scan(rule: &Rule, excludes: &[PathBuf]) -> Result<Vec<Candidate>> {
             if metadata_is_link_or_reparse_point(&meta) {
                 continue;
             }
+            if meta.is_dir() { super::extraction_transaction::check_directory(&path)?; }
             if rule.mode == "folders" {
                 if meta.is_dir() && dir == root {
                     let value = candidate_with_budget(&path, excludes, &mut visits)?;

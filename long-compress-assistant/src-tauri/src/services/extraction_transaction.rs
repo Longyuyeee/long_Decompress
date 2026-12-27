@@ -107,9 +107,12 @@ fn directory_id(path: &Path) -> Result<(u64, u64)> {
 // A legacy workspace has no ownership record. Stop and explain the ambiguity,
 // never delete it or silently omit user files based on a prefix.
 pub(crate) fn check_directory(path: &Path) -> Result<()> {
-    let Some(name) = path.file_name().and_then(|n| n.to_str())
-        .and_then(|s| s.strip_prefix(".long-extract-")) else { return Ok(()) };
+    let Some(base) = path.file_name().and_then(|n| n.to_str()) else { return Ok(()) };
+    const PREFIX: &str = ".long-extract-";
+    if !base.get(..PREFIX.len()).is_some_and(|s| s.eq_ignore_ascii_case(PREFIX)) { return Ok(()); }
+    let name = &base[PREFIX.len()..];
     if name.len() != 36 || uuid::Uuid::parse_str(name).is_err() { return Ok(()); }
+    if !path.is_dir() { return Ok(()); }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -121,7 +124,7 @@ pub(crate) fn check_directory(path: &Path) -> Result<()> {
 
 pub(crate) fn check_selection(path: &Path) -> Result<()> {
     for part in path.ancestors() {
-        if part.is_dir() { check_directory(part)?; }
+        check_directory(part)?;
     }
     Ok(())
 }
@@ -1147,6 +1150,32 @@ mod tests {
         let plan = super::super::tar_compatibility::Plan { entries: 1, logical_bytes: 3, payload_bytes: 1, directory_times:Vec::new() };
         let error = prepare_staging_layout_with_tar_plan(&archive, &staging, &DecompressOptions::default(), Some(&plan)).unwrap_err();
         assert!(error.to_string().contains("validated logical size"));
+    }
+
+    #[test]
+    fn delivery_legacy_workspace_blocks_move_copy_and_rename_only_for_suspect_directories() {
+        use crate::services::file_manager;
+        let temp = tempfile::tempdir().unwrap();
+        let order = temp.path().join("交付材料");
+        let other = temp.path().join("other");
+        let notes = order.join(".long-extract-notes");
+        std::fs::create_dir_all(&notes).unwrap();
+        conceal_staging_directory(&notes).unwrap();
+        std::fs::write(notes.join("说明"), b"notes").unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let stage = order.join(format!(".long-extract-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&stage).unwrap();
+        std::fs::write(stage.join("secret"), b"price").unwrap();
+        conceal_staging_directory(&stage).unwrap();
+        let sources = std::slice::from_ref(&order);
+        assert!(check_selection(&stage.join("secret")).is_err());
+        assert!(file_manager::move_to_directory(sources, &other).is_err());
+        assert!(file_manager::copy_to_directory(sources, &other).is_err());
+        assert!(file_manager::rename_item(&order, "客户").is_err());
+        assert!(stage.join("secret").exists());
+        std::fs::remove_dir_all(&stage).unwrap();
+        file_manager::copy_to_directory(sources, &other).unwrap();
+        assert_eq!(std::fs::read(other.join("交付材料/.long-extract-notes/说明")).unwrap(), b"notes");
     }
 
     #[test]

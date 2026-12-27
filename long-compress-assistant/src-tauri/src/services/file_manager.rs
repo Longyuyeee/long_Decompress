@@ -168,12 +168,14 @@ pub fn recycle_items(paths: &[PathBuf]) -> anyhow::Result<usize> {
         if path.parent().is_none() {
             anyhow::bail!("不能删除磁盘根目录");
         }
+        check_tree_before_removal(path)?;
     }
     crate::services::source_recycle::move_paths_to_system_recycle_bin(paths)
 }
 
 pub fn rename_item(source: &Path, new_name: &str) -> anyhow::Result<PathBuf> {
     require_regular_entry(source)?;
+    check_tree_before_removal(source)?;
     let trimmed = new_name.trim();
     if trimmed.is_empty() || trimmed == "." || trimmed == ".." || trimmed.contains(['/', '\\']) {
         anyhow::bail!("新名称无效");
@@ -232,9 +234,11 @@ fn validate_sources_and_destination(sources: &[PathBuf], destination: &Path) -> 
         anyhow::bail!("没有选择文件");
     }
     require_directory(destination)?;
+    super::extraction_transaction::check_selection(destination)?;
     let mut targets = std::collections::HashSet::new();
     for source in sources {
         require_regular_entry(source)?;
+        super::extraction_transaction::check_selection(source)?;
         let name = source
             .file_name()
             .ok_or_else(|| anyhow::anyhow!("不能操作磁盘根目录"))?;
@@ -296,6 +300,7 @@ fn unique_staging_path(parent: &Path, name: &std::ffi::OsStr) -> PathBuf {
 }
 
 fn copy_tree(source: &Path, target: &Path) -> anyhow::Result<()> {
+    if source.is_dir() { super::extraction_transaction::check_directory(source)?; }
     let metadata = fs::symlink_metadata(source)?;
     if is_link_or_reparse(&metadata) {
         anyhow::bail!("复制树包含符号链接或重解析点：{}", source.display());
@@ -362,6 +367,19 @@ fn hash_file(path: &Path) -> anyhow::Result<blake3::Hash> {
     Ok(hasher.finalize())
 }
 
+fn check_tree_before_removal(path: &Path) -> anyhow::Result<()> {
+    super::extraction_transaction::check_selection(path)?;
+    if path.is_dir() && path.parent().is_some() {
+        for entry in walkdir::WalkDir::new(path).follow_links(false) {
+            let entry = entry?;
+            if entry.file_type().is_dir() {
+                super::extraction_transaction::check_directory(entry.path())?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn tree_stats(path: &Path) -> anyhow::Result<TreeStats> {
     let metadata = fs::symlink_metadata(path)?;
     if is_link_or_reparse(&metadata) {
@@ -374,6 +392,7 @@ fn tree_stats(path: &Path) -> anyhow::Result<TreeStats> {
             bytes: metadata.len(),
         });
     }
+    super::extraction_transaction::check_directory(path)?;
     let mut result = TreeStats {
         files: 0,
         directories: 1,

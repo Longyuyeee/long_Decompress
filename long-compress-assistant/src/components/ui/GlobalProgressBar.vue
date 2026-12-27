@@ -39,11 +39,13 @@ const taskStats = computed(() => {
   let failedCount = 0
   let cancelledCount = 0
   let progressTotal = 0
+  let waitingForChoice = false
   let runningTask: Task | undefined
   let pausedTask: Task | undefined
 
   for (const task of taskStore.tasks) {
     progressTotal += task.status === 'completed' ? 100 : task.progress
+    if (task.status === 'pending' && task.conflicts?.length) waitingForChoice = true
     switch (task.status) {
       case 'pending': pendingCount++; break
       case 'completed': completedCount++; break
@@ -65,7 +67,7 @@ const taskStats = computed(() => {
     completedCount,
     totalCount,
     overallProgress: totalCount === 0 ? 0 : Math.round(progressTotal / totalCount),
-    runningTask: runningTask ?? pausedTask
+    waitingForChoice, runningTask: runningTask ?? pausedTask
   }
 })
 
@@ -86,6 +88,7 @@ const summaryLabel = computed(() => {
 })
 const completedCount = computed(() => taskStats.value.completedCount)
 const totalCount = computed(() => taskStats.value.totalCount)
+const needsChoice = computed(() => taskStats.value.waitingForChoice && !hasRunningTasks.value)
 const overallProgress = computed(() => taskStats.value.overallProgress)
 const runningTask = computed(() => taskStats.value.runningTask)
 
@@ -237,7 +240,8 @@ const copyToClipboard = async (text: string) => {
                     data-testid="summary-progress-ring" class="text-primary transition-all duration-1000 progress-ring"/>
           </svg>
           <span class="absolute inset-0 flex items-center justify-center text-xs font-black font-mono text-content">
-            <SmoothProgressValue data-testid="summary-progress-value" :value="overallProgress" :decimals="0" :immediate="!hasActiveTasks" />
+            <i v-if="needsChoice" class="pi pi-clock text-primary" :aria-label="summaryLabel" />
+            <SmoothProgressValue v-else data-testid="summary-progress-value" :value="overallProgress" :decimals="0" :immediate="!hasActiveTasks" />
           </span>
         </div>
 

@@ -11,7 +11,7 @@ import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
 import SavedLocationPicker from '@/components/ui/SavedLocationPicker.vue'
 import { useSavedLocations } from '@/composables/useSavedLocations'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
-import { useTaskStore, type Task } from '@/stores/task'
+import { canConfigureTask, useTaskStore, type Task } from '@/stores/task'
 import { useAppStore } from '@/stores/app'
 import { usePasswordStore } from '@/stores/password'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -86,8 +86,8 @@ const supportedArchiveHint = DECOMPRESS_ARCHIVE_HINT
 const decompressionTasks = computed(() => taskStore.tasksFor('decompression'))
 const visibleTasks = computed(() => decompressionTasks.value.filter(task => matchesTaskScope(scope.value, task.status)))
 const completedLocations = computed(() => decompressionTasks.value.flatMap(task => { const location = resultLocation(task); return location ? [location] : [] }))
-const selectedPendingTasks = computed(() => decompressionTasks.value.filter(task => task.status === 'pending' && selectedTaskIds.value.has(task.id)))
-watch(() => decompressionTasks.value.filter(task => task.status === 'pending').map(task => task.id), (ids, previous) => {
+const selectedPendingTasks = computed(() => decompressionTasks.value.filter(task => canConfigureTask(task) && selectedTaskIds.value.has(task.id)))
+watch(() => decompressionTasks.value.filter(task => canConfigureTask(task)).map(task => task.id), (ids, previous) => {
   if (scope.value !== 'all' && ids.some(id => !previous.includes(id))) { scope.value = 'pending'; batchStore.showingFailures = false }
   const valid = new Set(ids)
   selectedTaskIds.value = new Set([...selectedTaskIds.value].filter(id => valid.has(id)))
@@ -103,7 +103,7 @@ async function applySelectedConfiguration(patch: BatchConfigPatch, complete?: (e
       // Read the actual input format, not its possibly renamed extension.
       try {
         const group = await detectArchiveGroup(source)
-        if (disposed || !taskStore.tasks.includes(task) || task.status !== 'pending' || task.sourceFiles[0] !== source) continue
+        if (disposed || !taskStore.tasks.includes(task) || !canConfigureTask(task) || task.sourceFiles[0] !== source) continue
         if (group?.archive_format) task.format = group.archive_format
         const encoding = patch.zipPasswordEncoding === 'auto' ? undefined : patch.zipPasswordEncoding
         if (group?.archive_format && ['zip', 'zipx', 'alz', 'egg'].includes(group.archive_format.toLowerCase())) {
@@ -112,11 +112,11 @@ async function applySelectedConfiguration(patch: BatchConfigPatch, complete?: (e
         } else skipped++
       } catch { skipped++ }
     }
-    if (disposed || !taskStore.tasks.includes(task) || task.status !== 'pending' || task.sourceFiles[0] !== source) continue
+    if (disposed || !taskStore.tasks.includes(task) || !canConfigureTask(task) || task.sourceFiles[0] !== source) continue
     if (patch.outputDirectory !== undefined) {
       let directory:string
       try{directory=patch.outputDirectory||await archiveSourceDirectory(source||'')}catch(error){complete?.(String(error));return}
-      if(disposed||task.status!=='pending'||task.sourceFiles[0]!==source)continue
+      if(disposed||!canConfigureTask(task)||task.sourceFiles[0]!==source)continue
       task.outputPath = directory
       changed = true
     }
@@ -196,11 +196,15 @@ const drainPendingContextActions = () => {
         if (request.action === 'context-open') continue
 
         const createdTasks = decompressionTasks.value.filter(
-          task => createdTaskIds.includes(task.id) && task.status === 'pending'
+          task => createdTaskIds.includes(task.id) && canConfigureTask(task)
         )
         let queuedCount = 0
         for (const task of createdTasks) {
-          try { task.outputPath = request.outputPath || await archiveSourceDirectory(task.sourceFiles[0]) }
+          try {
+            const directory = request.outputPath || await archiveSourceDirectory(task.sourceFiles[0])
+            if (!canConfigureTask(task)) continue
+            task.outputPath = directory
+          }
           catch(cause){appStore.setError(String(cause));continue}
           task.extractToSubfolder = extractToSubfolder
           task.configurationMode = 'individual'
@@ -235,6 +239,12 @@ onUnmounted(() => {
   unsubConflict()
 })
 
+// A whole-archive shell action must not start a waiting selection or a dictionary retry.
+const hasSpecificScope = (task: Task) => !!(task.selectedEntries?.length || task.fileFilter ||
+  task.readerSelection || task.comparisonSelection || task.librarySourceId || task.zpaqSnapshot ||
+  task.zpaqRetrieval || task.zstdDictionaryPath || task.draftPasswordRequired ||
+  task.executionConfig?.kind === 'archive-extraction' && task.executionConfig.tarSelection)
+
 const onFilesSelected = async (files: any[], reusePending = false, requested?: {output?: string, extractToSubfolder: boolean}) => {
   batchStore.showingFailures = false
   const createdTaskIds: string[] = []
@@ -257,10 +267,12 @@ const onFilesSelected = async (files: any[], reusePending = false, requested?: {
 
   const handledPaths = new Set<string>()
   const existingSources = new Set(
-    decompressionTasks.value.filter(task=>!['completed','failed','cancelled'].includes(task.status)).flatMap(task => task.sourceFiles.map(normalizePath))
+    decompressionTasks.value.filter(task => !['completed','failed','cancelled'].includes(task.status)
+      && (!requested || !hasSpecificScope(task))).flatMap(task => task.sourceFiles.map(normalizePath))
   )
   const reuseExisting = (path:string) => {
-    const task=decompressionTasks.value.find(task=>task.sourceFiles.some(source=>normalizePath(source)===path)&&task.status==='pending')
+    const task = decompressionTasks.value.find(task => canConfigureTask(task) && !hasSpecificScope(task)
+      && task.sourceFiles.some(source => normalizePath(source) === path))
     if(reusePending&&task&&!createdTaskIds.includes(task.id))createdTaskIds.push(task.id)
   }
 
@@ -284,7 +296,7 @@ const onFilesSelected = async (files: any[], reusePending = false, requested?: {
     const requestedRevision = subfolderChoiceRevision
     tauriCommands.listArchiveContents(sourcePath).then((contents: string[]) => {
       const task = taskStore.tasks.find(task => task.id === taskId)
-      if (appStore.settings.smartExtractionDirectory !== true || !task || task.status !== 'pending' || task.configurationMode !== 'global'
+      if (appStore.settings.smartExtractionDirectory !== true || !task || !canConfigureTask(task) || task.configurationMode !== 'global'
         || task.sourceFiles[0] !== sourcePath || requestedRevision !== subfolderChoiceRevision) return
       const subfolder = inferExtractionSubfolder(contents)
       if (subfolder !== undefined) task.extractToSubfolder = subfolder
@@ -385,7 +397,7 @@ const setGlobalOutput = (selected: string) => {
   globalOutputPath.value = selected
   isGlobalSameDir.value = false
   decompressionTasks.value.forEach(t => {
-    if (t.status === 'pending' && t.configurationMode === 'global') t.outputPath = selected
+    if (canConfigureTask(t) && t.configurationMode === 'global') t.outputPath = selected
   })
 }
 const handleGlobalSelectDir = async () => {
@@ -408,10 +420,10 @@ const handleGlobalSelectDir = async () => {
 
 const handleGlobalSetSameDir = async () => {
   isGlobalSameDir.value = true;globalOutputPath.value = ''
-  await Promise.all(decompressionTasks.value.filter(t=>t.status==='pending'&&t.configurationMode==='global').map(async task=>{
+  await Promise.all(decompressionTasks.value.filter(t=>canConfigureTask(t)&&t.configurationMode==='global').map(async task=>{
     const source=task.sourceFiles[0];if(!source)return
     try{const directory=await archiveSourceDirectory(source)
-      if(!disposed&&task.status==='pending'&&task.configurationMode==='global'&&task.sourceFiles[0]===source&&isGlobalSameDir.value)task.outputPath=directory
+      if(!disposed&&canConfigureTask(task)&&task.configurationMode==='global'&&task.sourceFiles[0]===source&&isGlobalSameDir.value)task.outputPath=directory
     }catch(error){appStore.setError(String(error))}
   }))
 }
@@ -420,7 +432,7 @@ const toggleGlobalSubfolder = () => {
   subfolderChoiceRevision++
   globalExtractToSubfolder.value = !globalExtractToSubfolder.value
   decompressionTasks.value.forEach(t => {
-    if (t.status === 'pending' && t.configurationMode === 'global') t.extractToSubfolder = globalExtractToSubfolder.value
+    if (canConfigureTask(t) && t.configurationMode === 'global') t.extractToSubfolder = globalExtractToSubfolder.value
   })
 }
 
@@ -428,14 +440,14 @@ const toggleGlobalRecycleSource = () => {
   globalRecycleSourceAfterExtract.value = !globalRecycleSourceAfterExtract.value
   appStore.updateSettings({ autoDeleteSource: globalRecycleSourceAfterExtract.value })
   decompressionTasks.value.forEach(t => {
-    if (t.status === 'pending' && t.configurationMode === 'global') t.recycleSourceAfterExtract = globalRecycleSourceAfterExtract.value
+    if (canConfigureTask(t) && t.configurationMode === 'global') t.recycleSourceAfterExtract = globalRecycleSourceAfterExtract.value
   })
 }
 
 const applyGlobalConfiguration = async (task: Task) => {
   const source=task.sourceFiles[0]||''
   try{const directory=isGlobalSameDir.value?await archiveSourceDirectory(source):globalOutputPath.value
-    if(disposed||task.status!=='pending'||task.sourceFiles[0]!==source)return
+    if(disposed||!canConfigureTask(task)||task.sourceFiles[0]!==source)return
     task.outputPath=directory;task.recycleSourceAfterExtract=globalRecycleSourceAfterExtract.value
   }catch(error){appStore.setError(String(error))}
 }
@@ -451,7 +463,7 @@ const toggleTaskSelection = (taskId: string) => {
 }
 
 const selectAllPending = () => {
-  const ids = decompressionTasks.value.filter(t => t.status === 'pending').map(t => t.id)
+  const ids = decompressionTasks.value.filter(t => canConfigureTask(t)).map(t => t.id)
   selectedTaskIds.value = new Set(ids)
 }
 
@@ -638,8 +650,10 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
   }
 }
 
-const pendingCount = computed(() => decompressionTasks.value.filter(t => t.status === 'pending').length)
+const pendingCount = computed(() => decompressionTasks.value.filter(canConfigureTask).length)
 const hasPendingTasks = computed(() => pendingCount.value > 0)
+const awaitingConfirmation = computed(() => decompressionTasks.value.some(task =>
+  task.status === 'pending' && task.conflicts.length > 0))
 const reviewingResults = computed(() => !matchesTaskScope(scope.value, 'pending'))
 const showBatchFailures = () => {
   selectedTaskIds.value = new Set()
@@ -799,13 +813,14 @@ watch(() => taskStore.recoveryTaskId, id => {
           {{ appStore.t('decompress.stop_all') }}
         </button>
         <button
-          v-if="hasPendingTasks && !isRunning && !batchStore.showingFailures"
+          v-if="(hasPendingTasks || awaitingConfirmation) && !isRunning && !batchStore.showingFailures"
           data-testid="start-decompression-queue"
-          @click="reviewingResults ? changeScope('pending') : startDecompression()"
+          @click="!hasPendingTasks ? openNextConflict() : reviewingResults ? changeScope('pending') : startDecompression()"
           class="h-9 px-6 rounded-lg bg-primary text-white text-xs font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-primary/25 flex items-center gap-2"
         >
           <i class="pi text-xs" :class="reviewingResults ? 'pi-list' : 'pi-play-circle'"></i>
-          {{ queueActionLabel('decompress', pendingCount, selectedPendingTasks.length, reviewingResults, appStore.language) }}
+          {{ hasPendingTasks ? queueActionLabel('decompress', pendingCount, selectedPendingTasks.length, reviewingResults, appStore.language)
+            : appStore.language === 'en-US' ? 'Review conflicts' : '处理同名文件' }}
         </button>
       </div>
     </header>
@@ -835,6 +850,7 @@ watch(() => taskStore.recoveryTaskId, id => {
           @retry-with-password="retryWithPassword"
           @retry-created="selectRetryDrafts"
           @cancel-task="taskStore.cancelTask"
+          @review-conflict="handleConflict"
           @pause-task="taskStore.pauseTask"
           @resume-task="taskStore.resumeTask"
           >
@@ -947,7 +963,7 @@ watch(() => taskStore.recoveryTaskId, id => {
     />
   </div>
     <BatchExtractionPreview v-if="showBatchPreview"
-      :tasks="selectedPendingTasks.length ? selectedPendingTasks : decompressionTasks.filter(task => task.status === 'pending')"
+      :tasks="selectedPendingTasks.length ? selectedPendingTasks : decompressionTasks.filter(canConfigureTask)"
       @close="showBatchPreview = false" />
     <FailedExtractionRetry v-if="retryTaskIds" :task-ids="retryTaskIds" :supplied-password="retrySuppliedPassword" @created="selectRetryDrafts" @close="closeRetry" />
 </template>

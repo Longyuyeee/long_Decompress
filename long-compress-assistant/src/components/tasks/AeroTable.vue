@@ -6,7 +6,7 @@ import {archiveSourceDirectory} from '@/utils/zpaqMultipart'
 import SavedLocationPicker from '@/components/ui/SavedLocationPicker.vue'
 import { useSavedLocations } from '@/composables/useSavedLocations'
 import { ref, computed, watch, nextTick } from 'vue'
-import { useTaskStore, type Task, type TaskType } from '@/stores/task'
+import { canConfigureTask, useTaskStore, type Task, type TaskType } from '@/stores/task'
 import { useAppStore } from '@/stores/app'
 import { usePasswordStore } from '@/stores/password'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -43,6 +43,7 @@ const emit = defineEmits<{
   'deselect-all': []
   'retry-with-password': [taskId: string]
   'cancel-task': [taskId: string]
+  'review-conflict': [taskId: string]
   'pause-task': [taskId: string]
   'resume-task': [taskId: string]
   'retry-created': [taskIds: string[]]
@@ -64,7 +65,8 @@ const displayTasks = computed(() => {
   const ids = props.taskIds ? new Set(props.taskIds) : null
   return sortTasksByName(ids ? filteredTasks.filter(task => ids.has(task.id)) : filteredTasks)
 })
-const pendingDisplayTasks = computed(() => displayTasks.value.filter(task => task.status === 'pending'))
+const pendingDisplayTasks = computed(() => displayTasks.value.filter(canConfigureTask))
+const awaitingChoice = (task: Task) => task.status === 'pending' && !!task.conflicts.length
 const previewPaths = ref<Record<string, string>>({})
 const sharedDestinations = computed(() => {
   const groups = new Map<string, string[]>()
@@ -162,7 +164,7 @@ const handleSelectOutputDir = async (task: Task) => {
       multiple: false,
       title: appStore.t('decompress.config.output_select')
     })
-    if (selected && typeof selected === 'string') {
+    if (canConfigureTask(task) && selected && typeof selected === 'string') {
       task.outputPath = selected
       task.configurationMode = 'individual'
       useSavedLocations().remember(selected)
@@ -176,7 +178,7 @@ const handleSetSameDir = async (task: Task) => {
   const source=task.sourceFiles[0]
   if(!source)return
   try{const directory=await archiveSourceDirectory(source)
-    if(task.status!=='pending'||task.sourceFiles[0]!==source)return
+    if(!canConfigureTask(task)||task.sourceFiles[0]!==source)return
     task.outputPath=directory;task.configurationMode='individual'
   }catch(error){appStore.setError(String(error))}
 }
@@ -210,6 +212,7 @@ const getStatusText = (status: string) => {
 }
 
 function rowStatus(task: Task) {
+  if (awaitingChoice(task)) return appStore.language === 'en-US' ? 'Review conflicts' : '待处理同名文件'
   if (task.sourceIssue || task.draftPasswordRequired) return '需要调整'
   if (task.passwordRequired && (task.status === 'pending' || task.status === 'failed')) {
     return appStore.language === 'zh-CN' ? '需要密码' : 'Password required'
@@ -334,7 +337,7 @@ async (tasks, _, onCleanup) => {
             <!-- 复选框 -->
             <div class="task-selection-cell w-8 shrink-0 flex items-center justify-center" @click.stop>
               <button
-                v-if="props.selectedTaskIds && task.status === 'pending'"
+                v-if="props.selectedTaskIds && canConfigureTask(task)"
                 type="button" role="checkbox" :aria-checked="isSelected(task.id)" :aria-label="`选择 ${task.name}`" data-testid="task-select"
                 class="w-4 h-4 rounded border flex items-center justify-center transition-all"
                 :class="isSelected(task.id) ? 'bg-primary border-primary' : 'border-subtle/50 bg-input/50 hover:border-primary'"
@@ -511,13 +514,21 @@ async (tasks, _, onCleanup) => {
                         <i class="pi pi-cog text-sm"></i>
                         {{ appStore.t('decompress.column.config') }}
                       </h4>
-                      <ArchivePasswordLink v-if="!task.zstdDictionaryPath && task.type === 'decompression' && task.sourceFiles[0] && ['pending', 'completed'].includes(task.status)"
+                      <ArchivePasswordLink v-if="!awaitingChoice(task) && !task.zstdDictionaryPath && task.type === 'decompression' && task.sourceFiles[0] && ['pending', 'completed'].includes(task.status)"
                         :path="task.sourceFiles[0]" :batch="isSelected(task.id) && (props.selectedTaskIds?.size || 0) > 1"
                         :encoding="task.zipPasswordEncoding" :can-apply="task.status === 'pending' && !task.password"
                         @apply="value => { if (task.status === 'pending' && !task.password) { task.password = value; task.draftPasswordRequired = false } }" />
                     </div>
 
-                    <div v-if="task.type === 'decompression'" class="space-y-3.5">
+                    <div v-if="awaitingChoice(task) || task.conflictResolutionPending" data-testid="waiting-output" class="min-w-0 space-y-3 text-sm">
+                      <p class="text-muted">{{ appStore.language === 'en-US' ? 'Review conflicts before saving to this folder.' : '确认同名文件的处理方式后，再写入此目录。' }}</p>
+                      <p class="break-all rounded-xl border border-subtle bg-input/50 px-3 py-2 font-mono text-xs text-content">{{ task.conflicts[0]?.outputDirectory || task.outputPath }}</p>
+                      <button type="button" :disabled="task.conflictResolutionPending" data-testid="review-conflict"
+                        class="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-50" @click.stop="emit('review-conflict', task.id)">
+                        {{ appStore.language === 'en-US' ? 'Review conflicts' : '处理同名文件' }}
+                      </button>
+                    </div>
+                    <div v-else-if="task.type === 'decompression'" class="space-y-3.5">
                       <div v-if="task.comparisonSelection" data-testid="decompression-comparison-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">提取对比结果 · 所选 {{ task.comparisonSelection.paths.length }} 项</strong><p class="text-muted mt-1">精确范围与来源版本保留，原件保留；来源变化时请返回重新读取。</p><div v-if="task.status==='pending'" class="grid grid-cols-1 gap-2 mt-3"><label>文件夹结构<select v-model="task.comparisonSelection.keepStructure" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option :value="true">保留相对路径</option><option :value="false">放在同一层</option></select></label><label>同名文件<select v-model="task.comparisonSelection.conflictPolicy" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在项</option></select></label></div><div v-if="task.status==='pending'&&task.comparisonSelection.source.encrypted" class="mt-3"><ComparisonPasswordField :password="task.password" :encoding="task.comparisonSelection.zipPasswordEncoding" :test-id="'comparison-task-password-'+task.id" @update:password="task.password=$event;task.draftPasswordRequired=false" @update:encoding="task.comparisonSelection.zipPasswordEncoding=$event;task.zipPasswordEncoding=$event"/></div><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选范围</summary><p v-for="path in task.comparisonSelection.paths" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/compare" class="inline-block mt-2 text-primary underline">返回资料对比处理来源或重新选择</a></div>
                       <div v-if="task.zpaqRetrieval" data-testid="decompression-zpaq-retrieval" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs"><strong class="text-primary">快照 {{task.zpaqRetrieval.snapshot.version}} · 部分提取 {{task.zpaqRetrieval.paths.length}} 个文件</strong><p class="mt-1 text-muted">保留相对路径与原包，每次另存独立结果；受影响及未检查文件不包含在内。</p><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选文件</summary><ul class="max-h-36 overflow-auto mt-2 space-y-1"><li v-for="path in task.zpaqRetrieval.paths" :key="path" class="break-all">{{path}}</li></ul></details></div>
                       <div v-if="task.readerSelection" data-testid="decompression-reader-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">提取图片 · 所选 {{ task.readerSelection.paths.length }} 张图片</strong><p class="text-muted mt-1">精确路径与来源版本保留；来源变化请返回浏览中心重新选择。</p><div v-if="task.status==='pending'" class="grid grid-cols-1 gap-2 mt-3"><label>文件夹结构<select v-model="task.readerSelection.keepStructure" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option :value="true">保留包内路径</option><option :value="false">放在同一层</option></select></label><label>同名文件<select v-model="task.readerSelection.conflictPolicy" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在项</option></select></label></div><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选路径{{ task.readerSelection.paths.length>40?'（前 40 张）':'' }}</summary><p v-for="path in task.readerSelection.paths.slice(0,40)" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/browser" class="inline-block mt-2 text-primary underline" @click="appStore.openArchiveInBrowser(task.sourceFiles[0])">返回浏览中心处理来源或重新选择</a></div>
@@ -631,7 +642,10 @@ async (tasks, _, onCleanup) => {
 
                   <!-- 右侧：执行日志 -->
                   <div data-testid="decompression-execution-panel" class="task-execution-panel min-w-0 p-4 flex flex-col overflow-y-auto overflow-x-hidden custom-scrollbar">
-                    <TaskExecutionOverview
+                    <p v-if="awaitingChoice(task)" class="mb-3 rounded-lg bg-primary/5 p-3 text-xs text-primary">
+                      {{ appStore.language === 'en-US' ? 'Waiting for your choice' : '正在等待确认，尚未提交' }}
+                    </p>
+                    <TaskExecutionOverview v-else
                       :stage="getStageText(task)" :status="task.status" :progress="task.progress"
                       :speed="!['completed', 'failed', 'cancelled'].includes(task.status) ? task.speed : undefined"
                       :current-file="task.currentFile"

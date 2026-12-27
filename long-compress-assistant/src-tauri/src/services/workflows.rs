@@ -309,6 +309,7 @@ pub fn collect(
     let output_base = output_base.and_then(|p| std::fs::canonicalize(p).ok());
     for root in paths {
         let root = std::fs::canonicalize(&root).with_context(|| format!("来源无法访问：{root}"))?;
+        super::extraction_transaction::check_selection(&root)?;
         let internal = excluded.as_ref().is_some_and(|e| root.starts_with(e));
         let skip_base = output_base.as_ref().filter(|base| !root.starts_with(base));
         let walker = walkdir::WalkDir::new(&root)
@@ -324,6 +325,9 @@ pub fn collect(
                 "已停止筛选，后续步骤未开始"
             );
             let entry = entry.context("部分来源无法读取，请缩小范围或处理后重新运行")?;
+            if entry.file_type().is_dir() {
+                super::extraction_transaction::check_directory(entry.path())?;
+            }
             result.visited += 1;
             ensure!(
                 result.visited <= 100000,

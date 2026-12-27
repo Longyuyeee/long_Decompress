@@ -600,6 +600,7 @@ where
     let mut skipped_links = 0usize;
     let mut depth_limit_reached = false;
 
+    super::extraction_transaction::check_selection(root)?;
     for entry in walkdir::WalkDir::new(root)
         .min_depth(1)
         .max_depth(MAX_WATCH_PREVIEW_DEPTH)
@@ -614,6 +615,9 @@ where
             }
         };
         let path = entry.path();
+        if entry.file_type().is_dir() {
+            super::extraction_transaction::check_directory(path)?;
+        }
         let metadata = match std::fs::symlink_metadata(path) {
             Ok(metadata) => metadata,
             Err(_) => {

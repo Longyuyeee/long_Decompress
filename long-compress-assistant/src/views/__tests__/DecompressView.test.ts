@@ -893,6 +893,20 @@ describe('DecompressView', () => {
     wrapper.unmount()
   })
 
+  it('keeps a selected quote pending when Explorer requests the entire package', async () => {
+    const view = mountView(), store = useTaskStore()
+    store.addTask({ id: 'quote', name: 'order.zip', type: 'decompression',
+      sourceFiles: ['C:/order.zip'], outputPath: 'D:/财务', selectedEntries: ['报价.txt'],
+      configurationMode: 'individual', librarySourceId: 'order' })
+    useAppStore().enqueueContextAction({ action: 'context-extract-here', files: ['C:/order.zip'] })
+    await flushPromises()
+    expect(store.tasks[0]).toMatchObject({ id: 'quote', outputPath: 'D:/财务', status: 'pending', selectedEntries: ['报价.txt'] })
+    expect(store.tasks).toHaveLength(2)
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/order.zip',
+      expect.objectContaining({ outputPath: 'C:/', createSubdirectory: false }), store.tasks[1].id)
+    view.unmount()
+  })
+
   it('serially consumes every queued context action without dropping files', async () => {
     const wrapper = mountView()
     const appStore = useAppStore()

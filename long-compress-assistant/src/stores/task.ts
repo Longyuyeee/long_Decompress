@@ -21,6 +21,7 @@ export interface TaskLog {
 }
 
 export interface ConflictInfo {
+  outputDirectory?: string
   protectedInput?: boolean
   taskId: string
   fileName: string
@@ -31,6 +32,9 @@ export interface ConflictInfo {
   sourceModified: number
   destModified: number
 }
+
+export const canConfigureTask = (task: Task) =>
+  task.status === 'pending' && !task.conflicts.length && !task.conflictResolutionPending
 
 export interface Task {
   id: string

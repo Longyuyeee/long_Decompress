@@ -125,6 +125,7 @@ pub struct PasswordRequiredPayload {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileConflictPayload {
+    pub output_directory: String,
     pub protected_input: bool,
     pub task_id: String,
     pub file_name: String,
@@ -562,6 +563,7 @@ impl CompressionService {
                     refreshed_conflicts.insert(path.clone(), snapshot);
                 }
                 let _ = window.emit("file-conflict", FileConflictPayload {
+                    output_directory: pending.final_output.to_string_lossy().into_owned(),
                     protected_input: conflict.protected_input,
                     task_id: task_id.to_string(),
                     file_name: conflict.file_name,
@@ -5162,6 +5164,7 @@ impl CompressionService {
                     let _ = window.emit(
                         "file-conflict",
                         FileConflictPayload {
+                            output_directory: output.to_string_lossy().into_owned(),
                             protected_input: conflict.protected_input,
                             task_id: task_id.to_string(),
                             file_name: conflict.file_name,
