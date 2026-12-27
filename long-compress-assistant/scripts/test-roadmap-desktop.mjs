@@ -42,7 +42,7 @@ const marker = path('visibility.txt')
 const dist = path('web')
 for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
 const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
-const idle = selected.includes('idle') || selected.includes('cpu')
+const idle = selected.some(name => ['idle', 'cpu', 'once-idle'].includes(name))
 if (idle) assert.equal(selected.length,1)
 const desktopEnv = {...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token}
 const secret = 'sample-' + randomUUID()
@@ -239,7 +239,7 @@ function desktopFootprint(pid) {
     '$time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()',
     '$working = if ($own.Count -gt 0 -and $env:ROADMAP_IDLE -eq "1") { (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.IDProcess -in $ids } | Measure-Object WorkingSetPrivate -Sum).Sum }',
     '$bytes = @{app=0L;browser=0L;renderer=0L;gpu=0L;utility=0L;other=0L}',
-    '$cpu = 0L; $appCpu = 0L; $handles = 0',
+    '$read = 0L; $written = 0L; $cpu = 0L; $appCpu = 0L; $handles = 0',
     'foreach ($row in $own) {',
     '  $role = if ($row.ProcessId -eq '+pid+') { "app" }',
     '    elseif ($row.CommandLine -match "--type=gpu-process") { "gpu" }',
@@ -250,12 +250,13 @@ function desktopFootprint(pid) {
     '  $bytes[$role] += [long]$row.PrivatePageCount',
     '  $ticks = [long]$row.UserModeTime + [long]$row.KernelModeTime',
     '  $cpu += $ticks',
+    '  $read += [long]$row.ReadTransferCount; $written += [long]$row.WriteTransferCount',
     '  if ($role -eq "app") { $appCpu = $ticks; $handles = $row.HandleCount }',
     '}',
     '$groups = @{}',
     'foreach ($key in $bytes.Keys) { $groups[$key] = [math]::Round($bytes[$key]/1MB,1) }',
     '$sample = @{processes=$own.Count; privateMiB=[math]::Round(($bytes.Values | Measure-Object -Sum).Sum/1MB,1); byRoleMiB=$groups}',
-    'if ($null -ne $working) { $sample += @{privateWorkingMiB=[math]::Round($working/1MB,1); appHandles=$handles; cpuMs=$cpu/10000; appCpuMs=$appCpu/10000; timeMs=$time; pids=@($own.ProcessId | Sort-Object)} }',
+    'if ($null -ne $working) { $sample += @{readBytes=$read; writtenBytes=$written; privateWorkingMiB=[math]::Round($working/1MB,1); appHandles=$handles; cpuMs=$cpu/10000; appCpuMs=$appCpu/10000; timeMs=$time; pids=@($own.ProcessId | Sort-Object)} }',
     '$sample | ConvertTo-Json -Compress',
   ].join('\n')
   return JSON.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],
@@ -290,6 +291,8 @@ const control = {
               if (event.stage.endsWith('-end')) {
                 const start=samples.at(-1)
                 assert.deepEqual(sample.pids,start.pids,'Process set changed during idle measurement, retry the sample')
+                sample.readDeltaBytes=sample.readBytes-start.readBytes
+                sample.writtenDeltaBytes=sample.writtenBytes-start.writtenBytes
                 sample.elapsedMs=sample.timeMs-start.timeMs
                 sample.cpuDeltaMs=sample.cpuMs-start.cpuMs
                 sample.appCpuDeltaMs=sample.appCpuMs-start.appCpuMs

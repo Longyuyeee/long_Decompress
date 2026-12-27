@@ -1,7 +1,7 @@
 # 文档导航与维护规则
 
-- **2026-12-27 接续**　正式版为 [v1.10.1](RELEASE_NOTES_1.10.1.md)，[空闲占用优化](IDLE_RESOURCE_USAGE.md)仍在开发分支。最新发布以 [GitHub Release](https://github.com/Longyuyeee/long_Decompress/releases/latest) 为准。
-- **下一步建议**　先按[第四轮评审与最小复现](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_4.md)修复外层 ZIP 缺尾时误读子包、误报密码和交付内容不全，再统一卷组判断与压缩参数。之后接[第三轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_3.md)的双目标恢复与规则版本、[第二轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_2.md)的容量与空闲调度、[第一轮](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)的筛选与兼容。见[开发交接](DEVELOPMENT_HANDOFF.md)。
+- **v1.10.2 候选**　[更新说明](RELEASE_NOTES_1.10.2.md) · [验收、局限和接续](DEVELOPMENT_HANDOFF.md) · [ZIP 外层目录和分卷](ZIP_OUTER_AUDIT.md) · [空闲占用](IDLE_RESOURCE_USAGE.md) · [PR #377 与 Windows 检查](https://github.com/Longyuyeee/long_Decompress/pull/377/checks)。公开版本以 [GitHub Release](https://github.com/Longyuyeee/long_Decompress/releases/latest) 为准。
+- **设计依据**　[第四轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_4.md)、[第三轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_3.md)、[第二轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_2.md)、[第一轮](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)保留修改前的复现与建议。
 
 ## 历史版本快照
 

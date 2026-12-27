@@ -68,6 +68,48 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  archive-regressions:
+    name: Windows archive regressions
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: long-compress-assistant
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: long-compress-assistant/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: long-compress-assistant/src-tauri -> target
+          key: archive-regressions
+      - run: npm ci
+      - name: Queue, recovery, split settings and library
+        run: >-
+            npx vitest run
+            src/components/compression/__tests__/CompressionPurpose1541.test.ts
+            src/stores/__tests__/archiveConversion.test.ts
+            src/stores/__tests__/archiveLibrary1548.test.ts
+            src/stores/__tests__/archiveLibrary1549.test.ts
+            src/stores/__tests__/pendingDrafts.test.ts
+            src/stores/__tests__/sourceComparison1554.test.ts
+            src/stores/__tests__/waitingVolumes.test.ts
+            src/stores/__tests__/workflowAutomation1553.test.ts
+            src/utils/__tests__/archiveSizeUnits.test.ts
+      - name: Archive, menu and workflow regression tests
+        run: >-
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --
+          zip_outer_tests standard_zip_disks workflow_triggers workflow_schedules
+          archive_library system_integration::context_menu recycle_bin --test-threads=3
+      - name: Recycle both synthetic split volumes on this disposable machine
+        if: runner.environment == 'github-hosted'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- real_windows_recycle_bin_moves_every_split_volume --ignored
+
   archive-io:
     name: Isolated archive I/O
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.archive_io_only }}

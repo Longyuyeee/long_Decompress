@@ -1259,7 +1259,15 @@ mod tests {
         assert!(INSTALLER_TEMPLATE.contains(
             r#"Delete "$INSTDIR\resources\long_compress_shell_extension_*.dll""#
         ));
-        assert!(INSTALLER_TEMPLATE.contains(r#"-Action Uninstall' $0"#));
+        // In a single-quoted NSIS argument, double quotes are literal.
+        // A dollar immediately before a quote generates a compiler warning
+        // and can break cleanup when either path contains spaces.
+        let cleanup = r#"ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\long_compress_context_menu_registration.ps1" -Action Uninstall' $0"#;
+        let (install, uninstall) = INSTALLER_TEMPLATE
+            .split_once("!macro RemoveLongDecompressContextMenu")
+            .unwrap();
+        assert!(install.contains(cleanup), "missing overlay menu cleanup");
+        assert!(uninstall.contains(cleanup), "missing uninstall menu cleanup");
         for package in [
             "long_compress_context_menu_extract.msix",
             "long_compress_context_menu_pack.msix",

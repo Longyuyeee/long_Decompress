@@ -1,4 +1,5 @@
 // This module is included only by the isolated desktop test build.
+import { watch } from 'vue'
 import { createDefaultImageSettings, createImageCompressionRequest } from '@/utils/imageCompressionWorkspace'
 import { invoke } from '@tauri-apps/api/tauri'
 import { appWindow } from '@tauri-apps/api/window'
@@ -57,10 +58,44 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
-    if (selected.includes('idle') || selected.includes('cpu')) {
+    if (selected.some(name=>['idle','cpu','once-idle'].includes(name))) {
       await run(selected[0],async()=>{
         const sample=stage=>report('memory',{stage,visibility:document.visibilityState,
           animations:document.getAnimations().filter(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName)})
+        if (selected.includes('once-idle')) {
+          const automation=useWorkflowAutomationStore()
+          await automation.initialize()
+          check(await automation.pause(true),automation.error)
+          const plan=await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+          // Allow enough time to save the schedule even just before a minute boundary.
+          const due=new Date(Math.ceil((Date.now()+10000)/60000)*60000)
+          const two=n=>String(n).padStart(2,'0')
+          const schedule={id:key(),name:'一次性计划',planId:plan.id,paths:[fixture('内层.zip')],
+            outputDirectory:fixture('交付'),kind:'once',weekdays:[],busyPolicy:'queue',enabled:true,
+            time:two(due.getHours())+':'+two(due.getMinutes()),
+            date:[due.getFullYear(),two(due.getMonth()+1),two(due.getDate())].join('-')}
+          check(await automation.saveSchedule(schedule),automation.error)
+          await wait(Math.max(0,due.getTime()-Date.now()+5400))
+          check(automation.paused && automation.items[0]?.trigger==='schedule','Missed the scheduled task')
+          check(await automation.pause(false),automation.error)
+          for(let i=0;i<70 && automation.items[0]?.state!=='completed';i++) await wait(400)
+          check(automation.items[0]?.state==='completed','One-time task did not complete')
+          let polls=0
+          const stop=watch(()=>automation.polling,on=>{ if(on) polls++ },{flush:'sync'})
+          try {
+            for (let i=1;i<=3;i++) {
+              await sample('once-'+i+'-start')
+              await wait(90000)
+              await sample('once-'+i+'-end')
+              check(document.hidden && !await bridge.isWindowVisible(),'Window woke after completing task')
+              check(!automation.needsPolling && !polls,'Queue continued polling after completion')
+              check(automation.items.length===1 && !automation.waiting.length,'One-time task queued twice')
+            }
+            check(await automation.scheduleAction(schedule.id,'pause'),automation.error)
+            check(!automation.needsPolling,'Pausing finished schedule woke the timer')
+          } finally { stop() }
+          return
+        }
         const measure=async name=>{
           await wait(6000)
           await sample(name+'-start')
