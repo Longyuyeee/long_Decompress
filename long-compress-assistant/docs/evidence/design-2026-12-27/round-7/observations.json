@@ -1,0 +1,4600 @@
+{
+  "date": "2026-12-27 UTC+08:00",
+  "candidate": "8e1c10a60d64d5ae570c96fc0ffb4203d8bd3cb8",
+  "baseline": "15b2443a523ab9d9e5268d8df82e3c951c48d16d",
+  "sha256DesktopE2E": "b6315f3fdf9777d3518acce914f9fc033af62bcf111e94cf529abd31c1a6b876",
+  "probeCount": 10,
+  "probeProcesses": 12,
+  "cases": {
+    "receipt": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "无冲突": {
+              "policy": "ask",
+              "before": {
+                "status": "completed",
+                "recycle": false,
+                "output": "无冲突\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "beforeDisk": {
+                "id": "无冲突",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "price"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "无冲突\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "无冲突",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "price"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "全跳过": {
+              "policy": "ask",
+              "op": "skip",
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "全跳过\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\全跳过\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:55:06\n即将解压\n5 B\n2026/12/27 21:55:08\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "全跳过",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全跳过\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 0 B"
+                ]
+              },
+              "disk": {
+                "id": "全跳过",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "部分跳过": {
+              "policy": "ask",
+              "op": "skip",
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "部分跳过\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\部分跳过\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:55:06\n即将解压\n5 B\n2026/12/27 21:55:08\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "部分跳过",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "部分跳过\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 3.00 B"
+                ]
+              },
+              "disk": {
+                "id": "部分跳过",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "保留两份": {
+              "policy": "ask",
+              "op": "rename",
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "保留两份\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\保留两份\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:55:06\n即将解压\n5 B\n2026/12/27 21:55:08\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "保留两份",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "保留两份\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "保留两份",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价 (1).txt",
+                    "price"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单 (1).txt",
+                    "all"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "覆盖": {
+              "policy": "ask",
+              "op": "overwrite",
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "覆盖\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\覆盖\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:55:06\n即将解压\n5 B\n2026/12/27 21:55:08\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "覆盖",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "覆盖\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "覆盖",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "price"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "全局跳过": {
+              "policy": "skip",
+              "before": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全局跳过\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 0 B"
+                ]
+              },
+              "beforeDisk": {
+                "id": "全局跳过",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "全局跳过\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 0 B"
+                ]
+              },
+              "disk": {
+                "id": "全局跳过",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "预先跳过回收": {
+              "policy": "skip",
+              "op": null,
+              "before": {
+                "status": "failed",
+                "recycle": true,
+                "output": "预先跳过回收\\财务",
+                "progress": 0,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                  "最终失败原因：解压失败: 部分解压、容错解压或跳过冲突时不能将源压缩包移入系统回收站"
+                ],
+                "error": "解压失败: 部分解压、容错解压或跳过冲突时不能将源压缩包移入系统回收站"
+              },
+              "beforeDisk": {
+                "id": "预先跳过回收",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              },
+              "end": {
+                "status": "failed",
+                "recycle": true,
+                "output": "预先跳过回收\\财务",
+                "progress": 0,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                  "最终失败原因：解压失败: 部分解压、容错解压或跳过冲突时不能将源压缩包移入系统回收站"
+                ],
+                "error": "解压失败: 部分解压、容错解压或跳过冲突时不能将源压缩包移入系统回收站"
+              },
+              "disk": {
+                "id": "预先跳过回收",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "弹窗跳过回收": {
+              "policy": "ask",
+              "op": "skip",
+              "before": {
+                "status": "pending",
+                "recycle": true,
+                "output": "弹窗跳过回收\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\弹窗跳过回收\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:55:06\n即将解压\n5 B\n2026/12/27 21:55:08\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "弹窗跳过回收",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": true,
+                "output": "弹窗跳过回收\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "已将 1 个源压缩文件移入系统回收站，可从 Windows 回收站恢复",
+                  "解压完成，共 0 B"
+                ]
+              },
+              "disk": {
+                "id": "弹窗跳过回收",
+                "source": "absent",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "部分跳过回收": {
+              "policy": "ask",
+              "op": "skip",
+              "before": {
+                "status": "pending",
+                "recycle": true,
+                "output": "部分跳过回收\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\部分跳过回收\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:55:06\n即将解压\n5 B\n2026/12/27 21:55:08\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "部分跳过回收",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": true,
+                "output": "部分跳过回收\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "已将 1 个源压缩文件移入系统回收站，可从 Windows 回收站恢复",
+                  "解压完成，共 3.00 B"
+                ]
+              },
+              "disk": {
+                "id": "部分跳过回收",
+                "source": "absent",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "部分跳过回收\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "已将 1 个源压缩文件移入系统回收站，可从 Windows 回收站恢复",
+                "解压完成，共 3.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "弹窗跳过回收\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "已将 1 个源压缩文件移入系统回收站，可从 Windows 回收站恢复",
+                "解压完成，共 0 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "failed",
+              "source": "预先跳过回收\\发货.zip",
+              "bytes": 0,
+              "total": 0,
+              "metrics": null,
+              "error": "解压失败: 部分解压、容错解压或跳过冲突时不能将源压缩包移入系统回收站",
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                "最终失败原因：解压失败: 部分解压、容错解压或跳过冲突时不能将源压缩包移入系统回收站"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "全局跳过\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 0 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "覆盖\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "保留两份\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "部分跳过\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 3.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "全跳过\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 0 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "无冲突\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 8.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "无冲突",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "price"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "全跳过",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "部分跳过",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "保留两份",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价 (1).txt",
+              "price"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单 (1).txt",
+              "all"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "覆盖",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "price"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "全局跳过",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "预先跳过回收",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "弹窗跳过回收",
+          "source": "absent",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "部分跳过回收",
+          "source": "absent",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "race": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "目标更新": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "目标更新\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\目标更新\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:56:10\n即将解压\n5 B\n2026/12/27 21:56:12\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "目标更新",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "change": {
+                "id": "目标更新",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "edited-again"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "afterChoice": {
+                "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\目标更新\\财务\\报价.txt\n现有文件\n12 B\n2026/12/27 21:56:19\n即将解压\n5 B\n2026/12/27 21:56:12\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+                "state": {
+                  "status": "pending",
+                  "recycle": false,
+                  "output": "目标更新\\财务",
+                  "progress": 100,
+                  "bytes": 3,
+                  "total": 3,
+                  "conflicts": [
+                    "报价.txt"
+                  ],
+                  "logs": [
+                    "正在检测归档加密状态...",
+                    "开始解压：发货.zip",
+                    "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                    "最终失败原因：解压失败: File conflict requires resolution",
+                    "检测到同名文件，正在等待你选择处理方式"
+                  ]
+                },
+                "disk": {
+                  "id": "目标更新",
+                  "source": "unchanged",
+                  "outputs": [
+                    [
+                      "报价.txt",
+                      "edited-again"
+                    ]
+                  ],
+                  "stage": [
+                    [
+                      "报价.txt",
+                      "清单.txt"
+                    ]
+                  ]
+                }
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "目标更新\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "目标更新",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价 (1).txt",
+                    "price"
+                  ],
+                  [
+                    "报价.txt",
+                    "edited-again"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "原包更新": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "原包更新\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\原包更新\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:56:10\n即将解压\n5 B\n2026/12/27 21:56:12\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "原包更新",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "change": {
+                "id": "原包更新",
+                "source": "changed",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "afterChoice": {
+                "state": {
+                  "status": "completed",
+                  "recycle": false,
+                  "output": "原包更新\\财务",
+                  "progress": 100,
+                  "bytes": 8,
+                  "total": 8,
+                  "conflicts": [],
+                  "logs": [
+                    "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                    "最终失败原因：解压失败: File conflict requires resolution",
+                    "检测到同名文件，正在等待你选择处理方式",
+                    "冲突策略已应用，直接提交既有解压暂存结果",
+                    "解压完成，共 8.00 B"
+                  ]
+                },
+                "disk": {
+                  "id": "原包更新",
+                  "source": "changed",
+                  "outputs": [
+                    [
+                      "报价 (1).txt",
+                      "price"
+                    ],
+                    [
+                      "报价.txt",
+                      "existing-报价.txt"
+                    ],
+                    [
+                      "清单.txt",
+                      "all"
+                    ]
+                  ],
+                  "stage": []
+                }
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "原包更新\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "原包更新",
+                "source": "changed",
+                "outputs": [
+                  [
+                    "报价 (1).txt",
+                    "price"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "回收更新": {
+              "before": {
+                "status": "pending",
+                "recycle": true,
+                "output": "回收更新\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\回收更新\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:56:11\n即将解压\n5 B\n2026/12/27 21:56:12\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "回收更新",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "change": {
+                "id": "回收更新",
+                "source": "changed",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "afterChoice": {
+                "state": {
+                  "status": "completed",
+                  "recycle": true,
+                  "output": "回收更新\\财务",
+                  "progress": 100,
+                  "bytes": 8,
+                  "total": 8,
+                  "conflicts": [],
+                  "logs": [
+                    "最终失败原因：解压失败: File conflict requires resolution",
+                    "检测到同名文件，正在等待你选择处理方式",
+                    "冲突策略已应用，直接提交既有解压暂存结果",
+                    "已将 1 个源压缩文件移入系统回收站，可从 Windows 回收站恢复",
+                    "解压完成，共 8.00 B"
+                  ]
+                },
+                "disk": {
+                  "id": "回收更新",
+                  "source": "absent",
+                  "outputs": [
+                    [
+                      "报价 (1).txt",
+                      "price"
+                    ],
+                    [
+                      "报价.txt",
+                      "existing-报价.txt"
+                    ],
+                    [
+                      "清单.txt",
+                      "all"
+                    ]
+                  ],
+                  "stage": []
+                }
+              },
+              "end": {
+                "status": "completed",
+                "recycle": true,
+                "output": "回收更新\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "已将 1 个源压缩文件移入系统回收站，可从 Windows 回收站恢复",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "回收更新",
+                "source": "absent",
+                "outputs": [
+                  [
+                    "报价 (1).txt",
+                    "price"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "两次决定": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "两次决定\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\两次决定\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:56:11\n即将解压\n5 B\n2026/12/27 21:56:12\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "两次决定",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "afterChoice": {
+                "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\两次决定\\财务\\清单.txt\n现有文件\n19 B\n2026/12/27 21:56:11\n即将解压\n3 B\n2026/12/27 21:56:12\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+                "state": {
+                  "status": "pending",
+                  "recycle": false,
+                  "output": "两次决定\\财务",
+                  "progress": 100,
+                  "bytes": 3,
+                  "total": 3,
+                  "conflicts": [
+                    "清单.txt"
+                  ],
+                  "logs": [
+                    "正在检测归档加密状态...",
+                    "开始解压：发货.zip",
+                    "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                    "最终失败原因：解压失败: File conflict requires resolution",
+                    "检测到同名文件，正在等待你选择处理方式"
+                  ]
+                },
+                "disk": {
+                  "id": "两次决定",
+                  "source": "unchanged",
+                  "outputs": [
+                    [
+                      "报价.txt",
+                      "existing-报价.txt"
+                    ],
+                    [
+                      "清单.txt",
+                      "existing-清单.txt"
+                    ]
+                  ],
+                  "stage": [
+                    [
+                      "报价.txt",
+                      "清单.txt"
+                    ]
+                  ]
+                }
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "两次决定\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 3.00 B"
+                ]
+              },
+              "disk": {
+                "id": "两次决定",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单 (1).txt",
+                    "all"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "两次决定\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 3.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "回收更新\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "已将 1 个源压缩文件移入系统回收站，可从 Windows 回收站恢复",
+                "解压完成，共 8.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "原包更新\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "目标更新\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "目标更新",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价 (1).txt",
+              "price"
+            ],
+            [
+              "报价.txt",
+              "edited-again"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "原包更新",
+          "source": "changed",
+          "outputs": [
+            [
+              "报价 (1).txt",
+              "price"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "回收更新",
+          "source": "absent",
+          "outputs": [
+            [
+              "报价 (1).txt",
+              "price"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "两次决定",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单 (1).txt",
+              "all"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "extra": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "合法空文件": {
+              "before": {
+                "status": "completed",
+                "recycle": false,
+                "output": "合法空文件\\财务",
+                "progress": 100,
+                "bytes": 0,
+                "total": 0,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：已验证目标盘安全预留，但输出体积仍需在运行时确认。（<disk>，预计输出 未知）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 0 B"
+                ]
+              },
+              "beforeDisk": {
+                "id": "合法空文件",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "空.txt",
+                    ""
+                  ]
+                ],
+                "stage": []
+              },
+              "box": null,
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "合法空文件\\财务",
+                "progress": 100,
+                "bytes": 0,
+                "total": 0,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：已验证目标盘安全预留，但输出体积仍需在运行时确认。（<disk>，预计输出 未知）",
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压完成，共 0 B"
+                ]
+              },
+              "disk": {
+                "id": "合法空文件",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "空.txt",
+                    ""
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "先关后跳": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "先关后跳\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\先关后跳\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:58:33\n即将解压\n5 B\n2026/12/27 21:58:34\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "先关后跳",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "box": {
+                "visible": true,
+                "overlayOpacity": "1",
+                "box": [
+                  702,
+                  133
+                ],
+                "class": "dialog-overlay fixed inset-0 overflow-hidden z-[300]"
+              },
+              "closed": {
+                "visible": true,
+                "overlayOpacity": "1",
+                "box": [
+                  702,
+                  133
+                ],
+                "class": "dialog-overlay fixed inset-0 overflow-hidden z-[300] fade-leave-from fade-leave-active"
+              },
+              "one": {
+                "disk": {
+                  "id": "先关后跳",
+                  "source": "unchanged",
+                  "outputs": [
+                    [
+                      "报价.txt",
+                      "existing-报价.txt"
+                    ],
+                    [
+                      "清单.txt",
+                      "all"
+                    ]
+                  ],
+                  "stage": []
+                },
+                "box": null,
+                "state": {
+                  "status": "completed",
+                  "recycle": false,
+                  "output": "先关后跳\\财务",
+                  "progress": 100,
+                  "bytes": 3,
+                  "total": 8,
+                  "conflicts": [],
+                  "logs": [
+                    "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                    "最终失败原因：解压失败: File conflict requires resolution",
+                    "检测到同名文件，正在等待你选择处理方式",
+                    "冲突策略已应用，直接提交既有解压暂存结果",
+                    "解压完成，共 3.00 B"
+                  ]
+                }
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "先关后跳\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 3.00 B"
+                ]
+              },
+              "disk": {
+                "id": "先关后跳",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "新增同名": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "新增同名\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\新增同名\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:58:33\n即将解压\n5 B\n2026/12/27 21:58:34\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "新增同名",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "box": {
+                "visible": true,
+                "overlayOpacity": "1",
+                "box": [
+                  702,
+                  133
+                ],
+                "class": "dialog-overlay fixed inset-0 overflow-hidden z-[300]"
+              },
+              "added": {
+                "id": "新增同名",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "one": {
+                "disk": {
+                  "id": "新增同名",
+                  "source": "unchanged",
+                  "outputs": [
+                    [
+                      "报价.txt",
+                      "price"
+                    ],
+                    [
+                      "清单.txt",
+                      "all"
+                    ]
+                  ],
+                  "stage": []
+                },
+                "box": null,
+                "state": {
+                  "status": "completed",
+                  "recycle": false,
+                  "output": "新增同名\\财务",
+                  "progress": 100,
+                  "bytes": 8,
+                  "total": 8,
+                  "conflicts": [],
+                  "logs": [
+                    "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                    "最终失败原因：解压失败: File conflict requires resolution",
+                    "检测到同名文件，正在等待你选择处理方式",
+                    "冲突策略已应用，直接提交既有解压暂存结果",
+                    "解压完成，共 8.00 B"
+                  ]
+                }
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "新增同名\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "新增同名",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "price"
+                  ],
+                  [
+                    "清单.txt",
+                    "all"
+                  ]
+                ],
+                "stage": []
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "新增同名\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "先关后跳\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 3.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "合法空文件\\发货.zip",
+              "bytes": 0,
+              "total": 0,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "资源预检：已验证目标盘安全预留，但输出体积仍需在运行时确认。（<disk>，预计输出 未知）",
+                "正在检测归档加密状态...",
+                "开始解压：发货.zip",
+                "解压完成，共 0 B"
+              ]
+            }
+          ],
+          "historyRows": [
+            "发货.zip\n\n<test>\\测试\\新增同名\\财务\n\n解压\nZIP\n8 B\n2.0 s\n已完成\n12/27 21:58:55\n打开输出目录\n再次解压",
+            "发货.zip\n\n<test>\\测试\\先关后跳\\财务\n\n解压\nZIP\n8 B\n3.0 s\n已完成\n12/27 21:58:48\n打开输出目录\n再次解压",
+            "发货.zip\n\n<test>\\测试\\合法空文件\\财务\n\n解压\nZIP\n—\n106 ms\n已完成\n12/27 21:58:40\n打开输出目录\n再次解压"
+          ],
+          "historyLog": "任务日志\n12/27 21:58:45\n资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 8 B）\n12/27 21:58:45\n正在检测归档加密状态...\n12/27 21:58:45\n开始解压：发货.zip\n12/27 21:58:45\n解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压\n12/27 21:58:45\n最终失败原因：解压失败: File conflict requires resolution\n12/27 21:58:45\n检测到同名文件，正在等待你选择处理方式\n12/27 21:58:48\n冲突策略已应用，直接提交既有解压暂存结果\n12/27 21:58:48\n解压完成，共 3.00 B",
+          "hasFailure": false
+        }
+      ],
+      "disk": [
+        {
+          "id": "合法空文件",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "空.txt",
+              ""
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "先关后跳",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "新增同名",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "price"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": []
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "stay": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "before": {
+            "disk": {
+              "id": "稍后决定",
+              "source": "unchanged",
+              "outputs": [
+                [
+                  "报价.txt",
+                  "existing-报价.txt"
+                ]
+              ],
+              "stage": [
+                [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              ]
+            },
+            "task": [
+              {
+                "status": "pending",
+                "recycle": true,
+                "output": "稍后决定\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              }
+            ],
+            "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\稍后决定\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:57:19\n即将解压\n5 B\n2026/12/27 21:57:20\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+            "button": "全部解压 1 项",
+            "restore": 0,
+            "local": [
+              {
+                "source": "稍后决定\\发货.zip",
+                "recycle": true
+              }
+            ]
+          },
+          "closeLabel": "Close dialog",
+          "afterClose": [
+            {
+              "ms": 400,
+              "sameButton": true,
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\稍后决定\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:57:19\n即将解压\n5 B\n2026/12/27 21:57:20\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "status": "pending"
+            },
+            {
+              "ms": 1600,
+              "sameButton": true,
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\稍后决定\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:57:19\n即将解压\n5 B\n2026/12/27 21:57:20\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "status": "pending"
+            },
+            {
+              "ms": 2800,
+              "sameButton": true,
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\稍后决定\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:57:19\n即将解压\n5 B\n2026/12/27 21:57:20\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "status": "pending"
+            }
+          ],
+          "beforeExit": {
+            "disk": {
+              "id": "稍后决定",
+              "source": "unchanged",
+              "outputs": [
+                [
+                  "报价.txt",
+                  "existing-报价.txt"
+                ]
+              ],
+              "stage": [
+                [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              ]
+            },
+            "task": [
+              {
+                "status": "pending",
+                "recycle": true,
+                "output": "稍后决定\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              }
+            ],
+            "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\稍后决定\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:57:19\n即将解压\n5 B\n2026/12/27 21:57:20\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+            "button": "全部解压 1 项",
+            "restore": 0,
+            "local": [
+              {
+                "source": "稍后决定\\发货.zip",
+                "recycle": true
+              }
+            ]
+          },
+          "history": []
+        },
+        {
+          "stage": "reopen",
+          "rows": {},
+          "initialDisk": [
+            {
+              "id": "稍后决定",
+              "source": "unchanged",
+              "outputs": [
+                [
+                  "报价.txt",
+                  "existing-报价.txt"
+                ]
+              ],
+              "stage": [
+                [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              ]
+            }
+          ],
+          "restoreCount": 1,
+          "afterRestore": {
+            "disk": {
+              "id": "稍后决定",
+              "source": "unchanged",
+              "outputs": [
+                [
+                  "报价.txt",
+                  "existing-报价.txt"
+                ]
+              ],
+              "stage": [
+                [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              ]
+            },
+            "task": [
+              {
+                "status": "pending",
+                "recycle": true,
+                "output": "稍后决定\\财务",
+                "progress": 0,
+                "conflicts": [],
+                "logs": []
+              }
+            ],
+            "panel": "事件中心\n待处理\n1\n消息\n待处理任务\n1 项待恢复",
+            "button": "全部解压 1 项",
+            "restore": 0,
+            "local": [
+              {
+                "source": "稍后决定\\发货.zip",
+                "recycle": true
+              }
+            ]
+          },
+          "checked": "true",
+          "restarted": {
+            "disk": {
+              "id": "稍后决定",
+              "source": "unchanged",
+              "outputs": [
+                [
+                  "报价.txt",
+                  "existing-报价.txt"
+                ]
+              ],
+              "stage": [
+                [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              ]
+            },
+            "task": [
+              {
+                "status": "pending",
+                "recycle": false,
+                "output": "稍后决定\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              }
+            ],
+            "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\稍后决定\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 21:57:19\n即将解压\n5 B\n2026/12/27 21:57:20\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+            "button": "全部解压 1 项",
+            "restore": 0,
+            "local": [
+              {
+                "source": "稍后决定\\发货.zip",
+                "recycle": false
+              }
+            ]
+          },
+          "end": {
+            "disk": {
+              "id": "稍后决定",
+              "source": "unchanged",
+              "outputs": [
+                [
+                  "报价 (1).txt",
+                  "price"
+                ],
+                [
+                  "报价.txt",
+                  "existing-报价.txt"
+                ],
+                [
+                  "清单.txt",
+                  "all"
+                ]
+              ],
+              "stage": [
+                [
+                  "报价.txt",
+                  "清单.txt"
+                ]
+              ]
+            },
+            "task": [
+              {
+                "status": "completed",
+                "recycle": false,
+                "output": "稍后决定\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              }
+            ],
+            "restore": 0
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "稍后决定\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "稍后决定",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价 (1).txt",
+              "price"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "all"
+            ]
+          ],
+          "stage": [
+            [
+              "报价.txt",
+              "清单.txt"
+            ]
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "cancelwait": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "停止待办": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "停止待办\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "beforeDisk": {
+                "id": "停止待办",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "accepted": true,
+              "after": {
+                "status": "cancelled",
+                "recycle": false,
+                "output": "停止待办\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "afterDisk": {
+                "id": "停止待办",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "explicitCleanup": {
+                "id": "停止待办",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": []
+              },
+              "final": {
+                "status": "cancelled",
+                "recycle": false,
+                "output": "停止待办\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              }
+            },
+            "清除对照": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "清除对照\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "beforeDisk": {
+                "id": "清除对照",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "after": {
+                "status": "pending",
+                "recycle": false,
+                "output": "清除对照\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "afterDisk": {
+                "id": "清除对照",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ]
+                ],
+                "stage": []
+              },
+              "final": {
+                "status": "cancelled",
+                "recycle": false,
+                "output": "清除对照\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "cancelled",
+              "source": "清除对照\\发货.zip",
+              "bytes": 3,
+              "total": 3,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "开始解压：发货.zip",
+                "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "cancelled",
+              "source": "停止待办\\发货.zip",
+              "bytes": 3,
+              "total": 3,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "开始解压：发货.zip",
+                "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "停止待办",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "清除对照",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ]
+          ],
+          "stage": []
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "packrun": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "保留": {
+              "deleteAfter": false,
+              "verify": true,
+              "start": "全部压缩 1 项",
+              "stages": [
+                null,
+                "Verifying"
+              ],
+              "changedStage": "Verifying",
+              "end": {
+                "status": "completed",
+                "output": "保留\\财务\\保留.zip",
+                "progress": 100,
+                "bytes": 67108877,
+                "total": 67108877,
+                "conflicts": [],
+                "logs": [
+                  "正在创建 ZIP · Deflate…",
+                  "ZIP · Deflate 创建完成",
+                  "正在校验新压缩包的完整性",
+                  "压缩包完整性校验通过",
+                  "压缩完成"
+                ]
+              },
+              "intermediate": {
+                "id": "保留",
+                "source": "new",
+                "fillerPresent": true,
+                "zipExists": false,
+                "children": 1
+              },
+              "disk": {
+                "id": "保留",
+                "source": "new",
+                "fillerPresent": true,
+                "zipExists": true,
+                "children": 1,
+                "quoteInZip": "old",
+                "valid": true
+              }
+            },
+            "主动清理": {
+              "deleteAfter": true,
+              "verify": true,
+              "start": "全部压缩 1 项",
+              "stages": [
+                null,
+                "Verifying"
+              ],
+              "changedStage": "Verifying",
+              "end": {
+                "status": "completed",
+                "output": "主动清理\\财务\\主动清理.zip",
+                "progress": 100,
+                "bytes": 67108877,
+                "total": 67108877,
+                "conflicts": [],
+                "logs": [
+                  "正在创建 ZIP · Deflate…",
+                  "ZIP · Deflate 创建完成",
+                  "正在校验新压缩包的完整性",
+                  "压缩包完整性校验通过",
+                  "压缩完成"
+                ]
+              },
+              "intermediate": {
+                "id": "主动清理",
+                "source": "new",
+                "fillerPresent": true,
+                "zipExists": false,
+                "children": 1
+              },
+              "disk": {
+                "id": "主动清理",
+                "source": "absent",
+                "fillerPresent": false,
+                "zipExists": true,
+                "children": 1,
+                "quoteInZip": "old",
+                "valid": true
+              }
+            },
+            "取消": {
+              "deleteAfter": true,
+              "verify": true,
+              "start": "全部压缩 1 项",
+              "stages": [
+                null
+              ],
+              "clicked": true,
+              "end": {
+                "status": "cancelled",
+                "output": "取消\\财务\\取消.zip",
+                "progress": 0.01,
+                "bytes": 13,
+                "total": 67108877,
+                "conflicts": [],
+                "logs": [
+                  "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 67.2 MiB）",
+                  "开始压缩到: <test>\\测试\\取消\\财务\\取消.zip",
+                  "正在创建 ZIP · Deflate…",
+                  "压缩已取消"
+                ]
+              },
+              "intermediate": true,
+              "disk": {
+                "id": "取消",
+                "source": "old",
+                "fillerPresent": true,
+                "zipExists": false,
+                "children": 0
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "取消",
+              "status": "cancelled",
+              "source": "取消\\报价.txt",
+              "bytes": 13,
+              "total": 67108877,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 67108877,
+                "outputBytes": 49,
+                "savingsRatio": 0.9999992698432428,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "资源预检：目标盘空间满足当前估算；运行时仍会持续执行事务与容量检查。（<disk>，预计输出 67.2 MiB）",
+                "开始压缩到: <test>\\测试\\取消\\财务\\取消.zip",
+                "正在创建 ZIP · Deflate…",
+                "压缩已取消"
+              ]
+            },
+            {
+              "name": "主动清理",
+              "status": "completed",
+              "source": "主动清理\\报价.txt",
+              "bytes": 67108877,
+              "total": 67108877,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 67108877,
+                "outputBytes": 65459,
+                "savingsRatio": 0.9990245850783646,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "保留",
+              "status": "completed",
+              "source": "保留\\报价.txt",
+              "bytes": 67108877,
+              "total": 67108877,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 67108877,
+                "outputBytes": 65459,
+                "savingsRatio": 0.9990245850783646,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "保留",
+          "source": "new",
+          "fillerPresent": true,
+          "zipExists": true,
+          "children": 1,
+          "quoteInZip": "old",
+          "valid": true
+        },
+        {
+          "id": "主动清理",
+          "source": "absent",
+          "fillerPresent": false,
+          "zipExists": true,
+          "children": 1,
+          "quoteInZip": "old",
+          "valid": true
+        },
+        {
+          "id": "取消",
+          "source": "old",
+          "fillerPresent": true,
+          "zipExists": false,
+          "children": 0
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "equal": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "等长改写": {
+              "deleteAfter": true,
+              "verify": true,
+              "start": "全部压缩 1 项",
+              "stages": [
+                null,
+                "Verifying"
+              ],
+              "changedStage": "Verifying",
+              "end": {
+                "status": "completed",
+                "output": "等长改写\\财务\\等长改写.zip",
+                "progress": 100,
+                "bytes": 67108877,
+                "total": 67108877,
+                "conflicts": [],
+                "logs": [
+                  "正在创建 ZIP · Deflate…",
+                  "ZIP · Deflate 创建完成",
+                  "正在校验新压缩包的完整性",
+                  "压缩包完整性校验通过",
+                  "压缩完成"
+                ]
+              },
+              "intermediate": {
+                "id": "等长改写",
+                "source": "new",
+                "sibling": false,
+                "fillerPresent": true,
+                "zipExists": false,
+                "children": 1
+              },
+              "disk": {
+                "id": "等长改写",
+                "source": "absent",
+                "sibling": false,
+                "fillerPresent": false,
+                "zipExists": true,
+                "children": 1,
+                "quoteInZip": "old",
+                "valid": true
+              }
+            },
+            "原样对照": {
+              "deleteAfter": true,
+              "verify": true,
+              "start": "全部压缩 1 项",
+              "stages": [
+                null,
+                "Verifying"
+              ],
+              "changedStage": "Verifying",
+              "end": {
+                "status": "completed",
+                "output": "原样对照\\财务\\原样对照.zip",
+                "progress": 100,
+                "bytes": 67108877,
+                "total": 67108877,
+                "conflicts": [],
+                "logs": [
+                  "正在创建 ZIP · Deflate…",
+                  "ZIP · Deflate 创建完成",
+                  "正在校验新压缩包的完整性",
+                  "压缩包完整性校验通过",
+                  "压缩完成"
+                ]
+              },
+              "intermediate": {
+                "id": "原样对照",
+                "source": "old",
+                "sibling": false,
+                "fillerPresent": true,
+                "zipExists": false,
+                "children": 1
+              },
+              "disk": {
+                "id": "原样对照",
+                "source": "absent",
+                "sibling": false,
+                "fillerPresent": false,
+                "zipExists": true,
+                "children": 1,
+                "quoteInZip": "old",
+                "valid": true
+              }
+            },
+            "异名副本": {
+              "deleteAfter": true,
+              "verify": true,
+              "start": "全部压缩 1 项",
+              "stages": [
+                null,
+                "Verifying"
+              ],
+              "changedStage": "Verifying",
+              "end": {
+                "status": "completed",
+                "output": "异名副本\\财务\\异名副本.zip",
+                "progress": 100,
+                "bytes": 67108877,
+                "total": 67108877,
+                "conflicts": [],
+                "logs": [
+                  "正在创建 ZIP · Deflate…",
+                  "ZIP · Deflate 创建完成",
+                  "正在校验新压缩包的完整性",
+                  "压缩包完整性校验通过",
+                  "压缩完成"
+                ]
+              },
+              "intermediate": {
+                "id": "异名副本",
+                "source": "old",
+                "sibling": true,
+                "fillerPresent": true,
+                "zipExists": false,
+                "children": 1
+              },
+              "disk": {
+                "id": "异名副本",
+                "source": "absent",
+                "sibling": true,
+                "fillerPresent": false,
+                "zipExists": true,
+                "children": 1,
+                "quoteInZip": "old",
+                "valid": true
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "异名副本",
+              "status": "completed",
+              "source": "异名副本\\报价.txt",
+              "bytes": 67108877,
+              "total": 67108877,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 67108877,
+                "outputBytes": 65459,
+                "savingsRatio": 0.9990245850783646,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "原样对照",
+              "status": "completed",
+              "source": "原样对照\\报价.txt",
+              "bytes": 67108877,
+              "total": 67108877,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 67108877,
+                "outputBytes": 65459,
+                "savingsRatio": 0.9990245850783646,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "等长改写",
+              "status": "completed",
+              "source": "等长改写\\报价.txt",
+              "bytes": 67108877,
+              "total": 67108877,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 67108877,
+                "outputBytes": 65459,
+                "savingsRatio": 0.9990245850783646,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "等长改写",
+          "source": "absent",
+          "sibling": false,
+          "fillerPresent": false,
+          "zipExists": true,
+          "children": 1,
+          "quoteInZip": "old",
+          "valid": true
+        },
+        {
+          "id": "原样对照",
+          "source": "absent",
+          "sibling": false,
+          "fillerPresent": false,
+          "zipExists": true,
+          "children": 1,
+          "quoteInZip": "old",
+          "valid": true
+        },
+        {
+          "id": "异名副本",
+          "source": "absent",
+          "sibling": true,
+          "fillerPresent": false,
+          "zipExists": true,
+          "children": 1,
+          "quoteInZip": "old",
+          "valid": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "recover": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "saved": {
+            "recycle": true,
+            "deleteAfter": true,
+            "verify": true
+          },
+          "history": []
+        },
+        {
+          "stage": "reopen",
+          "rows": {},
+          "restoreCount": 2,
+          "restored": {
+            "extraction": [
+              {
+                "status": "pending",
+                "recycle": true,
+                "output": "未启动\\财务",
+                "progress": 0,
+                "conflicts": [],
+                "logs": []
+              }
+            ],
+            "compression": [
+              {
+                "name": "未启动",
+                "deleteAfter": true,
+                "verify": true,
+                "task": false
+              }
+            ]
+          },
+          "history": []
+        }
+      ],
+      "disk": [
+        {
+          "id": "未启动",
+          "source": "unchanged",
+          "outputs": [],
+          "stage": []
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "formats": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "普通7Z": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "普通7Z\\财务",
+                "progress": 100,
+                "bytes": 172131,
+                "total": 172131,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：订单.7z",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\普通7Z\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 22:06:05\n即将解压\n5 B\n2026/12/27 22:06:05\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "普通7Z",
+                "parts": [
+                  [
+                    "订单.7z",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "图纸.bin",
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "普通7Z\\财务",
+                "progress": 100,
+                "bytes": 172123,
+                "total": 172131,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 168.09 KB"
+                ]
+              },
+              "disk": {
+                "id": "普通7Z",
+                "parts": [
+                  [
+                    "订单.7z",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "图纸.bin",
+                    "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "三卷7Z": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "三卷7Z\\财务",
+                "progress": 100,
+                "bytes": 172131,
+                "total": 172131,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：订单.7z.001",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\三卷7Z\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 22:06:05\n即将解压\n5 B\n2026/12/27 22:06:05\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "三卷7Z",
+                "parts": [
+                  [
+                    "订单.7z.001",
+                    true
+                  ],
+                  [
+                    "订单.7z.002",
+                    true
+                  ],
+                  [
+                    "订单.7z.003",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "图纸.bin",
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "三卷7Z\\财务",
+                "progress": 100,
+                "bytes": 172123,
+                "total": 172131,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 168.09 KB"
+                ]
+              },
+              "disk": {
+                "id": "三卷7Z",
+                "parts": [
+                  [
+                    "订单.7z.001",
+                    true
+                  ],
+                  [
+                    "订单.7z.002",
+                    true
+                  ],
+                  [
+                    "订单.7z.003",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "图纸.bin",
+                    "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "标准ZIP": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "标准ZIP\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：订单.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\标准ZIP\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 22:06:05\n即将解压\n5 B\n2026/12/27 22:06:06\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "标准ZIP",
+                "parts": [
+                  [
+                    "订单.z01",
+                    true
+                  ],
+                  [
+                    "订单.z02",
+                    true
+                  ],
+                  [
+                    "订单.zip",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "图纸.bin",
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "标准ZIP\\财务",
+                "progress": 100,
+                "bytes": 172123,
+                "total": 172131,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 168.09 KB"
+                ]
+              },
+              "disk": {
+                "id": "标准ZIP",
+                "parts": [
+                  [
+                    "订单.z01",
+                    true
+                  ],
+                  [
+                    "订单.z02",
+                    true
+                  ],
+                  [
+                    "订单.zip",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "图纸.bin",
+                    "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "标准ZIPX": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "标准ZIPX\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：订单.zipx",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\标准ZIPX\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 22:06:05\n即将解压\n5 B\n2026/12/27 22:06:06\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "标准ZIPX",
+                "parts": [
+                  [
+                    "订单.zipx",
+                    true
+                  ],
+                  [
+                    "订单.zx01",
+                    true
+                  ],
+                  [
+                    "订单.zx02",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "图纸.bin",
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "标准ZIPX\\财务",
+                "progress": 100,
+                "bytes": 172123,
+                "total": 172131,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 168.09 KB"
+                ]
+              },
+              "disk": {
+                "id": "标准ZIPX",
+                "parts": [
+                  [
+                    "订单.zipx",
+                    true
+                  ],
+                  [
+                    "订单.zx01",
+                    true
+                  ],
+                  [
+                    "订单.zx02",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "图纸.bin",
+                    "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            },
+            "三卷RAR": {
+              "before": {
+                "status": "pending",
+                "recycle": false,
+                "output": "三卷RAR\\财务",
+                "progress": 99,
+                "bytes": 172131,
+                "total": 172131,
+                "conflicts": [
+                  "报价.txt",
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：订单.part1.rar",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\三卷RAR\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 22:06:05\n即将解压\n5 B\n时间未知\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "beforeDisk": {
+                "id": "三卷RAR",
+                "parts": [
+                  [
+                    "订单.part1.rar",
+                    true
+                  ],
+                  [
+                    "订单.part2.rar",
+                    true
+                  ],
+                  [
+                    "订单.part3.rar",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "图纸.bin",
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              },
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "三卷RAR\\财务",
+                "progress": 100,
+                "bytes": 172123,
+                "total": 172131,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 168.09 KB"
+                ]
+              },
+              "disk": {
+                "id": "三卷RAR",
+                "parts": [
+                  [
+                    "订单.part1.rar",
+                    true
+                  ],
+                  [
+                    "订单.part2.rar",
+                    true
+                  ],
+                  [
+                    "订单.part3.rar",
+                    true
+                  ]
+                ],
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "图纸.bin",
+                    "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "订单 (3 个分卷)",
+              "status": "completed",
+              "source": "三卷RAR\\订单.part1.rar",
+              "bytes": 172123,
+              "total": 172131,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 168.09 KB"
+              ]
+            },
+            {
+              "name": "订单 (3 个分卷)",
+              "status": "completed",
+              "source": "标准ZIPX\\订单.zipx",
+              "bytes": 172123,
+              "total": 172131,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 168.09 KB"
+              ]
+            },
+            {
+              "name": "订单 (3 个分卷)",
+              "status": "completed",
+              "source": "标准ZIP\\订单.zip",
+              "bytes": 172123,
+              "total": 172131,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 168.09 KB"
+              ]
+            },
+            {
+              "name": "订单 (3 个分卷)",
+              "status": "completed",
+              "source": "三卷7Z\\订单.7z.001",
+              "bytes": 172123,
+              "total": 172131,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 168.09 KB"
+              ]
+            },
+            {
+              "name": "订单.7z",
+              "status": "completed",
+              "source": "普通7Z\\订单.7z",
+              "bytes": 172123,
+              "total": 172131,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 168.09 KB"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "普通7Z",
+          "parts": [
+            [
+              "订单.7z",
+              true
+            ]
+          ],
+          "source": "unchanged",
+          "outputs": [
+            [
+              "图纸.bin",
+              "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "三卷7Z",
+          "parts": [
+            [
+              "订单.7z.001",
+              true
+            ],
+            [
+              "订单.7z.002",
+              true
+            ],
+            [
+              "订单.7z.003",
+              true
+            ]
+          ],
+          "source": "unchanged",
+          "outputs": [
+            [
+              "图纸.bin",
+              "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "标准ZIP",
+          "parts": [
+            [
+              "订单.z01",
+              true
+            ],
+            [
+              "订单.z02",
+              true
+            ],
+            [
+              "订单.zip",
+              true
+            ]
+          ],
+          "source": "unchanged",
+          "outputs": [
+            [
+              "图纸.bin",
+              "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "标准ZIPX",
+          "parts": [
+            [
+              "订单.zipx",
+              true
+            ],
+            [
+              "订单.zx01",
+              true
+            ],
+            [
+              "订单.zx02",
+              true
+            ]
+          ],
+          "source": "unchanged",
+          "outputs": [
+            [
+              "图纸.bin",
+              "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        },
+        {
+          "id": "三卷RAR",
+          "parts": [
+            [
+              "订单.part1.rar",
+              true
+            ],
+            [
+              "订单.part2.rar",
+              true
+            ],
+            [
+              "订单.part3.rar",
+              true
+            ]
+          ],
+          "source": "unchanged",
+          "outputs": [
+            [
+              "图纸.bin",
+              "b08c4e6086addf6812dbca5c1a51bcce981c89769314428a4dcee7e07d31117c"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "only": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "before": {
+            "status": "pending",
+            "recycle": false,
+            "output": "仅本项\\财务",
+            "progress": 100,
+            "bytes": 3,
+            "total": 3,
+            "conflicts": [
+              "报价.txt"
+            ],
+            "logs": [
+              "正在检测归档加密状态...",
+              "开始解压：发货.zip",
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式"
+            ]
+          },
+          "beforeDisk": {
+            "id": "仅本项",
+            "source": "unchanged",
+            "outputs": [
+              [
+                "报价.txt",
+                "existing-报价.txt"
+              ]
+            ],
+            "stage": [
+              [
+                "报价.txt",
+                "清单.txt"
+              ]
+            ]
+          },
+          "added": {
+            "id": "仅本项",
+            "source": "unchanged",
+            "outputs": [
+              [
+                "报价.txt",
+                "existing-报价.txt"
+              ],
+              [
+                "清单.txt",
+                "existing-清单.txt"
+              ]
+            ],
+            "stage": [
+              [
+                "报价.txt",
+                "清单.txt"
+              ]
+            ]
+          },
+          "sequence": [
+            {
+              "task": {
+                "status": "pending",
+                "recycle": false,
+                "output": "仅本项\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\仅本项\\财务\\清单.txt\n现有文件\n19 B\n2026/12/27 22:08:59\n即将解压\n3 B\n2026/12/27 22:08:52\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "disk": {
+                "id": "仅本项",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              }
+            },
+            {
+              "task": {
+                "status": "pending",
+                "recycle": false,
+                "output": "仅本项\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\仅本项\\财务\\报价.txt\n现有文件\n19 B\n2026/12/27 22:08:51\n即将解压\n5 B\n2026/12/27 22:08:52\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "disk": {
+                "id": "仅本项",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              }
+            },
+            {
+              "task": {
+                "status": "pending",
+                "recycle": false,
+                "output": "仅本项\\财务",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "清单.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "panel": "发现同名文件\n目标路径冲突\n<test>\\测试\\仅本项\\财务\\清单.txt\n现有文件\n19 B\n2026/12/27 22:08:59\n即将解压\n3 B\n2026/12/27 22:08:52\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "disk": {
+                "id": "仅本项",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": [
+                  [
+                    "报价.txt",
+                    "清单.txt"
+                  ]
+                ]
+              }
+            },
+            {
+              "task": {
+                "status": "completed",
+                "recycle": false,
+                "output": "仅本项\\财务",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "disk": {
+                "id": "仅本项",
+                "source": "unchanged",
+                "outputs": [
+                  [
+                    "报价 (1).txt",
+                    "price"
+                  ],
+                  [
+                    "报价.txt",
+                    "existing-报价.txt"
+                  ],
+                  [
+                    "清单 (1).txt",
+                    "all"
+                  ],
+                  [
+                    "清单.txt",
+                    "existing-清单.txt"
+                  ]
+                ],
+                "stage": []
+              }
+            }
+          ],
+          "end": {
+            "status": "completed",
+            "recycle": false,
+            "output": "仅本项\\财务",
+            "progress": 100,
+            "bytes": 8,
+            "total": 8,
+            "conflicts": [],
+            "logs": [
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式",
+              "冲突策略已应用，直接提交既有解压暂存结果",
+              "解压完成，共 8.00 B"
+            ]
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "仅本项\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "仅本项",
+          "source": "unchanged",
+          "outputs": [
+            [
+              "报价 (1).txt",
+              "price"
+            ],
+            [
+              "报价.txt",
+              "existing-报价.txt"
+            ],
+            [
+              "清单 (1).txt",
+              "all"
+            ],
+            [
+              "清单.txt",
+              "existing-清单.txt"
+            ]
+          ],
+          "stage": []
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    }
+  },
+  "controls": {
+    "existing": [
+      {
+        "name": "nested",
+        "ok": true
+      },
+      {
+        "name": "retained",
+        "ok": true
+      },
+      {
+        "name": "cancel",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ],
+    "tests": {
+      "tests": [
+        "Test Files  7 passed (7)",
+        "Tests  172 passed (172)"
+      ],
+      "rust": [
+        "test services::compression_service::conflict_confirmation_tests::conflict_confirmation_detects_modified_and_replaced_targets ... ok",
+        "test services::compression_service::tests::incomplete_rollback_keeps_files_but_removes_pending_retry ... ok",
+        "test services::compression_service::tests::pending_conflict_owns_staging_until_cancelled ... ok",
+        "test services::compression_service::tests::io1516_terminal_io_releases_unpublished_staging_and_pending_commit ... ok",
+        "test services::compression_service::tests_continued::recycle_bin_rejects_every_partial_extraction_mode ... ok",
+        "test services::extraction_transaction::tests::ask_conflict_reports_without_mutating_destination ... ok",
+        "test services::compression_service::conflict_confirmation_tests::changed_conflict_can_be_reprompted_without_reextracting_or_publishing ... ok",
+        "test services::extraction_transaction::tests::compiled_file_filter_preserves_multi_pattern_matching ... ok",
+        "test services::extraction_transaction::tests::committed_cleanup_lock_warns_without_changing_published_output ... ok",
+        "test services::extraction_transaction::tests::archive_opening_selected_folders_preserve_empty_children_and_exclude_other_folders ... ok",
+        "test services::extraction_transaction::tests::confirmed_conflicts_return_only_current_published_bytes ... ok",
+        "test services::extraction_transaction::tests::extract_only_newer_handles_older_equal_and_newer_staged_files ... ok",
+        "test services::extraction_transaction::tests::directory_conflict_never_replaces_contents_and_rolls_back_previous_files ... ok",
+        "test services::extraction_transaction::tests::failed_commit_restores_staging_for_a_complete_retry ... ok",
+        "test services::extraction_transaction::tests::incomplete_rollback_disables_explicit_and_drop_cleanup ... ok",
+        "test services::extraction_transaction::tests::conflict_dates_come_from_zip_headers_for_nested_and_flat_output ... ok",
+        "test services::extraction_transaction::tests::full_extraction_preserves_empty_directories_but_filtered_layout_prunes_them ... ok",
+        "test services::extraction_transaction::tests::pane_extraction_keeps_only_the_selected_subtrees_and_renames_conflicts ... ok",
+        "test services::extraction_transaction::tests::resolved_conflicts_commit_once_with_mixed_actions ... ok",
+        "test services::extraction_transaction::tests::rollback_does_not_delete_output_when_staging_restore_is_blocked ... ok",
+        "test services::extraction_transaction::tests::rollback_failures_are_reported_instead_of_silently_ignored ... ok",
+        "test services::extraction_transaction::tests::published_bytes_exclude_existing_contents_skips_and_backups ... ok",
+        "test services::extraction_transaction::tests::selected_entries_are_exact_safe_archive_paths ... ok",
+        "test services::extraction_transaction::tests::sparse_accounting_changes_only_validated_holes_not_global_limits ... ok",
+        "test services::extraction_transaction::tests::staged_resource_scan_counts_directories_and_files ... ok",
+        "test services::extraction_transaction::tests::staged_sparse_accounting_still_rejects_output_beyond_validated_plan ... ok",
+        "test services::extraction_transaction::tests::numeric_volume_expansion_ratio_uses_the_whole_archive ... ok",
+        "test services::extraction_transaction::tests::staging_guard_removes_output_on_drop ... ok",
+        "test services::extraction_transaction::tests::rollback_restores_the_original_mark_of_web_stream ... ok",
+        "test services::extraction_transaction::tests::staging_directory_is_hidden_from_explorer ... ok",
+        "test services::extraction_transaction::tests::volume_root_staging_stays_on_the_selected_volume ... ok",
+        "test services::extraction_transaction::tests::staging_layout_rejects_empty_explicit_selection_results ... ok",
+        "test services::output_publish_transaction::tests::arbitrary_neighbor_cannot_be_published_or_family_cleaned ... ok",
+        "test services::output_publish_transaction::tests::cancellation_keeps_destination_absent_and_cleans_staging ... ok",
+        "test services::output_publish_transaction::tests::missing_staged_file_never_creates_destination ... ok",
+        "test services::extraction_transaction::tests::staging_layout_keeps_only_exact_selected_files ... ok",
+        "test services::extraction_transaction::tests::zpaq1537_selected_empty_directory_is_published_without_unselected_remnants ... ok",
+        "test services::output_publish_transaction::tests::target_race_preserves_existing_file_and_cleans_staged_family ... ok",
+        "test services::output_publish_transaction::tests::real_file_publish_preserves_bytes_and_removes_staging ... ok",
+        "test services::output_publish_transaction::tests::rar_volumes_publish_together_and_preserve_existing_parts_on_failure ... ok",
+        "test services::output_publish_transaction::tests::volume_publication_handles_success_conflict_cancellation_and_gaps ... ok",
+        "test result: ok. 41 passed; 0 failed; 0 ignored; 0 measured; 1603 filtered out; finished in 0.19s"
+      ],
+      "compact": [
+        "1 passed (7.4s)"
+      ]
+    },
+    "tools": [
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aos",
+        "existing": 1,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aos",
+        "existing": 2,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单.txt",
+            "existing-清单.txt"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aou",
+        "existing": 1,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "报价_1.txt",
+            "price"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aou",
+        "existing": 2,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "报价_1.txt",
+            "price"
+          ],
+          [
+            "清单.txt",
+            "existing-清单.txt"
+          ],
+          [
+            "清单_1.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aot",
+        "existing": 1,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "price"
+          ],
+          [
+            "报价_1.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aot",
+        "existing": 2,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "price"
+          ],
+          [
+            "报价_1.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ],
+          [
+            "清单_1.txt",
+            "existing-清单.txt"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aoa",
+        "existing": 1,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "price"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "7-Zip 26.04",
+        "flag": "-aoa",
+        "existing": 2,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "price"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "Bandizip 7.38",
+        "flag": "-aos",
+        "existing": 1,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "Bandizip 7.38",
+        "flag": "-aos",
+        "existing": 2,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单.txt",
+            "existing-清单.txt"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "Bandizip 7.38",
+        "flag": "-aou",
+        "existing": 1,
+        "code": 0,
+        "files": [
+          [
+            "报价 (2).txt",
+            "price"
+          ],
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "Bandizip 7.38",
+        "flag": "-aou",
+        "existing": 2,
+        "code": 0,
+        "files": [
+          [
+            "报价 (2).txt",
+            "price"
+          ],
+          [
+            "报价.txt",
+            "existing-报价.txt"
+          ],
+          [
+            "清单 (2).txt",
+            "all"
+          ],
+          [
+            "清单.txt",
+            "existing-清单.txt"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "Bandizip 7.38",
+        "flag": "-aoa",
+        "existing": 1,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "price"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      },
+      {
+        "name": "Bandizip 7.38",
+        "flag": "-aoa",
+        "existing": 2,
+        "code": 0,
+        "files": [
+          [
+            "报价.txt",
+            "price"
+          ],
+          [
+            "清单.txt",
+            "all"
+          ]
+        ],
+        "source": "unchanged"
+      }
+    ]
+  },
+  "chromium": {
+    "ipc": "simulated",
+    "observations": {
+      "open": {
+        "visible": true,
+        "status": "pending",
+        "conflicts": 2,
+        "recycle": true,
+        "button": "全部解压 1 项"
+      },
+      "dismissed": {
+        "visible": false,
+        "status": "pending",
+        "conflicts": 2,
+        "recycle": true,
+        "button": "全部解压 1 项"
+      },
+      "afterStart": {
+        "visible": false,
+        "status": "pending",
+        "conflicts": 2,
+        "recycle": true,
+        "button": "全部解压 1 项"
+      },
+      "afterRemove": 0
+    },
+    "images": [
+      {
+        "file": "conflict.png",
+        "sha256": "3f20703782921556350e63f54f18f305b23c89e60aab3f88191effd953d9c9e4"
+      },
+      {
+        "file": "compact.png",
+        "sha256": "e6086fd32c97b68115ce7ced8dd7160d575c2952a9f0ba9d30a9257962bfd96a"
+      },
+      {
+        "file": "dismiss.png",
+        "sha256": "1a912a16e11b66e6f56f3d027e9c8d0845a1ced66271bdc2b6b841713171b9df"
+      },
+      {
+        "file": "again.png",
+        "sha256": "4da41955c8cd55e6eea3a2b57fdd7bb23045c3f451d03704f3e27b288b8e8102"
+      }
+    ]
+  }
+}
