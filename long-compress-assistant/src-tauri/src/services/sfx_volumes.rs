@@ -76,6 +76,18 @@ fn vint(bytes: &[u8], position: &mut usize) -> Result<u64> {
 /// Only CRC-checked visible headers. Encrypted headers cannot reveal a reliable
 /// final volume count without a password: None is unknown, never 'complete'.
 fn next_volume(path: &Path, expected_index: usize) -> Result<Option<bool>> {
+    inspect_headers(path, expected_index, None)
+}
+
+/// Share the SFX parser but keep ordinary import bounded. Inspect only
+/// visible metadata, skipping packed data. Unknown stays with the RAR SDK.
+pub(crate) fn native_next(path: &Path, index: usize, budget: &mut usize) -> Result<Option<bool>> {
+    inspect_headers(path, index, Some(budget)).map_err(|error| {
+        anyhow::anyhow!("{error}（{}）", path.file_name().unwrap_or_default().to_string_lossy())
+    })
+}
+
+fn inspect_headers(path: &Path, expected_index: usize, mut budget: Option<&mut usize>) -> Result<Option<bool>> {
     let mut file = File::open(path)?;
     if super::sfx_archive::is_executable_path(path) {
         let Some((ArchiveFormat::Rar, offset)) = super::sfx_archive::detect(path)? else {
@@ -84,10 +96,16 @@ fn next_volume(path: &Path, expected_index: usize) -> Result<Option<bool>> {
         file.seek(SeekFrom::Start(offset))?;
     }
     let mut magic = [0u8; 7];
-    file.read_exact(&mut magic)
-        .map_err(|_| incomplete("签名被截断"))?;
+    if let Err(error) = file.read_exact(&mut magic) {
+        if budget.is_some() && error.kind() == std::io::ErrorKind::UnexpectedEof { return Ok(None); }
+        return Err(incomplete("签名被截断"));
+    }
     let rar4 = &magic == b"Rar!\x1a\x07\0";
     if !rar4 {
+        if budget.is_some() && (&magic != b"Rar!\x1a\x07\x01" || expected_index == 0) {
+            // A lone .rar only needs probing for RAR4's old .r00 naming.
+            return Ok(None);
+        }
         ensure!(&magic == b"Rar!\x1a\x07\x01", damaged("不是 RAR 卷"));
         let mut zero = [0];
         file.read_exact(&mut zero)?;
@@ -95,9 +113,13 @@ fn next_volume(path: &Path, expected_index: usize) -> Result<Option<bool>> {
     }
     let length = file.metadata()?.len();
     let mut split_after = None;
-    for _ in 0..1_000_000 {
+    for ordinal in 0..1_000_000 {
         if file.stream_position()? == length {
-            return Ok(split_after);
+            return Ok(split_after.filter(|&more| more || budget.is_none()));
+        }
+        if let Some(remaining) = budget.as_deref_mut() {
+            if ordinal > 0 && *remaining == 0 { return Ok(None); }
+            *remaining = remaining.saturating_sub(1);
         }
         let data = if rar4 {
             let mut prefix = [0u8; 7];
@@ -114,10 +136,15 @@ fn next_volume(path: &Path, expected_index: usize) -> Result<Option<bool>> {
                 damaged("CRC 不匹配")
             );
             let flags = u16::from_le_bytes([bytes[3], bytes[4]]);
+            if bytes[2] == 0x73 && budget.is_some() && expected_index == 0 && flags & 0x11 != 1 {
+                return Ok(None);
+            }
             if bytes[2] == 0x73 && expected_index > 0 {
                 ensure!(flags & 1 != 0, damaged("同名文件不是原生分卷"));
+                // Older native RAR sets may not mark their first disk. When
+                // present the marker must never occur on a continuation.
                 ensure!(
-                    (flags & 0x100 != 0) == (expected_index == 1),
+                    if expected_index == 1 { budget.is_some() || flags & 0x100 != 0 } else { flags & 0x100 == 0 },
                     damaged("首卷标记与卷序号不一致，可能混用卷组")
                 );
             }
@@ -125,6 +152,12 @@ fn next_volume(path: &Path, expected_index: usize) -> Result<Option<bool>> {
                 return Ok(None);
             }
             if bytes[2] == 0x7b {
+                if budget.is_some() && flags & 8 != 0 {
+                    let offset = if flags & 2 != 0 { 11 } else { 7 };
+                    let number = bytes.get(offset..offset + 2).ok_or_else(|| damaged("卷内序号被截断"))?;
+                    ensure!(usize::from(u16::from_le_bytes(number.try_into()?)) + 1 == expected_index.max(1),
+                        damaged("卷内序号与文件名不一致，可能混用卷组"));
+                }
                 return Ok(Some(flags & 1 != 0));
             }
             if bytes[2] == 0x74 {
@@ -181,7 +214,7 @@ fn next_volume(path: &Path, expected_index: usize) -> Result<Option<bool>> {
                 let archive_flags = vint(&bytes, &mut pos)?;
                 ensure!(archive_flags & 1 != 0, damaged("同名文件不是原生分卷"));
                 let index = if archive_flags & 2 != 0 {
-                    vint(&bytes, &mut pos)? + 1
+                    vint(&bytes, &mut pos)?.checked_add(1).ok_or_else(|| damaged("卷内序号溢出"))?
                 } else {
                     1
                 };

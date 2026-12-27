@@ -212,6 +212,7 @@ const originals = ['单页.pdf','透明.png','字幕.mp4','签名栏.pdf','扫�
 const sourceBefore = digest(readFileSync(path('资料.zip')))
 const targetBefore = digest(readFileSync(path('目标.zipx')))
 const volumes = prepareVolumes(dir,secret,selected)
+const profileVolumes = volumes.length > 0 && process.argv.includes('--measure-volumes')
 const config = { volumes:volumes.map(item=>item.config), dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
 process.env.VITE_DESKTOP_E2E = '1'
 const testPlugin = {
@@ -267,7 +268,7 @@ function desktopFootprint(pid) {
     '$sample | ConvertTo-Json -Compress',
   ].join('\n')
   return JSON.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],
-    {windowsHide:true,encoding:'utf8',timeout:30000,env:{...process.env,ROADMAP_PROFILE:path('webview'),ROADMAP_IDLE:idle?'1':'0'}}))
+    {windowsHide:true,encoding:'utf8',timeout:30000,env:{...process.env,ROADMAP_PROFILE:path('webview'),ROADMAP_IDLE:idle||profileVolumes?'1':'0'}}))
 }
 const samples=[]
 const shutdowns=[]
@@ -292,12 +293,12 @@ const control = {
             response('ok')
           } else if (event.step === 'memory') {
             const sample={stage:event.stage,optimized,variedPreviews,...desktopFootprint(child.pid)}
-            if (idle) {
+            if (idle || profileVolumes) {
               sample.visibility=event.visibility
               sample.animations=event.animations
               if (event.stage.endsWith('-end')) {
                 const start=samples.at(-1)
-                assert.deepEqual(sample.pids,start.pids,'Process set changed during idle measurement, retry the sample')
+                assert.deepEqual(sample.pids,start.pids,'Process set changed during measurement, retry the sample')
                 sample.readDeltaBytes=sample.readBytes-start.readBytes
                 sample.writtenDeltaBytes=sample.writtenBytes-start.writtenBytes
                 sample.elapsedMs=sample.timeMs-start.timeMs
@@ -311,6 +312,12 @@ const control = {
               sample.timingsMs=event.timings
             }
             samples.push(sample)
+            if (profileVolumes && event.stage==='loaded') {
+              const start = samples.find(item=>item.stage==='before-browser')
+              assert.deepEqual(sample.pids,start.pids,'Process set changed during directory measurement')
+              console.log(JSON.stringify({directoryEntries:2048,ms:sample.timeMs-start.timeMs,
+                cpuMs:sample.cpuMs-start.cpuMs,readBytes:sample.readBytes-start.readBytes}))
+            }
             console.log(JSON.stringify(sample))
             response('ok')
           } else if (event.step === 'readonly-entry') {

@@ -347,19 +347,28 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       check(linkedEntryId((await identifyArchive(input)).identity)===undefined,'Unrelated archive inherited a link')
       check(!JSON.stringify(localStorage).includes(secret),'Fixture password leaked into browser storage')
     })
-    for (const [step,total] of [['volume-zip',4],['volume-7z',3]]) if (selected.includes(step)) await run(step,async()=>{
+    if (volumes?.length) {
+      await report('memory',{stage:'waiting-start'})
+      await wait(5000)
+      await report('memory',{stage:'waiting-end'})
+    }
+    for (const [step,total] of [['volume-zip',4],['volume-7z',3],['volume-rar',9]]) if (selected.includes(step)) await run(step,async()=>{
       const cases = volumes.filter(row=>row.step===step)
       check(cases.length===total,'Missing producer cases')
-      for (const {id,encrypted,output,source,first,count} of cases) {
+      await report('memory',{stage:step+'-start'})
+      for (const {id,encrypted,output,source,first,count,missing} of cases) {
         const group = await detectArchiveGroup(source)
         const waiting = useWaitingVolumes()
-        check(group.is_split && !group.is_complete && group.unconfirmed_tail && !group.missing_parts.length,id+' incomplete tail accepted')
+        check(group.is_split && !group.is_complete,id+' incomplete group accepted')
+        if (missing) check(!group.unconfirmed_tail && group.missing_parts.length===1 && group.missing_parts[0]===missing,id+' incorrect missing member')
+        else check(group.unconfirmed_tail && !group.missing_parts.length,id+' incomplete tail accepted')
         const settings = {outputPath:output,extractToSubfolder:false,recycleSourceAfterExtract:true}
         waiting.remember(source,group,settings)
         waiting.remember(source,group,settings)
         const before = tasks.tasks.length
         const key = waiting.groups[0].key
-        check(waiting.groups[0].error.includes(id.split('-')[0].toUpperCase()),id+' incorrect format hint')
+        if (missing) check(waiting.groups[0].missing[0]===missing,id+' lost missing member')
+        else check(waiting.groups[0].error.includes(id.split('-')[0].toUpperCase()),id+' incorrect format hint')
         check(waiting.groups.length===1 && !await waiting.check(key) && tasks.tasks.length===before,id+' queued too soon')
         await report('supply-volume',{id})
         const complete = await detectArchiveGroup(source)
@@ -373,6 +382,7 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
         const history = (await invoke('list_task_history',{limit:500})).filter(row=>row.id===task.id)
         check(history.length===1 && history[0].sourcePaths[0]===first && history[0].status==='completed' && !JSON.stringify(history).includes(secret),id+' incorrect history')
       }
+      await report('memory',{stage:step+'-end'})
     })
     await run('volumes',async()=>{
       const source = fixture('补齐','工作.zip.001')

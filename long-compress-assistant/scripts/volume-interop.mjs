@@ -30,27 +30,37 @@ export function prepareVolumes(dir, secret, selected) {
     const run = (exe, args, cwd) => execFileSync(exe, args, {cwd, windowsHide:true, timeout:60000})
     const bz = process.env.LONG_BANDIZIP || 'E:/Bandzip/Bandizip/bz.exe'
     const pw = encrypted ? ['-p:' + secret] : []
-    const archive = join(original, '收到的资料.' + format)
+    const rar = format.startsWith('rar'), old = format === 'rar4-old'
+    const archive = join(original, '收到的资料.' + (rar ? 'rar' : format))
     const zip = format === 'zip' || format === 'zipx'
-    const step = zip ? 'volume-zip' : 'volume-7z'
+    const step = zip ? 'volume-zip' : rar ? 'volume-rar' : 'volume-7z'
     if (zip) {
       run(bz, ['c','-fmt:' + format,'-l:5','-v:65536','-r',...pw,archive,'.\\*'], source)
+    } else if (rar) {
+      const legacy = process.env.LONG_RAR4 || resolve('test-results/rar4-1419-tools/rar624/Rar.exe')
+      const modern = process.env.LONG_RAR5 || 'E:/Winrar/Rar.exe'
+      const rar4 = format.startsWith('rar4')
+      run(rar4 ? legacy : modern,['a','-cfg-','-idq','-m0','-v64k','-r',...(rar4?['-ma4']:[]),
+        ...(old?['-vn']:[]),...(encrypted?[(mode==='header'?'-hp':'-p')+secret]:[]),archive,'*'],source)
     } else {
       run(resolve('src-tauri/resources/archive-engine/7z.exe'),
         ['a','-t7z','-mx=5','-v64k',...(encrypted ? ['-p'+secret,mode==='header'?'-mhe=on':'-mhe=off'] : []),archive,'*'],source)
     }
-    const first = '收到的资料.' + format + (zip ? '' : '.001')
+    const first = '收到的资料.' + (rar ? old?'rar':'part1.rar' : format + (zip ? '' : '.001'))
     run(bz, ['x',...pw,join(original,first)], reference)
     assert.deepEqual(manifest(reference), expected)
-    const names = readdirSync(original).sort()
+    const names = readdirSync(original).sort((a,b)=>a===first?-1:b===first?1:a.localeCompare(b,'en',{numeric:true}))
     assert(names.length >= 3 && names.includes(first))
-    const middle = zip ? names.filter(name => name !== first)[1] : names[1]
-    const tail = zip ? first : names.at(-1)
+    const middle = zip ? names[2] : names[1]
+    // Encrypted RAR headers cannot declare a missing tail before decryption.
+    // Exercise an observable interior gap for this case.
+    const tail = zip ? first : rar && mode==='header' ? names[1] : names.at(-1)
     for (const name of names) if (name!==tail) copyFileSync(join(original,name),join(input,name))
     if (zip) writeFileSync(join(input,tail), readFileSync(archive).subarray(0,-10))
     const incomplete = manifest(input), originals = manifest(original)
     cases.push({
-      config:{step, id, encrypted, output, source:join(input,middle), first:join(input,first), count:names.length},
+      config:{step, id, encrypted, output, source:join(input,middle===tail ? names.at(-1) : middle),
+        first:join(input,first), count:names.length, missing:rar ? join(input,tail) : null},
       restore() {
         assert.deepEqual(manifest(input), incomplete)
         assert.deepEqual(manifest(output), [])
@@ -68,6 +78,9 @@ export function prepareVolumes(dir, secret, selected) {
   }
   if (selected.includes('volume-7z')) {
     for (const mode of ['plain','password','header']) add('7z',mode)
+  }
+  if (selected.includes('volume-rar')) {
+    for (const format of ['rar4-old','rar4','rar5']) for (const mode of ['plain','password','header']) add(format,mode)
   }
   return cases
 }

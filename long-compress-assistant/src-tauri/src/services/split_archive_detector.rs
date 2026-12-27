@@ -65,7 +65,7 @@ impl SplitArchiveDetector {
     pub(crate) fn complete_source(path: &Path) -> Result<PathBuf> {
         if let Some(group) = Self::detect_split_archive(path)? {
             anyhow::ensure!(group.is_complete, "[archive-inspection:incomplete] 缺少分卷：{}{}", group.missing_part_names(),
-                if group.format == SplitFormat::RarSplit { "。RAR 首卷也可能是同名 .exe 自解压卷，请补回原文件，不要改名其他分卷" } else { "" });
+                if group.format == SplitFormat::RarSplit && group.missing_parts.contains(&group.first_part) { "。RAR 首卷也可能是同名 .exe 自解压卷，请补回原文件，不要改名其他分卷" } else { "" });
             Ok(group.first_part)
         } else { Ok(path.to_path_buf()) }
     }
@@ -367,15 +367,20 @@ impl SplitArchiveDetector {
 
             let matcher = Regex::new(&format!(r"(?i)^{}\.part(\d+)\.rar$", regex::escape(&base)))?;
             let indexed = Self::collect_indexed(parent, &matcher)?;
-        let width = Self::number_width(&indexed, &matcher, 2);
-            return Self::indexed_info(
+            let width = Self::number_width(&indexed, &matcher, 2);
+            let mut group = Self::indexed_info(
                 SplitFormat::RarSplit,
                 base,
                 parent,
-                indexed,
+                indexed.clone(),
                 1,
                 |base, index| format!("{base}.part{index:0width$}.rar"),
-            );
+            )?;
+            if let Some(group) = &mut group {
+                Self::check_rar_members(group, &indexed, |next| parent.join(
+                    format!("{}.part{next:0width$}.rar", &captures[1])))?;
+            }
+            return Ok(group);
         }
         let base = Regex::new(r"(?i)\.(?:rar|r\d{2,3})$")
             .unwrap()
@@ -385,8 +390,15 @@ impl SplitArchiveDetector {
         let indexed = Self::collect_indexed(parent, &matcher)?;
         let width = Self::number_width(&indexed, &matcher, 2);
         if indexed.is_empty() {
+            if super::sfx_volumes::native_next(path, 0, &mut 256)? == Some(true) {
+                let next = parent.join(format!("{base}.r00"));
+                return Ok(Some(Self::finalize(SplitFormat::RarSplit, base, vec![path.to_owned()],
+                    path.to_owned(), 2, vec![next])));
+            }
             return Ok(None);
         }
+        anyhow::ensure!(indexed.windows(2).all(|pair| pair[0].0 != pair[1].0),
+            "[archive-inspection:incomplete] RAR 分卷编号重复，请核对同目录的 .r00 和 .r000 等文件");
         let max = indexed.last().map(|item| item.0).unwrap_or(0);
         let expected_main = parent.join(format!("{base}.rar"));
         let actual_main = Self::actual_case_insensitive(parent, &format!("{base}.rar"))?;
@@ -400,18 +412,46 @@ impl SplitArchiveDetector {
             missing.push(expected_main.clone());
         }
         for index in 0..=max {
-            if !indexed.iter().any(|(found, _)| *found == index) {
+            if indexed.binary_search_by_key(&index, |item| item.0).is_err() {
                 missing.push(parent.join(format!("{base}.r{index:0width$}")));
             }
         }
-        Ok(Some(Self::finalize(
+        let mut ordered = Vec::new();
+        if let Some(main) = &actual_main { ordered.push((1, main.clone())); }
+        ordered.extend(indexed.into_iter().map(|(n,path)| (n+2,path)));
+        let mut group = Self::finalize(
             SplitFormat::RarSplit,
-            base,
+            base.clone(),
             parts,
             actual_main.unwrap_or(expected_main),
             max + 2,
             missing,
-        )))
+        );
+        Self::check_rar_members(&mut group, &ordered, |next| parent.join(
+            format!("{base}.r{:0width$}",next-2)))?;
+        Ok(Some(group))
+    }
+
+    fn check_rar_members(group: &mut SplitArchiveInfo, indexed: &[(usize, PathBuf)],
+        name: impl Fn(usize) -> PathBuf) -> Result<()> {
+        // Check the last disk first. Even if the shared scan budget is exhausted,
+        // the visible main header on each disk still verifies its ordinal.
+        let mut budget = 256;
+        for (i,(index,path)) in indexed.iter().enumerate().rev() {
+            match super::sfx_volumes::native_next(path, *index, &mut budget)? {
+                Some(true) if i + 1 == indexed.len() => {
+                    group.total_parts += 1;
+                    group.is_complete = false;
+                    group.missing_parts.push(name(group.total_parts));
+                }
+                Some(false) if i + 1 < indexed.len() => {
+                    anyhow::bail!("[archive-inspection:incomplete] RAR 终卷之后还有同名文件，请分开放置不同批次的分卷：{}",
+                        Self::file_name(&indexed[i+1].1)?);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     fn is_7z_split(name: &str) -> bool {
@@ -597,6 +637,59 @@ mod tests {
                 assert_eq!(gap.missing_parts, [path(2)]);
             }
         }
+    }
+
+    #[test]
+    fn volume_import_rar4_visible_ends_name_the_next_member_only() {
+        let originals = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/archives/rar4-recovery-1419");
+        for style in ["modern","old"] {
+            for mode in ["none","content","headers"] {
+                let dir = tempdir().unwrap();
+                let names = if style == "modern" { ["part1.rar","part2.rar","part3.rar","part4.rar"] }
+                    else { ["rar","r00","r01","r02"] };
+                let paths = names.map(|suffix| dir.path().join(format!("原始归档.{suffix}")));
+                for (n, path) in paths.iter().enumerate() {
+                    fs::copy(originals.join(format!("{style}-{mode}")).join(path.file_name().unwrap()), path).unwrap();
+                    let group = SplitArchiveDetector::detect_split_archive(path).unwrap();
+                    if mode == "headers" {
+                        assert!(group.is_none_or(|g| g.missing_parts.is_empty()));
+                    } else {
+                        let group = group.unwrap();
+                        assert_eq!(group.first_part, paths[0]);
+                        assert_eq!(group.missing_parts, paths.get(n+1).cloned().into_iter().collect::<Vec<_>>());
+                        assert_eq!(group.is_complete, n == 3);
+                    }
+                }
+                if mode != "headers" {
+                    let extra = dir.path().join(if style=="old" { "原始归档.r03" } else { "原始归档.part5.rar" });
+                    fs::copy(&paths[3], &extra).unwrap();
+                    let error = SplitArchiveDetector::complete_source(&paths[1]).unwrap_err().to_string();
+                    assert!(error.contains(extra.file_name().unwrap().to_str().unwrap()), "{error}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn volume_import_rar_rejects_ambiguous_names_and_wrong_disk() {
+        let dir = tempdir().unwrap();
+        for name in ["旧.rar","旧.r00","旧.r000","新.part1.rar","新.part01.rar"] {
+            touch(&dir.path().join(name));
+        }
+        for name in ["旧.rar","新.part1.rar"] {
+            let error = SplitArchiveDetector::complete_source(&dir.path().join(name)).unwrap_err().to_string();
+            assert!(error.contains("重复"),"{error}");
+        }
+        let wrong = dir.path().join("错误.part2.rar");
+        let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/archives/sfx-155/rar5-modern-plain/用户资料.part3.rar");
+        fs::copy(original, &wrong).unwrap();
+        let error = SplitArchiveDetector::detect_split_archive(&wrong).unwrap_err().to_string();
+        assert!(error.contains("序号") && error.contains("错误.part2.rar"),"{error}");
+        let original = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/archives/rar4-recovery-1419/modern-content/原始归档.part3.rar");
+        fs::copy(original, &wrong).unwrap();
+        let error = SplitArchiveDetector::detect_split_archive(&wrong).unwrap_err().to_string();
+        assert!(error.contains("序号") && error.contains("错误.part2.rar"),"{error}");
     }
 
     #[test]
