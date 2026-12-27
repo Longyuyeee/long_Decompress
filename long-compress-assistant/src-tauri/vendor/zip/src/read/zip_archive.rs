@@ -642,6 +642,8 @@ impl<R: Read + Seek> ZipArchive<R> {
                 crc32,
                 crypto_reader,
                 data.flags,
+                #[cfg(feature = "zstd")]
+                options.zstd_dictionary,
             )?,
         })
     }

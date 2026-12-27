@@ -739,6 +739,8 @@ pub trait HasZipMetadata {
 /// Options for reading a file from an archive.
 #[derive(Default)]
 pub struct ZipReadOptions<'a> {
+    #[cfg(feature = "zstd")]
+    zstd_dictionary: Option<&'a [u8]>,
     /// The password to use when decrypting the file.  This is ignored if not required.
     password: Option<&'a [u8]>,
 
@@ -753,6 +755,14 @@ pub struct ZipReadOptions<'a> {
 }
 
 impl<'a> ZipReadOptions<'a> {
+    /// Supply a Zstandard dictionary only for the entry opened with these options.
+    #[cfg(feature = "zstd")]
+    #[must_use]
+    pub fn zstd_dictionary(mut self, bytes: &'a [u8]) -> Self {
+        self.zstd_dictionary = Some(bytes);
+        self
+    }
+
     /// Create a new set of options with the default values.
     #[must_use]
     pub fn new() -> Self {

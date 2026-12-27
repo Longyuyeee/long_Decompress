@@ -188,6 +188,9 @@ pub struct DecompressOptions {
     pub zip_password_encoding: Option<crate::services::zip_password::ZipPasswordEncoding>,
     #[serde(default)]
     pub parallel_zip: bool,
+    /// Explicit, ephemeral input for one ZIP retry. Never persist it in a task receipt.
+    #[serde(default, skip_serializing)]
+    pub zstd_dictionary_path: Option<String>,
     pub preserve_paths: bool,
     pub overwrite_existing: bool,
     pub delete_after: bool,
@@ -262,6 +265,7 @@ impl Default for DecompressOptions {
             zpaq_catalog_id: None,
             zip_password_encoding: None,
             parallel_zip: false,
+            zstd_dictionary_path: None,
             preserve_paths: false,
             overwrite_existing: false,
             delete_after: false,

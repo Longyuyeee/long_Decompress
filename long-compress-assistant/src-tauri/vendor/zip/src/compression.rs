@@ -606,6 +606,7 @@ impl<R: io::BufRead> Decompressor<R> {
         #[cfg_attr(not(any(feature = "lzma", feature = "ppmd", feature = "xz", feature = "legacy-zip")), allow(unused))]
         uncompressed_size: u64,
         #[cfg_attr(not(any(feature = "legacy-zip", feature = "lzma")), allow(unused))] flags: u16,
+        #[cfg(feature = "zstd")] dictionary: Option<&[u8]>,
     ) -> crate::result::ZipResult<Self> {
         Ok(match compression_method {
             CompressionMethod::Stored => Decompressor::Stored(reader),
@@ -621,7 +622,7 @@ impl<R: io::BufRead> Decompressor<R> {
             CompressionMethod::Bzip2 => Decompressor::Bzip2(bzip2::bufread::BzDecoder::new(reader)),
             #[cfg(feature = "zstd")]
             CompressionMethod::Zstd => Decompressor::Zstd {
-                decoder: zstd::Decoder::with_buffer(reader)?,
+                decoder: zstd::Decoder::with_dictionary(reader, dictionary.unwrap_or_default())?,
                 remaining: uncompressed_size,
                 finished: false,
             },

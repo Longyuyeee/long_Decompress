@@ -1999,6 +1999,7 @@ pub async fn open_archive_entry(
         zpaq_snapshot,
         zip_password_encoding,
         parallel_zip: false,
+        zstd_dictionary_path: None,
         preserve_paths: true,
         overwrite_existing: false,
         delete_after: false,

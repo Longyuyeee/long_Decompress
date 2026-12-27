@@ -14,6 +14,7 @@ pub(crate) struct ZipSelection {
     pub encrypted_indices: Vec<usize>,
     pub expanded_bytes: u64,
     pub password_required: bool,
+    pub has_zstd: bool,
 }
 
 pub(crate) fn has_selection(options: &DecompressOptions) -> bool {
@@ -28,7 +29,7 @@ impl ZipSelection {
         mut check_control: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
         let filter = extraction_transaction::compile_file_filter(options.file_filter.as_deref());
-        let mut selection = Self { indices: Vec::new(), encrypted_indices: Vec::new(), expanded_bytes: 0, password_required: false };
+        let mut selection = Self { indices: Vec::new(), encrypted_indices: Vec::new(), expanded_bytes: 0, password_required: false, has_zstd: false };
         for index in 0..archive.len() {
             check_control()?;
             // Raw metadata does not initialize a codec or ask for the password
@@ -46,6 +47,7 @@ impl ZipSelection {
                 anyhow::bail!("[archive-inspection:unknown] ZIP 条目「{}」的压缩方法 {:?} 当前不受支持；不能据此判定文件损坏或密码错误", entry.name(), entry.compression());
             }
             selection.indices.push(index);
+            selection.has_zstd |= entry.compression() == zip_aes::CompressionMethod::Zstd;
             if entry.encrypted() {
                 selection.encrypted_indices.push(index);
             }

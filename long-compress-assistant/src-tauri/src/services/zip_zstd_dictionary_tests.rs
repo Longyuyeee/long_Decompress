@@ -44,3 +44,104 @@ fn zstd1106_missing_dictionary_is_neither_password_nor_corruption() {
     assert!(!report.can_repair);
     assert!(report.issues.iter().any(|i| i.detail.contains("外部字典")));
 }
+
+fn supplied(path: &Path) -> DecompressOptions {
+    DecompressOptions {
+        zstd_dictionary_path: Some(path.to_string_lossy().into_owned()),
+        parallel_zip: true,
+        preserve_paths: true,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn zstd1106_correct_dictionary_is_local_to_one_task_even_with_parallel_enabled() {
+    let root = tempfile::tempdir().unwrap();
+    let source = sample("orders.zip");
+    let dest = root.path().join("订单解压");
+    let bytes = std::fs::read(&source).unwrap();
+    let dictionary = root.path().join("订单 字典.dict");
+    std::fs::copy(sample("orders.dict"), &dictionary).unwrap();
+    let options = supplied(&dictionary);
+    assert!(serde_json::to_value(&options)
+        .unwrap()
+        .get("zstd_dictionary_path")
+        .is_none());
+    extract(&source, &dest, &options).unwrap();
+    let order = std::fs::read(sample("order.bin")).unwrap().repeat(2);
+    assert_eq!(std::fs::read(dest.join("订单/明细.txt")).unwrap(), order);
+    assert_eq!(std::fs::read(dest.join("说明.txt")).unwrap(), b"start");
+    assert_eq!(std::fs::read(dest.join("end.txt")).unwrap(), b"end");
+    let err = extract(
+        &source,
+        &root.path().join("第二次"),
+        &DecompressOptions::default(),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("zstd-dictionary"));
+    assert_eq!(
+        std::fs::read(&dictionary).unwrap(),
+        std::fs::read(sample("orders.dict")).unwrap()
+    );
+    assert_eq!(std::fs::read(source).unwrap(), bytes);
+}
+
+#[test]
+fn zstd1106_wrong_unavailable_invalid_or_oversize_never_count_as_skippable_corruption() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("invalid.dict");
+    let bad = std::fs::File::create(&file).unwrap();
+    bad.set_len(8 * 1024 * 1024 + 1).unwrap();
+    for path in [
+        sample("other.dict"),
+        sample("absent"),
+        sample("order.bin"),
+        file,
+    ] {
+        let dest = tempfile::tempdir().unwrap();
+        let mut options = supplied(&path);
+        options.skip_corrupted = true;
+        let err = extract(&sample("orders.zip"), dest.path(), &options).unwrap_err();
+        assert!(err.to_string().contains("zstd-dictionary"), "{err:#}");
+    }
+}
+
+#[test]
+fn zstd1106_selected_entries_numeric_parts_and_crc_are_still_enforced() {
+    let root = tempfile::tempdir().unwrap();
+    let mut bytes = std::fs::read(sample("orders.zip")).unwrap();
+    let dest = root.path().join("partial");
+    let mut options = supplied(&sample("orders.dict"));
+    options.selected_entries = vec!["订单/明细.txt".into()];
+    let head = root.path().join("下载.zip.001");
+    std::fs::write(&head, &bytes[..630]).unwrap();
+    let tail = root.path().join("下载.zip.002");
+    std::fs::write(&tail, &bytes[630..]).unwrap();
+    let resolved =
+        super::compression_service::CompressionService::resolve_extraction_source(&tail).unwrap();
+    assert_eq!(Path::new(&resolved), head);
+    extract(Path::new(&resolved), &dest, &options).unwrap();
+    assert_eq!(
+        std::fs::read(dest.join("订单/明细.txt")).unwrap(),
+        std::fs::read(sample("order.bin")).unwrap().repeat(2)
+    );
+    assert!(!dest.join("end.txt").exists() && !dest.join("说明.txt").exists());
+    for (magic, offset) in [([80, 75, 3, 4], 14), ([80, 75, 1, 2], 16)] {
+        let pos = bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, w)| *w == magic)
+            .find(|(i, _)| bytes[i + offset - 6] == 93)
+            .unwrap()
+            .0;
+        bytes[pos + offset] ^= 1;
+    }
+    let corrupt = root.path().join("crc.zip");
+    std::fs::write(&corrupt, &bytes).unwrap();
+    let err = extract(&corrupt, &root.path().join("crc"), &options).unwrap_err();
+    assert!(
+        err.to_string().to_lowercase().contains("checksum")
+            || err.to_string().to_lowercase().contains("crc"),
+        "{err:#}"
+    );
+}

@@ -266,13 +266,14 @@ pub(crate) fn make_crypto_reader<'a, R: Read + ?Sized>(
     Ok(reader)
 }
 
-pub(crate) fn make_reader<R: Read + ?Sized>(
+pub(crate) fn make_reader<'r, R: Read + ?Sized>(
     compression_method: CompressionMethod,
     uncompressed_size: u64,
     crc32: Option<u32>,
-    reader: CryptoReader<'_, R>,
+    reader: CryptoReader<'r, R>,
     flags: u16,
-) -> ZipResult<ZipFileReader<'_, R>> {
+    #[cfg(feature = "zstd")] dictionary: Option<&[u8]>,
+) -> ZipResult<ZipFileReader<'r, R>> {
     // enable the crc32 check when there is a crc32 and the content is not ae2_encrypted
     let (should_disable, crc32) = if let Some(data_crc32) = crc32 {
         (reader.is_ae2_encrypted(), data_crc32)
@@ -292,6 +293,8 @@ pub(crate) fn make_reader<R: Read + ?Sized>(
             compression_method,
             uncompressed_size,
             flags,
+            #[cfg(feature = "zstd")]
+            dictionary,
         )?,
         crc32,
         should_disable,

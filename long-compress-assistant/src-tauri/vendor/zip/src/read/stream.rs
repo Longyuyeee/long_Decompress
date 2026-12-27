@@ -269,6 +269,8 @@ pub fn read_zipfile_from_stream<R: Read>(reader: &mut R) -> ZipResult<Option<Zip
             Some(crc32),
             crypto_reader,
             flags,
+            #[cfg(feature = "zstd")]
+            None,
         )?,
     }))
 }
@@ -320,6 +322,8 @@ pub fn read_zipfile_from_stream_with_compressed_size<R: io::Read>(
             Some(crc32),
             crypto_reader,
             flags,
+            #[cfg(feature = "zstd")]
+            None,
         )?,
     }))
 }

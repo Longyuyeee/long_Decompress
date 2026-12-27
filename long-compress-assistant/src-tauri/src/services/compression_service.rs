@@ -2232,7 +2232,7 @@ impl CompressionService {
         Ok(())
     }
 
-    fn resolve_extraction_source(selected: &Path) -> Result<String> {
+    pub(super) fn resolve_extraction_source(selected: &Path) -> Result<String> {
         Self::source_file_snapshot(selected, "Pre-checking")?;
         if crate::services::egg_volumes::is_candidate(selected) {
             return Ok(crate::services::egg_volumes::complete(selected)?.first.to_string_lossy().into_owned());
@@ -2248,6 +2248,13 @@ impl CompressionService {
     }
 
     pub async fn extract(&self, window: Window, task_id: String, file_path: String, output_dir: Option<String>, password: Option<String>, mut options: DecompressOptions) -> Result<String> {
+        if options.zstd_dictionary_path.is_some() {
+            // A retry must not replace its dictionary or dispose of the original ZIP.
+            options.conflict_policy = "rename".into();
+            options.overwrite_existing = false;
+            options.delete_after = false;
+            options.skip_corrupted = false;
+        }
         anyhow::ensure!(!options.delete_after || crate::services::zpaq_multipart::details(Path::new(&file_path))?.is_none(),"解压分卷备份时需要保留原文件，请关闭解压后删除选项");
         let file_path = Self::resolve_extraction_source(Path::new(&file_path))?;
         let snapshot = Self::source_file_snapshot(Path::new(&file_path), "Pre-checking")?;
@@ -2380,6 +2387,8 @@ impl CompressionService {
         let mut final_password = password.clone();
         let mut password_verified = false;
         let scoped_zip = format == ArchiveFormat::Zip && crate::services::zip_selection::has_selection(&options);
+        anyhow::ensure!(options.zstd_dictionary_path.is_none() || format == ArchiveFormat::Zip,
+            "[archive-inspection:unsupported] 仅 ZIP 的 Zstandard 条目支持附加字典。");
         let password_required = if format == ArchiveFormat::Egg {
             Some(crate::services::egg_engine::requires_password(path, &options, service.cancellation_flag.clone()).await?)
         } else if format == ArchiveFormat::Alz {
