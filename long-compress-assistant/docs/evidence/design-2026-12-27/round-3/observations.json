@@ -1,0 +1,803 @@
+{
+  "date": "2026-12-27 +08:00",
+  "code": "5b971738",
+  "system": "Windows NTFS · desktop-e2e --optimized --built · isolated WebView2 and database",
+  "description": "诊断观测，记录修复前实际行为。每项独立启动。tmp 代替临时根目录。observed 只收录场景记录。exits 为驱动记录的退出码与残留进程数。",
+  "cases": [
+    {
+      "name": "realbtn3",
+      "scenario": "编辑定时规则，立即运行，再从原记录重新加入",
+      "observed": [
+        "first=[[\"摄影展整理\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]]",
+        "before_click=使用方案\n解压后重新打包\n固定来源\ntmp\\测试\\乙.zip\n保存位置\ntmp\\乙交付\n同方案忙碌时\n排队等候；相同方案及来源不重复加入。\n立即运行\n暂停定时\n编辑\n本次密码\n清除本次密码\n删除规则\n?\n最近记录\n2026/12/27 13:28:38 · 已排队",
+        "run_after_edit=[[\"摄影展整理\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]] sameId=true sameDetails=true",
+        "queueRow=甲.zip\n已排队\n\n摄影展整理 · 2026/12/27 13:28:38\n\ntmp\\测试\\甲.zip\n\n定时 · 约定 2026/12/27 13:28:38 · 主动运行\n\n本次来源已检查，等待队列执行；使用触发时的方案和保存位置\n\n取消此项",
+        "retry_original=[[\"摄影展整理\",\"queued\",\"乙.zip\",\"乙交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"],[\"摄影展整理\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]",
+        "final=[[\"摄影展整理\",\"completed\",\"乙.zip\",\"乙交付\",true,\"已完成，点击查看实际结果\"],[\"摄影展整理\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [
+            [
+              "甲展示.txt"
+            ]
+          ],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [
+            [
+              "乙展示.txt"
+            ]
+          ],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "promote3",
+      "scenario": "自然到点后暂停定时再修改，立即运行后恢复全局队列",
+      "observed": [
+        "first=[[\"摄影展整理\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]] explicit=false enabled=false",
+        "before_click=使用方案\n解压后重新打包\n固定来源\ntmp\\测试\\乙.zip\n保存位置\ntmp\\乙交付\n同方案忙碌时\n排队等候；相同方案及来源不重复加入。\n立即运行\n启用定时\n编辑\n本次密码\n清除本次密码\n删除规则\n?\n最近记录\n2026/12/27 13:32:00 · 已排队",
+        "run_after_edit=[[\"摄影展整理\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]] sameId=true explicit=true enabled=false sameDetails=true",
+        "queueRow=甲.zip\n已排队\n\n摄影展整理 · 2026/12/27 13:32:01\n\ntmp\\测试\\甲.zip\n\n定时 · 约定 2026/12/27 13:32:00 · 主动运行\n\n本次来源已检查，等待队列执行；使用触发时的方案和保存位置\n\n取消此项",
+        "final=[[\"摄影展整理\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [
+            [
+              "甲展示.txt"
+            ]
+          ],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "overlapdiff3",
+      "scenario": "同件重复、两个目的地、部分重叠、独立来源",
+      "observed": [
+        "before=[[\"05丙独立\",\"queued\",\"丙.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"],[\"01单件\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"],[\"04追加乙\",\"skipped\",\"乙.zip+甲.zip\",\"交付\",false,\"相同方案与来源已在目录或定时队列中，本次不重复派发\"],[\"03另一目的地\",\"skipped\",\"甲.zip\",\"乙交付\",false,\"相同方案与来源已在目录或定时队列中，本次不重复派发\"],[\"02同件\",\"skipped\",\"甲.zip\",\"交付\",false,\"相同方案与来源已在目录或定时队列中，本次不重复派发\"]]",
+        "after=[[\"05丙独立\",\"completed\",\"丙.zip\",\"交付\",true,\"已完成，点击查看实际结果\"],[\"04追加乙\",\"skipped\",\"乙.zip+甲.zip\",\"交付\",false,\"相同方案与来源已在目录或定时队列中，本次不重复派发\"],[\"03另一目的地\",\"skipped\",\"甲.zip\",\"乙交付\",false,\"相同方案与来源已在目录或定时队列中，本次不重复派发\"],[\"02同件\",\"skipped\",\"甲.zip\",\"交付\",false,\"相同方案与来源已在目录或定时队列中，本次不重复派发\"],[\"01单件\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [
+            [
+              "甲展示.txt"
+            ],
+            [
+              "丙展示.txt"
+            ]
+          ],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "bothinputs3",
+      "scenario": "仅提交双件批次",
+      "observed": [
+        "before=[[\"仅双件\",\"queued\",\"乙.zip+甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]]",
+        "after=[[\"仅双件\",\"completed\",\"乙.zip+甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [
+            [
+              "乙_1\\乙展示.txt",
+              "甲_2\\甲展示.txt"
+            ]
+          ],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "dircancel3",
+      "scenario": "定时先排队，目录跳过，取消定时项，再手动重试目录",
+      "observed": [
+        "before=[[\"定时\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"],[\"样本\",\"skipped\",\"甲.zip\",\"交付\",false,\"相同方案与来源已在定时队列中，本次目录变化不重复派发\"]]",
+        "after_cancel=[[\"样本\",\"skipped\",\"甲.zip\",\"交付\",false,\"相同方案与来源已在定时队列中，本次目录变化不重复派发\"],[\"定时\",\"cancelled\",\"甲.zip\",\"交付\",false,\"已取消，来源不变时不会再次自动加入\"]]",
+        "retry=[[\"样本\",\"queued\",\"甲.zip\",\"交付\",false,\"来源已稳定，等待本次工作流开始\"],[\"样本\",\"skipped\",\"甲.zip\",\"交付\",false,\"相同方案与来源已在定时队列中，本次目录变化不重复派发\"],[\"定时\",\"cancelled\",\"甲.zip\",\"交付\",false,\"已取消，来源不变时不会再次自动加入\"]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "directui3",
+      "scenario": "双目标直接执行",
+      "observed": [
+        "queued 交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"pending\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"]]]",
+        "queued 乙交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"pending\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"]],[\"pending\",\"tmp\\\\乙交付/左侧-甲.zip\",[\"甲展示.txt\"]]]",
+        "executed=[[\"completed\",\"tmp\\\\交付\\\\左侧-甲.zip\",[\"甲展示.txt\"]],[\"completed\",\"tmp\\\\乙交付\\\\左侧-甲.zip\",[\"甲展示.txt\"]]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": [
+            "甲展示.txt"
+          ]
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": [
+            "甲展示.txt"
+          ]
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "restoreui3",
+      "scenario": "双目标重启恢复后执行",
+      "observed": [
+        "queued 交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"pending\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"]]]",
+        "queued 乙交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"pending\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"]],[\"pending\",\"tmp\\\\乙交付/左侧-甲.zip\",[\"甲展示.txt\"]]]",
+        "offered=2 pending=0",
+        "dialog=上次还有 2 项待处理任务。恢复后可以先核对配置，再开始运行。",
+        "restored=[[\"pending\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"]]] offerRemaining=0",
+        "executed=[[\"completed\",\"tmp\\\\交付\\\\左侧-甲.zip\",[\"甲展示.txt\"]]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": [
+            "甲展示.txt"
+          ]
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        },
+        {
+          "stage": "reopen",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "reverseui3",
+      "scenario": "反序双目标重启恢复后执行",
+      "observed": [
+        "queued 乙交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"pending\",\"tmp\\\\乙交付/左侧-甲.zip\",[\"甲展示.txt\"]]]",
+        "queued 交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"pending\",\"tmp\\\\乙交付/左侧-甲.zip\",[\"甲展示.txt\"]],[\"pending\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"]]]",
+        "offered=2 pending=0",
+        "dialog=上次还有 2 项待处理任务。恢复后可以先核对配置，再开始运行。",
+        "restored=[[\"pending\",\"tmp\\\\乙交付/左侧-甲.zip\",[\"甲展示.txt\"]]] offerRemaining=0",
+        "executed=[[\"completed\",\"tmp\\\\乙交付\\\\左侧-甲.zip\",[\"甲展示.txt\"]]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": [
+            "甲展示.txt"
+          ]
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        },
+        {
+          "stage": "reopen",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "reopen3",
+      "scenario": "资料库加资料对比混合，重启后读取并调用草稿恢复，不开跑",
+      "observed": [
+        "交付 rename 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"]]",
+        "交付 rename 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"]]",
+        "乙交付 rename 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"]]",
+        "乙交付 skip 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"]]",
+        "compare 交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"],[\"compare\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"],\"rename\"]]{}",
+        "compare 乙交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"],[\"compare\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"],\"rename\"],[\"compare\",\"tmp\\\\乙交付/左侧-甲.zip\",[\"甲展示.txt\"],\"rename\"]]{}",
+        "compare 乙交付 已将 1 项按 1 份来源加入解压中心待处理队列，请到解压中心开始解压 [[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"],[\"compare\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"],\"rename\"],[\"compare\",\"tmp\\\\乙交付/左侧-甲.zip\",[\"甲展示.txt\"],\"rename\"]]{}",
+        "offered=3 pending=0",
+        "restored=[[\"library\",\"tmp\\\\交付/甲-26619c10\",[\"甲展示.txt\"],\"rename\"],[\"compare\",\"tmp\\\\交付/左侧-甲.zip\",[\"甲展示.txt\"],\"rename\"]] feedback=已恢复 2 项待处理任务，可核对后开始。"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        },
+        {
+          "stage": "reopen",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "libtargets3",
+      "scenario": "资料库重复加入及改变目标后开始解压",
+      "observed": [
+        "destination=tmp\\交付",
+        "交付 rename 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-75098658\",[\"甲展示.txt\"],\"rename\"]]",
+        "destination=tmp\\交付",
+        "交付 rename 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-75098658\",[\"甲展示.txt\"],\"rename\"]]",
+        "destination=tmp\\乙交付",
+        "乙交付 rename 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-75098658\",[\"甲展示.txt\"],\"rename\"]]",
+        "destination=tmp\\乙交付",
+        "乙交付 skip 已将 1 个文件按 1 份来源加入解压中心待处理队列，核对后点击开始即可 [[\"library\",\"tmp\\\\交付/甲-75098658\",[\"甲展示.txt\"],\"rename\"]]",
+        "final=[[\"completed\",\"tmp\\\\交付/甲-75098658\",\"rename\"]]"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": [
+            "甲展示.txt"
+          ]
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "revchg3",
+      "scenario": "目录已处理后先等长后加长替换",
+      "observed": [
+        "before=[[\"样本\",\"queued\",\"甲.zip\",\"交付\",false,\"来源已稳定，等待本次工作流开始\"]]",
+        "after=[[\"样本\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]",
+        "新稿=[[\"样本\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]] revisions=1",
+        "加长=[[\"样本\",\"queued\",\"甲.zip\",\"交付\",false,\"来源已稳定，等待本次工作流开始\"],[\"样本\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]] revisions=2",
+        "after=[[\"样本\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"],[\"样本\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]"
+      ],
+      "inputs": {
+        "旧稿.zip": {
+          "bytes": 193,
+          "sha256": "f61c197e334b828c16446f1a0dc858137ceb7d6aea274a9582f75dd30ca3b5a0"
+        },
+        "新稿.zip": {
+          "bytes": 193,
+          "sha256": "00c4eac7c710a6999d65548a98e3aebfd247704614f38dcf379a8e1b5b5797bb"
+        },
+        "加长.zip": {
+          "bytes": 197,
+          "sha256": "475048aef909efa854cc86a89bc05e8addc018dcc53384d855dce68376fc9a68"
+        }
+      },
+      "replacements": [
+        "swap 新稿 size=193->193 mtime_equal=true",
+        "swap 加长 size=193->197 mtime_equal=true"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [
+            [
+              "旧稿.txt"
+            ],
+            [
+              "加长.txt"
+            ]
+          ],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "beforechg3",
+      "scenario": "主动排队后等长替换",
+      "observed": [
+        "before=[[\"目标交付\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]]",
+        "after_swap=[[\"目标交付\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]]",
+        "after=[[\"目标交付\",\"completed\",\"甲.zip\",\"交付\",true,\"已完成，点击查看实际结果\"]]"
+      ],
+      "inputs": {
+        "旧稿.zip": {
+          "bytes": 193,
+          "sha256": "a389e59c72eb60d29b6d29184e2df66ce16accd9b9294cfe2d57816be3476df2"
+        },
+        "新稿.zip": {
+          "bytes": 193,
+          "sha256": "d8a20cf9df2ef185f771db1d1a2f07672fb3221de8842f429b75398fdb03396c"
+        },
+        "加长.zip": {
+          "bytes": 197,
+          "sha256": "387136c303105366aba9f20fa57f19ca965b1eeb51970c62ed69a7790c9b8293"
+        }
+      },
+      "replacements": [
+        "swap 新稿 size=193->193 mtime_equal=true"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [
+            [
+              "新稿.txt"
+            ]
+          ],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "beforectrl3",
+      "scenario": "主动排队后加长替换",
+      "observed": [
+        "before=[[\"目标交付\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]]",
+        "after_swap=[[\"目标交付\",\"queued\",\"甲.zip\",\"交付\",false,\"本次来源已检查，等待队列执行；使用触发时的方案和保存位置\"]]",
+        "after=[[\"目标交付\",\"failed\",\"甲.zip\",\"交付\",false,\"暂未执行：排队期间来源已变化，请重新加入队列以使用当前资料。处理后可重新加入队列\"]]"
+      ],
+      "inputs": {
+        "旧稿.zip": {
+          "bytes": 193,
+          "sha256": "208cce4f569792c06767759d6feda5750506bc02a347ac98eb7be0aa135e5c88"
+        },
+        "新稿.zip": {
+          "bytes": 193,
+          "sha256": "e7a781787bcdb14f30ce3003d5d9dae4587aac78ab54ac2c3f94df2b320294c5"
+        },
+        "加长.zip": {
+          "bytes": 197,
+          "sha256": "110da78de27b49549f266ee3f4ba500f643875a2cb4c9281014e6127ca3d8e7a"
+        }
+      },
+      "replacements": [
+        "swap 加长 size=193->197 mtime_equal=true"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    },
+    {
+      "name": "libinfo3",
+      "scenario": "替换后检查库、刷新索引、浏览、对比与内容校验",
+      "observed": [
+        "before={\"index\":[\"旧稿.txt\"],\"browse\":[\"旧稿.txt\"],\"compare\":[\"旧稿.txt\"]}",
+        "refreshed={\"note\":\"\",\"status\":\"ready\",\"audit\":\"available\",\"index\":[\"旧稿.txt\"],\"browse\":[\"新稿.txt\"],\"compare\":[\"新稿.txt\"],\"sameWorkflowMeta\":true,\"sameWorkflowDigest\":false,\"sameVaultId\":false}",
+        "search=旧稿.txt\n5 B\n\n旧稿.txt\n\n甲.zip\nZIP\n2026-12-27 13:32:30\n上次检查可用\n来源位置\n查看\n提取",
+        "normalSkipped=true forcedSkipped=false newIndex=新稿.txt",
+        "control={\"audit\":\"changed\",\"skipped\":false,\"index\":[\"加长.txt\"],\"browse\":[\"加长.txt\"],\"compare\":[\"加长.txt\"]}"
+      ],
+      "inputs": {
+        "旧稿.zip": {
+          "bytes": 193,
+          "sha256": "df78b8526eb69cd777c7ff9054c0d7fb3461e93d0c3f811b2e15a22282b25a3c"
+        },
+        "新稿.zip": {
+          "bytes": 193,
+          "sha256": "a9fef3fc13d07cb377b6c621ff36a97d754cf22c7a7ff0c4d9741b96fb373a60"
+        },
+        "加长.zip": {
+          "bytes": 197,
+          "sha256": "4b97e4b7ab280e159a645d6157726b58ca138d2d364e3580470c6b6157ad843a"
+        }
+      },
+      "replacements": [
+        "swap 新稿 size=193->193 mtime_equal=true",
+        "swap 加长 size=193->197 mtime_equal=true"
+      ],
+      "outputs": {
+        "交付": {
+          "packages": [],
+          "direct": []
+        },
+        "乙交付": {
+          "packages": [],
+          "direct": []
+        }
+      },
+      "exits": [
+        {
+          "stage": "main",
+          "exitCode": 0,
+          "remaining": 0
+        }
+      ]
+    }
+  ],
+  "pages": {
+    "method": "Vue 路由和组件 + Chromium + 模拟 IPC，应用缩放。工具中心落在资料对比，重复点击同一页一次。汉字探针排除不了用户文件名，人工判读见评审。",
+    "viewports": [
+      "760×520 125% obsidian en-US",
+      "920×620 100% light zh-CN",
+      "1280×800 100% forest en-US"
+    ],
+    "errors": [
+      {
+        "width": 920,
+        "errors": []
+      },
+      {
+        "width": 760,
+        "errors": []
+      },
+      {
+        "width": 1280,
+        "errors": []
+      }
+    ],
+    "samples": [
+      {
+        "id": "nav-Compress",
+        "width": 760,
+        "hash": "#/compress",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Compress",
+        "width": 920,
+        "hash": "#/compress",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Decompress",
+        "width": 760,
+        "hash": "#/decompress",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Decompress",
+        "width": 920,
+        "hash": "#/decompress",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-SpecialCompression",
+        "width": 920,
+        "hash": "#/special-compression",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-SpecialCompression",
+        "width": 760,
+        "hash": "#/special-compression",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-ArchiveBrowser",
+        "width": 760,
+        "hash": "#/browser",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-ArchiveBrowser",
+        "width": 920,
+        "hash": "#/browser",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Vault",
+        "width": 760,
+        "hash": "#/vault",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Vault",
+        "width": 920,
+        "hash": "#/vault",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-History",
+        "width": 760,
+        "hash": "#/history",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-History",
+        "width": 920,
+        "hash": "#/history",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Settings",
+        "width": 920,
+        "hash": "#/settings",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Settings",
+        "width": 760,
+        "hash": "#/settings",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-ToolsCenter",
+        "width": 920,
+        "hash": "#/tools/compare",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-ToolsCenter",
+        "width": 760,
+        "hash": "#/tools/compare",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-SourceComparison",
+        "width": 760,
+        "hash": "#/tools/compare",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-SourceComparison",
+        "width": 920,
+        "hash": "#/tools/compare",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-FileIntegrity",
+        "width": 760,
+        "hash": "#/tools/integrity",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-FileIntegrity",
+        "width": 920,
+        "hash": "#/tools/integrity",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-ArchiveLibrary",
+        "width": 920,
+        "hash": "#/tools/library",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-ArchiveLibrary",
+        "width": 760,
+        "hash": "#/tools/library",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-Workflows",
+        "width": 760,
+        "hash": "#/tools/workflows",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-Workflows",
+        "width": 920,
+        "hash": "#/tools/workflows",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Compress",
+        "width": 1280,
+        "hash": "#/compress",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Decompress",
+        "width": 1280,
+        "hash": "#/decompress",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-SpecialCompression",
+        "width": 1280,
+        "hash": "#/special-compression",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-ArchiveBrowser",
+        "width": 1280,
+        "hash": "#/browser",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Vault",
+        "width": 1280,
+        "hash": "#/vault",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-History",
+        "width": 1280,
+        "hash": "#/history",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-Settings",
+        "width": 1280,
+        "hash": "#/settings",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "nav-ToolsCenter",
+        "width": 1280,
+        "hash": "#/tools/compare",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-SourceComparison",
+        "width": 1280,
+        "hash": "#/tools/compare",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-FileIntegrity",
+        "width": 1280,
+        "hash": "#/tools/integrity",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-ArchiveLibrary",
+        "width": 1280,
+        "hash": "#/tools/library",
+        "overflow": 0,
+        "mainOverflow": 0
+      },
+      {
+        "id": "tool-Workflows",
+        "width": 1280,
+        "hash": "#/tools/workflows",
+        "overflow": 0,
+        "mainOverflow": 0
+      }
+    ]
+  }
+}
