@@ -493,6 +493,7 @@ export const useTauriCommands = () => {
     if (task?.error?.includes('[archive-output:Publishing:rollback-incomplete]')) {
       throw new Error(task.error)
     }
+    const previousConflicts = task?.conflicts
     try {
       taskStore.updateTaskStatus(taskId, 'finalizing')
       // Revalidation may emit a fresh conflict list. Do not append it to the
@@ -517,6 +518,7 @@ export const useTauriCommands = () => {
           taskStore.updateTaskStatus(taskId, 'pending')
           task.error = undefined
         } else {
+          if (!task.conflicts.length && previousConflicts) task.conflicts = previousConflicts
           taskStore.failTask(taskId, reason)
         }
       }

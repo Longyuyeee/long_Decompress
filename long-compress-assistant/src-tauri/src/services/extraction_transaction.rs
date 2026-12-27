@@ -88,9 +88,49 @@ pub(crate) const MAX_EXTRACTED_BYTES: u64 = 512 * 1024 * 1024 * 1024;
 pub(crate) const MAX_EXPANSION_RATIO: u64 = 10_000;
 pub(crate) use super::storage_preflight::DISK_SAFETY_RESERVE;
 
-/// Owns a sibling extraction directory; incomplete rollback explicitly retains recovery data.
+fn directory_id(path: &Path) -> Result<(u64, u64)> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        };
+        options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let handle = options.open(path)?;
+    anyhow::ensure!(handle.metadata()?.is_dir(), "暂存目录已变化");
+    super::delivery_inputs::identity(&handle)
+}
+
+// A legacy workspace has no ownership record. Stop and explain the ambiguity,
+// never delete it or silently omit user files based on a prefix.
+pub(crate) fn check_directory(path: &Path) -> Result<()> {
+    let Some(name) = path.file_name().and_then(|n| n.to_str())
+        .and_then(|s| s.strip_prefix(".long-extract-")) else { return Ok(()) };
+    if name.len() != 36 || uuid::Uuid::parse_str(name).is_err() { return Ok(()); }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        let mask = FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+        if path.symlink_metadata()?.file_attributes() & mask != mask { return Ok(()); }
+    }
+    anyhow::bail!("目录中可能有未提交的解压内容，请先处理对应任务或核对目录：{}", path.display())
+}
+
+pub(crate) fn check_selection(path: &Path) -> Result<()> {
+    for part in path.ancestors() {
+        if part.is_dir() { check_directory(part)?; }
+    }
+    Ok(())
+}
+
+/// Owns a same-volume workspace; incomplete rollback explicitly retains recovery data.
 pub(crate) struct ExtractionStaging {
     path: PathBuf,
+    identity: (u64, u64),
+    cleanup_started: bool,
     cleaned: bool,
     retained_for_recovery: bool,
 }
@@ -106,17 +146,41 @@ impl ExtractionStaging {
             // volume and fails with os error 17.
             .unwrap_or_else(|| if output.is_absolute() { output } else { Path::new(".") });
         std::fs::create_dir_all(parent)?;
-        let path = parent.join(format!(".long-extract-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&path)?;
-        if let Err(error) = conceal_staging_directory(&path) {
-            log::warn!(
-                "Unable to hide extraction staging directory {}: {}",
-                path.display(),
-                error
-            );
+        let parent = std::path::absolute(parent)?;
+        let volume = directory_id(&parent)?.0;
+        let name = format!(".long-extract-{}", uuid::Uuid::new_v4());
+        #[cfg(test)]
+        let local = std::env::temp_dir();
+        #[cfg(not(test))]
+        let local = crate::utils::app_paths::preview_cache_dir().with_file_name("extraction-work");
+        // Prefer the private, non-roaming workspace. On removable media keep
+        // atomic moves on that volume but stay outside the enclosing order.
+        let mut bases = Vec::new();
+        if output.parent().is_some() && local.is_absolute()
+            && ensure_no_link_ancestors(&local).is_ok()
+            && std::fs::create_dir_all(&local).is_ok()
+            && local.canonicalize().is_ok_and(|p| parent.canonicalize().is_ok_and(|root| !p.starts_with(root)))
+        {
+            bases.push(local.as_path());
         }
+        bases.push(parent.parent().unwrap_or(&parent));
+        let path = bases.into_iter().find_map(|base| {
+            if directory_id(base).ok()?.0 != volume { return None; }
+            let path = base.join(&name);
+            std::fs::create_dir(&path).ok().map(|_| path)
+        }).ok_or_else(|| anyhow::anyhow!("无法在同一盘上创建独立解压暂存，请选择其他输出目录"))?;
+        let identity = match conceal_staging_directory(&path).map_err(anyhow::Error::from)
+            .and_then(|_| directory_id(&path)) {
+            Ok(id) => id,
+            Err(error) => {
+                let _ = std::fs::remove_dir(&path);
+                return Err(error);
+            }
+        };
         Ok(Self {
             path,
+            identity,
+            cleanup_started: false,
             cleaned: false,
             retained_for_recovery: false,
         })
@@ -131,6 +195,13 @@ impl ExtractionStaging {
             return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "recovery data retained after incomplete rollback"));
         }
         if self.cleaned {
+            return Ok(());
+        }
+        self.cleanup_started = true;
+        if self.path.try_exists()? {
+            self.verify_directory().map_err(std::io::Error::other)?;
+        } else {
+            self.cleaned = true;
             return Ok(());
         }
         match std::fs::remove_dir_all(&self.path) {
@@ -150,6 +221,17 @@ impl ExtractionStaging {
             }
             Err(error) => Err(error),
         }
+    }
+
+    pub(crate) fn check_identity(&self) -> Result<()> {
+        anyhow::ensure!(!self.cleanup_started, "任务已开始清理，请重新解压");
+        self.verify_directory()
+    }
+
+    fn verify_directory(&self) -> Result<()> {
+        ensure_no_link_ancestors(&self.path)?;
+        anyhow::ensure!(directory_id(&self.path)? == self.identity, "解压暂存目录已被替换，已停止操作");
+        Ok(())
     }
 
     /// Call only after a successful commit: cleanup cannot undo published output.
@@ -831,7 +913,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
         }
     }
 
-    let rollback_root = staging.join(".rollback");
+    let rollback_root = staging.join(format!(".rollback-{}", uuid::Uuid::new_v4()));
     let mut created_files = Vec::new();
     let mut created_dirs = Vec::new();
     let mut backups = Vec::new();
@@ -1065,6 +1147,23 @@ mod tests {
         let plan = super::super::tar_compatibility::Plan { entries: 1, logical_bytes: 3, payload_bytes: 1, directory_times:Vec::new() };
         let error = prepare_staging_layout_with_tar_plan(&archive, &staging, &DecompressOptions::default(), Some(&plan)).unwrap_err();
         assert!(error.to_string().contains("validated logical size"));
+    }
+
+    #[test]
+    fn delivery_cleanup_does_not_delete_replacement_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut stage = ExtractionStaging::create_for(&temp.path().join("output")).unwrap();
+        let path = stage.path().to_owned();
+        let moved = path.with_extension("moved");
+        std::fs::rename(&path, &moved).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("owned"), b"mine").unwrap();
+        assert!(stage.cleanup().is_err());
+        assert_eq!(std::fs::read(path.join("owned")).unwrap(), b"mine");
+        std::fs::remove_file(path.join("owned")).unwrap();
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(&moved, &path).unwrap();
+        stage.cleanup().unwrap();
     }
 
     #[test]

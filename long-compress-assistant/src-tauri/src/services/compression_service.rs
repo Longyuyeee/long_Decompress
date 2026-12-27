@@ -481,8 +481,26 @@ impl CompressionService {
         Ok(final_output.to_string_lossy().to_string())
     }
 
-    pub fn discard_pending_extraction(task_id: &str) -> bool {
-        PENDING_EXTRACTIONS.remove(task_id).is_some()
+    pub fn stop_pending_extraction(task_id: &str) -> Result<bool, String> {
+        use dashmap::mapref::entry::Entry;
+        let Entry::Occupied(mut slot) = PENDING_EXTRACTIONS.entry(task_id.to_owned()) else { return Ok(false) };
+        let pending = slot.get_mut();
+        pending.staging.cleanup().map_err(|error| format!(
+            "解压临时目录未清理，请解除占用后重试停止。{}（{}）", pending.staging.path().display(), error
+        ))?;
+        slot.remove();
+        Ok(true)
+    }
+
+    pub fn stop_all_pending_extractions() -> Result<(), String> {
+        let ids = PENDING_EXTRACTIONS.iter().map(|item| item.key().clone()).collect::<Vec<_>>();
+        for id in ids { Self::stop_pending_extraction(&id)?; }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn discard_pending_extraction(task_id: &str) -> bool {
+        Self::stop_pending_extraction(task_id).unwrap()
     }
 
     fn retain_pending_after_commit_error(task_id: &str, mut pending: PendingExtraction, error: &anyhow::Error) -> Option<String> {
@@ -519,6 +537,7 @@ impl CompressionService {
             anyhow::bail!("Unsupported extraction conflict action");
         }
 
+        pending.staging.check_identity()?;
         if let Some(guard) = &pending.options.delivery {
             if Self::source_file_changed(&pending.source_archive, &guard.original, "Extracting")? {
                 return Err(CompressionError::SourceChangedDuringExtraction.into());
@@ -1036,6 +1055,7 @@ impl CompressionService {
 
         for source in source_files {
             let source_path = Path::new(source);
+            extraction_transaction::check_selection(source_path)?;
             if !source_path.exists() {
                 return Err(CompressionError::FileNotFound(source.clone()).into());
             }
@@ -1056,6 +1076,7 @@ impl CompressionService {
                             error
                         ))
                     })?;
+                    if entry.file_type().is_dir() { extraction_transaction::check_directory(entry.path())?; }
                     if entry.file_type().is_symlink() {
                         return Err(CompressionError::CompressionFailed(format!(
                             "Source tree contains a symbolic link or reparse point: {}",
@@ -2621,6 +2642,7 @@ impl CompressionService {
         }
         self.check_cancellation()?;
         Self::ensure_no_link_ancestors(&final_out_dir)?;
+        extraction_transaction::check_selection(&final_out_dir)?;
         let mut staging = ExtractionStaging::create_for(&final_out_dir)?;
         let out_dir = staging.path().to_path_buf();
 
@@ -3052,6 +3074,7 @@ impl CompressionService {
         let source_times = if effective_format == ArchiveFormat::SevenZip && options.conflict_policy == "ask" {
             Self::seven_zip_source_times(path, final_password.as_deref(), &final_out_dir, options.preserve_paths).unwrap_or_default()
         } else { HashMap::new() };
+        staging.check_identity()?;
         let commit_result = service.commit_staged_extraction_recording_with_times(
             Some(&window),
             &task_id,
@@ -4222,6 +4245,29 @@ mod tests {
     }
 
     #[test]
+    fn delivery_waiting_is_outside_order_and_stop_cleans_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let order = temp.path().join("交付材料");
+        let output = order.join("发票");
+        std::fs::create_dir_all(&output).unwrap();
+        let staging = ExtractionStaging::create_for(&output).unwrap();
+        let path = staging.path().to_owned();
+        let outside = !path.starts_with(&order);
+        let id = uuid::Uuid::new_v4().to_string();
+        std::fs::write(path.join("未确认.txt"), b"price").unwrap();
+        PENDING_EXTRACTIONS.insert(id.clone(), PendingExtraction {
+            directory_times: vec![], source_times: HashMap::new(), staging,
+            source_archive: temp.path().join("source.zip"), final_output: output,
+            options: DecompressOptions::default(), expected_expanded_bytes: None,
+            observed_conflicts: HashMap::new(),
+        });
+        tauri::async_runtime::block_on(crate::commands::compression::cancel_tasks_and_wait(vec![id.clone()])).unwrap();
+        let stopped = !path.exists() && !CompressionService::has_pending_extraction(&id);
+        CompressionService::discard_pending_extraction(&id);
+        assert!(outside && stopped, "outside={outside} stopped={stopped}");
+    }
+
+    #[test]
     fn pending_conflict_owns_staging_until_cancelled() {
         let temp = tempfile::tempdir().expect("temp dir");
         let output = temp.path().join("output");
@@ -4239,6 +4285,15 @@ mod tests {
             observed_conflicts: HashMap::new(),
         });
 
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _lock = std::fs::OpenOptions::new().read(true).share_mode(0)
+                .open(staging_path.join("payload.txt")).unwrap();
+            let reason = CompressionService::stop_pending_extraction(&task_id).unwrap_err();
+            assert!(reason.contains("解除占用"));
+            assert!(PENDING_EXTRACTIONS.get(&task_id).unwrap().staging.check_identity().is_err());
+        }
         assert!(staging_path.exists());
         assert!(CompressionService::discard_pending_extraction(&task_id));
         assert!(!staging_path.exists());

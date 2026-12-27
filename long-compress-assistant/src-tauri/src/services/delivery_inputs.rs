@@ -6,7 +6,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
-fn identity(file: &File) -> Result<(u64, u64)> {
+pub(super) fn identity(file: &File) -> Result<(u64, u64)> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
@@ -26,7 +26,7 @@ fn identity(file: &File) -> Result<(u64, u64)> {
 }
 
 #[cfg(unix)]
-fn identity(file: &File) -> Result<(u64, u64)> {
+pub(super) fn identity(file: &File) -> Result<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     let m = file.metadata()?;
     Ok((m.dev(), m.ino()))

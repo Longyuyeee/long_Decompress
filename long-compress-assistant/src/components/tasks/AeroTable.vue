@@ -128,11 +128,23 @@ const testIntegrity = async (task: Task) => {
 const handleRemoveTask = (taskId: string) => {
   taskToRemove.value = taskId
 }
-const confirmRemoveTask = () => {
-  if (taskToRemove.value) {
-    taskStore.removeTask(taskToRemove.value)
-    taskToRemove.value = null
+const confirmRemoveTask = async () => {
+  const id = taskToRemove.value
+  if (!id) return
+  const task = taskStore.tasks.find(item => item.id === id)
+  if (task?.conflicts.length) {
+    if (!await taskStore.cancelTask(id)) {
+      if (task.error) appStore.setError(task.error)
+      return
+    }
+    if (!await taskStore.waitForHistoryPersistence(id)) {
+      if (task.historySaveError) appStore.setError(task.historySaveError)
+      taskToRemove.value = null
+      return
+    }
   }
+  taskStore.removeTask(id)
+  if (taskToRemove.value === id) taskToRemove.value = null
 }
 
 const toggleExpand = (taskId: string) => {

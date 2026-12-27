@@ -1231,7 +1231,7 @@ where
 #[command]
 pub async fn cancel_compression(task_id: String) -> Result<(), String> {
     let Some(flag) = CANCELLATION_FLAGS.get(&task_id) else {
-        if CompressionService::discard_pending_extraction(&task_id) {
+        if CompressionService::stop_pending_extraction(&task_id)? {
             return Ok(());
         }
         return Err(format!("Task is not active: {task_id}"));
@@ -1242,6 +1242,7 @@ pub async fn cancel_compression(task_id: String) -> Result<(), String> {
 
     for _ in 0..200 {
         if !CANCELLATION_FLAGS.contains_key(&task_id) {
+            CompressionService::stop_pending_extraction(&task_id)?;
             return Ok(());
         }
         tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
@@ -1351,6 +1352,9 @@ pub async fn cancel_tasks_and_wait(task_ids: Vec<String>) -> Result<(), String> 
             .iter()
             .all(|task_id| !CANCELLATION_FLAGS.contains_key(task_id))
         {
+            for task_id in &task_ids {
+                CompressionService::stop_pending_extraction(task_id)?;
+            }
             return Ok(());
         }
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;

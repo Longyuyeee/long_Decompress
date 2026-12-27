@@ -153,9 +153,11 @@ pub fn desktop_e2e_hide_window(
 }
 
 #[command]
-pub fn exit_app(app: AppHandle) {
+pub fn exit_app(app: AppHandle) -> Result<(), String> {
+    crate::services::compression_service::CompressionService::stop_all_pending_extractions()?;
     crate::system_integration::window_memory::save_main(&app);
     app.exit(0);
+    Ok(())
 }
 
 #[command]

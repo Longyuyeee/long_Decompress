@@ -109,8 +109,9 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
         passwordRequired: item.passwordRequired || !!conversion.effectiveSettings(item).password || !!conversion.effectiveSettings(item).sourcePassword })) },
     }
   }
+  let closing = false
   function flush() {
-    if (!initialized) return
+    if (!initialized || closing) return
     if (timer) clearTimeout(timer)
     timer = undefined
     const current = snapshot(), older = recovery.value
@@ -228,9 +229,21 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
     } catch { feedback.value = '恢复未完成，请重试；上次草稿仍保留。' }
     finally { busy.value = false }
   }
+  function prepareExit() {
+    flush()
+    if (saveError.value) throw new Error(saveError.value)
+    closing = true
+  }
+  function resumeAfterExitFailure() {
+    if (!closing) return
+    closing = false
+    try {
+      if (initialized) recovery.value = parseSnapshot(localStorage.getItem(PENDING_DRAFTS_KEY))
+    } catch { saveError.value = '暂时无法读取上次的待处理任务。' }
+  }
   function dispose() {
     flush(); stop?.(); stop = undefined; initialized = false
     window.removeEventListener('beforeunload', flush); window.removeEventListener('pagehide', flush)
   }
-  return { count, recovery, busy, feedback, saveError, initialize, flush, discard, restore, dispose }
+  return { count, recovery, busy, feedback, saveError, initialize, flush, discard, restore, dispose, prepareExit, resumeAfterExitFailure }
 })

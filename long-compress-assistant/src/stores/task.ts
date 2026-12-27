@@ -336,7 +336,7 @@ export const useTaskStore = defineStore('task', () => {
     await listen<ConflictInfo>('file-conflict', (event) => {
       const conflict = event.payload
       const task = tasks.value.find(t => t.id === conflict.taskId)
-      if (task) {
+      if (task && !['completed', 'cancelled', 'failed', 'cancelling'].includes(task.status)) {
         task.conflicts.push(conflict)
       }
     })
@@ -403,6 +403,8 @@ export const useTaskStore = defineStore('task', () => {
         task.startTime = new Date()
       }
       if (terminalStatuses.includes(status)) {
+        if (status !== 'failed') task.conflicts = []
+        task.conflictSelections = undefined
         observations.delete(taskId)
         delete task.zstdDictionaryPath
         task.pausedFromStatus = undefined
@@ -437,7 +439,9 @@ export const useTaskStore = defineStore('task', () => {
 
   const removeTask = (taskId: string) => {
     const index = tasks.value.findIndex(t => t.id === taskId)
-    if (index !== -1 && (tasks.value[index].historySaving || tasks.value[index].historySaveError)) return
+    if (index !== -1 && (tasks.value[index].historySaving || tasks.value[index].historySaveError
+      || (tasks.value[index].status === 'pending' && tasks.value[index].conflicts.length)
+      || tasks.value[index].conflictResolutionPending)) return
     if (index !== -1) {
       tasks.value.splice(index, 1)
       observations.delete(taskId)
@@ -450,16 +454,20 @@ export const useTaskStore = defineStore('task', () => {
     if (!task || ['completed', 'failed', 'cancelled', 'cancelling'].includes(task.status)) {
       return false
     }
-    // A queued task has no backend process to cancel. Settle it locally so the
-    // worker snapshot can skip it when a concurrency slot becomes available.
-    if (task.status === 'pending') {
+    if (task.conflictResolutionPending) return false
+    // A waiting extraction still owns unpublished files, even after its
+    // worker exited. Only a genuinely unstarted task can stop locally.
+    if (task.status === 'pending' && !task.conflicts.length) {
       updateTaskStatus(taskId, 'cancelled')
       return true
     }
     const previousStatus = task.status
     updateTaskStatus(taskId, 'cancelling')
     try {
-      await invoke('cancel_compression', { taskId })
+      if (task.conflicts.length) {
+        await invoke('cancel_tasks_and_wait', { taskIds: [taskId] })
+        task.error = undefined
+      } else await invoke('cancel_compression', { taskId })
       // These owners settle from the original command: cancellation can reach
       // the backend after an output was already published.
       if (!['archive-conversion', 'archive-edit', 'image-compression', 'video-compression', 'pdf-optimization'].includes(task.executionConfig?.kind || '')) {
@@ -469,6 +477,7 @@ export const useTaskStore = defineStore('task', () => {
     } catch (e) {
       console.error('Failed to cancel task:', e)
       if (!['completed', 'failed', 'cancelled'].includes(task.status)) updateTaskStatus(taskId, previousStatus)
+      if (task.conflicts.length) task.error = String(e)
       // 将错误信息记录到任务的日志中
       if (task) {
         task.logs.push({
