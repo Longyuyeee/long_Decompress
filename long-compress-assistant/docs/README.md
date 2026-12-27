@@ -1,7 +1,12 @@
 # 文档导航与维护规则
 
-- **当前版本 v1.7.40**：[说明](RELEASE_NOTES_1.7.40.md)、[范围](ARCHIVE_ROADMAP_1.7.40.md)、[封板](EXPLORER_CLIPBOARD_FREEZE_1.7.40.md)，正式身份由本版 PR / Release 接续。
-- **下一版仅规划**：[v1.7.41 XZ 多流与合法填充兼容](ARCHIVE_ROADMAP_1.7.41.md)，原 v1.7.39 范围顺延；准确状态见[开发交接](DEVELOPMENT_HANDOFF.md)。
+- **2026-12-27 接续**　正式版为 [v1.10.1](RELEASE_NOTES_1.10.1.md)，[空闲占用优化](IDLE_RESOURCE_USAGE.md)仍在开发分支。最新发布以 [GitHub Release](https://github.com/Longyuyeee/long_Decompress/releases/latest) 为准。
+- **下一步建议**　[设计、系统接入与开发流程评审](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)记录补卷目录、队列满额 CPU 和归档库筛选的复现与验收方法。见[开发交接](DEVELOPMENT_HANDOFF.md)。
+
+## 历史版本快照
+
+- **历史版本 v1.7.40**：[说明](RELEASE_NOTES_1.7.40.md)、[范围](ARCHIVE_ROADMAP_1.7.40.md)、[封板](EXPLORER_CLIPBOARD_FREEZE_1.7.40.md)。
+- **历史规划**：[v1.7.41 XZ 多流与合法填充兼容](ARCHIVE_ROADMAP_1.7.41.md)。该编号后用于[右键菜单与弹窗候选记录](RELEASE_NOTES_1.7.41.md)，实际随 v1.8.0 发布。
 
 - **历史版本 v1.6.61**：[发布下载](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.6.61)、[中文说明](RELEASE_NOTES_1.6.61.md)、[LZOP 路径与名称记录](LZOP_PATHS_NAMES_FREEZE_1.6.61.md)。已完成功能封板，正式发布身份在本版 PR 接续。
 - **历史接续**：[本版路线](ARCHIVE_ROADMAP_1.6.61.md) → [v1.6.62 单文件创建](ARCHIVE_ROADMAP_1.6.62.md)仅规划，见[交接](DEVELOPMENT_HANDOFF.md)。
