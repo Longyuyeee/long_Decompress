@@ -780,7 +780,7 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <section v-if="repairResult" v-show="diagnosticSources.length < 2 || batchDetailOpen" class="integrity-panel border" :class="repairResult.partial || repairResult.skippedEntries.length ? 'border-amber-500/30' : 'border-green-500/30'" data-testid="repair-result">
+          <section v-if="repairResult" v-show="diagnosticSources.length < 2 || batchDetailOpen" class="integrity-panel border repair-result" :class="repairResult.partial || repairResult.skippedEntries.length ? 'border-amber-500/30' : 'border-green-500/30'" data-testid="repair-result">
             <h2 class="text-lg font-black" :class="repairResult.partial || repairResult.skippedEntries.length ? 'text-amber-600' : 'text-green-500'">{{ repairResult.partial || repairResult.skippedEntries.length ? '部分恢复 · 新文件已通过校验' : '修复文件已通过完整性校验' }}</h2>
             <p class="mt-3 text-xs text-muted break-all">{{ repairResult.outputPath }}</p>
             <p class="mt-3 text-sm text-content" data-testid="repair-result-summary">恢复 {{ repairResult.recoveredFiles }} 个文件、{{ repairResult.recoveredDirectories }} 个目录；<template v-if="repairResult.entryResults?.length">未恢复 {{ repairResult.entryResults.filter(entry => entry.name && entry.status !== 'recovered').length }} 个已知文件<span v-if="repairResult.entryResults.some(entry => !entry.name)">，另有内容无法确认</span>。</template><template v-else>未恢复说明 {{ repairResult.skippedEntries.length }} 项。</template></p>
@@ -788,9 +788,14 @@ onUnmounted(() => {
             <label v-if="recoveredPasswordRequired && !recoveredDraftId" class="mt-3 block text-xs text-muted">恢复结果密码<input v-model="recoveredPassword" type="password" autocomplete="off" placeholder="重启后需重新填写，不保存密码" class="archive-password mt-1 block w-full max-w-md" data-testid="single-repair-result-password" /></label>
             <p v-if="repairResult.outputFiles && repairResult.outputFiles.length > 1" class="mt-2 text-xs text-muted" data-testid="rar-repair-volumes">已保存 {{ repairResult.outputFiles.length }} 个数据卷，请整组保留；加入队列时会自动从首卷解压。</p>
             <p v-if="repairResult.directoryRebuilt" class="mt-2 text-xs text-amber-600">目录信息已重建，原包总条目数无法确认，请核对内容是否齐全。</p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <button type="button" data-testid="queue-recovered-archive" class="archive-primary" :disabled="!!recoveredDraftId" @click="queueRecoveredArchive"><i class="pi pi-plus"></i>{{ recoveredDraftId ? '已加入解压队列' : '将新包加入解压队列' }}</button>
+              <a v-if="recoveredDraftId" href="#/decompress" class="text-sm font-bold text-primary">返回解压中心</a>
+              <button type="button" class="archive-secondary" @click="locateRepair"><i class="pi pi-folder-open"></i>定位新包</button>
+              <button type="button" class="archive-secondary" data-testid="browse-repaired-archive" @click="browseRepair"><i class="pi pi-box"></i>浏览新包</button>
+              <button type="button" class="archive-secondary" @click="copyChecksum(repairResult.outputPath)"><i class="pi pi-copy"></i>复制路径</button>
+            </div>
             <ArchiveRecoveryDetails class="mt-3" :recovered-entries="repairResult.recoveredEntries" :skipped-entries="repairResult.skippedEntries" :entry-results="repairResult.entryResults" />
-            <div class="mt-4 flex flex-wrap gap-3"><button type="button" class="archive-secondary" @click="locateRepair"><i class="pi pi-folder-open"></i>定位新包</button><button type="button" class="archive-secondary" data-testid="browse-repaired-archive" @click="browseRepair"><i class="pi pi-box"></i>浏览新包</button><button type="button" class="archive-secondary" @click="copyChecksum(repairResult.outputPath)"><i class="pi pi-copy"></i>复制路径</button></div>
-            <div class="mt-3 flex flex-wrap items-center gap-3"><button type="button" data-testid="queue-recovered-archive" class="archive-primary" :disabled="!!recoveredDraftId" @click="queueRecoveredArchive"><i class="pi pi-plus"></i>{{ recoveredDraftId ? '已加入解压队列' : '将新包加入解压队列' }}</button><a v-if="recoveredDraftId" href="#/decompress" class="text-sm font-bold text-primary">返回解压中心</a></div>
           </section>
         </div>
       </div>
@@ -801,6 +806,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+@media (max-height: 600px) {
+  .repair-result > .mt-3 { margin-top: .4rem; }
+  .repair-result .repair-password-note { padding-block: .4rem; }
+  .repair-result :deep(.recovery-details summary) { padding-block: .4rem; }
+}
 .repair-password-note { display: flex; align-items: flex-start; gap: .6rem; padding: .75rem .9rem; border-radius: .75rem; background: color-mix(in srgb, var(--dynamic-accent) 8%, transparent); color: var(--text-content); font-size: .75rem; line-height: 1.6; }
 .repair-password-note i { flex: none; margin-top: .2rem; color: var(--work-ink-accent, var(--dynamic-accent)); }
 .integrity-view { padding: 1rem 1.35rem 0; }

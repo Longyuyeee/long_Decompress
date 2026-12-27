@@ -14,6 +14,7 @@ describe('evidence-based recovery results', () => {
     expect(wrapper.get('[data-testid="recovery-outcome-missing"]').text()).toContain('跨卷.bin')
     expect(wrapper.get('[data-testid="recovery-outcome-checksum_failed"]').text()).toContain('CRC 校验失败')
     expect(wrapper.get('[data-testid="recovery-outcome-unknown"]').text()).toContain('文件清单未知')
+    expect(wrapper.get('[data-testid="recovery-outcome-unknown"] summary span').text()).toBe('清单未知')
     expect(wrapper.text()).not.toContain('legacy reason')
     expect(wrapper.findAll('details[open]')).toHaveLength(0)
   })

@@ -7,14 +7,20 @@ const groups = computed(() => ([
   { status: 'missing', label: '涉及缺卷', icon: 'pi-folder-open' },
   { status: 'checksum_failed', label: '校验失败', icon: 'pi-exclamation-circle' },
   { status: 'unknown', label: '无法确认', icon: 'pi-question-circle' },
-].map(group => ({ ...group, entries: props.entryResults?.filter(entry => entry.status === group.status) || [] })).filter(group => group.entries.length)))
+].map(group => {
+  const entries = props.entryResults?.filter(entry => entry.status === group.status) || []
+  const named = entries.filter(entry => entry.name).length
+  const count = named === entries.length ? String(named)
+    : named ? `${named} 个文件 · 清单未知` : '清单未知'
+  return { ...group, entries, count }
+}).filter(group => group.entries.length)))
 </script>
 
 <template>
   <div class="recovery-details">
     <template v-if="entryResults?.length">
       <details v-for="group in groups" :key="group.status" :class="{ 'recovery-details-warning': group.status !== 'recovered' }" :data-testid="`recovery-outcome-${group.status}`">
-        <summary><i class="pi" :class="group.icon"></i>{{ group.label }} <span>{{ group.entries.length }}</span></summary>
+        <summary><i class="pi" :class="group.icon"></i>{{ group.label }} <span>{{ group.count }}</span></summary>
         <ul><li v-for="(entry, index) in group.entries" :key="index"><strong>{{ entry.name || '后续内容（文件清单未知）' }}</strong><small v-if="entry.status !== 'recovered'">{{ entry.reason }}</small></li></ul>
       </details>
     </template>

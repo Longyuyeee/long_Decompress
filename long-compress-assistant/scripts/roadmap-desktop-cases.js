@@ -347,11 +347,53 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       check(linkedEntryId((await identifyArchive(input)).identity)===undefined,'Unrelated archive inherited a link')
       check(!JSON.stringify(localStorage).includes(secret),'Fixture password leaked into browser storage')
     })
-    if (volumes?.length) {
+    if (volumes?.length || selected.includes('xz-streams')) {
       await report('memory',{stage:'waiting-start'})
       await wait(5000)
       await report('memory',{stage:'waiting-end'})
     }
+    if (selected.includes('xz-streams')) await run('xz-streams', async () => {
+      const path = name => fixture('多流', name)
+      const extract = async (id, source, destination, success) => {
+        let rejected = false
+        try { await api.decompressFile(source,options(destination),id) }
+        catch { rejected = true }
+        const task = tasks.tasks.find(t=>t.id===id)
+        check(rejected !== success && task.status === (success ? 'completed' : 'failed'), 'Unexpected XZ task result')
+        check(!task.passwordRequired && (success || task.error), 'Missing XZ reason or unexpected password prompt')
+        check(await tasks.waitForHistoryPersistence(id), 'XZ history did not persist')
+        const records = (await invoke('list_task_history',{limit:500})).filter(r=>r.id===id)
+        check(records.length===1 && records[0].status===task.status && records[0].sourcePaths[0]===source, 'Wrong XZ history')
+      }
+      await report('memory',{stage:'xz-start'})
+      for (const [name, folder, valid] of [['完整.zipx','直接解压',true],['有目录后流损坏.zipx','失败输出',false]]) {
+        const source=path(name), outputPath=path(folder)
+        const id=tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:'zipx'})
+        await extract(id, source, outputPath, valid)
+      }
+      await router.push('/integrity')
+      for (const [name, folder, count] of [['丢目录.zipx','取回全部',3],['后流损坏.zipx','取回首件',1]]) {
+        const source=path(name), outputPath=path(folder), saved=path(folder+'.zip')
+        const before=tasks.tasks.length
+        useAppStore().openArchiveForDiagnosis({path:source,outputPath,extractToSubfolder:false})
+        const repair=await until(()=>!document.querySelector('[data-testid="repair-result"]') &&
+          document.querySelector('[data-testid="start-archive-repair"]'), 'Missing repair action for '+name)
+        bridge.queueDesktopDialogSelections([saved])
+        repair.click()
+        const result=await until(()=>document.querySelector('[data-testid="repair-result"]'), 'No saved copy for '+name)
+        check(result.textContent.includes('部分恢复') && result.textContent.includes('另有内容无法确认') &&
+          result.textContent.includes('恢复 '+count+' 个文件') && result.textContent.includes(saved), 'Incorrect recovery summary '+name)
+        const queue=result.querySelector('[data-testid="queue-recovered-archive"]')
+        queue.click()
+        queue.click()
+        await until(()=>queue.disabled, 'Result was not queued')
+        const task=tasks.tasks.find(t=>t.sourceFiles[0]===saved)
+        check(tasks.tasks.length===before+1 && task?.status==='pending' && task.outputPath===outputPath &&
+          !task.extractToSubfolder && !task.recycleSourceAfterExtract, 'Recovery duplicate or wrong target')
+        await extract(task.id, saved, outputPath, true)
+      }
+      await report('memory',{stage:'xz-end'})
+    })
     for (const [step,total] of [['volume-zip',4],['volume-7z',3],['volume-rar',9]]) if (selected.includes(step)) await run(step,async()=>{
       const cases = volumes.filter(row=>row.step===step)
       check(cases.length===total,'Missing producer cases')
