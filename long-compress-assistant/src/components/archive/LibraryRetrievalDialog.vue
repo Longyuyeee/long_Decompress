@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RetrievalPolicyChoice from "./RetrievalPolicyChoice.vue"
 import HelpHint from '@/components/ui/HelpHint.vue'
 import { onMounted } from 'vue'
 import { open } from '@tauri-apps/api/dialog'
@@ -22,8 +23,9 @@ async function chooseDirectory(){const queued=import.meta.env.VITE_DESKTOP_E2E==
         <label class="block text-xs font-bold">同名文件<select v-model="retrieval.options.conflictPolicy" class="retrieval-control w-full mt-2" data-testid="library-retrieval-conflict"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在文件</option></select></label>
       </fieldset></section>
     </div>
+    <RetrievalPolicyChoice :changes="retrieval.changes" :busy="retrieval.busy" @decide="retrieval.queue" />
     <p v-if="retrieval.error" role="alert" class="retrieval-issue mt-3">{{ retrieval.error }}</p><p v-if="retrieval.notice" data-testid="library-retrieval-notice" role="status" class="retrieval-note mt-3">{{ retrieval.notice }}</p>
-    <template #footer><button class="retrieval-control" :disabled="retrieval.busy" @click="emit('close')">返回</button><button v-if="retrieval.admitted" class="retrieval-control text-primary" data-testid="library-retrieval-go-queue" :disabled="retrieval.busy" @click="emit('queue')">前往解压中心</button><button class="retrieval-control primary" data-testid="library-retrieval-confirm" :disabled="retrieval.busy || !retrieval.items.length || retrieval.groups.every(group=>!!retrieval.issues[group.id])" @click="retrieval.queue">{{ retrieval.busy ? '正在准备…' : '将可用部分加入队列' }}</button></template>
+    <template #footer><button class="retrieval-control" :disabled="retrieval.busy" @click="emit('close')">返回</button><button v-if="retrieval.admitted || retrieval.already || retrieval.revised" class="retrieval-control text-primary" data-testid="library-retrieval-go-queue" :disabled="retrieval.busy" @click="emit('queue')">前往解压中心</button><button class="retrieval-control primary" data-testid="library-retrieval-confirm" :disabled="retrieval.busy || !retrieval.items.length || retrieval.groups.every(group=>!!retrieval.issues[group.id])" @click="retrieval.queue()">{{ retrieval.busy ? '正在准备…' : '将可用部分加入队列' }}</button></template>
   </Modal>
 </template>
 <style scoped>

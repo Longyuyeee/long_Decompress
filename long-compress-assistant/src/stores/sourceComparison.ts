@@ -1,3 +1,4 @@
+import { changedPolicy, queueNotice, sameDestination, sameFiles, type PolicyChange } from '@/utils/retrievalQueue'
 import { defineStore } from 'pinia'
 import { computed,ref } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -57,26 +58,45 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
   catch(cause){if(sides.value[side].jobId===id)sides.value[side].error=String(cause)}finally{if(sides.value[side].jobId===id)sides.value[side].jobId=''}
  }
  function editPath(side:ComparisonSide){verdicts.value={};verifyNote.value='';sides.value[side].password='';sides.value[side].retained=undefined;sides.value[side].source=undefined;selected.value[side]=new Set();page.value=1;expanded.value=''}
- function toggle(side:ComparisonSide,path:string){if(busy.value||!!verifyJob.value||!ready.value||!sides.value[side].source?.entries.some(e=>e.path===path&&e.selectable))return;const next=new Set(selected.value[side]);if(next.has(path))next.delete(path);else{if(selectedCount.value>=2000){error.value='每批最多选择 2000 项，请先提取这一批';return}next.add(path)}selected.value[side]=next;notice.value=''}
+ function toggle(side:ComparisonSide,path:string){if(busy.value||!!verifyJob.value||!ready.value||!sides.value[side].source?.entries.some(e=>e.path===path&&e.selectable))return;const next=new Set(selected.value[side]);if(next.has(path))next.delete(path);else{if(selectedCount.value>=2000){error.value='每批最多选择 2000 项，请先提取这一批';return}next.add(path)}selected.value[side]=next;notice.value='';changes.value={};admitted.value=revised.value=already.value=0}
  function clear(){if(busy.value)return;selected.value={left:new Set(),right:new Set()};issues.value={}}
  function togglePage(side:ComparisonSide){const entries=visible.value.map(row=>row[side]).filter(entry=>entry?.selectable);const all=entries.length>0&&entries.every(entry=>selected.value[side].has(entry!.path));for(const entry of entries)if(all||!selected.value[side].has(entry!.path))toggle(side,entry!.path)}
  function request(side:ComparisonSide):ComparisonSelection|null{const source=sides.value[side].source;if(!source||!selected.value[side].size)return null;return copyComparisonSelection({source:{...source.source,encrypted:source.entries.some(entry=>selected.value[side].has(entry.path)&&entry.encrypted)},zipPasswordEncoding:sides.value[side].encoding,paths:[...selected.value[side]].sort(),keepStructure:options.value.keepStructure,conflictPolicy:options.value.conflictPolicy})}
- async function queue(){
+ const changes = ref<Record<string, PolicyChange>>({})
+  const already = ref(0), revised = ref(0)
+  async function queue(decision?: {key:string; update:boolean}){
   if(busy.value||!!verifyJob.value||!ready.value||!selectedCount.value)return;if(!options.value.outputDirectory.trim()){error.value='请先选择保存位置';return}
-  busy.value=true;error.value='';issues.value={};admitted.value=0;let amount=0
+  busy.value=true;error.value='';issues.value={};admitted.value=0;already.value=0;changes.value={};revised.value=0
   try{
    await invoke('comparison_output',{sources:[sides.value.left.source!.source,sides.value.right.source!.source],output:options.value.outputDirectory})
    for(const side of ['left','right'] as ComparisonSide[]){if(!selected.value[side].size)continue
     try{const selection=request(side);if(!selection)throw Error('所选范围无效，请缩小范围后重新勾选');const source=sides.value[side].source!,name=(side==='left'?'左侧-':'右侧-')+source.name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'').slice(0,80)
      const output=options.value.separateSides?options.value.outputDirectory.replace(/[\\/]+$/,'')+'/'+name:options.value.outputDirectory
      await invoke('comparison_validate',{request:selection,output,password:sides.value[side].password||null})
-     const duplicate=tasks.tasks.some(task=>task.status==='pending'&&task.outputPath===output&&JSON.stringify(task.comparisonSelection)===JSON.stringify(selection))
-     if(!duplicate)tasks.addTask({id:crypto.randomUUID(),name:`${side==='left'?'左侧':'右侧'} · ${source.name} · 所选 ${selection.paths.length} 项`,type:'decompression',password:sides.value[side].password||undefined,zipPasswordEncoding:sides.value[side].encoding,sourceFiles:[source.source.path],outputPath:output,configurationMode:'individual',format:source.source.kind==='zip'?'ZIP':'文件夹',extractToSubfolder:false,recycleSourceAfterExtract:false,selectedEntries:[...selection.paths],comparisonSelection:selection,executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:output,extractToSubfolder:false,comparisonSelection:selection}})
-     admitted.value++;amount+=selection.paths.length;selected.value[side]=new Set()
+     const duplicate = tasks.tasks.find(task => {
+       const previous = task.comparisonSelection
+       return task.status === 'pending' && previous && sameDestination(task.outputPath,output)
+         && previous.source.kind === selection.source.kind && previous.source.revision === selection.source.revision
+         && sameDestination(previous.source.path,selection.source.path) && previous.zipPasswordEncoding === selection.zipPasswordEncoding
+         && sameFiles(previous.paths,selection.paths)
+     })
+     if (duplicate?.comparisonSelection) {
+       const change = changedPolicy(duplicate.id,output,duplicate.comparisonSelection,selection,selection.paths)
+       if (change && change.key !== decision?.key) { changes.value[side] = change; continue }
+       if (change && decision?.update) {
+         duplicate.comparisonSelection = selection
+         if (duplicate.executionConfig?.kind === 'archive-extraction') duplicate.executionConfig.comparisonSelection = selection
+         revised.value++
+       } else already.value++
+     } else {
+       tasks.addTask({id:crypto.randomUUID(),name:`${side==='left'?'左侧':'右侧'} · ${source.name} · 所选 ${selection.paths.length} 项`,type:'decompression',password:sides.value[side].password||undefined,zipPasswordEncoding:sides.value[side].encoding,sourceFiles:[source.source.path],outputPath:output,configurationMode:'individual',format:source.source.kind==='zip'?'ZIP':'文件夹',extractToSubfolder:false,recycleSourceAfterExtract:false,selectedEntries:[...selection.paths],comparisonSelection:selection,executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:output,extractToSubfolder:false,comparisonSelection:selection}})
+       admitted.value++
+     }
+     selected.value[side]=new Set()
     }catch(cause){issues.value[side]=String(cause).replace(/^Error:\s*/,'')}
    }
-   notice.value=`已将 ${amount} 项按 ${admitted.value} 份来源加入解压中心待处理队列`+(selectedCount.value?'；剩余项请处理来源后继续':'，请到解压中心开始解压')
+   notice.value = queueNotice(admitted.value, already.value, revised.value, selectedCount.value)
   }catch(cause){error.value=String(cause)}finally{busy.value=false}
  }
- return {packageSource,unverifiedCount,changedCount,verdicts,verifyJob,verifyProgress,verifyNote,stopping,verify,verifySelected,verifyFiltered,stopVerification,sides,selected,query,filter,page,expanded,busy,error,notice,issues,admitted,options,ready,rows,counts,filtered,pages,visible,selectedCount,attach,detach,cancel,read,toggle,clear,togglePage,request,queue,editPath}
+ return {changes,already,revised,packageSource,unverifiedCount,changedCount,verdicts,verifyJob,verifyProgress,verifyNote,stopping,verify,verifySelected,verifyFiltered,stopVerification,sides,selected,query,filter,page,expanded,busy,error,notice,issues,admitted,options,ready,rows,counts,filtered,pages,visible,selectedCount,attach,detach,cancel,read,toggle,clear,togglePage,request,queue,editPath}
 })

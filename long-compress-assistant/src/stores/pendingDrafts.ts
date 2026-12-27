@@ -57,6 +57,12 @@ function parseSnapshot(raw: string | null): DraftSnapshot | null {
     if(value.extraction.items.some(item=>item.zpaqRetrieval&&!copyZpaqRetrieval(item.zpaqRetrieval)))return null
     if(value.extraction.items.some(item=>item.readerSelection&&!copyReaderSelection(item.readerSelection)))return null
     if(value.extraction.items.some(item=>item.tarSelection!==undefined&&!copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:item.outputPath,extractToSubfolder:item.extractToSubfolder??false,tarSelection:item.tarSelection})))return null
+    // Legacy snapshots may lack an ID. Give each saved intent its own ID before merging sessions.
+    const ids = new Set<string>()
+    for (const draft of value.extraction.items) {
+      if (typeof draft.id !== "string" || !draft.id.trim() || ids.has(draft.id)) draft.id = crypto.randomUUID()
+      ids.add(draft.id)
+    }
     return value
   } catch { return null }
 }
@@ -188,15 +194,18 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
           outputPath: group.outputPath ?? (hadCompression ? saved.compression.outputDirectory : undefined) })
         group.files.forEach(file => occupied.add(key(file.path))); restored++
       }
-      const extractSources = new Set(tasks.tasks.filter(task => task.type === 'decompression' && task.status === 'pending').map(task => task.sourceFiles.map(key).join('|') + ':' + snapshotKey(task.zpaqSnapshot) + ':' + (task.zpaqCatalogId || '') + ':' + JSON.stringify([...(task.selectedEntries || [])].sort())+':'+JSON.stringify(task.comparisonSelection||null)+':'+JSON.stringify(task.readerSelection||null)+':'+JSON.stringify(task.zpaqRetrieval||null)))
+      // A user may have confirmed multiple deliveries of the same selection.
+      // Only coalesce the very same pending draft, never a matching source.
+      const taskIds = new Set(tasks.tasks.map(task => task.id))
+      const pendingIds = new Set(tasks.tasks.filter(task => task.status === 'pending' && task.type === 'decompression').map(task => task.id))
       for (const item of saved.extraction.items) {
-        const sourceKey = item.sourceFiles.map(key).join('|') + ':' + snapshotKey(item.zpaqSnapshot) + ':' + (item.zpaqCatalogId || '') + ':' + JSON.stringify([...(item.selectedEntries || [])].sort())+':'+JSON.stringify(item.comparisonSelection||null)+':'+JSON.stringify(item.readerSelection||null)+':'+JSON.stringify(item.zpaqRetrieval||null)
-        if (extractSources.has(sourceKey)) continue
-        tasks.addTask({ ...item, id: 'recovered-' + crypto.randomUUID(), type: 'decompression',
+        if (pendingIds.has(item.id)) continue
+        const id = taskIds.has(item.id) ? crypto.randomUUID() : item.id
+        tasks.addTask({ ...item, id, type: 'decompression',
           ...(item.tarSelection?{selectedEntries:[...item.tarSelection.paths],executionConfig:copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:item.outputPath,extractToSubfolder:item.extractToSubfolder??false,tarSelection:item.tarSelection})!}:{}),
           configurationMode: hadExtraction ? 'individual' : item.configurationMode,
           sourceIssue: item.sourceFiles.some(path => missing.has(path)) ? '来源不存在或无法访问，请重新选择。' : undefined })
-        extractSources.add(sourceKey); restored++
+        taskIds.add(id); restored++
       }
       for (const item of saved.conversion.items) {
         if (conversion.pending.some(current => (current.intent === 'zpaq-update') === (item.intent === 'zpaq-update') && archiveGroupKey(current.sourcePath) === archiveGroupKey(item.sourcePath) && snapshotKey(conversion.effectiveSettings(current).sourceZpaqSnapshot) === snapshotKey((item.settings || saved.conversion.defaults).sourceZpaqSnapshot))) continue
@@ -213,7 +222,8 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
         if (absent.length) item.sourceIssue ||= '来源不存在或无法访问，请重新选择：' + absent.map(path => path.split(/[\\/]/).pop()).join('、')
       }
       recovery.value = null
-      feedback.value = '已恢复 ' + restored + ' 项待处理任务' + (missing.size ? '，有 ' + missing.size + ' 个来源需要重新选择。' : '，可核对后开始。')
+      const existing = countSnapshot(saved) - restored
+      feedback.value = '已恢复 ' + restored + ' 项待处理任务' + (existing ? '，已有 ' + existing + ' 项' : '') + (missing.size ? '，有 ' + missing.size + ' 个来源需要重新选择。' : '，可核对后开始。')
       flush()
     } catch { feedback.value = '恢复未完成，请重试；上次草稿仍保留。' }
     finally { busy.value = false }

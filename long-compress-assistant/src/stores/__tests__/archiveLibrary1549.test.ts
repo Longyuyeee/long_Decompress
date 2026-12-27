@@ -28,6 +28,34 @@ beforeEach(()=>{localStorage.clear();setActivePinia(createPinia());vi.clearAllMo
  if(command==='get_archive_engine_capabilities')return {browseExtensions:['zip','7z'],formats:[],nestedExtensions:[],boundedPreviewFormats:['ZIP'],imagePreviewExtensions:[],textPreviewExtensions:['txt']}
 })})
 afterEach(()=>{document.body.innerHTML='';localStorage.clear()})
+it('queues both destinations, counts only new tasks and preserves the first policy until confirmed', async () => {
+  await useArchiveLibraryStore().initialize()
+  const batch = useLibraryRetrievalStore()
+  batch.options.separateSources = false
+  const queue = async (path:string) => {
+    batch.options.outputDirectory = path
+    batch.toggle(hit())
+    await batch.queue()
+  }
+  await queue('D:/甲')
+  expect(batch.admitted).toBe(1)
+  await queue('d:\\甲\\')
+  expect(batch.admitted).toBe(0)
+  expect(batch.notice).toContain('已在队列')
+  await queue('D:/乙')
+  expect(useTaskStore().tasks.map(t=>t.outputPath)).toEqual(['D:/甲','D:/乙'])
+  batch.options.conflictPolicy = 'skip'
+  await queue('D:/乙')
+  expect(batch.admitted).toBe(0)
+  expect(batch.items).toHaveLength(1)
+  expect(useTaskStore().tasks[1].libraryConflictPolicy).toBe('rename')
+  await batch.queue({key:batch.changes.a.key, update:false})
+  expect(useTaskStore().tasks[1].libraryConflictPolicy).toBe('rename')
+  await queue('D:/乙')
+  await batch.queue({key:batch.changes.a.key, update:true})
+  expect(batch.revised).toBe(1)
+  expect(useTaskStore().tasks.map(t=>t.libraryConflictPolicy)).toEqual(['rename','skip'])
+})
 it('keeps cross-page choices and page select toggles only visible hits',()=>{const batch=useLibraryRetrievalStore();batch.toggle(hit());batch.togglePage([hit('b'),hit('b','next.txt')]);expect(batch.items).toHaveLength(3);batch.togglePage([hit('b'),hit('b','next.txt')]);expect(batch.items.map(row=>row.sourceId)).toEqual(['a'])})
 it('admits only usable sources, keeps blocked choices, and resumes only remaining work',async()=>{const library=useArchiveLibraryStore();await library.initialize();const batch=useLibraryRetrievalStore();batch.options.outputDirectory='D:/out';batch.toggle(hit());batch.toggle(hit('b'));blocked.add('b');await batch.queue();expect(useTaskStore().tasks).toHaveLength(1);expect(batch.items.map(row=>row.sourceId)).toEqual(['b']);expect(batch.issues.b).toContain('离线');blocked.clear();await batch.queue();expect(useTaskStore().tasks.map(row=>row.librarySourceId)).toEqual(['a','b']);expect(batch.items).toHaveLength(0);expect(mocks.invoke.mock.calls.some(call=>call[0]==='extract_file')).toBe(false)})
 it('keeps exact selection, output structure and conflict policy on pending tasks',async()=>{const library=useArchiveLibraryStore();await library.initialize();const batch=useLibraryRetrievalStore();batch.options={outputDirectory:'D:/out',keepStructure:false,separateSources:false,conflictPolicy:'skip'};batch.toggle(hit());await batch.queue();expect(useTaskStore().tasks[0]).toMatchObject({status:'pending',sourceFiles:['C:/a.zip'],outputPath:'D:/out',selectedEntries:['docs/合同.txt'],librarySourceId:'a',libraryRevision:'rev-a',libraryKeepStructure:false,libraryConflictPolicy:'skip',configurationMode:'individual',recycleSourceAfterExtract:false})})

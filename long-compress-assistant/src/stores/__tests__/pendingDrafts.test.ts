@@ -14,6 +14,21 @@ afterEach(() => { session?.dispose(); session = undefined })
 function file(path: string) { return { path, name: path.split('/').pop()!, size: 20, type: 'file', isDirectory: false } }
 function reopen() { session?.dispose(); setActivePinia(createPinia()); session = usePendingDraftStore(); session.initialize(); return session }
 describe('pending archive draft recovery', () => {
+  it.each([['D:/交付','E:/交付'], ['E:/交付','D:/交付']])('restores both destinations in order %s then %s', async (first, second) => {
+    session = usePendingDraftStore()
+    session.initialize()
+    for (const outputPath of [first, second]) useTaskStore().addTask({
+      id: crypto.randomUUID(), name:'展览.zip', type:'decompression',sourceFiles:['C:/展览.zip'],outputPath,
+      selectedEntries:['资料.txt'],librarySourceId:'source',libraryRevision:'rev',libraryKeepStructure:true,
+      libraryConflictPolicy:'rename',configurationMode:'individual'
+    })
+    session.flush()
+    const recovery = reopen()
+    expect(recovery.count).toBe(2)
+    await recovery.restore()
+    expect(useTaskStore().tasks.map(t => t.outputPath)).toEqual([first,second])
+    expect(recovery.feedback).toContain('已恢复 2')
+  })
   it('selected1720 keeps exact TAR paths and output policy across draft restart without starting', async () => {
     session=usePendingDraftStore();session.initialize()
     const tarSelection={paths:['alias.txt'],keepStructure:false,conflictPolicy:'skip' as const}

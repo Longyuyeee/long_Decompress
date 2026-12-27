@@ -15,6 +15,23 @@ vi.mock('vue-router',()=>({useRouter:()=>({push:mocks.push})}))
 const entry=(path:string,size=4):ComparisonEntry=>({path,size,directory:false,selectable:true,modified:'2026-10-21 12:00:00'})
 const source=(kind:'directory'|'zip',path:string,entries=[entry('docs/report.txt'),entry('same.txt')]):ComparisonSource=>({source:{kind,path,revision:'a'.repeat(64)},name:path.split('/').pop()!,entries})
 let store:ReturnType<typeof useSourceComparisonStore>
+it('counts only new comparison destinations and recognizes equivalent Windows paths', async () => {
+  store.options.separateSides=false
+  for(const path of ['D:/out','d:\\OUT\\','E:/out']){
+    store.options.outputDirectory=path
+    store.toggle('left','same.txt')
+    await store.queue()
+    expect(store.admitted).toBe(path.startsWith('d')?0:1)
+  }
+  expect(useTaskStore().tasks.map(task=>task.outputPath)).toEqual(['D:/out','E:/out'])
+  store.options.keepStructure=false
+  store.toggle('left','same.txt')
+  await store.queue()
+  expect(store.changes.left).toBeTruthy()
+  await store.queue({key:store.changes.left.key, update:true})
+  expect(useTaskStore().tasks.map(t=>t.comparisonSelection?.keepStructure)).toEqual([true,false])
+  expect(store.revised).toBe(1)
+})
 beforeEach(()=>{setActivePinia(createPinia());vi.clearAllMocks();mocks.invoke.mockResolvedValue(undefined);store=useSourceComparisonStore();store.sides.left.source=source('directory','C:/left');store.sides.right.source=source('zip','C:/right.zip');store.options.outputDirectory='D:/out'})
 it('1554 metadata candidates never claim identical content and distinguish types and missing sides',()=>{
  const rows=compareEntries([entry('same'),entry('size'),entry('time'),{...entry('type'),directory:true},entry('left')],[entry('same'),entry('size',8),{...entry('time'),modified:'2026-10-22 12:00:00'},entry('type'),entry('right')]);expect(Object.fromEntries(rows.map(row=>[row.path,row.kind]))).toEqual({same:'candidate',size:'size',time:'time',type:'type',left:'left_only',right:'right_only'});expect(rows.find(row=>row.path==='same')!.reason).toContain('尚未核对')
