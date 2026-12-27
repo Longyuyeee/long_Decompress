@@ -11,8 +11,10 @@ let pinned = false, closeTimer: ReturnType<typeof setTimeout> | undefined
 const keepOpen = () => { if (closeTimer) clearTimeout(closeTimer); closeTimer = undefined }
 const leave = () => { keepOpen(); if (!pinned) closeTimer = setTimeout(() => close(), 160) }
 const position = ref({ left: '0px', top: '0px' })
+let anchor: DOMRect | undefined
 function close(restore = false) {
   keepOpen(); pinned = false
+  anchor = undefined
   open.value = false
   if (restore) { skipFocus = true; trigger.value?.focus(); skipFocus = false }
 }
@@ -26,7 +28,8 @@ async function show() {
   open.value = true
   await nextTick()
   if (!open.value || !trigger.value || !panel.value) return
-  const rect = trigger.value!.getBoundingClientRect()
+  const rect = trigger.value.getBoundingClientRect()
+  anchor = rect
   const height = panel.value!.getBoundingClientRect().height
   const width = panel.value!.getBoundingClientRect().width
   position.value = {
@@ -38,10 +41,20 @@ function outside(event: Event) {
   if (!trigger.value?.contains(event.target as Node) && !panel.value?.contains(event.target as Node)) close()
 }
 function key(event: KeyboardEvent) {
-  if (open.value && event.key === 'Escape') { event.preventDefault(); close(true) }
+  if (!open.value || event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return
+  // Close the innermost note before its containing options or dialog.
+  event.preventDefault()
+  event.stopPropagation()
+  close(true)
 }
 function dismiss(event: Event) {
-  if (event.type === 'scroll' && panel.value?.contains(event.target as Node)) return
+  if (event.type === 'scroll') {
+    if (event.target instanceof Node && panel.value?.contains(event.target)) return
+    // An ancestor may deliver its scroll event after mouseenter or focus,
+    // when we have already positioned the note at the new coordinates.
+    const current = trigger.value?.getBoundingClientRect()
+    if (current && anchor && current.top === anchor.top && current.left === anchor.left) return
+  }
   close()
 }
 onDeactivated(() => close())
@@ -49,13 +62,13 @@ onUnmounted(keepOpen)
 watch(open, (visible, _, onCleanup) => {
   if (!visible) return
   document.addEventListener('pointerdown', outside)
-  document.addEventListener('keydown', key)
+  document.addEventListener('keydown', key, true)
   document.addEventListener('focusin', outside)
   window.addEventListener('resize', dismiss)
   window.addEventListener('scroll', dismiss, true)
   onCleanup(() => {
     document.removeEventListener('pointerdown', outside)
-    document.removeEventListener('keydown', key)
+    document.removeEventListener('keydown', key, true)
     document.removeEventListener('focusin', outside)
     window.removeEventListener('resize', dismiss)
     window.removeEventListener('scroll', dismiss, true)

@@ -4,6 +4,24 @@ import HelpHint from '../HelpHint.vue'
 
 afterEach(() => { document.body.innerHTML = '' })
 
+it('面板滚动通知晚于问号出现时保留说明，锚点滚走后关闭', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const wrapper = mount(HelpHint, { attachTo: host, props: { label: '嵌套解压限制' } })
+  const trigger = wrapper.get('button')
+  let top = 226
+  vi.spyOn(trigger.element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(380, top, 24, 32))
+  await trigger.trigger('mouseenter')
+  host.dispatchEvent(new Event('scroll'))
+  await wrapper.vm.$nextTick()
+  expect(trigger.attributes('aria-expanded')).toBe('true')
+  top += 40
+  host.dispatchEvent(new Event('scroll'))
+  await wrapper.vm.$nextTick()
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  wrapper.unmount()
+})
+
 it('解释按需显示，Escape 返回触发按钮，外部点击关闭', async () => {
   const wrapper = mount(HelpHint, { attachTo: document.body, props: { label: '目录说明' }, slots: { default: '详细解释' } })
   const trigger = wrapper.get('button')

@@ -4,6 +4,7 @@
 
 本版修复范围为第四轮 0A 至 0C、第三轮 1A 至 4 和空闲占用，含密码等待及小窗失败提示。封板提交与两个 Windows 作业以 [PR #377 当前结果](https://github.com/Longyuyeee/long_Decompress/pull/377/checks) 为准。[更新说明](RELEASE_NOTES_1.10.2.md) · [ZIP 验收与界面截图](ZIP_OUTER_AUDIT.md) · [空闲占用](IDLE_RESOURCE_USAGE.md)。
 
+- 在 `a95e5054` 实测解压队列，选择最多三层后悬停帮助，四次均因面板延迟发出滚动事件而立即关闭。现在依据问号实际坐标变化关闭提示，按 Esc 先关帮助并把焦点还给问号，保留外层选项。新增回归先失败后通过，原场景连续四次通过。[760×520、150% sepia 主题](evidence/zip-outer-2026-12-27/nested-help.png)实看说明与边界。分卷、监控、工作区、队列、保险箱和缺卷历史合计 16 项 Chromium 测试通过。完整 Vitest 182 个文件 1,605 项、生产构建和重新加载本轮前端的 20 项 Windows 桌面回归通过。
 - [第一轮评审](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)留下的两项页面失败在 `752339ab` 重现。压缩结果按钮现为“查看文件”，沿用显示卷数、检查首末卷和定位首卷原路径的断言。混合任务在 920×620 只剩 33% 是实际显示问题。所有任务结束后，紧凑摘要优先显示失败或取消的图标和数量，点开能看到可选取的失败原因。保留活动任务进度。
 - Chromium 用真实组件与模拟 IPC 实测按钮、键盘、展开后的原因与操作可达性。三份用例 `split-progress`、`task-summary-outcomes`、`workspace-110` 共 7 项通过。[920 失败摘要](evidence/zip-outer-2026-12-27/summary-920.png) · [760 详情](evidence/zip-outer-2026-12-27/monitor-760.png) · [150% 英文取消](evidence/zip-outer-2026-12-27/cancelled-en-760.png) · [查看两卷](evidence/zip-outer-2026-12-27/split-output-760.png)。全量 Vitest 含 tests 目录 182 个文件共 1,604 项通过，类型及生产构建通过。
 - Windows 优化版隔离桌面使用本轮前端重新执行 `--optimized --varied-previews`，20 项通过，包括冷启动多选、解压中止、跨进程重启，3 次退出均无残留和 1412。新增 `--only=failed-summary` 用保留完整子包、外层少尾部 10 字节的实物，检查引擎拒绝、监控中可见同一原因、无密码等待、输出目录为空、原件逐字节不变。此处使用桌面测试构建，真实安装升级另看 PR。

@@ -36,7 +36,7 @@ test.beforeEach(async ({page}) => {
 })
 
 for (const mode of ['compress','decompress']) {
-  test(mode+' preserves the selection and never launches hidden jobs',async ({page})=>{
+  test(mode+' preserves the selection and never launches hidden jobs',async ({page},info)=>{
     if(mode==='compress') await page.getByTestId('nav-Compress').click()
     await page.evaluate(async mode=>{
       const root='/src/stores/'
@@ -66,8 +66,22 @@ for (const mode of ['compress','decompress']) {
       const more=page.getByTestId('output-options')
       await more.locator('summary').click()
       await more.locator('select').selectOption('3')
-      await more.getByRole('button',{name:'嵌套解压限制'}).hover()
-      await expect(page.getByRole('note')).toContainText('2 GiB')
+      const hint = more.getByRole('button',{name:'嵌套解压限制'})
+      const note = page.getByRole('note',{name:'嵌套解压限制'})
+      await hint.hover()
+      await expect(note).toContainText('2 GiB')
+      await expect(note).toBeInViewport({ratio:1})
+      await note.hover()
+      await expect(note).toContainText('32 个内包')
+      await page.screenshot({path:info.outputPath('nested-help.png'),animations:'disabled'})
+      await page.keyboard.press('Escape')
+      await expect(note).toBeHidden()
+      await expect(more.locator('.options-panel')).toBeVisible()
+      await expect(hint).toBeFocused()
+      await hint.click()
+      await expect(note).toContainText('2 GiB')
+      await hint.click()
+      await expect(note).toBeHidden()
       await more.locator('input[type=checkbox]').first().check()
       const box = await more.locator('.options-panel').boundingBox()
       expect(box!.x).toBeGreaterThanOrEqual((await page.locator('.output-toolbar').boundingBox())!.x)
