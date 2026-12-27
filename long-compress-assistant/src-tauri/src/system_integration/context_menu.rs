@@ -1519,10 +1519,36 @@ mod explorer_menu_audit_tests {
         std::fs::create_dir(directory.join("folder.zip")).unwrap();
         let report = directory.join("menu.json");
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/test-explorer-menu-catalog.ps1");
-        let output = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+        // A clean runner has no prior installation. Shell may consult the
+        // actual per-user association cache even when handed a test hive.
+        // Exercise the same registration routine as an installed application
+        // on a disposable hosted runner, never on a developer's desktop.
+        let hosted = std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+            && std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted")
+            && std::env::var("LONG_TEST_MENU_REGISTRATION").as_deref() == Ok("1");
+        let mut shell = Command::new("powershell.exe");
+        if hosted {
+            for clsid in [NATIVE_COMMAND_CLSID, CLASSIC_COMMAND_CLSID, QUICK_EXTRACT_COMMAND_CLSID, QUICK_PACK_COMMAND_CLSID] {
+                assert_eq!(
+                    hkcu.open_subkey(format!(r"Software\Classes\CLSID\{}", clsid)).err().unwrap().kind(),
+                    std::io::ErrorKind::NotFound,
+                    "test account already has a shell extension"
+                );
+            }
+            register_classic_command_menu(&hkcu, &exe.to_string_lossy()).unwrap();
+            notify_shell_associations_changed();
+            assert!(context_menu_is_current(&hkcu, &exe.to_string_lossy()));
+            println!("Classic menu registered for the disposable Windows test user");
+        }
+        let output = shell.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(script).arg("-RegistryRoot").arg(&root).arg("-SampleDirectory").arg(&directory)
             .arg("-ReportPath").arg(&report).arg("-ProbeExecutable").arg(&exe).arg("-IsolatedCom")
             .creation_flags(CREATE_NO_WINDOW).output().unwrap();
+        if hosted {
+            unregister_native_menu(&hkcu).unwrap();
+            delete_tree_if_present(&hkcu, r"Software\Classes\Directory\Background\shell\LongDecompress").unwrap();
+            notify_shell_associations_changed();
+        }
         assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         let text = std::fs::read_to_string(&report).unwrap();
         let menu: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap();

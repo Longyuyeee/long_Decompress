@@ -102,12 +102,14 @@ jobs:
             src/stores/__tests__/workflowAutomation1553.test.ts
             src/utils/__tests__/archiveSizeUnits.test.ts
       - name: Archive, menu and workflow regression tests
+        env:
+          LONG_TEST_MENU_REGISTRATION: '1'
         run: >-
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --
           zip_outer_tests standard_zip_disks workflow_triggers workflow_schedules
           archive_library system_integration::context_menu recycle_bin --test-threads=3
       - name: Recycle both synthetic split volumes on this disposable machine
-        if: runner.environment == 'github-hosted'
+        if: always() && !cancelled() && runner.environment == 'github-hosted'
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- real_windows_recycle_bin_moves_every_split_volume --ignored
 
   archive-io:
