@@ -2315,14 +2315,19 @@ impl CompressionService {
     }
 
     pub(super) fn resolve_extraction_source(selected: &Path) -> Result<String> {
-        Self::source_file_snapshot(selected, "Pre-checking")?;
+        let metadata = std::fs::metadata(selected).map_err(|error| Self::source_access_error(error, "Pre-checking"))?;
+        if !metadata.is_file() {
+            return Err(CompressionError::SourceAccess {
+                stage: "Pre-checking", code: "source-invalid", detail: "源路径不是普通文件，请选择压缩包文件".into(),
+            }.into());
+        }
         if crate::services::egg_volumes::is_candidate(selected) {
             return Ok(crate::services::egg_volumes::complete(selected)?.first.to_string_lossy().into_owned());
         }
         if crate::services::alz_volumes::is_candidate(selected) {
             return Ok(crate::services::alz_volumes::complete(selected)?.first.to_string_lossy().into_owned());
         }
-        let path = if let Some(group) = SplitArchiveDetector::detect_split_archive(selected)? {
+        let path = if let Some(group) = SplitArchiveDetector::locate_extraction_group(selected)? {
             anyhow::ensure!(group.is_complete, "[archive-inspection:incomplete] 缺少分卷：{}", group.missing_part_names());
             group.first_part
         } else { selected.to_path_buf() };
@@ -5666,6 +5671,22 @@ mod tests_continued {
                 Arc::new(|_| {}), Arc::new(|_, _| {}), Arc::new(AtomicBool::new(false))).await.unwrap();
             assert_eq!(std::fs::read(destination.join("secret.txt")).unwrap(), b"top secret");
         }
+    }
+
+    #[test]
+    fn delivery_locating_first_disk_does_not_bypass_truncated_rar_rejection() {
+        let temp = tempfile::tempdir().unwrap();
+        let first = temp.path().join("订单.part01.rar");
+        let second = temp.path().join("订单.part02.rar");
+        std::fs::write(&first, b"Rar!\x1a\x07\x00first").unwrap();
+        std::fs::write(&second, b"Rar!\x1a\x07\x00second").unwrap();
+        for path in [&first, &second] {
+            let message = CompressionService::observe_queued_archive(path).err().unwrap().to_string();
+            assert!(message.contains("截断"), "{message}");
+        }
+        std::fs::remove_file(&first).unwrap();
+        let error = CompressionService::observe_queued_archive(&second).err().unwrap().to_string();
+        assert!(error.contains("缺少分卷：订单.part01.rar"), "{error}");
     }
 
     #[test]

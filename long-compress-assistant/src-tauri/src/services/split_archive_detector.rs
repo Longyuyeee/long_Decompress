@@ -89,6 +89,17 @@ impl SplitArchiveDetector {
     }
 
     pub fn detect_split_archive(path: &Path) -> Result<Option<SplitArchiveInfo>> {
+        Self::locate_group(path, true)
+    }
+
+    /// Locate the requested disk before validating payloads, so an absent
+    /// first disk can be reported even if the selected later disk is damaged.
+    /// Callers must still inspect the resolved source before reading it.
+    pub(super) fn locate_extraction_group(path: &Path) -> Result<Option<SplitArchiveInfo>> {
+        Self::locate_group(path, false)
+    }
+
+    fn locate_group(path: &Path, inspect_rar_members: bool) -> Result<Option<SplitArchiveInfo>> {
         if let Some(group) = super::zpaq_multipart::inspect(path)? { return Ok(Some(group)); }
         if path.is_file() { if let Some(group) = super::sfx_volumes::inspect(path)? { return Ok(Some(group)); } }
         if let Some(group) = super::swm_volumes::inspect(path)? { return Ok(Some(group)); }
@@ -118,7 +129,7 @@ impl SplitArchiveDetector {
         } else if Self::is_zip_split(name) {
             Self::detect_zip_split(path, parent)
         } else if Self::is_rar_split(name) {
-            Self::detect_rar_split(path, parent)
+            Self::detect_rar_split(path, parent, inspect_rar_members)
         } else if Self::is_7z_split(name) {
             Self::detect_7z_split(path, parent)
         } else if Self::is_generic_numeric_split(name) {
@@ -357,7 +368,7 @@ impl SplitArchiveDetector {
         RAR_DISK.is_match(name)
     }
 
-    fn detect_rar_split(path: &Path, parent: &Path) -> Result<Option<SplitArchiveInfo>> {
+    fn detect_rar_split(path: &Path, parent: &Path, inspect_members: bool) -> Result<Option<SplitArchiveInfo>> {
         let name = Self::file_name(path)?;
         if let Some(captures) = Regex::new(r"(?i)^(.+)\.part(\d+)\.rar$")
             .unwrap()
@@ -376,6 +387,7 @@ impl SplitArchiveDetector {
                 1,
                 |base, index| format!("{base}.part{index:0width$}.rar"),
             )?;
+            if !inspect_members { return Ok(group); }
             if let Some(group) = &mut group {
                 Self::check_rar_members(group, &indexed, |next| parent.join(
                     format!("{}.part{next:0width$}.rar", &captures[1])))?;
@@ -427,6 +439,7 @@ impl SplitArchiveDetector {
             max + 2,
             missing,
         );
+        if !inspect_members { return Ok(Some(group)); }
         Self::check_rar_members(&mut group, &ordered, |next| parent.join(
             format!("{base}.r{:0width$}",next-2)))?;
         Ok(Some(group))
