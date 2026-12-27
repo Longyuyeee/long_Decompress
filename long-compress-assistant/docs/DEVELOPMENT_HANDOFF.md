@@ -4,7 +4,9 @@
 
 正式版 [v1.10.1](RELEASE_NOTES_1.10.1.md) 对应主线 `b8e4e651`。开发分支 `codex/idle-resource-usage` 在 `5b971738` 已包含两轮[空闲占用优化](IDLE_RESOURCE_USAGE.md)。本次只做研究和隔离实测，未发版。
 
-建议依次修复补卷来源目录打不开、自动化队列满额后反复扫描、归档库漏筛 TGZ 和 ZIPX。参考[实测、系统接入与分批验收](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)。真实安装态、系统回收站、大目录预览和 DPI 仍需[单独联调](PRODUCT_PLAN_1.9.2_TO_1.10.0.md#下次联调顺序)。
+[第二轮评审](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_2.md)已两次复现重叠规则重复生成交付文件，建议优先修复。接着处理满额时更新已有项与补位、定时延误的真实原因、单次计划结束后停止空闲轮询。见[九组桌面记录](evidence/design-2026-12-27/observations.json)及报告中的页面截图。本轮是修复前基线。
+
+保留[第一轮评审](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)中的补卷目录打不开、归档库漏筛 TGZ 和 ZIPX。另需对齐 ZIPX 索引前的卷型标识。真实安装态、系统回收站、大目录预览和 DPI 仍需[单独联调](PRODUCT_PLAN_1.9.2_TO_1.10.0.md#下次联调顺序)。
 
 以下为各阶段原始交接记录，版本和下一步以记录当时为准。
 

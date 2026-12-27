@@ -1,0 +1,180 @@
+{
+  "date": "2026-12-27",
+  "gitHead": "fb5d4e39",
+  "runtime": "5b971738",
+  "note": "仅收录通过 Windows desktop-e2e 调用真实命令及 Vue store 的研究样本。退出正常只表示采样完成，未判定产品通过。任务标识仅保留短前缀。UI 为 Chromium 固定状态，与桌面采样分开。",
+  "samples": [
+    {
+      "scenario": "父目录递归与子目录规则同时启用",
+      "lines": [
+        "registered=true,true",
+        "pending=2 waiting=queued queued keyCount=1 revisionCount=1",
+        "final=[[\"样本子文件夹\",\"completed\",true,\"已完成，点击查看实际结果\"],[\"样本\",\"completed\",true,\"已完成，点击查看实际结果\"]] uniqueRuns=2"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "先关闭父目录递归，再开启递归",
+      "lines": [
+        "registered=true,true",
+        "nonrecursive=1 样本子文件夹:queued",
+        "pending=2 waiting=queued queued keyCount=1 revisionCount=1",
+        "final=[[\"样本\",\"completed\",true,\"已完成，点击查看实际结果\"],[\"样本子文件夹\",\"completed\",true,\"已完成，点击查看实际结果\"]] uniqueRuns=2"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "200 个排队项中队尾被替换，同时添加一个先枚举到的文件，随后取消另一项",
+      "lines": [
+        "initial=200 queued",
+        "after_change ms=6000 pause=true n=200 revision_changed=false status=queued note=已有 200 份等待来源，请处理或取消后再继续观察",
+        "after_change ms=5500 pause=true n=200 revision_changed=false status=queued note=已有 200 份等待来源，请处理或取消后再继续观察",
+        "while_full unique=200 paused=true changed=false",
+        "freed new_source=true change_recognized=true unique=200 total=201 states={\"queued\":200,\"cancelled\":1} note="
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "单次计划到期，容量持续耗尽超过 90 秒后释放一项",
+      "lines": [
+        "scheduled offsetMs=-45676 n=200 pause=true enabled=true next=2026-12-27T05:05:00+00:00 note= actual=undefined reason=undefined",
+        "blocked offsetMs=8036 n=200 pause=true enabled=true next=2026-12-27T05:05:00+00:00 note=尚未执行：已有 200 份等待来源，请处理或取消后再继续 actual=undefined reason=undefined",
+        "blocked-long offsetMs=98074 n=200 pause=true enabled=true next=2026-12-27T05:05:00+00:00 note=尚未执行：已有 200 份等待来源，请处理或取消后再继续 actual=undefined reason=undefined",
+        "after offsetMs=104115 n=201 pause=true enabled=true next=null note= actual=missed reason=此时段应用未运行、休眠或长时间挂起，尚未执行。错过的多次合并为一条，请选择现在补跑或跳过",
+        "confirmed offsetMs=111439 n=201 pause=true enabled=true next=null note= actual=missed reason=此时段应用未运行、休眠或长时间挂起，尚未执行。错过的多次合并为一条，请选择现在补跑或跳过"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "单次计划到期，容量短时间耗尽后释放一项",
+      "lines": [
+        "scheduled offsetMs=-60688 n=200 pause=true enabled=true next=2026-12-27T05:16:00+00:00 note= actual=undefined reason=undefined",
+        "blocked offsetMs=8033 n=200 pause=true enabled=true next=2026-12-27T05:16:00+00:00 note=尚未执行：已有 200 份等待来源，请处理或取消后再继续 actual=undefined reason=undefined",
+        "blocked-short offsetMs=13077 n=200 pause=true enabled=true next=2026-12-27T05:16:00+00:00 note=尚未执行：已有 200 份等待来源，请处理或取消后再继续 actual=undefined reason=undefined",
+        "after offsetMs=19126 n=201 pause=true enabled=true next=null note= actual=queued reason=本次来源已检查，等待队列执行；使用触发时的方案和保存位置",
+        "confirmed offsetMs=25651 n=201 pause=true enabled=true next=null note= actual=queued reason=本次来源已检查，等待队列执行；使用触发时的方案和保存位置"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "唯一的单次计划，取消排队项，再暂停规则",
+      "lines": [
+        "waitMs=33837",
+        "due=queued next=null enabled=true",
+        "after-cancel activeTicks=7 needsPolling=true state=cancelled enabled=true next=null pending=0",
+        "after-pause activeTicks=0 needsPolling=false state=cancelled enabled=false next=null pending=0"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "唯一的单次计划，等待实际执行完成，再暂停规则",
+      "lines": [
+        "waitMs=17833",
+        "due=queued next=null enabled=true",
+        "actual=completed waiting=0 unique=1",
+        "after-complete activeTicks=7 needsPolling=true state=completed enabled=true next=null pending=0",
+        "after-pause activeTicks=0 needsPolling=false state=completed enabled=false next=null pending=0"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "三份相同的标准加密 ZIPX，不同卷排在首位。依次记录首选卷、索引前格式、主文件、索引后格式、卷数、文件数",
+      "lines": [
+        "zipx [[\"zx01\",\"ZX01\",\"真实原包.zipx\",\"ZIP\",3,2],[\"zipx\",\"ZIP\",\"真实原包.zipx\",\"ZIP\",3,2],[\"zx02\",\"ZX02\",\"真实原包.zipx\",\"ZIP\",3,2]]"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    },
+    {
+      "scenario": "加密 ZIPX 三卷，缺尾卷、完整、缺中卷、补回，含自动化、手动补卷、索引和资料对比",
+      "lines": [
+        "compare no_final zx02 error [archive-inspection:incomplete] 缺少分卷：真实原包.zipx",
+        "no_final zx02 false 真实原包.zipx 真实原包.zipx error ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：真实原包.zipx|[archive-inspection:incomplete] 缺少分卷：真实原包.zipx error [archive-inspection:incomplete] 缺少分卷：真实原包.zipx",
+        "no_final [[\"2611c\",\"waiting_parts\",2,\"等待分卷：真实原包.zipx\"]]",
+        "compare complete zx02 zip 真实原包.zipx 4 encrypted=true",
+        "complete zx02 true  真实原包.zipx entries=4 Archive integrity verified",
+        "compare complete zipx zip 真实原包.zipx 4 encrypted=true",
+        "complete zipx true  真实原包.zipx entries=4 Archive integrity verified",
+        "complete [[\"2611c\",\"queued\",3,\"来源已稳定，等待本次工作流开始\"]]",
+        "manual complete {\"exists\":false,\"auto\":false,\"format\":\"zipx\",\"main\":\"真实原包.zipx\",\"recycle\":false,\"count\":1,\"error\":\"\"}",
+        "compare middle_missing zipx error [archive-inspection:incomplete] 缺少分卷：真实原包.zx02",
+        "middle_missing zipx false 真实原包.zx02 真实原包.zipx error ARCHIVE_BROWSE_INCOMPLETE|缺少分卷：真实原包.zx02|[archive-inspection:incomplete] 缺少分卷：真实原包.zx02 error [archive-inspection:incomplete] 缺少分卷：真实原包.zx02",
+        "middle_missing [[\"2611c\",\"waiting_parts\",2,\"等待分卷：真实原包.zx02\"]]",
+        "restored [[\"2611c\",\"queued\",3,\"来源已稳定，等待本次工作流开始\"]]",
+        "manual restored {\"exists\":true,\"auto\":false,\"format\":\"zipx\",\"main\":\"真实原包.zipx\",\"recycle\":false,\"count\":1,\"error\":\"\"}",
+        "before index=[[\"ZX01\",\"pending\",\"真实原包.zipx\"]]",
+        "after index=[[\"ZIP\",true,2,\"ready\"]]",
+        "library groups=1 ZX01 真实原包.zipx result={\"skipped\":false}",
+        "library name=真实原包.zipx members=3"
+      ],
+      "exitCode": 0,
+      "warning1412": false,
+      "remaining": 0
+    }
+  ],
+  "ui": [
+    {
+      "width": 760,
+      "uiScale": 125,
+      "step": "opened",
+      "warningIntersection": 0
+    },
+    {
+      "width": 760,
+      "uiScale": 150,
+      "step": "opened",
+      "warningIntersection": 0
+    },
+    {
+      "width": 760,
+      "uiScale": 125,
+      "step": "read",
+      "warningIntersection": 1
+    },
+    {
+      "width": 760,
+      "uiScale": 150,
+      "step": "read",
+      "warningIntersection": 1
+    },
+    {
+      "width": 920,
+      "uiScale": 100,
+      "step": "opened",
+      "warningIntersection": 0
+    },
+    {
+      "width": 1280,
+      "uiScale": 100,
+      "step": "opened",
+      "warningIntersection": 1
+    },
+    {
+      "width": 920,
+      "uiScale": 100,
+      "step": "read",
+      "warningIntersection": 1
+    },
+    {
+      "width": 1280,
+      "uiScale": 100,
+      "step": "read",
+      "warningIntersection": 1
+    }
+  ]
+}

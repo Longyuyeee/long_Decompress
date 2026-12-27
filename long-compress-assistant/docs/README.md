@@ -1,7 +1,7 @@
 # 文档导航与维护规则
 
 - **2026-12-27 接续**　正式版为 [v1.10.1](RELEASE_NOTES_1.10.1.md)，[空闲占用优化](IDLE_RESOURCE_USAGE.md)仍在开发分支。最新发布以 [GitHub Release](https://github.com/Longyuyeee/long_Decompress/releases/latest) 为准。
-- **下一步建议**　[设计、系统接入与开发流程评审](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)记录补卷目录、队列满额 CPU 和归档库筛选的复现与验收方法。见[开发交接](DEVELOPMENT_HANDOFF.md)。
+- **下一步建议**　[第二轮设计评审](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_2.md)实测重叠规则重复执行、满额、定时延误和单次计划的空闲轮询。先防重复执行，再接续[第一轮评审](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)的补卷与归档库问题。见[开发交接](DEVELOPMENT_HANDOFF.md)。
 
 ## 历史版本快照
 
