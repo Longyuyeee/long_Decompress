@@ -328,7 +328,7 @@ function discardArchive() {
 
   <PendingDraftRecovery v-model:visible="pendingVisible" />
   <Modal v-if="waitingVisible" v-model:visible="waitingVisible" :title="tr('等待补卷','Missing volumes')" icon="pi pi-folder-open" size="md" :show-footer="false">
-    <div class="grid gap-3 text-sm text-content">
+    <div class="waiting-volume-review grid gap-3 text-sm text-content">
       <article v-for="row in waiting.groups" :key="row.key" class="grid min-w-0 gap-2 rounded-xl border border-subtle p-3">
         <strong class="break-all">{{ row.name }}</strong>
         <button type="button" data-testid="volume-output" :disabled="row.busy" @click="changeOutput(row)"
@@ -511,6 +511,7 @@ function discardArchive() {
 .event-drop-enter-from,
 .event-drop-leave-to { opacity: 0; transform: translateY(-5px); }
 :global(body:has(.event-trigger[aria-expanded='true']) .toast-stack) { visibility: hidden; }
+:global(body:has(.waiting-volume-review) .toast-stack) { z-index: 250; }
 @media (prefers-reduced-motion: reduce) {
   .event-drop-enter-active, .event-drop-leave-active { transition: none; }
 }

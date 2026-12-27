@@ -16,9 +16,13 @@ export interface ArchiveVolumeGroup {
   missing_parts: string[]
 }
 
-export const uncertainZipTail = (english: boolean) => english
-  ? 'Cannot confirm the end of this ZIP. Check for missing or damaged volumes, then recheck.'
-  : '无法确认 ZIP 末卷。请检查是否还有分卷未下载或文件已损坏，再重新检查。'
+export function uncertainVolumeTail(group: Pick<ArchiveVolumeGroup,'format'|'archive_format'|'first_part'>, english: boolean) {
+  const format = group.archive_format?.toLowerCase() || archiveSourceFormat(group.first_part || '')
+  const name = group.format === 'SevenZipSplit' || format === '7z' ? '7Z' : format === 'zipx' ? 'ZIPX' : 'ZIP'
+  return english
+    ? 'Cannot confirm the end of this '+name+'. Check for missing or damaged volumes, then recheck.'
+    : '无法确认 '+name+' 末卷。请检查是否还有分卷未下载或文件已损坏，再重新检查。'
+}
 
 export const detectArchiveGroup = async (path: string, confirmZpaq=false) => invoke<ArchiveVolumeGroup>('detect_split_archive', { path: confirmZpaq ? await prepareZpaqSource(path) : path })
 

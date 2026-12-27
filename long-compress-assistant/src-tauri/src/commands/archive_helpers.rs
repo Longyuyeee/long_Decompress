@@ -136,8 +136,8 @@ pub async fn detect_split_archive(path: String) -> Result<SplitArchiveResponse, 
             .map_err(|error| error.to_string())?;
         let first = info.as_ref().map_or(Path::new(&path), |group| group.first_part.as_path());
         use crate::services::split_archive_detector::SplitFormat;
-        let archive_format = input_archive_format(first);
-        let mut unconfirmed_tail = false;
+        let mut unconfirmed_tail = info.as_ref().is_some_and(|group| group.unconfirmed_seven_zip_tail());
+        let archive_format = if unconfirmed_tail { Some("7z".to_owned()) } else { input_archive_format(first) };
         if let Some(group) = info.as_ref().filter(|group| group.is_complete) {
             // A successful standard reader has already checked the terminal record.
             // Only re-read the bounded logical tail on failure. Recovery can still
@@ -146,7 +146,10 @@ pub async fn detect_split_archive(path: String) -> Result<SplitArchiveResponse, 
                 && SplitArchiveDetector::forum_zip_disk(first).is_none();
             let numeric = group.format == SplitFormat::GenericNumeric
                 && matches!(archive_format.as_deref(), Some("zip" | "zipx"));
-            if standard || numeric {
+            if group.total_size < 32 && (group.format == SplitFormat::SevenZipSplit ||
+                (group.format == SplitFormat::GenericNumeric && archive_format.as_deref() == Some("7z"))) {
+                unconfirmed_tail = true;
+            } else if standard || numeric {
                 unconfirmed_tail = (standard && first.metadata().map_err(|e| e.to_string())?.len() == 0)
                     || !zip_tail(&group.parts, standard).map_err(|e| e.to_string())?;
             }

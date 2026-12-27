@@ -38,6 +38,44 @@ test('vault management stays compact, masks secrets and returns on Escape',async
   }
 })
 
+test('an unfinished 7Z download is held without a ZIP label or a guessed volume', async ({page},info) => {
+  await page.getByTestId('nav-Decompress').click()
+  await page.waitForURL('**/#/decompress')
+  await page.evaluate(async () => {
+    const first = 'D:/下载/春季摄影展 · 原片.7z.001'
+    const next = first.slice(0,-1)+'2'
+    const previous = window.__TAURI_IPC__
+    window.__TAURI_IPC__ = (message:Record<string,any>) => {
+      const reply = (window as any)['_'+message.callback]
+      if (message.message?.cmd==='openDialog') return reply([next])
+      if (message.cmd==='get_file_info') return reply({size:65536,is_dir:false})
+      if (message.cmd==='detect_split_archive' && message.path===next) return reply({
+        base_name:'春季摄影展 · 原片',format:'SevenZipSplit',is_split:true,archive_format:'7z',
+        first_part:first,parts:[first,next],missing_parts:[],is_complete:false,unconfirmed_tail:true})
+      return previous(message)
+    }
+  })
+  await page.getByText('选择文件',{exact:true}).first().click()
+  await expect(page.getByText(/无法确认 7Z 末卷/).first()).toBeVisible()
+  await page.getByTestId('event-center-open').click()
+  await page.getByTestId('event-waiting-volumes').click()
+  const dialog = page.getByRole('dialog').filter({hasText:'春季摄影展'})
+  await expect(dialog.getByRole('alert')).toContainText('无法确认 7Z 末卷')
+  await expect(dialog).not.toContainText(/ZIP|\.003/)
+  await expect(dialog.getByTestId('volume-recycle')).not.toBeChecked()
+  await expect(dialog.getByTestId('volume-autostart')).not.toBeChecked()
+  await dialog.getByRole('button',{name:'重新检查'}).click()
+  await expect(dialog.getByRole('alert')).toContainText('无法确认 7Z 末卷')
+  await expect(page.getByTestId('task-row')).toHaveCount(0)
+  for (const width of [760,920,1280]) {
+    await page.setViewportSize({width,height:width===760?520:width===920?620:800})
+    await expect(dialog.getByRole('button',{name:'重新检查'})).toBeInViewport({ratio:1})
+    await dialog.locator('button').first().click({trial:true,timeout:1500})
+    expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({path:info.outputPath('waiting-7z-'+width+'.png'),animations:'disabled'})
+  }
+})
+
 test('busy extraction keeps failure recovery and missing volumes in the event popover', async ({page}, info) => {
   await page.setViewportSize({width:1280,height:800})
   await page.getByTestId('nav-Decompress').click()

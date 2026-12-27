@@ -23,7 +23,7 @@ import EnhancedFileDropzone from '@/components/ui/EnhancedFileDropzone.vue'
 import { DECOMPRESS_ARCHIVE_ACCEPT, DECOMPRESS_ARCHIVE_HINT, isDecompressArchivePath, isPotentialSplitArchivePath, isPotentialSfxPath } from '@/utils/compressionFormat'
 import { archiveGroupKey, detectArchiveGroup } from '@/utils/archiveSource'
 import { useWaitingVolumes } from '@/stores/waitingVolumes'
-import { uncertainZipTail } from '@/utils/archiveSource'
+import { uncertainVolumeTail } from '@/utils/archiveSource'
 import BatchExtractionPreview from '@/components/tasks/BatchExtractionPreview.vue'
 import { appendResourcePreflightFallback, attachResourcePreflight } from '@/utils/resourcePreflight'
 import { runArchiveTasks } from '@/utils/taskConcurrency'
@@ -323,7 +323,7 @@ const onFilesSelected = async (files: any[], reusePending = false, requested?: {
         const missingParts = Array.isArray(splitInfo.missing_parts) ? splitInfo.missing_parts : []
         if (splitInfo.is_complete === false || missingParts.length > 0) {
           if (splitInfo.unconfirmed_tail) {
-            errors.push(`${file.name || sourcePath} · ${uncertainZipTail(appStore.language === 'en-US')}`)
+            errors.push(`${file.name || sourcePath} · ${uncertainVolumeTail(splitInfo, appStore.language === 'en-US')}`)
             continue
           }
           const missingNames = missingParts.slice(0, 5).map((part: string) => part.split(/[\\/]/).pop()).join('、')

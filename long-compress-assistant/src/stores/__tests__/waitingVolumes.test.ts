@@ -19,6 +19,23 @@ beforeEach(() => {
     (cmd === 'detect_split_archive' ? complete : {size: 100, modified: changed ? 11 : 10}) as any)
 })
 afterEach(() => vi.useRealTimers())
+it.each([
+  ['SevenZipSplit','D:/资料.7z.001','7Z'],
+  ['GenericNumeric','D:/资料.001','7Z'],
+  ['ZipSplit','D:/资料.zipx','ZIPX'],
+] as const)('names the unconfirmed %s tail without inventing a filename', async (format,path,label) => {
+  const store = useWaitingVolumes()
+  const group = { ...partial, format, archive_format:label.toLowerCase(), first_part:path, parts:[path],
+    missing_parts:[], unconfirmed_tail:true, total_parts:1 }
+  store.remember(path, group, settings)
+  const row = store.groups[0]
+  expect(row.error).toContain('无法确认 '+label+' 末卷')
+  vi.mocked(invoke).mockResolvedValueOnce(group)
+  expect(await store.check(row.key)).toBeUndefined()
+  expect(row.error).toContain('无法确认 '+label+' 末卷')
+  expect(row.missing).toEqual([])
+  expect(useTaskStore().tasks).toHaveLength(0)
+})
 it('waits without inventing a missing ZIP number and rechecks the original destination', async () => {
   const store = useWaitingVolumes()
   const path = 'D:/交付.zip.001'

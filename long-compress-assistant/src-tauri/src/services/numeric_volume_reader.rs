@@ -112,7 +112,7 @@ impl NumericVolumeReader {
         let format = "archive";
         let info = super::split_archive_detector::SplitArchiveDetector::detect_split_archive(first)?
             .ok_or_else(|| anyhow::anyhow!("Numeric {format} volumes not found"))?;
-        anyhow::ensure!(info.missing_parts.is_empty(), "Missing {format} volumes: {:?}", info.missing_parts);
+        anyhow::ensure!(info.is_complete, "[archive-inspection:incomplete] Missing {format} volumes: {}", info.missing_part_names());
         Self::from_paths(info.parts)
     }
 

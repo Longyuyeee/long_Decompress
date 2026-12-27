@@ -44,9 +44,17 @@ pub struct SplitArchiveInfo {
 }
 
 impl SplitArchiveInfo {
+    pub(crate) fn unconfirmed_seven_zip_tail(&self) -> bool {
+        !self.is_complete && self.missing_parts.is_empty()
+            && matches!(self.format, SplitFormat::SevenZipSplit | SplitFormat::GenericNumeric)
+    }
+
     /// All members belong in one source directory. Display the exact missing
     /// names without Rust's debug-list syntax or escaped absolute paths.
     pub(crate) fn missing_part_names(&self) -> String {
+        if self.unconfirmed_seven_zip_tail() {
+            return "7Z 归档声明长度大于现有卷组，可能缺少尾卷或文件被截断，请补齐分卷或重新下载".into();
+        }
         self.missing_parts.iter().map(|part| part.file_name().unwrap_or(part.as_os_str())
             .to_string_lossy()).collect::<Vec<_>>().join("、")
     }
@@ -132,12 +140,8 @@ impl SplitArchiveDetector {
             let Some(captures) = matcher.captures(name) else {
                 continue;
             };
-            let Some(index) = captures
-                .get(1)
-                .and_then(|value| value.as_str().parse().ok())
-            else {
-                continue;
-            };
+            let index = captures[1].parse::<usize>().map_err(|_| anyhow!(
+                "[archive-inspection:incomplete] 分卷编号超出范围，请核对文件名：{name}"))?;
             found.push((index, entry.path()));
         }
         found.sort_by_key(|(index, _)| *index);
@@ -488,9 +492,18 @@ impl SplitArchiveDetector {
         let Some(max) = indexed.last().map(|item| item.0) else {
             return Ok(None);
         };
+        anyhow::ensure!(indexed[0].0 >= start,
+            "[archive-inspection:incomplete] 分卷编号不能为 0，请核对文件名：{}", indexed[0].1.display());
+        if let Some(pair) = indexed.windows(2).find(|pair| pair[0].0 == pair[1].0) {
+            anyhow::bail!("[archive-inspection:incomplete] 分卷编号重复，请分开放置：{}、{}",
+                Self::file_name(&pair[0].1)?, Self::file_name(&pair[1].1)?);
+        }
+        // Bound missing-name allocation, not the number of actual volumes.
+        anyhow::ensure!(max - start + 1 - indexed.len() <= 65_535,
+            "[archive-inspection:incomplete] 分卷编号跨度过大，无法列出全部缺卷，请核对文件名：{}", indexed.last().unwrap().1.display());
         let mut missing = Vec::new();
         for index in start..=max {
-            if !indexed.iter().any(|(found, _)| *found == index) {
+            if indexed.binary_search_by_key(&index, |item| item.0).is_err() {
                 missing.push(parent.join(file_name(&base, index)));
             }
         }
@@ -504,14 +517,51 @@ impl SplitArchiveDetector {
             .into_iter()
             .map(|(_, path)| path)
             .collect::<Vec<_>>();
-        Ok(Some(Self::finalize(
+        let mut group = Self::finalize(
             format,
             base,
             parts,
             first,
             max - start + 1,
             missing,
-        )))
+        );
+        if group.is_complete && matches!(group.format, SplitFormat::SevenZipSplit | SplitFormat::GenericNumeric) {
+            Self::check_seven_zip_extent(&mut group)?;
+        }
+        Ok(Some(group))
+    }
+
+    fn check_seven_zip_extent(group: &mut SplitArchiveInfo) -> Result<()> {
+        use std::io::Read;
+        // A start header can itself be split. Read at most 32 bytes directly,
+        // without reopening the detector or building a second volume map.
+        let mut header = [0; 32];
+        let mut used = 0;
+        for part in &group.parts {
+            let mut file = fs::File::open(part)?;
+            while used < header.len() {
+                let n = file.read(&mut header[used..])?;
+                if n == 0 { break; }
+                used += n;
+            }
+            if used == header.len() { break; }
+        }
+        // Signature probing must still work across tiny slices. Only a full
+        // header can establish the declared extent; import handles short reads.
+        if used < header.len() { return Ok(()); }
+        let Some(end) = super::native_extraction::seven_zip::declared_archive_extent(&header)? else {
+            return Ok(());
+        };
+        group.is_complete = end <= group.total_size;
+        if group.parts.len() > 1 {
+            let last = group.parts.last().unwrap();
+            // Padding inside the last disk remains valid. A whole extra disk
+            // must never become part of a later recycle operation.
+            anyhow::ensure!(end > group.total_size.saturating_sub(last.metadata()?.len()),
+                "[archive-inspection:incomplete] 7Z 声明长度与同名分卷冲突，请分开放置不同批次的文件：{}",
+                Self::file_name(last)?);
+        }
+        Ok(())
     }
 }
 
@@ -521,6 +571,45 @@ mod tests {
     use tempfile::tempdir;
     fn touch(path: &Path) {
         fs::write(path, b"part").unwrap();
+    }
+
+    #[tokio::test]
+    async fn volume_import_seven_zip_waits_then_refuses_leftovers() {
+        let originals = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/archives/haozip-forum-7z-1417");
+        for stem in ["论坛7Z内容密码", "论坛7Z文件名密码"] {
+            for ext in ["资料.7z", "备份"] {
+                let dir = tempdir().unwrap();
+                let path = |index| dir.path().join(format!("{ext}.{index:03}"));
+                let add = |index| fs::copy(originals.join(format!("{stem}.haozip{index:02}.7z")), path(index)).unwrap();
+                add(1);
+                add(2);
+                let detect = || crate::commands::archive_helpers::detect_split_archive(path(2).to_string_lossy().into_owned());
+                let pending = detect().await.unwrap();
+                assert!(pending.unconfirmed_tail && !pending.is_complete && pending.missing_parts.is_empty(), "{pending:?}");
+                add(3);
+                assert!(detect().await.unwrap().is_complete);
+                touch(&path(4));
+                let error = SplitArchiveDetector::complete_source(&path(2)).unwrap_err().to_string();
+                assert!(error.contains(".004") && error.contains("冲突"), "{error}");
+                fs::remove_file(path(2)).unwrap();
+                let gap = SplitArchiveDetector::detect_split_archive(&path(1)).unwrap().unwrap();
+                assert_eq!(gap.missing_parts, [path(2)]);
+            }
+        }
+    }
+
+    #[test]
+    fn volume_import_rejects_duplicate_zero_and_overflow_ordinals() {
+        let dir = tempdir().unwrap();
+        for name in ["包.7z.001","包.7z.0001","错.7z.000","数.999999999999999999999999",
+                     "资料.001","资料.0001","卷.part01","卷.part1","跨度.7z.999999999"] {
+            touch(&dir.path().join(name));
+        }
+        for name in ["包.7z.001","错.7z.000","数.999999999999999999999999","资料.001","卷.part1","跨度.7z.999999999"] {
+            let error = SplitArchiveDetector::detect_split_archive(&dir.path().join(name)).unwrap_err().to_string();
+            assert!(error.contains("编号") && error.contains("[archive-inspection:incomplete]"), "{error}");
+        }
     }
 
     #[test]

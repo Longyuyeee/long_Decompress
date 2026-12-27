@@ -14,7 +14,7 @@ import { conversionOutputPath, defaultConversionSettings, normalizeConversionSet
 import { describeTaskFailure } from '@/utils/taskFailure'
 import { isPasswordRelatedError } from '@/utils'
 import { parentDirectory } from '@/utils/resultLocation'
-import { archiveGroupKey, archiveSourceFormat, detectArchiveGroup, uncertainZipTail } from '@/utils/archiveSource'
+import { archiveGroupKey, archiveSourceFormat, detectArchiveGroup, uncertainVolumeTail } from '@/utils/archiveSource'
 import { isPotentialSplitArchivePath, supportsNativePassword, supportsArchiveSplit, supportsFilenameEncryption } from '@/utils/compressionFormat'
 import { supportsZipPasswordEncoding, zipPasswordEncodingForSource } from '@/utils/zipPasswordSource'
 
@@ -178,7 +178,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
           return
         }
         const missing = group.missing_parts || []
-        item.sourceIssue = group.unconfirmed_tail ? uncertainZipTail(false) : group.is_complete === false || missing.length
+        item.sourceIssue = group.unconfirmed_tail ? uncertainVolumeTail(group, false) : group.is_complete === false || missing.length
           ? '分卷不完整，请补齐：' + (missing.map(path => path.split(/[\\/]/).pop()).join('、') || '缺失分卷') : undefined
         if (item.sourceIssue) item.expanded = true
       } catch (failure) { if (items.value.includes(item) && item.sourcePath === original && !item.taskId) { item.sourceFormat = undefined; item.sourceIssue = String(failure); item.expanded = true } }

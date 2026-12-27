@@ -76,9 +76,18 @@ pub(crate) fn validate_archive_extent(reader: &mut (impl Read + Seek), length: u
         }
         return Err(error.into());
     }
+    if let Some(end) = declared_archive_extent(&header)? {
+        if end > length {
+            anyhow::bail!("[archive-inspection:incomplete] 7Z 文件或卷组不完整：归档声明至少 {end} 字节，实际只有 {length} 字节，可能缺少尾卷或文件被截断，请补齐分卷或重新下载");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn declared_archive_extent(header: &[u8; 32]) -> Result<Option<u64>> {
     // Leave unsupported signatures/versions to the archive decoder.
     if &header[..6] != b"7z\xbc\xaf\x27\x1c" || header[6] != 0 {
-        return Ok(());
+        return Ok(None);
     }
     let expected_crc = u32::from_le_bytes(header[8..12].try_into().unwrap());
     if crc32fast::hash(&header[12..]) != expected_crc {
@@ -88,10 +97,7 @@ pub(crate) fn validate_archive_extent(reader: &mut (impl Read + Seek), length: u
     let size = u64::from_le_bytes(header[20..28].try_into().unwrap());
     let end = 32u64.checked_add(offset).and_then(|value| value.checked_add(size))
         .ok_or_else(|| anyhow::anyhow!("[archive-inspection:damaged] 7Z 归档头长度无效：文件已损坏"))?;
-    if end > length {
-        anyhow::bail!("[archive-inspection:incomplete] 7Z 文件或卷组不完整：归档声明至少 {end} 字节，实际只有 {length} 字节，可能缺少尾卷或文件被截断，请补齐分卷或重新下载");
-    }
-    Ok(())
+    Ok(Some(end))
 }
 
 pub(crate) fn ambiguous_password_error() -> CompressionError {

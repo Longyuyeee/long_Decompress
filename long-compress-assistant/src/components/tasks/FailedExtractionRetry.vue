@@ -11,7 +11,7 @@ import { useAppStore } from '@/stores/app'
 import { parentDirectory } from '@/utils/resultLocation'
 import ZipPasswordEncodingField from '@/components/ui/ZipPasswordEncodingField.vue'
 import { supportsZipPasswordEncoding } from '@/utils/zipPasswordSource'
-import { archiveSourceFormat, uncertainZipTail, detectArchiveGroup } from '@/utils/archiveSource'
+import { archiveSourceFormat, uncertainVolumeTail, detectArchiveGroup } from '@/utils/archiveSource'
 
 const props = defineProps<{ taskIds: string[]; suppliedPassword?: string; inline?: boolean }>()
 const emit = defineEmits<{ close: []; created: [ids: string[]] }>()
@@ -88,7 +88,7 @@ onMounted(async () => {
       const split = await detectArchiveGroup(source)
       if (!disposed && row.source === source) {
         row.missing = split?.missing_parts?.map(path => path.split(/[\\/]/).pop() || path) || []
-        if (split?.unconfirmed_tail) row.nextStep = uncertainZipTail(appStore.language === 'en-US')
+        if (split?.unconfirmed_tail) row.nextStep = uncertainVolumeTail(split, appStore.language === 'en-US')
       }
     } catch { /* The user can reselect a moved or unreadable source below. */ }
   }

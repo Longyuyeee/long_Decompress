@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 
 function manifest(root) {
@@ -16,8 +16,9 @@ function manifest(root) {
 
 export function prepareVolumes(dir, secret, selected) {
   const cases = []
-  const add = (format, encrypted) => {
-    const id = format + (encrypted ? '-password' : '-plain')
+  const add = (format, mode) => {
+    const encrypted = mode !== 'plain'
+    const id = format + '-' + mode
     const root = join(dir, id)
     const source = join(root, '来源'), original = join(root, '原卷'), input = join(root, '下载')
     const output = join(root, '取回'), reference = join(root, '对照')
@@ -29,23 +30,31 @@ export function prepareVolumes(dir, secret, selected) {
     const run = (exe, args, cwd) => execFileSync(exe, args, {cwd, windowsHide:true, timeout:60000})
     const bz = process.env.LONG_BANDIZIP || 'E:/Bandzip/Bandizip/bz.exe'
     const pw = encrypted ? ['-p:' + secret] : []
-    const first = '收到的资料.' + format
-    const archive = join(original, first)
-    run(bz, ['c','-fmt:' + format,'-l:5','-v:65536','-r',...pw,archive,'.\\*'], source)
-    run(bz, ['x',...pw,archive], reference)
+    const archive = join(original, '收到的资料.' + format)
+    const zip = format === 'zip' || format === 'zipx'
+    const step = zip ? 'volume-zip' : 'volume-7z'
+    if (zip) {
+      run(bz, ['c','-fmt:' + format,'-l:5','-v:65536','-r',...pw,archive,'.\\*'], source)
+    } else {
+      run(resolve('src-tauri/resources/archive-engine/7z.exe'),
+        ['a','-t7z','-mx=5','-v64k',...(encrypted ? ['-p'+secret,mode==='header'?'-mhe=on':'-mhe=off'] : []),archive,'*'],source)
+    }
+    const first = '收到的资料.' + format + (zip ? '' : '.001')
+    run(bz, ['x',...pw,join(original,first)], reference)
     assert.deepEqual(manifest(reference), expected)
     const names = readdirSync(original).sort()
     assert(names.length >= 3 && names.includes(first))
-    const middle = names.filter(name => name !== first)[1]
-    for (const name of names) copyFileSync(join(original,name),join(input,name))
-    writeFileSync(join(input,first), readFileSync(archive).subarray(0,-10))
+    const middle = zip ? names.filter(name => name !== first)[1] : names[1]
+    const tail = zip ? first : names.at(-1)
+    for (const name of names) if (name!==tail) copyFileSync(join(original,name),join(input,name))
+    if (zip) writeFileSync(join(input,tail), readFileSync(archive).subarray(0,-10))
     const incomplete = manifest(input), originals = manifest(original)
     cases.push({
-      config:{id, encrypted, output, source:join(input,middle), first:join(input,first), count:names.length},
+      config:{step, id, encrypted, output, source:join(input,middle), first:join(input,first), count:names.length},
       restore() {
         assert.deepEqual(manifest(input), incomplete)
         assert.deepEqual(manifest(output), [])
-        copyFileSync(archive,join(input,first))
+        copyFileSync(join(original,tail),join(input,tail))
       },
       verify() {
         assert.deepEqual(manifest(input), originals)
@@ -55,7 +64,10 @@ export function prepareVolumes(dir, secret, selected) {
     })
   }
   if (selected.includes('volume-zip')) {
-    for (const format of ['zip','zipx']) for (const password of [false,true]) add(format,password)
+    for (const format of ['zip','zipx']) for (const mode of ['plain','password']) add(format,mode)
+  }
+  if (selected.includes('volume-7z')) {
+    for (const mode of ['plain','password','header']) add('7z',mode)
   }
   return cases
 }

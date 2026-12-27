@@ -347,9 +347,10 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       check(linkedEntryId((await identifyArchive(input)).identity)===undefined,'Unrelated archive inherited a link')
       check(!JSON.stringify(localStorage).includes(secret),'Fixture password leaked into browser storage')
     })
-    if (selected.includes('volume-zip')) await run('volume-zip',async()=>{
-      check(volumes.length===4,'Missing producer cases')
-      for (const {id,encrypted,output,source,first,count} of volumes) {
+    for (const [step,total] of [['volume-zip',4],['volume-7z',3]]) if (selected.includes(step)) await run(step,async()=>{
+      const cases = volumes.filter(row=>row.step===step)
+      check(cases.length===total,'Missing producer cases')
+      for (const {id,encrypted,output,source,first,count} of cases) {
         const group = await detectArchiveGroup(source)
         const waiting = useWaitingVolumes()
         check(group.is_split && !group.is_complete && group.unconfirmed_tail && !group.missing_parts.length,id+' incomplete tail accepted')
@@ -358,6 +359,7 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
         waiting.remember(source,group,settings)
         const before = tasks.tasks.length
         const key = waiting.groups[0].key
+        check(waiting.groups[0].error.includes(id.split('-')[0].toUpperCase()),id+' incorrect format hint')
         check(waiting.groups.length===1 && !await waiting.check(key) && tasks.tasks.length===before,id+' queued too soon')
         await report('supply-volume',{id})
         const complete = await detectArchiveGroup(source)
