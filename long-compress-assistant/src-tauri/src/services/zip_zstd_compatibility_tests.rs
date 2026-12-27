@@ -450,6 +450,67 @@ fn framed(path: &Path, payload: &[u8]) {
     }
     fs::write(path, raw).unwrap();
 }
+
+#[tokio::test]
+async fn zstd1105_supplementary_frames_are_not_file_content() {
+    use super::{archive_browser::browse_archive, archive_diagnostics::diagnose_archive,
+        archive_preview::preview_archive_text};
+    let dir = tempfile::tempdir().unwrap();
+    let extra = include_bytes!("../../../tests/fixtures/archives/zip-zstd-skips-1105/frames.bin");
+    let stream = [&extra[..8], &raw_frame(&TEXT[..10]), &extra[8..428],
+        &raw_frame(&TEXT[10..]), &extra[428..]].concat();
+    let source = dir.path().join("合同.zip");
+    framed(&source, &stream);
+    let before = fs::read(&source).unwrap();
+    assert_eq!(browse_archive(&source, None).await.unwrap().total_files, 1);
+    assert_eq!(bytes(&source, "nested/合同.txt", "", None), TEXT);
+    let report = diagnose_archive(&source, None, flag()).await.unwrap();
+    assert!(report.integrity_tested && report.status == "healthy", "{report:?}");
+    assert_eq!(preview_archive_text(&source, "nested/合同.txt", None).await.unwrap().content.as_bytes(), TEXT);
+    let target = dir.path().join("新合同.zip");
+    edit::save_with_edits(&source, &edit::inspect(&source).unwrap().revision, &[], &rename(),
+        &target, "deflate", 6, flag(), observer()).unwrap();
+    let mut z = ZipArchive::new(File::open(&target).unwrap()).unwrap();
+    let mut copied = Vec::new();
+    old_raw(&mut z, "delivery/合同.txt", &mut copied);
+    assert_eq!(copied, stream);
+    assert_eq!(bytes(&target, "delivery/合同.txt", "", None), TEXT);
+    assert_eq!(fs::read(source).unwrap(), before);
+}
+
+#[test]
+fn zstd1105_metadata_does_not_excuse_a_bad_zip_size_or_truncated_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("合同.zip");
+    let extra = include_bytes!("../../../tests/fixtures/archives/zip-zstd-skips-1105/frames.bin");
+    for kind in ["header", "payload", "garbage", "enormous", "short", "long"] {
+        let mut stream = raw_frame(TEXT);
+        stream.extend_from_slice(extra);
+        match kind {
+            "header" => stream.truncate(stream.len() - 26),
+            "payload" => stream.truncate(stream.len() - 1),
+            "garbage" => stream.push(0),
+            "enormous" => stream.extend_from_slice(&[0x50,0x2a,0x4d,0x18,255,255,255,255]),
+            _ => (),
+        }
+        framed(&source, &stream);
+        if matches!(kind, "short" | "long") {
+            let mut raw = fs::read(&source).unwrap();
+            let cd = raw.len() - 22;
+            let central = u32::from_le_bytes(raw[cd+16..cd+20].try_into().unwrap()) as usize;
+            let declared = if kind == "short" { TEXT.len() + 1 } else { TEXT.len() - 1 } as u32;
+            for at in [22, central + 24] {
+                raw[at..at+4].copy_from_slice(&declared.to_le_bytes());
+            }
+            fs::write(&source, raw).unwrap();
+        }
+        let mut archive = ZipArchive::new(File::open(&source).unwrap()).unwrap();
+        let mut out = Vec::new();
+        let mut entry = archive.by_index(0).unwrap();
+        assert!(entry.read_to_end(&mut out).is_err(), "{kind}");
+        assert!(out.len() as u64 <= entry.size(), "{kind}");
+    }
+}
 #[test]
 fn zstd1561_real_raw_and_concatenated_frames_survive_edit_and_independent_readback() {
     for concat in [false, true] {
