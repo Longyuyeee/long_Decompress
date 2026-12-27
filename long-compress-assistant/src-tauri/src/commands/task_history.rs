@@ -765,6 +765,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dictionary_history_crosses_650_mixed_records_in_both_directions() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::database::connection::DatabaseConnection::new(&dir.path().join("mixed.db"), None).await.unwrap();
+        let time = "2026-12-27T00:00:00Z";
+        let mut expected = Vec::new();
+        for i in 0..660 {
+            let id = format!("row-{i:04}");
+            let kind = i % 6;
+            let message = match kind {
+                4 => "unknown",
+                5 => "[archive-inspection:damaged] 已截断",
+                _ => "[archive-inspection:zstd-dictionary] 请选择字典",
+            };
+            let record = serde_json::from_value(serde_json::json!({
+                "id":id, "name":"订单.zip", "taskType":"decompression", "workloadKind":"archive",
+                "status":if kind == 3 { "completed" } else { "failed" },
+                "sourcePaths":["D:/订单.zip"], "outputPath":"D:/out","completedAt":time,
+                "durationMs":1,"processedBytes":0,"totalBytes":0,"logs":[],"errorMessage":message
+            })).unwrap();
+            save_task_history_to_pool(db.pool(), record).await.unwrap();
+            if kind == 1 {
+                sqlx::query("UPDATE task_operation_history SET failure=NULL WHERE id=?")
+                    .bind(&id).execute(db.pool()).await.unwrap();
+            }
+            if kind == 2 {
+                sqlx::query("UPDATE task_operation_history SET failure=json_set(failure,'$.category','damaged') WHERE id=?")
+                    .bind(&id).execute(db.pool()).await.unwrap();
+            }
+            if kind <= 1 { expected.push(id); }
+        }
+        let query = HistoryQuery { failure_category: Some("zstd-dictionary".into()), ..Default::default() };
+        for newer in [false, true] {
+            let mut cursor = None;
+            let mut ids = Vec::new();
+            loop {
+                let mut page = history_query_direction_from_pool(db.pool(), 50, cursor, query.clone(), true, newer).await.unwrap();
+                if newer { page.records.reverse(); }
+                ids.extend(page.records.into_iter().map(|row| row.id));
+                assert!(ids.len() <= expected.len());
+                cursor = page.next_cursor;
+                if cursor.is_none() { break; }
+            }
+            if !newer { ids.reverse(); }
+            assert_eq!(ids, expected);
+        }
+    }
+
+    #[tokio::test]
     async fn incomplete_volume_failure_survives_reopen_and_filtering() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("volume-history.db");
