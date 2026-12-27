@@ -178,6 +178,7 @@ impl Drop for ExtractionStaging {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FileConflict {
+    pub protected_input: bool,
     pub file_name: String,
     pub source_path: String,
     pub dest_path: String,
@@ -185,6 +186,12 @@ pub(crate) struct FileConflict {
     pub dest_size: u64,
     pub source_modified: u64,
     pub dest_modified: u64,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct DeliveryReport {
+    pub protected_copies: Vec<PathBuf>,
+    pub skipped: usize,
 }
 
 pub(crate) fn validate_resource_limits(
@@ -764,6 +771,16 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     directories.sort_by_key(|path| path.components().count());
     files.sort();
 
+    // Standalone transactions (e.g. comparisons) can have no service context.
+    let source_path = Path::new(source_archive);
+    let protects = |target: &Path| -> Result<bool> {
+        if let Some(guard) = &options.delivery {
+            return guard.protects(target);
+        }
+        Ok(source_path.is_file() && target.canonicalize()? == source_path.canonicalize()?)
+    };
+    let mut report = DeliveryReport::default();
+
     if options.conflict_policy == "ask" && !options.overwrite_existing {
         // Read ZIP header dates, never treat the staging file's creation time
         // as the archived modification time. Other/unknown formats stay unknown.
@@ -786,6 +803,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             unresolved = true;
             let metadata = std::fs::metadata(&destination).ok();
             on_conflict(FileConflict {
+                protected_input: protects(&destination)?,
                 file_name: destination
                     .file_name()
                     .and_then(|name| name.to_str())
@@ -850,16 +868,23 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 && requested.exists()
                 && staged_file_is_not_newer(&source, &requested)
             {
+                report.skipped += 1;
                 continue;
             }
             if requested.exists() && conflict_action == "skip" {
+                report.skipped += 1;
                 continue;
             }
-            let destination = if requested.exists() && conflict_action == "rename" {
+            let protected = requested.try_exists()? && protects(&requested)?;
+            let destination = if protected || (requested.exists() && conflict_action == "rename") {
                 let mut rename_options = options.clone();
                 rename_options.overwrite_existing = false;
                 rename_options.conflict_policy = "rename".to_string();
-                resolve_extract_path(&requested, &rename_options)?
+                let copy = resolve_extract_path(&requested, &rename_options)?;
+                if protected {
+                    report.protected_copies.push(copy.clone());
+                }
+                copy
             } else if requested.exists()
                 && conflict_action != "overwrite"
                 && !options.overwrite_existing
@@ -880,7 +905,9 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 }
             }
 
-            if destination.exists() {
+            let replaced = destination.try_exists()?;
+            if replaced {
+                anyhow::ensure!(!protects(&destination)?, "目标是源压缩包或分卷，请更换目录");
                 if destination.is_dir() {
                     anyhow::bail!("目标位置是文件夹，不能用文件覆盖整个文件夹：{}。请选择保留两份或跳过。", destination.display());
                 }
@@ -888,11 +915,15 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 let backup = rollback_root.join(format!("{}.bak", uuid::Uuid::new_v4()));
                 std::fs::rename(&destination, &backup)?;
                 backups.push((destination.clone(), backup));
-            } else {
-                created_files.push(destination.clone());
             }
             let file_bytes = std::fs::metadata(&source)?.len();
+            #[cfg(windows)]
+            super::output_publish_transaction::transfer_no_replace(&source, &destination)?;
+            #[cfg(not(windows))]
             std::fs::rename(&source, &destination)?;
+            if !replaced {
+                created_files.push(destination.clone());
+            }
             published_bytes = published_bytes.saturating_add(file_bytes);
             moved_files.push((source, destination));
         }
@@ -918,11 +949,44 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     if let Some(receipt) = &options.nested_receipt {
         receipt.record(&created_files, published_bytes);
     }
+    if let Some(guard) = &options.delivery {
+        guard.record(report);
+    }
     Ok(published_bytes)
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn delivery_overwrite_preserves_source_and_regular_overwrite_still_works() {
+        for policy in ["overwrite", "explicit", "all", "legacy"] {
+            let temp = tempfile::tempdir().unwrap();
+            let out = temp.path();
+            let source = out.join("发货.zip");
+            let stage = out.join("stage");
+            std::fs::create_dir(&stage).unwrap();
+            std::fs::write(&source, b"original").unwrap();
+            std::fs::write(out.join("另单.txt"), b"old").unwrap();
+            std::fs::write(stage.join("发货.zip"), b"inner").unwrap();
+            std::fs::write(stage.join("另单.txt"), b"new").unwrap();
+            let options = DecompressOptions {
+                conflict_policy: if policy == "overwrite" { "overwrite" } else { "ask" }.into(),
+                overwrite_existing: policy == "legacy", ..Default::default()
+            };
+            let mut resolutions = HashMap::new();
+            if policy == "explicit" {
+                for name in ["发货.zip", "另单.txt"] {
+                    resolutions.insert(out.join(name).to_string_lossy().to_string(), "overwrite".into());
+                }
+            }
+            commit_staged_extraction_with_resolutions(source.to_str().unwrap(), &stage, out,
+                &options, &resolutions, (policy == "all").then_some("overwrite"), |_| {}).unwrap();
+            assert_eq!(std::fs::read(&source).unwrap(), b"original", "{policy}");
+            assert_eq!(std::fs::read(out.join("发货 (1).zip")).unwrap(), b"inner");
+            assert_eq!(std::fs::read(out.join("另单.txt")).unwrap(), b"new");
+        }
+    }
+
     #[test]
     fn published_bytes_exclude_existing_contents_skips_and_backups() {
         for policy in ["skip", "rename", "overwrite"] {

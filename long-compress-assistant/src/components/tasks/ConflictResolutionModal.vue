@@ -37,6 +37,7 @@ const formatDate = (timestamp: number) => {
 
 const resolve = (action: 'overwrite' | 'skip' | 'rename') => {
   if (props.busy || !currentConflict.value) return
+  if (action === 'overwrite' && currentConflict.value.protectedInput) return
   // The owner advances the queue and waits for the backend before closing.
   emit('resolve', action, applyToRemaining.value)
 }
@@ -51,7 +52,7 @@ const choices = [
   <Modal
     :visible="visible"
     @update:visible="val => emit('update:visible', val)"
-    :title="appStore.t('common.conflict_title')"
+    :title="appStore.t(currentConflict?.protectedInput ? 'conflict.protected_input' : 'common.conflict_title')"
     icon="pi pi-clone"
     size="lg"
     :closeOnBackdrop="false"
@@ -81,7 +82,7 @@ const choices = [
     <div v-else class="py-4 text-center text-muted">{{ appStore.t('conflict.all_resolved') }}</div>
     <template #footer>
       <div v-if="currentConflict" data-testid="conflict-actions" class="conflict-actions">
-        <button v-for="{ action, icon } in choices" :key="action" type="button" :class="action"
+        <button v-for="{ action, icon } in (currentConflict.protectedInput ? choices.slice(0, 2) : choices)" :key="action" type="button" :class="action"
           @click="resolve(action)" :disabled="busy" :data-testid="'conflict-' + action">
           <i class="pi" :class="icon" aria-hidden="true"></i>
           <strong>{{ appStore.t('conflict.' + action + '_action') }}</strong>

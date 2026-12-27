@@ -21,6 +21,7 @@ export interface TaskLog {
 }
 
 export interface ConflictInfo {
+  protectedInput?: boolean
   taskId: string
   fileName: string
   sourcePath: string

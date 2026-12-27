@@ -125,6 +125,7 @@ pub struct PasswordRequiredPayload {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileConflictPayload {
+    pub protected_input: bool,
     pub task_id: String,
     pub file_name: String,
     pub source_path: String,
@@ -196,6 +197,25 @@ struct SourceFileSnapshot {
     len: u64,
     modified: Option<SystemTime>,
     members: Vec<(PathBuf, u64, Option<SystemTime>, Option<SystemTime>)>,
+}
+
+/// Ephemeral, backend-owned evidence. A conflict confirmation must use the
+/// same source set and report as the original extraction, including later disks.
+#[derive(Debug)]
+pub(crate) struct ExtractionDelivery {
+    original: SourceFileSnapshot,
+    inputs: HashSet<PathBuf>,
+    report: std::sync::Mutex<extraction_transaction::DeliveryReport>,
+}
+
+impl ExtractionDelivery {
+    pub(super) fn protects(&self, path: &Path) -> Result<bool> {
+        Ok(self.inputs.contains(&path.canonicalize()?))
+    }
+
+    pub(super) fn record(&self, report: extraction_transaction::DeliveryReport) {
+        *self.report.lock().unwrap_or_else(|e| e.into_inner()) = report;
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -374,6 +394,10 @@ impl CompressionService {
             }
         }
     }
+    pub fn has_pending_extraction(task_id: &str) -> bool {
+        PENDING_EXTRACTIONS.contains_key(task_id)
+    }
+
     fn is_conflict_resolution_required(error: &anyhow::Error) -> bool {
         matches!(
             error.downcast_ref::<CompressionError>(),
@@ -396,9 +420,25 @@ impl CompressionService {
         for warning in crate::services::lzop::selected::apply_directory_times(final_output,directory_times) {
             self.emit_log(window,task_id,&warning,TaskLogSeverity::Warning);
         }
-        if options.delete_after {
+        let report = options.delivery.as_ref().map(|guard| {
+            std::mem::take(&mut *guard.report.lock().unwrap_or_else(|e| e.into_inner()))
+        }).unwrap_or_default();
+        for path in &report.protected_copies {
+            self.emit_log(window, task_id, &format!("已保留原包或分卷，新文件另存为 {}", path.display()), TaskLogSeverity::Warning);
+        }
+        if report.skipped > 0 {
+            self.emit_log(window, task_id, &format!("已跳过 {} 项，源压缩包已保留", report.skipped), TaskLogSeverity::Warning);
+        }
+        if options.delete_after && report.skipped == 0 && report.protected_copies.is_empty() {
             let source_path = source_archive.to_path_buf();
+            let delivery = options.delivery.clone();
             let recycle_result = tokio::task::spawn_blocking(move || {
+                if let Some(guard) = delivery {
+                    anyhow::ensure!(!Self::source_file_changed(&source_path, &guard.original, "Extracting")?,
+                        "源文件已变化，已保留原件");
+                    let files = guard.original.members.iter().map(|item| item.0.clone()).collect::<Vec<_>>();
+                    return crate::services::source_recycle::move_paths_to_system_recycle_bin(&files);
+                }
                 Self::move_source_archives_to_system_recycle_bin(&source_path)
             }).await;
             match recycle_result
@@ -479,6 +519,11 @@ impl CompressionService {
             anyhow::bail!("Unsupported extraction conflict action");
         }
 
+        if let Some(guard) = &pending.options.delivery {
+            if Self::source_file_changed(&pending.source_archive, &guard.original, "Extracting")? {
+                return Err(CompressionError::SourceChangedDuringExtraction.into());
+            }
+        }
         let targets_changed = conflict_targets_changed(&pending.observed_conflicts);
         let resolution_map = resolutions.into_iter()
             .map(|item| (item.dest_path, item.action))
@@ -498,6 +543,7 @@ impl CompressionService {
                     refreshed_conflicts.insert(path.clone(), snapshot);
                 }
                 let _ = window.emit("file-conflict", FileConflictPayload {
+                    protected_input: conflict.protected_input,
                     task_id: task_id.to_string(),
                     file_name: conflict.file_name,
                     source_path: conflict.source_path,
@@ -2258,6 +2304,11 @@ impl CompressionService {
         anyhow::ensure!(!options.delete_after || crate::services::zpaq_multipart::details(Path::new(&file_path))?.is_none(),"解压分卷备份时需要保留原文件，请关闭解压后删除选项");
         let file_path = Self::resolve_extraction_source(Path::new(&file_path))?;
         let snapshot = Self::source_file_snapshot(Path::new(&file_path), "Pre-checking")?;
+        let inputs = snapshot.members.iter().map(|member| member.0.canonicalize())
+            .collect::<std::io::Result<HashSet<_>>>()?;
+        options.delivery = Some(Arc::new(ExtractionDelivery {
+            original: snapshot.clone(), inputs, report: Default::default(),
+        }));
         crate::services::image_reader::apply_selection(Path::new(&file_path), &mut options)?;
         let executing = AtomicBool::new(false);
         let result = self.extract_with_source_snapshot(window, task_id, file_path.clone(), output_dir, password, options, snapshot.clone(), &executing).await;
@@ -5033,6 +5084,7 @@ impl CompressionService {
                     let _ = window.emit(
                         "file-conflict",
                         FileConflictPayload {
+                            protected_input: conflict.protected_input,
                             task_id: task_id.to_string(),
                             file_name: conflict.file_name,
                             source_path: conflict.source_path,

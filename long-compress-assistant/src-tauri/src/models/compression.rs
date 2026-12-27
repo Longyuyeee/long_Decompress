@@ -168,6 +168,8 @@ pub struct CompressionOptions {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DecompressOptions {
     #[serde(skip)]
+    pub(crate) delivery: Option<std::sync::Arc<crate::services::compression_service::ExtractionDelivery>>,
+    #[serde(skip)]
     pub nested_receipt: Option<std::sync::Arc<crate::services::nested_extraction::Receipt>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zpaq_retrieval: Option<crate::services::zpaq_engine::retrieval::Selection>,
@@ -256,6 +258,7 @@ fn default_true() -> bool {
 impl Default for DecompressOptions {
     fn default() -> Self {
         Self {
+            delivery: None,
             nested_receipt: None,
             zpaq_retrieval: None,
             reader_selection: None,

@@ -193,7 +193,7 @@ pub async fn extract_file(
         .await
         .map_err(|e| crate::services::archive_io::message(&e));
 
-    if let Err(error) = result.as_ref() {
+    if let Some(error) = result.as_ref().err().filter(|_| !CompressionService::has_pending_extraction(&task_id)) {
         service.emit_log(
             &window,
             &task_id,
@@ -2015,6 +2015,7 @@ pub async fn open_archive_entry(
         enable_bruteforce: false,
         bruteforce_wordlists: Vec::new(),
         nested_receipt: None,
+        delivery: None,
     };
     let task_id = format!("archive-open-{}", uuid::Uuid::new_v4());
     if let Err(error) = service
