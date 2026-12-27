@@ -88,7 +88,7 @@ pub(crate) const MAX_EXTRACTED_BYTES: u64 = 512 * 1024 * 1024 * 1024;
 pub(crate) const MAX_EXPANSION_RATIO: u64 = 10_000;
 pub(crate) use super::storage_preflight::DISK_SAFETY_RESERVE;
 
-fn directory_id(path: &Path) -> Result<(u64, u64)> {
+pub(super) fn directory_id(path: &Path) -> Result<(u64, u64)> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -133,6 +133,7 @@ pub(crate) fn check_selection(path: &Path) -> Result<()> {
 pub(crate) struct ExtractionStaging {
     path: PathBuf,
     identity: (u64, u64),
+    journal: Option<std::sync::Arc<super::extraction_recovery::Journal>>,
     cleanup_started: bool,
     cleaned: bool,
     retained_for_recovery: bool,
@@ -183,6 +184,7 @@ impl ExtractionStaging {
         Ok(Self {
             path,
             identity,
+            journal: None,
             cleanup_started: false,
             cleaned: false,
             retained_for_recovery: false,
@@ -193,7 +195,23 @@ impl ExtractionStaging {
         &self.path
     }
 
+    pub(super) fn register(&mut self, task: &str, output: &Path) -> Result<std::sync::Arc<super::extraction_recovery::Journal>> {
+        self.check_identity()?;
+        let journal = std::sync::Arc::new(super::extraction_recovery::Journal::register(task, &self.path, output)?);
+        self.journal = Some(journal.clone());
+        Ok(journal)
+    }
+
     pub(crate) fn cleanup(&mut self) -> std::io::Result<()> {
+        self.remove_workspace()?;
+        if let Some(journal) = &self.journal {
+            journal.finish()?;
+            self.journal = None;
+        }
+        Ok(())
+    }
+
+    fn remove_workspace(&mut self) -> std::io::Result<()> {
         if self.retained_for_recovery {
             return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "recovery data retained after incomplete rollback"));
         }
@@ -255,7 +273,7 @@ impl ExtractionStaging {
 
 impl Drop for ExtractionStaging {
     fn drop(&mut self) {
-        if !self.retained_for_recovery {
+        if !self.retained_for_recovery && !std::thread::panicking() {
             let _ = self.cleanup();
         }
     }
@@ -356,7 +374,7 @@ pub(crate) fn validate_staging_disk_reserve(staging: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
-fn is_link_or_reparse(metadata: &std::fs::Metadata) -> bool {
+pub(super) fn is_link_or_reparse(metadata: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
 
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
@@ -365,7 +383,7 @@ fn is_link_or_reparse(metadata: &std::fs::Metadata) -> bool {
 }
 
 #[cfg(not(windows))]
-fn is_link_or_reparse(metadata: &std::fs::Metadata) -> bool {
+pub(super) fn is_link_or_reparse(metadata: &std::fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
@@ -916,6 +934,8 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
         }
     }
 
+    let journal = options.delivery.as_ref().and_then(|guard| guard.journal.get());
+    if let Some(journal) = journal { journal.mark_publication()?; }
     let rollback_root = staging.join(format!(".rollback-{}", uuid::Uuid::new_v4()));
     let mut created_files = Vec::new();
     let mut created_dirs = Vec::new();
@@ -998,6 +1018,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 }
                 std::fs::create_dir_all(&rollback_root)?;
                 let backup = rollback_root.join(format!("{}.bak", uuid::Uuid::new_v4()));
+                if let Some(journal) = journal { journal.before_backup(&destination, &backup)?; }
                 std::fs::rename(&destination, &backup)?;
                 backups.push((destination.clone(), backup));
             }

@@ -204,6 +204,7 @@ struct SourceFileSnapshot {
 /// same source set and report as the original extraction, including later disks.
 #[derive(Debug)]
 pub(crate) struct ExtractionDelivery {
+    pub(super) journal: std::sync::OnceLock<Arc<super::extraction_recovery::Journal>>,
     original: SourceFileSnapshot,
     inputs: HashSet<PathBuf>,
     report: std::sync::Mutex<extraction_transaction::DeliveryReport>,
@@ -2353,6 +2354,7 @@ impl CompressionService {
         }
         inputs.extend(queued);
         options.delivery = Some(Arc::new(ExtractionDelivery {
+            journal: Default::default(),
             original: snapshot.clone(), inputs, report: Default::default(),
         }));
         crate::services::image_reader::apply_selection(Path::new(&file_path), &mut options)?;
@@ -2646,6 +2648,9 @@ impl CompressionService {
         Self::ensure_no_link_ancestors(&final_out_dir)?;
         extraction_transaction::check_selection(&final_out_dir)?;
         let mut staging = ExtractionStaging::create_for(&final_out_dir)?;
+        let guard = options.delivery.as_ref().ok_or_else(|| anyhow::anyhow!("缺少解压交付记录"))?;
+        guard.journal.set(staging.register(&task_id, &final_out_dir)?)
+            .map_err(|_| anyhow::anyhow!("解压交付记录重复"))?;
         let out_dir = staging.path().to_path_buf();
 
         let win_progress = window.clone();

@@ -164,6 +164,12 @@ impl Drop for CompressionOutputGuard {
 }
 
 #[command]
+pub async fn recover_extraction_workspaces() -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(crate::services::extraction_recovery::recover)
+        .await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+}
+
+#[command]
 pub async fn observe_queued_archive(file_path: String) -> Result<crate::services::delivery_inputs::QueuedArchive, String> {
     tokio::task::spawn_blocking(move || CompressionService::observe_queued_archive(Path::new(&file_path)))
         .await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))

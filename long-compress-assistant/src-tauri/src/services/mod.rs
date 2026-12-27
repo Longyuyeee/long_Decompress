@@ -34,6 +34,7 @@ pub mod alz_volumes;
 pub mod compression_format;
 pub(crate) mod compression_entries;
 pub mod extraction_transaction;
+pub(crate) mod extraction_recovery;
 pub mod nested_extraction;
 pub(crate) mod mark_of_web;
 pub(crate) mod native_compression;
