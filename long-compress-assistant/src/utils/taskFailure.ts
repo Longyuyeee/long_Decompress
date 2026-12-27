@@ -100,7 +100,7 @@ export function getTaskRecoveryGuidance(record: Pick<TaskHistoryRecord, 'status'
   switch (failure.category) {
     case 'zstd-dictionary':
       return { title: '需要匹配的 Zstandard 字典', steps: [
-        '请选择提供者随包给出的原字典（最多 8 MiB），仅本次使用。没有字典时，请索取不依赖字典的 ZIP。',
+        '请选择提供者随包给出的原字典，最多 8 份，每份不超过 8 MiB，合计不超过 16 MiB。没有字典时，请索取不依赖字典的 ZIP。',
         '在解压中心处理失败任务时选择字典。重试会保留原包，遇到同名文件自动改名。', report,
       ] }
     case 'rar-later-data':

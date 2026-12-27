@@ -18,21 +18,26 @@ describe('pending archive draft recovery', () => {
     session = usePendingDraftStore()
     session.initialize()
     useTaskStore().addTask({ id: 'dict', name: '订单.zip', type: 'decompression',
-      sourceFiles: ['C:/订单.zip'], outputPath: 'D:/结果', zstdDictionaryPath: 'C:/货运.dict' })
+      sourceFiles: ['C:/订单.zip'], outputPath: 'D:/结果', zstdDictionaryPath: 'C:/货运.dict',
+      zstdAdditionalDictionaries: ['C:/补充.dict'] })
     for (let i = 0; i < 2; i++) {
       session.prepareExit()
       expect(localStorage.getItem(PENDING_DRAFTS_KEY)).not.toContain('货运.dict')
+      expect(localStorage.getItem(PENDING_DRAFTS_KEY)).not.toContain('补充.dict')
       await reopen().restore()
       const [task] = useTaskStore().tasks
       expect(task.zstdDictionaryRequired).toBe(true)
       expect(task.zstdDictionaryPath).toBeUndefined()
+      expect(task.zstdAdditionalDictionaries).toBeUndefined()
     }
     const store = useTaskStore()
     const [task] = store.tasks
     task.zstdDictionaryPath = 'C:/货运.dict'
+    task.zstdAdditionalDictionaries = ['C:/补充.dict']
     store.replaceExtractionSource(task, 0, 'C:/替换.zip')
     expect(task.zstdDictionaryRequired).toBeUndefined()
     expect(task.zstdDictionaryPath).toBeUndefined()
+    expect(task.zstdAdditionalDictionaries).toBeUndefined()
   })
   it('keeps the cancelled run and gives its restored draft a separate history identity', async () => {
     session = usePendingDraftStore()

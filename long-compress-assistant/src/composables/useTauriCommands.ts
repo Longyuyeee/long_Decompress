@@ -53,6 +53,7 @@ export interface DecompressOptions {
   /** ZIP automatic compatibility; ALZ CP949 default for names and password. */
   zipPasswordEncoding?: ZipPasswordEncoding
   zstdDictionaryPath?: string
+  zstdAdditionalDictionaries?: string[]
   outputPath: string
   password?: string
   keepStructure: boolean
@@ -416,7 +417,11 @@ export const useTauriCommands = () => {
           ...(options.zipPasswordEncoding === undefined ? {} : { zip_password_encoding: options.zipPasswordEncoding }),
           preserve_paths: options.keepStructure,
           parallel_zip: appStore.settings.parallelZipExtraction === true,
-          ...(options.zstdDictionaryPath ? { zstd_dictionary_path: options.zstdDictionaryPath } : {}),
+          ...(options.zstdDictionaryPath ? {
+            zstd_dictionary_path: options.zstdDictionaryPath,
+            ...(options.zstdAdditionalDictionaries?.length
+              ? { zstd_additional_dictionaries: options.zstdAdditionalDictionaries } : {}),
+          } : {}),
           overwrite_existing: options.overwrite,
           delete_after: options.deleteAfter,
           preserve_timestamps: options.preserveTimestamps ?? true,

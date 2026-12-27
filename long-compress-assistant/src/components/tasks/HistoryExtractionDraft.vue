@@ -26,16 +26,21 @@ const zipPasswordEncoding = ref<ZipPasswordEncoding>()
 const sourceFormat = computed(() => source.value === props.record.sourcePaths[0] ? props.record.format : undefined)
 const restoredConfig = computed(() => restoredExtractionConfig(props.record))
 const dictionary = ref<string>()
+const additional = ref<string[]>([])
+function resetDictionaries() {
+  dictionary.value = undefined
+  additional.value = []
+}
 const needsDictionary = computed(() => source.value.trim() === props.record.sourcePaths[0]
   && (restoredConfig.value?.zstdDictionaryRequired === true || describeTaskFailure(props.record)?.category === 'zstd-dictionary'))
-watch(source, () => { dictionary.value = undefined }, { flush: 'sync' })
+watch(source, resetDictionaries, { flush: 'sync' })
 const busy = ref(false)
 const error = ref('')
 const created = ref(false)
 let disposed = false
 onUnmounted(() => { disposed = true; password.value = '' })
 watch(() => props.record.id, () => {
-  dictionary.value = undefined
+  resetDictionaries()
   source.value = props.record.sourcePaths[0] || ''
   destination.value = restoredConfig.value?.outputDirectory || ''
   extractToSubfolder.value = restoredConfig.value?.extractToSubfolder ?? true
@@ -67,6 +72,7 @@ async function createDraft() {
   const outputPath = destination.value.trim()
   const confirmedSubfolder = extractToSubfolder.value
   const confirmedDictionary = needsDictionary.value ? dictionary.value : undefined
+  const confirmedAdditional = confirmedDictionary && additional.value.length ? [...additional.value] : undefined
   if (needsDictionary.value && !confirmedDictionary) { error.value = '请先选择这份 ZIP 对应的 Zstandard 字典。'; return }
   const confirmedPassword = confirmedDictionary ? '' : password.value
   const confirmedEncoding = confirmedDictionary ? undefined : zipPasswordEncoding.value
@@ -122,6 +128,7 @@ async function createDraft() {
       sourceFiles: [path], outputPath, configurationMode: 'individual',
       extractToSubfolder: confirmedSubfolder, recycleSourceAfterExtract: false,
       zstdDictionaryPath: confirmedDictionary,
+      zstdAdditionalDictionaries: confirmedAdditional,
       password: confirmedPassword || undefined,
       zipPasswordEncoding: zipPasswordEncodingForSource(path, confirmedEncoding, split?.archive_format),
       format: split?.archive_format || (restoredConfig.value?.tarSelection ? 'TAR.LZO' : undefined),
@@ -163,7 +170,7 @@ async function createDraft() {
       </label>
       <button data-testid="history-draft-select-output" class="history-control" @click="selectPath(true)">选择输出目录</button>
       <label v-if="!restoredConfig?.comparisonSelection && !restoredConfig?.zpaqRetrieval" class="flex items-center gap-2 text-sm"><input v-model="extractToSubfolder" data-testid="history-draft-subfolder" type="checkbox" />解压到同名子目录</label>
-      <ZstdDictionaryPicker v-if="needsDictionary" :key="record.id + source" v-model="dictionary" />
+      <ZstdDictionaryPicker v-if="needsDictionary" :key="record.id + source" v-model="dictionary" v-model:additional="additional" />
       <label v-else-if="!restoredConfig?.comparisonSelection" class="block text-sm">本次密码（可留空）
         <input v-model="password" data-testid="history-draft-password" type="password" autocomplete="off" class="history-control w-full mt-1" />
       </label>

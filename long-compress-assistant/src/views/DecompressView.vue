@@ -570,6 +570,7 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
     const options = {
       ...nested,
       zstdDictionaryPath: task.zstdDictionaryPath,
+      zstdAdditionalDictionaries: task.zstdAdditionalDictionaries,
       outputPath: task.outputPath,
       zpaqRetrieval:task.zpaqRetrieval,
       readerSelection:task.readerSelection,

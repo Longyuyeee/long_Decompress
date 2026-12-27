@@ -379,6 +379,27 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
           check(await tasks.waitForHistoryPersistence(id), 'Missing selection history')
         }
       }
+      for (const [name, primary, others, failure] of [
+        ['entries.zip', 'orders.dict', ['other.dict']],
+        ['frames.zip', 'other.dict', ['orders.dict']],
+        ['frames.zip', 'orders.dict', ['orders.dict'], '重复'],
+        ['frames.zip', 'largeA.dict', ['largeB.dict', 'other.dict'], '16 MiB'],
+        ['entries.zip', 'largeA.dict', ['largeB.dict']],
+      ]) {
+        const file = path(name), outputPath = path(String(index++))
+        const selection = { zstdDictionaryPath:path(primary), zstdAdditionalDictionaries:others.map(n => path(n)) }
+        const id = tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[file],outputPath,
+          format:'zip',configurationMode:'individual',extractToSubfolder:false,...selection})
+        let error
+        try { await api.decompressFile(file,{...options(outputPath),...selection},id) }
+        catch (cause) { error = String(cause) }
+        const task = tasks.tasks.find(t => t.id === id)
+        check(!task.passwordRequired && !task.zstdDictionaryPath && !task.zstdAdditionalDictionaries,
+          'Unexpected password or retained dictionary set')
+        check(failure ? task.status === 'failed' && error?.includes('[archive-inspection:zstd-dictionary]') && error.includes(failure)
+          : task.status === 'completed' && !error, 'Unexpected multi-dictionary result '+index+' '+error)
+        check(await tasks.waitForHistoryPersistence(id), 'Missing multi-dictionary history')
+      }
     })
     if (selected.includes('zstd-dictionary')) await run('zstd-dictionary', async () => {
       await router.push('/decompress')

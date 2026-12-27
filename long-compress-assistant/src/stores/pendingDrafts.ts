@@ -206,6 +206,7 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
         if (pendingIds.has(item.id)) continue
         tasks.addTask({ ...item, draftId: item.id, id: crypto.randomUUID(), type: 'decompression',
           zstdDictionaryPath: undefined,
+          zstdAdditionalDictionaries: undefined,
           ...(item.tarSelection?{selectedEntries:[...item.tarSelection.paths],executionConfig:copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:item.outputPath,extractToSubfolder:item.extractToSubfolder??false,tarSelection:item.tarSelection})!}:{}),
           configurationMode: hadExtraction ? 'individual' : item.configurationMode,
           sourceIssue: item.sourceFiles.some(path => missing.has(path)) ? '来源不存在或无法访问，请重新选择。' : undefined })

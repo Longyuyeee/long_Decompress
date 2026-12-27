@@ -561,7 +561,8 @@ async (tasks, _, onCleanup) => {
                       </div>
 
                       <ZstdDictionaryPicker v-if="task.zstdDictionaryRequired && canConfigureTask(task)"
-                        :key="task.id + task.sourceFiles[0]" v-model="task.zstdDictionaryPath" />
+                        :key="task.id + task.sourceFiles[0]" v-model="task.zstdDictionaryPath"
+                        v-model:additional="task.zstdAdditionalDictionaries" />
                       <ExtractionOutputPreview v-if="!task.zpaqRetrieval && task.status === 'pending' && (!task.workloadKind || task.workloadKind === 'archive')"
                         :source="task.sourceFiles[0] || ''" :output="task.outputPath" :subfolder="task.comparisonSelection?false:task.extractToSubfolder ?? false"
                         :conflict-policy="task.zstdDictionaryRequired ? 'rename' : undefined" :shared-count="sharedDestinations.get(task.id) || 0" @change-output="handleSelectOutputDir(task)" />

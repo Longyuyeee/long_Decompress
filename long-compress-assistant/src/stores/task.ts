@@ -108,6 +108,7 @@ export interface Task {
   // 密码相关
   zipPasswordEncoding?: ZipPasswordEncoding
   zstdDictionaryPath?: string
+  zstdAdditionalDictionaries?: string[]
   zstdDictionaryRequired?: boolean
   password?: string
   passwordRequired?: boolean
@@ -392,6 +393,7 @@ export const useTaskStore = defineStore('task', () => {
       if (task.executionConfig?.kind === 'archive-extraction') delete task.executionConfig.zstdDictionaryRequired
     }
     delete task.zstdDictionaryPath
+    delete task.zstdAdditionalDictionaries
     task.sourceFiles[index] = path
     task.name = path.split(/[\\/]/).pop() || path
     task.sourceIssue = undefined
@@ -434,6 +436,7 @@ export const useTaskStore = defineStore('task', () => {
         task.conflictSelections = undefined
         observations.delete(taskId)
         delete task.zstdDictionaryPath
+        delete task.zstdAdditionalDictionaries
         task.pausedFromStatus = undefined
         task.endTime = new Date()
         task.speed = undefined

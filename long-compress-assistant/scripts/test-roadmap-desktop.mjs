@@ -230,7 +230,15 @@ if (dictionarySelection) {
   for (const name of ['entries.zip','frames.zip','orders.dict','other.dict']) {
     copyFileSync(dictSource(name), path('字典选取', name))
   }
-  for (let i=0; i<8; i++) mkdirSync(path('字典选取', String(i)))
+  for (const [name, source] of [['largeA.dict','orders.dict'], ['largeB.dict','other.dict']]) {
+    const original = readFileSync(dictSource(source))
+    // Keep the trained header and trailing dictionary content in place.
+    const large = Buffer.alloc(8 * 1024 * 1024)
+    original.copy(large)
+    original.copy(large, large.length - original.length)
+    writeFileSync(path('字典选取', name), large)
+  }
+  for (let i=0; i<13; i++) mkdirSync(path('字典选取', String(i)))
 }
 if (dictionary) {
   mkdirSync(dictPath())
@@ -460,6 +468,13 @@ try {
       const expected = i === 2 ? ['A.txt'] : i === 7 ? ['B.txt'] : []
       assert.deepEqual(readdirSync(out), expected)
       for (const name of expected) assert.deepEqual(readFileSync(join(out,name)), readFileSync(dictSource('order.bin')))
+    }
+    const order = readFileSync(dictSource('order.bin'))
+    for (const i of [8, 9, 10, 11, 12]) {
+      const out = path('字典选取', String(i))
+      const expected = i === 9 ? ['AB.txt'] : [8,12].includes(i) ? ['A.txt','B.txt'] : []
+      assert.deepEqual(readdirSync(out).sort(), expected)
+      for (const name of expected) assert.deepEqual(readFileSync(join(out,name)), i === 9 ? Buffer.concat([order,order]) : order)
     }
   }
   if (success && dictionary) {
