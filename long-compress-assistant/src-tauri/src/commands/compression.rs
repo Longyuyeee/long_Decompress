@@ -2008,6 +2008,7 @@ pub async fn open_archive_entry(
         zip_password_encoding,
         parallel_zip: false,
         zstd_dictionary_path: None,
+        zstd_additional_dictionaries: Vec::new(),
         preserve_paths: true,
         overwrite_existing: false,
         delete_after: false,

@@ -197,6 +197,8 @@ pub struct DecompressOptions {
     /// Explicit, ephemeral input for one ZIP retry. Never persist it in a task receipt.
     #[serde(default, skip_serializing)]
     pub zstd_dictionary_path: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub zstd_additional_dictionaries: Vec<String>,
     pub preserve_paths: bool,
     pub overwrite_existing: bool,
     pub delete_after: bool,
@@ -275,6 +277,7 @@ impl Default for DecompressOptions {
             zip_password_encoding: None,
             parallel_zip: false,
             zstd_dictionary_path: None,
+            zstd_additional_dictionaries: Vec::new(),
             preserve_paths: false,
             overwrite_existing: false,
             delete_after: false,

@@ -107,6 +107,67 @@ fn zstd1106_wrong_unavailable_invalid_or_oversize_never_count_as_skippable_corru
 }
 
 #[test]
+fn zstd1106_multidict_selects_per_frame_checks_crc_and_rejects_repeated_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let order = std::fs::read(sample("order.bin")).unwrap();
+    let mut options = supplied(&sample("other.dict"));
+    options
+        .zstd_additional_dictionaries
+        .push(sample("orders.dict").to_string_lossy().into_owned());
+    assert!(!serde_json::to_string(&options).unwrap().contains(".dict"));
+    for (name, expected) in [
+        ("entries.zip", vec!["A.txt", "B.txt"]),
+        ("frames.zip", vec!["AB.txt"]),
+    ] {
+        let output = root.path().join(name);
+        extract(&sample(name), &output, &options).unwrap();
+        for file in expected {
+            assert_eq!(
+                std::fs::read(output.join(file)).unwrap(),
+                order.repeat(if file == "AB.txt" { 2 } else { 1 })
+            );
+        }
+    }
+    let mut bytes = std::fs::read(sample("frames.zip")).unwrap();
+    let first = root.path().join("订单.zip.001");
+    let tail = root.path().join("订单.zip.002");
+    let pos = bytes
+        .windows(4)
+        .rposition(|w| w == [40, 181, 47, 253])
+        .unwrap()
+        + 6;
+    std::fs::write(&first, &bytes[..pos]).unwrap();
+    std::fs::write(&tail, &bytes[pos..]).unwrap();
+    let resolved =
+        super::compression_service::CompressionService::resolve_extraction_source(&tail).unwrap();
+    let split = root.path().join("split");
+    extract(Path::new(&resolved), &split, &options).unwrap();
+    assert_eq!(
+        std::fs::read(split.join("AB.txt")).unwrap(),
+        order.repeat(2)
+    );
+    for (magic, offset) in [([80, 75, 3, 4], 14), ([80, 75, 1, 2], 16)] {
+        let at = bytes.windows(4).position(|w| w == magic).unwrap();
+        bytes[at + offset] ^= 1;
+    }
+    let corrupt = root.path().join("crc.zip");
+    std::fs::write(&corrupt, bytes).unwrap();
+    options.skip_corrupted = true;
+    let error = extract(&corrupt, &root.path().join("bad"), &options).unwrap_err();
+    assert!(error.to_string().contains("CRC"), "{error:#}");
+    options
+        .zstd_additional_dictionaries
+        .push(sample("orders.dict").to_string_lossy().into_owned());
+    let error = extract(
+        &sample("frames.zip"),
+        &root.path().join("duplicate"),
+        &options,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("重复"), "{error:#}");
+}
+
+#[test]
 fn zstd1106_selected_entries_numeric_parts_and_crc_are_still_enforced() {
     let root = tempfile::tempdir().unwrap();
     let mut bytes = std::fs::read(sample("orders.zip")).unwrap();

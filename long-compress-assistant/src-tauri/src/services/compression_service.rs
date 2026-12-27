@@ -2335,6 +2335,8 @@ impl CompressionService {
     }
 
     pub async fn extract(&self, window: Window, task_id: String, file_path: String, output_dir: Option<String>, password: Option<String>, mut options: DecompressOptions) -> Result<String> {
+        anyhow::ensure!(options.zstd_additional_dictionaries.is_empty() || options.zstd_dictionary_path.is_some(),
+            "[archive-inspection:zstd-dictionary] 请重新选择这次使用的字典。");
         if options.zstd_dictionary_path.is_some() {
             // A retry must not replace its dictionary or dispose of the original ZIP.
             options.conflict_policy = "rename".into();
@@ -2514,6 +2516,8 @@ impl CompressionService {
             None
         };
 
+        anyhow::ensure!(password_required != Some(true) || options.zstd_dictionary_path.is_none(),
+            "[archive-inspection:unsupported] 当前不支持同时需要解密和外部字典的条目。");
         if password_required == Some(false) {
             final_password = None;
         }

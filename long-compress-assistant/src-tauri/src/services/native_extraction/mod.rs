@@ -9,6 +9,7 @@ pub(crate) mod single_stream;
 pub(crate) mod seven_zip;
 pub(crate) mod tar;
 pub(crate) mod zip;
+mod zip_dictionaries;
 mod zip_parallel;
 #[cfg(test)]
 mod tar_compatibility_tests;
