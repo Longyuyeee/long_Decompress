@@ -2,11 +2,15 @@
 
 ## 2026-12-27 · v1.10.2 封板核对
 
-本版修复范围为第四轮 0A 至 0C、第三轮 1A 至 4 和空闲占用。最后一项产品修复为 `8b336346`，之后的测试改动不改变应用行为。提交与两个 Windows 作业以 [PR #377 当前结果](https://github.com/Longyuyeee/long_Decompress/pull/377/checks) 为准。[更新说明](RELEASE_NOTES_1.10.2.md) · [ZIP 验收与界面截图](ZIP_OUTER_AUDIT.md) · [空闲占用](IDLE_RESOURCE_USAGE.md)。
+本版修复范围为第四轮 0A 至 0C、第三轮 1A 至 4 和空闲占用，含密码等待及小窗失败提示。封板提交与两个 Windows 作业以 [PR #377 当前结果](https://github.com/Longyuyeee/long_Decompress/pull/377/checks) 为准。[更新说明](RELEASE_NOTES_1.10.2.md) · [ZIP 验收与界面截图](ZIP_OUTER_AUDIT.md) · [空闲占用](IDLE_RESOURCE_USAGE.md)。
+
+- [第一轮评审](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)留下的两项页面失败在 `752339ab` 重现。压缩结果按钮现为“查看文件”，沿用显示卷数、检查首末卷和定位首卷原路径的断言。混合任务在 920×620 只剩 33% 是实际显示问题。所有任务结束后，紧凑摘要优先显示失败或取消的图标和数量，点开能看到可选取的失败原因。保留活动任务进度。
+- Chromium 用真实组件与模拟 IPC 实测按钮、键盘、展开后的原因与操作可达性。三份用例 `split-progress`、`task-summary-outcomes`、`workspace-110` 共 7 项通过。[920 失败摘要](evidence/zip-outer-2026-12-27/summary-920.png) · [760 详情](evidence/zip-outer-2026-12-27/monitor-760.png) · [150% 英文取消](evidence/zip-outer-2026-12-27/cancelled-en-760.png) · [查看两卷](evidence/zip-outer-2026-12-27/split-output-760.png)。全量 Vitest 含 tests 目录 182 个文件共 1,604 项通过，类型及生产构建通过。
+- Windows 优化版隔离桌面使用本轮前端重新执行 `--optimized --varied-previews`，20 项通过，包括冷启动多选、解压中止、跨进程重启，3 次退出均无残留和 1412。新增 `--only=failed-summary` 用保留完整子包、外层少尾部 10 字节的实物，检查引擎拒绝、监控中可见同一原因、无密码等待、输出目录为空、原件逐字节不变。此处使用桌面测试构建，真实安装升级另看 PR。
 
 - [上一轮 Windows Server 2025](https://github.com/Longyuyeee/long_Decompress/actions/runs/52085803284) 升级和真实回收两卷通过。即使成功注册，系统菜单仍只有剪切、复制、创建快捷方式、删除、属性五项。这个环境未证明 Explorer 显示了扩展。
 - Windows 11 专业版本机用同一份随包 DLL、带空格与中文的路径、普通文件、ZIP、图片、校验清单和名为 folder.zip 的目录，各走一次系统生成的经典菜单和直接调用扩展。两组均实际派发 6、14、9、7、5 个命令，接收程序逐项检查动作及完整路径。两份名称与顺序摘要相同，SHA-256 为 `37C3199C2CA53E098A3CF7FE88C49841060F89424FF9C22323CC536497AC3DAA`。[桌面基准](../scripts/fixtures/classic-windows-shell.json)只含菜单文字和数量。
-- `cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- explorer_menu_audit_tests` 在桌面上要求系统菜单和扩展同时通过。托管 ServerNT 按平台预先区分，验证注册和随包扩展，传入真实 Shell 选择，调用全部命令，对照桌面基准和独立动作表。没有在菜单出错后改用另一条路径重试。系统生成的经典菜单和 Windows 11 新菜单鼠标实点分开记账。
+- `cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- explorer_menu_audit_tests` 在桌面上要求系统菜单和扩展同时通过。[托管 ServerNT 首次双作业通过](https://github.com/Longyuyeee/long_Decompress/actions/runs/52087868595)。托管 ServerNT 按平台预先区分，验证注册和随包扩展，传入真实 Shell 选择，调用全部命令，对照桌面基准和独立动作表。没有在菜单出错后改用另一条路径重试。系统生成的经典菜单和 Windows 11 新菜单鼠标实点分开记账。
 - 后续优先用更多外部工具生成的真实标准 ZIP/ZIPX、7Z 和 RAR 多卷补充互操作矩阵，区分格式、方法、加密、分卷、读取、写入和失败退路。本版不扩大格式支持承诺。
 
 ## 2026-12-27 · v1.10.2 候选复验

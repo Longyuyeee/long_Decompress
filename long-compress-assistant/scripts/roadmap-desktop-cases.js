@@ -438,6 +438,25 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
         check(await hash(fixture('中止','子包-7.zip'))===await hash(fixture('内层.zip')),'Unstarted child was modified')
       } finally { stop() }
     })
+    await run('failed-summary',async()=>{
+      const source=fixture('未下完.zip'), destination=fixture('失败输出')
+      const id=tasks.addTask({id:key(),type:'decompression',name:'未下完.zip',
+        sourceFiles:[source],outputPath:destination,format:'zip'})
+      let rejected=false
+      try { await api.decompressFile(source,options(destination),id) }
+      catch { rejected=true }
+      const failed=tasks.tasks.find(t=>t.id===id)
+      check(rejected && failed?.status==='failed' && failed.error && !failed.passwordRequired,
+        'Truncated outer ZIP must fail with a reason and no password prompt')
+      const summary=await until(()=>document.querySelector('[data-testid="summary-failed-icon"]')
+        ?.closest('[data-testid="global-progress-summary"]'), 'Failure not shown in the task summary')
+      check(summary.querySelector('[data-testid="task-summary-label"]').getClientRects().length,
+        'Failed count hidden')
+      summary.click()
+      await until(()=>document.querySelector('.progress-panel')?.textContent.includes(failed.error),
+        'Task monitor omitted the final failure reason')
+      summary.click()
+    })
     await run('image',async()=>{
       const request=createImageCompressionRequest(fixture('透明.png'),fixture('交付','缩小.png'),'png',{
         ...createDefaultImageSettings(),targetKiB:32,allowShrink:true,conflictPolicy:'rename',

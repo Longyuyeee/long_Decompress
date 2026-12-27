@@ -62,6 +62,11 @@ for (const file of parts) {
 pack('资料.zip', ['资料.bin'], ['-p'+secret, '-mem=AES256'])
 pack('内层.zip', ['资料.zip'])
 pack('外层.zip', ['内层.zip'])
+if (!selected.length || selected.includes('failed-summary')) {
+  // A complete inner ZIP remains after losing the outer directory's last 10 bytes.
+  writeFileSync(path('未下完.zip'), readFileSync(path('外层.zip')).subarray(0,-10))
+  mkdirSync(path('失败输出'))
+}
 const launchFiles = ['带 空格 外层.zip', '目标.zipx', '内层.zip', '带 空格 外层.zip']
 copyFileSync(path('外层.zip'), path(launchFiles[0]))
 writeFileSync(path('嵌套','内层.zip'), 'old')
@@ -222,7 +227,7 @@ let reopening = false
 let launchingArchives = !selected.length || selected.includes('explorer-open')
 let originalEntryFile
 const planned = selected.length ? selected : [
-  'vault','protection','identity','volumes','nested','retained','cancel','image','image-batch','pdf','pdf-guard','signed-pdf','video','multi-audio','transfer','browser','rotation',
+  'vault','protection','identity','volumes','nested','retained','cancel','failed-summary','image','image-batch','pdf','pdf-guard','signed-pdf','video','multi-audio','transfer','browser','rotation',
 ]
 const results = []
 let writing
@@ -403,6 +408,10 @@ try {
   assert.equal(digest(readFileSync(path('目标.zipx'))),targetBefore)
   assert.equal(readFileSync(path('嵌套','内层.zip'),'utf8'),'old')
   assert.equal(readFileSync(path('未展开','保留.zip'),'utf8'),'old')
+  if (results.some(row=>row.name==='failed-summary' && row.ok)) {
+    assert.deepEqual(readdirSync(path('失败输出')),[])
+    assert.deepEqual(readFileSync(path('未下完.zip')),readFileSync(path('外层.zip')).subarray(0,-10))
+  }
   if (results.some(row=>row.name==='image-batch' && row.ok)) {
     assert.equal(readdirSync(path('批量输出')).length,1,'Unpublished images or staging files remain')
   }

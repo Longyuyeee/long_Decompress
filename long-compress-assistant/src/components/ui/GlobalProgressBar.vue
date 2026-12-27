@@ -74,6 +74,7 @@ const hasPausedTasks = computed(() => taskStats.value.pausedCount > 0)
 const hasActiveTasks = computed(() => hasRunningTasks.value || hasPausedTasks.value || taskStats.value.pendingCount > 0)
 const failedCount = computed(() => taskStats.value.failedCount)
 const cancelledCount = computed(() => taskStats.value.cancelledCount)
+const hasFinalIssue = computed(() => !hasActiveTasks.value && (failedCount.value > 0 || cancelledCount.value > 0))
 const summaryLabel = computed(() => {
   const { runningCount, pausedCount, pendingCount } = taskStats.value
   if (runningCount) return runningCount + ' ' + appStore.t('tasks.active')
@@ -220,6 +221,8 @@ const copyToClipboard = async (text: string) => {
            @click="isExpanded = !isExpanded"
            data-testid="global-progress-summary"
         tabindex="0" role="button" :aria-expanded="isExpanded"
+        :aria-label="summaryLabel"
+        :class="{ 'has-final-issue': hasFinalIssue }"
         @keydown.enter.self.prevent="isExpanded = !isExpanded"
         @keydown.space.self.prevent="isExpanded = !isExpanded"
            :title="summaryLabel"
@@ -427,9 +430,9 @@ const copyToClipboard = async (text: string) => {
                 </button>
               </div>
               <div v-if="task.status === 'failed' && task.error"
-                   class="px-3.5 pb-2.5 text-sm text-red-400/80 font-mono break-all">
+                   class="px-3.5 pb-2.5 text-sm text-content break-words [overflow-wrap:anywhere]">
                 <div class="flex items-start gap-2">
-                  <span class="flex-1">{{ task.error }}</span>
+                  <span class="min-w-0 flex-1 select-text">{{ task.error }}</span>
                   <button
                     @click.stop="copyToClipboard(task.error || '')"
                     class="w-6 h-6 rounded flex items-center justify-center text-dim hover:text-content hover:bg-red-500/10 transition-colors shrink-0"
@@ -502,6 +505,19 @@ const copyToClipboard = async (text: string) => {
   .progress-copy,
   .progress-summary-actions > span {
     display: none;
+  }
+  /* A partial percentage after the queue stops hides the reason it stopped. */
+  .has-final-issue .progress-ring-wrap { display: none; }
+  .has-final-issue .progress-copy { display: flex; }
+  .has-final-issue .summary-heading {
+    padding-right: 0;
+    justify-content: center;
+  }
+  .has-final-issue .summary-heading span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    text-align: center;
   }
   .progress-panel {
     width: min(30rem, calc(100vw - clamp(118px, 7.6rem, 164px) - 2rem));
