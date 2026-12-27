@@ -128,7 +128,7 @@ nt-time = ["dep:nt-time"]
 ppmd = ["dep:ppmd-rust"]
 time = ["dep:time"]
 unreserved = []
-xz = ["dep:lzma-rust2"]
+xz = ["dep:lzma-rust2", "dep:xz2"]
 
 [lib]
 name = "zip"
@@ -184,6 +184,10 @@ version = "2"
 
 [dependencies.jiff]
 version = "^0.2.4"
+optional = true
+
+[dependencies.xz2]
+version = "0.1"
 optional = true
 
 [dependencies.lzma-rust2]

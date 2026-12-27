@@ -325,7 +325,7 @@ pub(crate) enum Decompressor<R: io::BufRead> {
     #[cfg(feature = "legacy-zip")]
     Implode(crate::legacy::implode::ImplodeDecoder<R>),
     #[cfg(feature = "xz")]
-    Xz { decoder: Box<lzma_rust2::XzReader<R>>, remaining: u64, finished: bool },
+    Xz { decoder: Box<xz2::bufread::XzDecoder<R>>, remaining: u64, finished: bool },
     #[cfg(feature = "ppmd")]
     Ppmd(Ppmd<R>),
 }
@@ -413,17 +413,14 @@ fn read_zip_ppmd<R: io::BufRead>(decoder: &mut ppmd_rust::Ppmd8Decoder<PpmdInput
     Ok(n)
 }
 
-// Keep method 95's existing single-XZ-stream decoder, but require exact
-// output size and payload exhaustion, as ZIP receivers do for this method.
+// The crypto reader is limited to the ZIP entry. CONCATENATED validates all
+// XZ indexes, checks and four-byte padding through that exact EOF.
 #[cfg(feature = "xz")]
-fn read_zip_xz<R: io::BufRead>(decoder: &mut lzma_rust2::XzReader<R>, remaining: &mut u64, finished: &mut bool, buf: &mut [u8]) -> io::Result<usize> {
+fn read_zip_xz<R: io::BufRead>(decoder: &mut xz2::bufread::XzDecoder<R>, remaining: &mut u64, finished: &mut bool, buf: &mut [u8]) -> io::Result<usize> {
     if buf.is_empty() || *finished { return Ok(0); }
     if *remaining == 0 {
         if decoder.read(&mut [0; 1])? != 0 {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "ZIPX（XZ）内容超出目录记录大小，条目未通过完整性检查"));
-        }
-        if decoder.inner_mut().read(&mut [0; 1])? != 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "ZIPX（XZ）结束后存在额外数据、填充或后续流；请用原工具重新导出无附加数据的单个 XZ 流条目"));
         }
         *finished = true;
         return Ok(0);
@@ -631,7 +628,15 @@ impl<R: io::BufRead> Decompressor<R> {
             }),
             #[cfg(feature = "xz")]
             CompressionMethod::Xz => {
-                Decompressor::Xz { decoder: Box::new(lzma_rust2::XzReader::new(reader, false)), remaining: uncompressed_size, finished: false }
+                const MEMORY_LIMIT: u64 = 256 * 1024 * 1024;
+                let stream = xz2::stream::Stream::new_stream_decoder(
+                    MEMORY_LIMIT, xz2::stream::CONCATENATED | xz2::stream::TELL_UNSUPPORTED_CHECK,
+                ).map_err(io::Error::from)?;
+                Decompressor::Xz {
+                    decoder: Box::new(xz2::bufread::XzDecoder::new_stream(reader, stream)),
+                    remaining: uncompressed_size,
+                    finished: false,
+                }
             }
             #[cfg(feature = "ppmd")]
             CompressionMethod::Ppmd => Decompressor::Ppmd(Ppmd::Uninitialized { reader: Some(reader), uncompressed_size }),

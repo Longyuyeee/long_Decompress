@@ -8275,6 +8275,7 @@ dependencies = [
  "ppmd-rust 1.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "sha1 0.11.0",
  "typed-path",
+ "xz2",
  "zeroize",
  "zstd 0.13.3",
 ]

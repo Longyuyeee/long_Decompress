@@ -548,7 +548,7 @@ fn xz1563_truncated_footer_header_crc_extra_stream_bad_padding_and_forged_size_r
         "truncated",
         "trailing",
         "padding",
-        "aligned-padding",
+        "aligned-padding-with-junk",
         "next-stream",
         "matching-prefix",
     ] {
@@ -566,7 +566,7 @@ fn xz1563_truncated_footer_header_crc_extra_stream_bad_padding_and_forged_size_r
             }
             "trailing" => payload.extend(b"extra"),
             "padding" => payload.push(0),
-            "aligned-padding" => payload.extend([0; 4]),
+            "aligned-padding-with-junk" => payload.extend([0, 0, 0, 0, 1, 0, 0, 0]),
             "next-stream" => payload.extend(stream(TEXT)),
             _ => {}
         }
@@ -637,4 +637,68 @@ fn xz1563_stream_empty_read_and_zip_output_alias_are_consistent() {
     )
     .unwrap();
     assert_eq!(bytes(&out, "delivery/合同.txt", "", None), TEXT);
+}
+
+#[tokio::test]
+async fn xz1104_full_read_preview_validate_and_copy_all_streams() {
+    use super::{archive_browser::browse_archive, archive_diagnostics::diagnose_archive,
+        archive_preview::preview_archive_text};
+    let temp = tempfile::tempdir().unwrap();
+    let first = stream(&TEXT[..17]);
+    let second = stream(&TEXT[17..]);
+    let empty = stream(&[]);
+    for (index, payload) in [
+        [stream(TEXT), vec![0; 4]].concat(),
+        [first.clone(), second.clone()].concat(),
+        [empty.clone(), first.clone(), vec![0; 8], empty.clone(), second.clone(), vec![0; 4]].concat(),
+        [first, vec![0; 8192], second, empty].concat(),
+    ].into_iter().enumerate() {
+        let path = temp.path().join(format!("资料-{index}.zipx"));
+        framed(&path, TEXT, &payload);
+        let original = fs::read(&path).unwrap();
+        assert_eq!(browse_archive(&path, None).await.unwrap().total_files, 1);
+        assert_eq!(bytes(&path, "nested/合同.txt", "", None), TEXT);
+        let report = diagnose_archive(&path, None, flag()).await.unwrap();
+        assert!(report.integrity_tested && report.status == "healthy", "{report:?}");
+        let preview = preview_archive_text(&path, "nested/合同.txt", None).await.unwrap();
+        assert_eq!(preview.content.as_bytes(), TEXT);
+        let out = temp.path().join(format!("改名-{index}.zipx"));
+        edit::save_with_edits(&path, &edit::inspect(&path).unwrap().revision, &[], &rename(),
+            &out, "deflate", 6, flag(), observer()).unwrap();
+        assert_eq!(bytes(&out, "delivery/合同.txt", "", None), TEXT);
+        let mut archived = ZipArchive::new(File::open(out).unwrap()).unwrap();
+        let mut kept = Vec::new();
+        archived.by_index_raw(0).unwrap().read_to_end(&mut kept).unwrap();
+        assert_eq!(kept, payload);
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+}
+
+#[test]
+fn xz1104_no_short_success_for_damaged_later_stream_or_trailing_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("资料.zipx");
+    let first = stream(&TEXT[..17]);
+    let second = stream(&TEXT[17..]);
+    for variant in ["block", "index", "footer", "truncated", "misaligned", "nonzero", "junk", "short", "crc"] {
+        let mut tail = second.clone();
+        let len = tail.len();
+        match variant {
+            "block" => tail[26] ^= 1,
+            "index" => tail[len - 16] ^= 1,
+            "footer" => tail[len - 1] ^= 1,
+            "truncated" => tail.truncate(len - 3),
+            "misaligned" => { tail.splice(..0, [0; 3]); },
+            "nonzero" => tail.extend([0, 0, 1, 0]),
+            "junk" => tail.extend(b"PK\x03\x04"),
+            "short" => tail.clear(),
+            "crc" => (),
+            _ => unreachable!(),
+        }
+        let data = if variant == "crc" { vec![1; TEXT.len()] } else { TEXT.to_vec() };
+        framed(&source, &data, &[first.clone(), tail].concat());
+        let mut z = ZipArchive::new(File::open(&source).unwrap()).unwrap();
+        let mut entry = z.by_index(0).unwrap();
+        assert!(entry.read_to_end(&mut Vec::new()).is_err(), "{variant}");
+    }
 }
