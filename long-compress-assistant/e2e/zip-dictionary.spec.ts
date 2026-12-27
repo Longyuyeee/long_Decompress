@@ -8,7 +8,7 @@ for (const [width, height, font] of [[760, 520, 125], [920, 620, 100]]) {
         const replies: Record<string, unknown> = {
           load_app_settings: '{}', library_sources: [], list_task_history_page: { records: [], nextCursor: null },
           get_file_info: { name: '订单.zip', is_dir: message.path === 'D:/已解压', size: 1318 },
-          detect_split_archive: null,
+          detect_split_archive: null, preview_extraction_output: 'D:/已解压/订单', inspect_extraction_destination: 'occupied',
         }
         ;(window as any)['_' + message.callback]?.(message.message?.cmd === 'getAppVersion' ? '1.10.6' : replies[message.cmd])
       }
@@ -29,6 +29,7 @@ for (const [width, height, font] of [[760, 520, 125], [920, 620, 100]]) {
       await tasks.waitForHistoryPersistence(id)
       window.__LONG_DECOMPRESS_DESKTOP_E2E__!.queueDesktopDialogSelections([dict, dict])
     }, { file, dict, font })
+    await expect(page.getByTestId('retry-batch-failures')).toBeVisible()
     await page.getByTestId('event-center-open').click()
     await page.getByTestId('event-retry-extractions').click()
     const modal = page.getByTestId('failed-extraction-retry')
@@ -60,5 +61,20 @@ for (const [width, height, font] of [[760, 520, 125], [920, 620, 100]]) {
     })
     expect(result.slice(0, 4)).toEqual(['failed', 'pending', dict, 'order'])
     expect(result[4]).not.toContain('物流中心')
+    await page.getByRole('button', { name: '返回队列确认并启动' }).click()
+    const pending = page.getByTestId('task-row')
+    await expect(pending).toHaveCount(1)
+    await pending.locator('.task-expand-action').click()
+    const summary = page.getByTestId('task-zstd-dictionary')
+    await expect(summary).toContainText('.dict')
+    await expect(page.getByTestId('task-recycle-source-switch')).toHaveCount(0)
+    await expect(page.getByTestId('task-zip-password-encoding')).toHaveCount(0)
+    await expect(page.getByTestId('extraction-output-path')).toContainText('订单')
+    const hint = page.getByRole('button', { name: '解压目录说明' })
+    await hint.click()
+    await expect(page.getByRole('note', { name: '解压目录说明' })).toContainText('自动重命名')
+    await page.keyboard.press('Escape')
+    await summary.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath('queued-' + width + '.png'), animations: 'disabled' })
   })
 }

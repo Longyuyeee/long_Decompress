@@ -499,7 +499,7 @@ async (tasks, _, onCleanup) => {
                         <i class="pi pi-cog text-sm"></i>
                         {{ appStore.t('decompress.column.config') }}
                       </h4>
-                      <ArchivePasswordLink v-if="task.type === 'decompression' && task.sourceFiles[0] && ['pending', 'completed'].includes(task.status)"
+                      <ArchivePasswordLink v-if="!task.zstdDictionaryPath && task.type === 'decompression' && task.sourceFiles[0] && ['pending', 'completed'].includes(task.status)"
                         :path="task.sourceFiles[0]" :batch="isSelected(task.id) && (props.selectedTaskIds?.size || 0) > 1"
                         :encoding="task.zipPasswordEncoding" :can-apply="task.status === 'pending' && !task.password"
                         @apply="value => { if (task.status === 'pending' && !task.password) { task.password = value; task.draftPasswordRequired = false } }" />
@@ -511,7 +511,7 @@ async (tasks, _, onCleanup) => {
                       <div v-if="task.readerSelection" data-testid="decompression-reader-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">提取图片 · 所选 {{ task.readerSelection.paths.length }} 张图片</strong><p class="text-muted mt-1">精确路径与来源版本保留；来源变化请返回浏览中心重新选择。</p><div v-if="task.status==='pending'" class="grid grid-cols-1 gap-2 mt-3"><label>文件夹结构<select v-model="task.readerSelection.keepStructure" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option :value="true">保留包内路径</option><option :value="false">放在同一层</option></select></label><label>同名文件<select v-model="task.readerSelection.conflictPolicy" class="w-full mt-1 p-2 rounded-lg bg-input border border-subtle"><option value="rename">自动改名，保留两份</option><option value="skip">跳过已存在项</option></select></label></div><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选路径{{ task.readerSelection.paths.length>40?'（前 40 张）':'' }}</summary><p v-for="path in task.readerSelection.paths.slice(0,40)" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/browser" class="inline-block mt-2 text-primary underline" @click="appStore.openArchiveInBrowser(task.sourceFiles[0])">返回浏览中心处理来源或重新选择</a></div>
                       <div v-if="task.librarySourceId" data-testid="decompression-library-selection" class="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed"><strong class="text-primary">资料库所选 {{ task.selectedEntries?.length }} 个文件</strong><p class="text-muted mt-1">{{ task.libraryKeepStructure === false ? '平铺文件' : '保留包内目录' }} · {{ task.libraryConflictPolicy === 'skip' ? '同名跳过' : '同名自动改名' }}</p><details class="mt-2"><summary class="cursor-pointer text-muted">查看所选范围</summary><p v-for="path in task.selectedEntries" :key="path" class="break-all mt-1">{{ path }}</p></details><a href="#/library" class="inline-block mt-2 text-primary underline">返回资料库处理来源或重新选择</a></div>
                       <DraftRecoveryNotice v-if="!task.comparisonSelection && task.status === 'pending'" :sources="task.sourceFiles.map(path => ({ path, issue: task.sourceIssue }))" :needs-password="task.draftPasswordRequired"
-                        @replace="(index, path) => { task.sourceFiles[index] = path; task.name = path.split(/[\\/]/).pop() || path; task.sourceIssue = undefined; task.format = undefined }"
+                        @replace="(index, path) => { task.sourceFiles[index] = path; task.zstdDictionaryPath = undefined; task.name = path.split(/[\\/]/).pop() || path; task.sourceIssue = undefined; task.format = undefined }"
                         @password="task.password = $event; task.draftPasswordRequired = false" />
                       <!-- 路径行：增加 flex-wrap 兜底，但在大多数状态下保持并排 -->
                       <div v-if="task.status === 'pending'" class="inherited-config-control space-y-2">
@@ -535,11 +535,15 @@ async (tasks, _, onCleanup) => {
                         </div>
                       </div>
 
+                      <div v-if="task.zstdDictionaryPath" data-testid="task-zstd-dictionary" class="min-w-0 text-xs text-muted">
+                        <p class="break-all" :title="task.zstdDictionaryPath"><strong class="text-content">本次字典</strong> {{ task.zstdDictionaryPath.split(/[\\/]/).pop() }}</p>
+                        <p class="mt-1">保留原包，同名文件自动改名。重启后需要重新选择字典。</p>
+                      </div>
                       <ExtractionOutputPreview v-if="!task.zpaqRetrieval && task.status === 'pending' && (!task.workloadKind || task.workloadKind === 'archive')"
                         :source="task.sourceFiles[0] || ''" :output="task.outputPath" :subfolder="task.comparisonSelection?false:task.extractToSubfolder ?? false"
-                        :shared-count="sharedDestinations.get(task.id) || 0" @change-output="handleSelectOutputDir(task)" />
+                        :conflict-policy="task.zstdDictionaryPath ? 'rename' : undefined" :shared-count="sharedDestinations.get(task.id) || 0" @change-output="handleSelectOutputDir(task)" />
                       <CompletedExtractionOutput v-if="task.status === 'completed' && (!task.workloadKind || task.workloadKind === 'archive')" :path="task.outputPath" :retrieval="task.zpaqRetrieval" />
-                      <ZipPasswordEncodingField v-if="!task.comparisonSelection && task.status === 'pending' && (supportsZipPasswordEncoding(task.sourceFiles[0] || '', task.format) || (!task.format && task.zipPasswordEncoding !== undefined))"
+                      <ZipPasswordEncodingField v-if="!task.zstdDictionaryPath && !task.comparisonSelection && task.status === 'pending' && (supportsZipPasswordEncoding(task.sourceFiles[0] || '', task.format) || (!task.format && task.zipPasswordEncoding !== undefined))"
                         v-model="task.zipPasswordEncoding" :source-path="task.sourceFiles[0]" :source-format="task.format" test-id="task-zip-password-encoding" />
                       <ResourcePreflightCard :report="task.resourcePreflight" compact />
                       <FailedExtractionRetry v-if="!task.comparisonSelection && ['failed','cancelled'].includes(task.status) && (!task.workloadKind || task.workloadKind === 'archive')" :task-ids="[task.id]" inline @created="emit('retry-created', $event)" />
@@ -552,7 +556,7 @@ async (tasks, _, onCleanup) => {
                           </span>
                           <span class="min-w-0 whitespace-nowrap text-sm font-bold text-muted group-hover/check:text-content transition-colors tracking-tight">{{ appStore.t('decompress.config.output_sub') }}</span>
                         </button>
-                        <button type="button" role="switch" data-testid="task-recycle-source-switch" :aria-checked="task.recycleSourceAfterExtract" :disabled="task.status !== 'pending'" :title="appStore.t('decompress.config.recycle_source.desc')" class="flex min-w-0 items-center gap-3 cursor-pointer group/recycle text-left disabled:cursor-not-allowed disabled:opacity-60" @click.stop="task.recycleSourceAfterExtract = !task.recycleSourceAfterExtract; task.configurationMode = 'individual'">
+                        <button v-if="!task.zstdDictionaryPath" type="button" role="switch" data-testid="task-recycle-source-switch" :aria-checked="task.recycleSourceAfterExtract" :disabled="task.status !== 'pending'" :title="appStore.t('decompress.config.recycle_source.desc')" class="flex min-w-0 items-center gap-3 cursor-pointer group/recycle text-left disabled:cursor-not-allowed disabled:opacity-60" @click.stop="task.recycleSourceAfterExtract = !task.recycleSourceAfterExtract; task.configurationMode = 'individual'">
                           <span class="w-4 h-4 shrink-0 rounded border border-subtle flex items-center justify-center transition-all group-hover/recycle:border-primary"
                                 :class="task.recycleSourceAfterExtract ? 'bg-primary border-primary' : 'bg-input'">
                             <i v-if="task.recycleSourceAfterExtract" class="pi pi-check text-xs text-white"></i>

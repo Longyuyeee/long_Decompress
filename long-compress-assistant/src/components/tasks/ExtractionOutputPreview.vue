@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/tauri'
 import { useAppStore } from '@/stores/app'
 import HelpHint from '@/components/ui/HelpHint.vue'
 
-const props = defineProps<{ source: string; output: string; subfolder: boolean; compact?: boolean; sharedCount?: number }>()
+const props = defineProps<{ source: string; output: string; subfolder: boolean; conflictPolicy?: 'rename'; compact?: boolean; sharedCount?: number }>()
 const emit = defineEmits<{ resolved: [path: string | null]; 'change-output': [] }>()
 const app = useAppStore()
 const path = ref('')
@@ -19,7 +19,7 @@ const destinationMessage = computed(() => ({
 const needsAttention = computed(() => ['occupied', 'file', 'unavailable'].includes(destinationState.value) || (props.sharedCount || 0) > 1)
 let generation = 0
 let timer: ReturnType<typeof setTimeout> | undefined
-const conflictLabel = computed(() => ({ ask: '询问如何处理', rename: '自动重命名', skip: '跳过已有文件', overwrite: '覆盖已有文件' }[app.settings.conflictPolicy] || '按当前设置处理'))
+const conflictLabel = computed(() => ({ ask: '询问如何处理', rename: '自动重命名', skip: '跳过已有文件', overwrite: '覆盖已有文件' }[props.conflictPolicy ?? app.settings.conflictPolicy] || '按当前设置处理'))
 
 watch(() => [props.source, props.output, props.subfolder], () => {
   const request = ++generation

@@ -273,7 +273,7 @@ function close() {
             <label v-if="!row.zpaqRetrieval" class="flex items-center gap-2 text-xs"><input v-model="row.extractToSubfolder" data-testid="retry-subfolder" type="checkbox" />解压到同名子目录</label>
             <p v-if="needsDictionary(row)" class="self-center text-xs text-muted">保留原包，同名文件自动改名。</p>
             <p v-if="row.zpaqRetrieval" class="text-xs text-primary sm:col-span-2">保留所选文件与快照，另存独立结果目录，原包与已有结果保留。</p>
-            <ExtractionOutputPreview v-else class="sm:col-span-2" :source="row.source.trim()" :output="row.output.trim()" :subfolder="row.extractToSubfolder" @change-output="choosePath(true, row)" />
+            <ExtractionOutputPreview v-else :conflict-policy="needsDictionary(row) ? 'rename' : undefined" class="sm:col-span-2" :source="row.source.trim()" :output="row.output.trim()" :subfolder="row.extractToSubfolder" @change-output="choosePath(true, row)" />
           </fieldset>
         </template>
         <p v-if="row.checking" role="status" class="text-sm text-primary">正在检查来源和目录…</p>

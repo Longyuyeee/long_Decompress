@@ -398,6 +398,11 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       id=tasks.addTask({id:key(),type:'decompression',name:'下载.zip.002',sourceFiles:[part],outputPath:output,format:'zip'})
       await api.decompressFile(part,{...options(output),zstdDictionaryPath:path('订单号码表.dict')},id)
       await verify(id,'completed')
+      const occupied=path('已有')
+      id=tasks.addTask({id:key(),type:'decompression',name:'订单.zip',sourceFiles:[source],outputPath:occupied,format:'zip'})
+      await api.decompressFile(source,{...options(occupied),conflictPolicy:'overwrite',overwrite:true,
+        zstdDictionaryPath:path('订单号码表.dict')},id)
+      await verify(id,'completed')
       await report('memory',{stage:'dictionary-end'})
     })
     for (const scenario of framedCases) await run(scenario.step, async () => {

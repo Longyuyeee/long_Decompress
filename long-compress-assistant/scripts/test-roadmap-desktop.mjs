@@ -235,6 +235,8 @@ if (dictionary) {
     writeFileSync(dictPath(name),data)
   }
   for (const name of ['正常','缺字典','选错','分片']) mkdirSync(dictPath(name))
+  mkdirSync(dictPath('已有','订单'),{recursive:true})
+  writeFileSync(dictPath('已有','订单','明细.txt'),'之前的订单')
 }
 const profileVolumes = (volumes.length > 0 || xzStreams || zstdStreams || dictionary) && process.argv.includes('--measure-volumes')
 const config = { volumes:volumes.map(item=>item.config), dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
@@ -445,6 +447,12 @@ try {
     for (const [name,sha] of dictionaryInputs) assert.equal(digest(readFileSync(dictPath(name))),sha)
     for (const folder of ['缺字典','选错']) assert.deepEqual(readdirSync(dictPath(folder)),[])
     const order = readFileSync(dictSource('order.bin'))
+    assert.deepEqual(readdirSync(dictPath('已有')).sort(),['end.txt','订单','说明.txt'].sort())
+    assert.deepEqual(readdirSync(dictPath('已有','订单')).sort(),['明细.txt','明细 (1).txt'].sort())
+    assert.equal(readFileSync(dictPath('已有','订单','明细.txt'),'utf8'),'之前的订单')
+    assert.deepEqual(readFileSync(dictPath('已有','订单','明细 (1).txt')),Buffer.concat([order,order]))
+    assert.equal(readFileSync(dictPath('已有','说明.txt'),'utf8'),'start')
+    assert.equal(readFileSync(dictPath('已有','end.txt'),'utf8'),'end')
     for (const folder of ['正常','分片']) {
       assert.deepEqual(readdirSync(dictPath(folder)).sort(),['end.txt','订单','说明.txt'].sort())
       assert.deepEqual(readdirSync(dictPath(folder,'订单')),['明细.txt'])

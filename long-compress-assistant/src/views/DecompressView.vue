@@ -99,7 +99,7 @@ async function applySelectedConfiguration(patch: BatchConfigPatch, complete?: (e
   let skipped = 0, updated = 0
   for (const { task, source } of selected) {
     let changed = false
-    if (encodingChanged && !task.comparisonSelection) {
+    if (encodingChanged && !task.zstdDictionaryPath && !task.comparisonSelection) {
       // Read the actual input format, not its possibly renamed extension.
       try {
         const group = await detectArchiveGroup(source)
@@ -561,14 +561,14 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
       comparisonSelection:task.comparisonSelection?{...task.comparisonSelection,zipPasswordEncoding:task.zipPasswordEncoding??task.comparisonSelection.zipPasswordEncoding}:undefined,
       keepStructure: task.readerSelection?.keepStructure ?? task.libraryKeepStructure ?? (task.executionConfig?.kind === 'archive-extraction' ? task.executionConfig.tarSelection?.keepStructure : undefined) ?? true,
       overwrite: false,
-      deleteAfter: task.zpaqRetrieval?false:task.recycleSourceAfterExtract ?? false,
+      deleteAfter: task.zpaqRetrieval || task.zstdDictionaryPath ? false : task.recycleSourceAfterExtract ?? false,
       createSubdirectory: task.zpaqRetrieval?false:task.extractToSubfolder ?? false,
       password: task.password || undefined, // 只使用用户手动输入的密码
       zipPasswordEncoding: zipPasswordEncodingForSource(task.sourceFiles[0], task.zipPasswordEncoding, task.format),
       zpaqSnapshot: task.zpaqSnapshot, zpaqCatalogId: task.zpaqCatalogId, selectedEntries: task.selectedEntries,
       librarySourceId:task.librarySourceId,libraryRevision:task.libraryRevision,libraryKeepStructure:task.libraryKeepStructure,libraryConflictPolicy:task.libraryConflictPolicy,
       fileFilter: task.zpaqRetrieval?null:task.fileFilter || null
-      ,conflictPolicy: task.readerSelection?.conflictPolicy || task.libraryConflictPolicy || (task.executionConfig?.kind === 'archive-extraction' ? task.executionConfig.tarSelection?.conflictPolicy : undefined) || appStore.settings.conflictPolicy
+      ,conflictPolicy: task.zstdDictionaryPath ? 'rename' as const : task.readerSelection?.conflictPolicy || task.libraryConflictPolicy || (task.executionConfig?.kind === 'archive-extraction' ? task.executionConfig.tarSelection?.conflictPolicy : undefined) || appStore.settings.conflictPolicy
     }
 
     try {
