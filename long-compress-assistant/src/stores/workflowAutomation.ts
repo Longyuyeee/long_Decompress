@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed,ref,watch } from 'vue'
+import { computed,ref,shallowReactive,watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
 import { useWorkflowStore } from './workflows'
 import { matchesSchedule, samePlanSteps } from '@/utils/workflowDelivery'
@@ -8,7 +8,7 @@ import type { WorkflowRunRequest } from '@/types/workflow'
 import { workflowQueueTerminal,type WorkflowDirectoryRule,type WorkflowQueueItem,type WorkflowTriggerState,type WorkflowScheduleRule,type WorkflowSessionCredentials } from '@/types/workflowTrigger'
 export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  const workflow=useWorkflowStore(),rules=ref<WorkflowDirectoryRule[]>([]),schedules=ref<WorkflowScheduleRule[]>([]),items=ref<WorkflowQueueItem[]>([]),paused=ref(false),error=ref(''),saving=ref(false),polling=ref(false),closing=ref(false),holds=ref<string[]>([])
- const credentials=new Map<string,{value:WorkflowSessionCredentials;scope:string}>()
+ const credentials=shallowReactive(new Map<string,{value:WorkflowSessionCredentials;scope:string}>())
  let initializing:Promise<void>|undefined,pending:Promise<void>|undefined,execution:Promise<void>|undefined
  const started=ref(false),initialized=ref(false)
  const needsPolling=computed(()=>!initialized.value
@@ -31,6 +31,10 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  async function initialize(){if(initialized.value)return;if(initializing)return initializing;initializing=(async()=>{try{accept(await invoke<WorkflowTriggerState>('workflow_trigger_state'));if(rules.value.length||schedules.value.length)await workflow.initialize();initialized.value=true;error.value=''}catch(cause){error.value=String(cause)}finally{initializing=undefined}})();return initializing}
  function credentialKey(item:WorkflowQueueItem){
   if(item.id==='session-'+item.ruleId)return item.ruleId
+  // A password entered for this particular queued delivery must remain
+  // item-scoped even if the plan list finishes loading before the claim.
+  const itemKey='item:'+item.id
+  if(credentials.has(itemKey))return itemKey
   if(item.trigger!=='schedule'){
    const rule=rules.value.find(rule=>rule.id===item.ruleId)
    const plan=workflow.plans.find(plan=>plan.id===rule?.planId)

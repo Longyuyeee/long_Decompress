@@ -126,3 +126,20 @@ it('sleeps after a one-off schedule completes and wakes when a paused delivery r
  await vi.advanceTimersByTimeAsync(30000)
  expect(mocks.workflow.startQueued).toHaveBeenCalledTimes(1)
 })
+
+it('keeps a waiting item password when the saved plans load just before dispatch',async()=>{
+ Object.assign(state.schedules[0],{kind:'once',nextAt:null})
+ entry.state='needs_input'
+ entry.plan.steps[0].passwordRequired=true
+ mocks.workflow.plans=[]
+ await store.initialize()
+ expect(store.needsPolling).toBe(false)
+ expect(store.credentialKey(entry)).toBe('item:item')
+ mocks.workflow.initialize.mockImplementationOnce(async()=>{mocks.workflow.plans=[entry.plan]})
+ store.remember(store.credentialKey(entry),{sourcePassword:'',passwords:{[entry.plan.steps[0].id]:'one-item-only'}})
+ await flushPromises()
+ expect(entry.state).toBe('completed')
+ expect(mocks.workflow.startQueued).toHaveBeenCalledTimes(1)
+ expect(store.sessionFor('rule').passwords).toEqual({})
+ expect(store.missingCredentials({...entry,id:'another'})).toBe(true)
+})

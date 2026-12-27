@@ -42,7 +42,7 @@ const marker = path('visibility.txt')
 const dist = path('web')
 for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
 const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
-const idle = selected.some(name => ['idle', 'cpu', 'once-idle'].includes(name))
+const idle = selected.some(name => ['idle', 'cpu', 'once-idle', 'password-idle'].includes(name))
 if (idle) assert.equal(selected.length,1)
 const desktopEnv = {...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token}
 const secret = 'sample-' + randomUUID()

@@ -58,15 +58,18 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
-    if (selected.some(name=>['idle','cpu','once-idle'].includes(name))) {
+    if (selected.some(name=>['idle','cpu','once-idle','password-idle'].includes(name))) {
       await run(selected[0],async()=>{
         const sample=stage=>report('memory',{stage,visibility:document.visibilityState,
           animations:document.getAnimations().filter(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName)})
-        if (selected.includes('once-idle')) {
+        const needsPassword=selected.includes('password-idle')
+        if (selected.includes('once-idle') || needsPassword) {
           const automation=useWorkflowAutomationStore()
           await automation.initialize()
           check(await automation.pause(true),automation.error)
-          const plan=await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+          const proposed=workflowTemplate('repack')
+          if (needsPassword) proposed.steps[1].passwordRequired=true
+          const plan=await invoke('workflow_save_plan',{plan:proposed})
           // Allow enough time to save the schedule even just before a minute boundary.
           const due=new Date(Math.ceil((Date.now()+10000)/60000)*60000)
           const two=n=>String(n).padStart(2,'0')
@@ -78,22 +81,38 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
           await wait(Math.max(0,due.getTime()-Date.now()+5400))
           check(automation.paused && automation.items[0]?.trigger==='schedule','Missed the scheduled task')
           check(await automation.pause(false),automation.error)
-          for(let i=0;i<70 && automation.items[0]?.state!=='completed';i++) await wait(400)
-          check(automation.items[0]?.state==='completed','One-time task did not complete')
+          const item=automation.items[0]
+          const completed=async()=>{
+            for (let i=0;i<70 && !['completed','failed','interrupted'].includes(automation.items[0]?.state);i++) await wait(400)
+            check(automation.items[0]?.state==='completed','One-time task did not complete: '+automation.items[0]?.state)
+            const runs=useWorkflowStore().runs
+            check(runs.length===1 && runs[0].steps.every(s=>s.taskIds.length===1 && s.status==='completed'),'Missing or duplicate delivery')
+            return runs[0].steps[1].outputs[0].path
+          }
+          if (needsPassword) check(item.state==='needs_input' && automation.missingCredentials(item),'Missing password prompt')
+          else await completed()
           let polls=0
           const stop=watch(()=>automation.polling,on=>{ if(on) polls++ },{flush:'sync'})
           try {
             for (let i=1;i<=3;i++) {
-              await sample('once-'+i+'-start')
+              await sample(selected[0]+i+'-start')
               await wait(90000)
-              await sample('once-'+i+'-end')
-              check(document.hidden && !await bridge.isWindowVisible(),'Window woke after completing task')
-              check(!automation.needsPolling && !polls,'Queue continued polling after completion')
-              check(automation.items.length===1 && !automation.waiting.length,'One-time task queued twice')
+              await sample(selected[0]+i+'-end')
+              check(document.hidden && !await bridge.isWindowVisible(),'Window woke during idle')
+              check(!automation.needsPolling && !polls,'Queue kept polling while idle')
+              check(automation.items.length===1 && automation.waiting.length===(needsPassword?1:0) &&
+                automation.items[0].state===(needsPassword?'needs_input':'completed'),'One-time task lost or duplicated')
             }
-            check(await automation.scheduleAction(schedule.id,'pause'),automation.error)
-            check(!automation.needsPolling,'Pausing finished schedule woke the timer')
           } finally { stop() }
+          if (needsPassword) {
+            automation.remember(automation.credentialKey(item),{sourcePassword:'',passwords:{[plan.steps[1].id]:secret}})
+            const filePath=await completed()
+            check(await invoke('verify_archive_password',{taskId:key(),filePath,password:secret,zipPasswordEncoding:null}),
+              'Repacked archive did not accept its password')
+            check(!automation.needsPolling,'Completion did not stop polling')
+          }
+          check(await automation.scheduleAction(schedule.id,'pause'),automation.error)
+          check(!automation.needsPolling,'Pausing finished schedule woke the timer')
           return
         }
         const measure=async name=>{
