@@ -1461,7 +1461,7 @@ mod explorer_menu_audit_tests {
     use super::*;
 
     #[test]
-    fn windows_shell_materializes_every_classic_profile_and_detects_stale_children() {
+    fn windows_shell_checks_classic_provider_and_desktop_menus_and_detects_stale_children() {
         let temp = tempfile::Builder::new().prefix("Long 菜单-").tempdir().unwrap();
         // The Shell expands short path components when constructing PIDLs.
         // Give it a long input so the exact path assertion is meaningful.
@@ -1526,7 +1526,13 @@ mod explorer_menu_audit_tests {
         let hosted = std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
             && std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted")
             && std::env::var("LONG_TEST_MENU_REGISTRATION").as_deref() == Ok("1");
-        let mut shell = Command::new("powershell.exe");
+        // Desktop Windows must pass both the production provider and the
+        // system HMENU. Hosted Server has no supported Explorer desktop.
+        // Decide before invoking either probe; never retry a failed HMENU
+        // as a passing provider test.
+        let hosted_server = hosted && RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+            .open_subkey(r"SYSTEM\CurrentControlSet\Control\ProductOptions").unwrap()
+            .get_value::<String, _>("ProductType").unwrap() == "ServerNT";
         if hosted {
             for clsid in [NATIVE_COMMAND_CLSID, CLASSIC_COMMAND_CLSID, QUICK_EXTRACT_COMMAND_CLSID, QUICK_PACK_COMMAND_CLSID] {
                 assert_eq!(
@@ -1540,17 +1546,37 @@ mod explorer_menu_audit_tests {
             assert!(context_menu_is_current(&hkcu, &exe.to_string_lossy()));
             println!("Classic menu registered for the disposable Windows test user");
         }
-        let output = shell.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(script).arg("-RegistryRoot").arg(&root).arg("-SampleDirectory").arg(&directory)
-            .arg("-ReportPath").arg(&report).arg("-ProbeExecutable").arg(&exe).arg("-IsolatedCom")
-            .creation_flags(CREATE_NO_WINDOW).output().unwrap();
+        let probe_menu = |provider: bool| {
+            let mut shell = Command::new("powershell.exe");
+            shell.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+                .arg(&script).arg("-RegistryRoot").arg(&root).arg("-SampleDirectory").arg(&directory)
+                .arg("-ReportPath").arg(&report).arg("-ProbeExecutable").arg(&exe).arg("-IsolatedCom");
+            if provider { shell.arg("-ProviderOnly"); }
+            if report.exists() { std::fs::remove_file(&report).unwrap(); }
+            shell.creation_flags(CREATE_NO_WINDOW).output()
+        };
+        let read_report = |name: &str, output: std::io::Result<std::process::Output>| {
+            let output = output.unwrap();
+            assert!(output.status.success(), "{name}\n{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            check_menu_report(name, &std::fs::read_to_string(&report).unwrap())
+        };
+        let provider = probe_menu(true);
         if hosted {
             unregister_native_menu(&hkcu).unwrap();
             delete_tree_if_present(&hkcu, r"Software\Classes\Directory\Background\shell\LongDecompress").unwrap();
             notify_shell_associations_changed();
         }
-        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-        let text = std::fs::read_to_string(&report).unwrap();
+        let expected: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../scripts/fixtures/classic-windows-shell.json"
+        )).unwrap();
+        assert_eq!(read_report("classic-command-provider", provider), expected, "provider differs from Windows 11 menu");
+        if !hosted_server {
+            let desktop = read_report("classic-windows-shell", probe_menu(false));
+            assert_eq!(desktop, expected, "desktop and provider menus differ");
+        }
+    }
+
+    fn check_menu_report(name: &str, text: &str) -> serde_json::Value {
         let menu: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap();
         fn leaves(node: &serde_json::Value, labels: &mut Vec<String>) {
             for entry in node.as_array().unwrap() {
@@ -1562,6 +1588,7 @@ mod explorer_menu_audit_tests {
         for (profile, count) in [("ordinary",6), ("archive",14), ("image",9), ("manifest",7), ("directory",5)] {
             let mut labels = Vec::new(); leaves(&menu[profile], &mut labels);
             assert_eq!(labels.len(), count, "Windows dropped {profile} menu items: {labels:?}");
+            assert_eq!(labels.iter().collect::<std::collections::HashSet<_>>().len(), count, "duplicate action in {profile}");
             let root_children = menu[profile][0]["Children"].as_array().unwrap();
             if ["archive", "image", "manifest"].contains(&profile) { assert!(root_children.iter().any(|item|item["Label"]=="压缩打包")); }
             if profile == "archive" { assert!(root_children.iter().any(|item|item["Label"]=="更多操作")); }
@@ -1571,7 +1598,8 @@ mod explorer_menu_audit_tests {
         }
         let output_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-results/explorer-menu-audit");
         std::fs::create_dir_all(&output_dir).unwrap();
-        std::fs::write(output_dir.join("classic-windows-shell.json"), serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
-        std::fs::write(output_dir.join("classic-windows-shell-tree.json"), text).unwrap();
+        std::fs::write(output_dir.join(format!("{name}.json")), serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
+        std::fs::write(output_dir.join(format!("{name}-tree.json")), text).unwrap();
+        summary.into()
     }
 }

@@ -3,9 +3,13 @@ param(
   [Parameter(Mandatory = $true)][string]$SampleDirectory,
   [Parameter(Mandatory = $true)][string]$ReportPath,
   [string]$ProbeExecutable,
-  [switch]$IsolatedCom
+  [switch]$IsolatedCom,
+  [switch]$ProviderOnly
 )
 $ErrorActionPreference = 'Stop'
+if ($ProviderOnly -and (-not $IsolatedCom -or -not $ProbeExecutable)) {
+  throw 'The command provider audit requires isolated registration and a receiver.'
+}
 if (-not $RegistryRoot.StartsWith('Software\LongDecompressTests\MenuAudit.', [StringComparison]::Ordinal)) {
   throw 'Only the owned MenuAudit test registry tree can be used.'
 }
@@ -28,6 +32,22 @@ using System.Text;
 using Microsoft.Win32;
 
 public static class ExplorerMenuCatalog {
+  [ComImport, Guid("A08CE4D0-FA25-44AB-B57C-C7B1C323E0B9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IExplorerCommand {
+    void GetTitle(IntPtr selection, out IntPtr value);
+    void GetIcon(IntPtr selection, out IntPtr value);
+    void GetToolTip(IntPtr selection, out IntPtr value);
+    void GetCanonicalName(out Guid name);
+    void GetState(IntPtr selection, int slow, out uint state);
+    void Invoke(IntPtr selection, IntPtr bind);
+    void GetFlags(out uint flags);
+    void EnumSubCommands(out IEnumExplorerCommand commands);
+  }
+  [ComImport, Guid("A88826F8-186F-4987-AADE-EA0CEF8FBFE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IEnumExplorerCommand {
+    [PreserveSig] int Next(uint count, out IExplorerCommand command, out uint fetched);
+  }
+  [DllImport("shell32.dll")] static extern int SHCreateShellItemArrayFromIDLists(uint count, [In] IntPtr[] pidls, out IntPtr array);
   [ComImport, Guid("000214E4-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IContextMenu {
     [PreserveSig] int QueryContextMenu(IntPtr menu, uint index, uint first, uint last, uint flags);
@@ -105,29 +125,72 @@ public static class ExplorerMenuCatalog {
     }
     return result;
   }
-  // Only our own test registration is supplied via aKeys. The system's actual
-  // menu builder resolves SubCommands/shell; no custom menu renderer is used.
+  static void Receive(Entry entry, string sample, string probe, Action invoke) {
+    var receipt=System.IO.Path.ChangeExtension(probe,"args");
+    if(System.IO.File.Exists(receipt))System.IO.File.Delete(receipt);
+    invoke();
+    for(int i=0;i<150;i++) {
+      try { if(System.IO.File.Exists(receipt)) {
+        var args=System.IO.File.ReadAllLines(receipt,Encoding.UTF8);
+        if(args.Length==2 && args[1]==sample) {entry.Arguments=args;return;}
+      }} catch(System.IO.IOException) { }
+      System.Threading.Thread.Sleep(20);
+    }
+    throw new InvalidOperationException("Command did not forward the exact selected path: "+entry.Label);
+  }
+
+  // Also exercise the shipped DLL independently of Explorer's HMENU host.
+  // Do not infer labels, states or submenus from the expected action list.
+  static Entry ReadProvider(IExplorerCommand command, IntPtr items, string sample, string probe, int depth) {
+    if(depth>4)throw new InvalidOperationException("Unexpected provider depth");
+    uint state,flags;
+    command.GetState(items,1,out state);
+    if(state==2)return null; // ECS_HIDDEN
+    if(state!=0)throw new InvalidOperationException("Unexpected disabled command");
+    IntPtr title;
+    command.GetTitle(items,out title);
+    var entry=new Entry();
+    try { entry.Label=Marshal.PtrToStringUni(title); }
+    finally { Marshal.FreeCoTaskMem(title); }
+    command.GetFlags(out flags);
+    if((flags&1)==0) {
+      if(depth==0)throw new InvalidOperationException("Missing command group");
+      Receive(entry,sample,probe,delegate { command.Invoke(items,IntPtr.Zero); });
+      return entry;
+    }
+    IEnumExplorerCommand list;
+    command.EnumSubCommands(out list);
+    try {
+      for(int i=0;i<64;i++) {
+        IExplorerCommand child;
+        uint fetched;
+        int hr=list.Next(1,out child,out fetched);
+        Marshal.ThrowExceptionForHR(hr);
+        if(hr==1 && fetched==0)return entry;
+        if(hr!=0 || fetched!=1 || child==null)throw new InvalidOperationException("Invalid provider enumeration");
+        try {
+          var sub=ReadProvider(child,items,sample,probe,depth+1);
+          if(sub!=null)entry.Children.Add(sub);
+        } finally { Marshal.ReleaseComObject(child); }
+      }
+      throw new InvalidOperationException("Provider enumeration did not end");
+    } finally { Marshal.ReleaseComObject(list); }
+  }
+
+  // The desktop path uses the system menu builder and invokes actual menu IDs.
   static void InvokeLeaves(List<Entry> entries, IContextMenu context, string sample, string probe) {
     foreach(var entry in entries) {
       if(entry.Children.Count > 0) { InvokeLeaves(entry.Children,context,sample,probe); continue; }
       if(entry.Id==0 || entry.Id>=0x7fff)throw new InvalidOperationException("Invalid command: "+entry.Label);
-      var receipt=System.IO.Path.ChangeExtension(probe,"args");
-      if(System.IO.File.Exists(receipt))System.IO.File.Delete(receipt);
-      var command=new CommandInfo {size=(uint)Marshal.SizeOf(typeof(CommandInfo)),verb=new IntPtr(entry.Id-1),show=0};
-      var info=Marshal.AllocHGlobal(Marshal.SizeOf(typeof(CommandInfo)));
-      try { Marshal.StructureToPtr(command,info,false);context.InvokeCommand(info); }
-      finally { Marshal.FreeHGlobal(info); }
-      for(int i=0;i<150;i++) {
-        try { if(System.IO.File.Exists(receipt)) {
-          var args=System.IO.File.ReadAllLines(receipt,Encoding.UTF8);
-          if(args.Length==2 && args[1]==sample) {entry.Arguments=args;break;}
-        }} catch(System.IO.IOException) { }
-        System.Threading.Thread.Sleep(20);
-      }
-      if(entry.Arguments==null)throw new InvalidOperationException("Command did not forward the exact selected path: "+entry.Label);
+      Receive(entry,sample,probe,delegate {
+        var command=new CommandInfo {size=(uint)Marshal.SizeOf(typeof(CommandInfo)),verb=new IntPtr(entry.Id-1),show=0};
+        var info=Marshal.AllocHGlobal(Marshal.SizeOf(typeof(CommandInfo)));
+        try { Marshal.StructureToPtr(command,info,false);context.InvokeCommand(info); }
+        finally { Marshal.FreeHGlobal(info); }
+      });
     }
   }
-  public static List<Entry> Inspect(string registryPath, string samplePath, string probe, bool isolatedCom) {
+  public static List<Entry> Inspect(string registryPath, string samplePath, string probe, bool isolatedCom, bool providerOnly) {
     var rootPath=registryPath.Substring(0,registryPath.LastIndexOf('\\'));
     var profile=registryPath.Substring(registryPath.LastIndexOf('\\')+1);
     var className=profile=="ordinary" ? "*" : profile=="directory" ? "Directory" : "SystemFileAssociations\\"+(profile=="archive" ? ".zip" : profile=="image" ? ".png" : ".sha256");
@@ -168,6 +231,10 @@ public static class ExplorerMenuCatalog {
           if(error!=0)throw new System.ComponentModel.Win32Exception(error);
           classesOverridden=true;
           var classId=new Guid("D4BBA0B2-6A58-4D40-8B79-BA50C54E8D4D");
+          using(var registration=classes.OpenSubKey("CLSID\\"+classId.ToString("B"))) {
+            if((string)registration.GetValue("ApplicationPath")!=probe)
+              throw new InvalidOperationException("Unexpected classic command receiver");
+          }
           // COM may cache the original classes hive before the override. Load
           // the real DLL factory and register it only within this test process.
           // Keep the module loaded until process exit, as Shell caches objects.
@@ -183,7 +250,28 @@ public static class ExplorerMenuCatalog {
           IntPtr instance;
           int activation=CoCreateInstance(ref classId,IntPtr.Zero,1,ref unknownId,out instance);
           if(activation<0)throw new COMException("Isolated classic COM activation failed: 0x"+activation.ToString("X8"),activation);
-          Marshal.Release(instance);
+          try {
+            if(providerOnly) {
+              int roots=0;
+              foreach(var source in new RegistryKey[]{key,generic}) {
+                if(source==null)continue;
+                using(var verb=source.OpenSubKey("shell\\LongDecompressNative")) {
+                  if(verb==null)continue;
+                  if(new Guid((string)verb.GetValue("ExplorerCommandHandler"))!=classId)
+                    throw new InvalidOperationException("Unexpected command provider");
+                  roots++;
+                }
+              }
+              if(roots!=1)throw new InvalidOperationException("Expected one registered provider, got "+roots);
+              IntPtr items;
+              Marshal.ThrowExceptionForHR(SHCreateShellItemArrayFromIDLists(1,new IntPtr[]{pidl},out items));
+              try {
+                var command=(IExplorerCommand)Marshal.GetObjectForIUnknown(instance);
+                try { return new List<Entry>{ReadProvider(command,items,samplePath,probe,0)}; }
+                finally { Marshal.ReleaseComObject(command); }
+              } finally { Marshal.Release(items); }
+            }
+          } finally { Marshal.Release(instance); }
         }
         var iid=typeof(IContextMenu).GUID;
         Marshal.ThrowExceptionForHR(SHCreateDefaultContextMenu(ref definition,ref iid,out context));
@@ -239,7 +327,7 @@ foreach ($profile in @('ordinary', 'archive', 'image', 'manifest', 'directory'))
     default { 'ordinary.txt' }
   }
   try {
-    $entries = [ExplorerMenuCatalog]::Inspect("$RegistryRoot\$profile", (Join-Path $SampleDirectory $sample), $ProbeExecutable, $IsolatedCom)
+    $entries = [ExplorerMenuCatalog]::Inspect("$RegistryRoot\$profile", (Join-Path $SampleDirectory $sample), $ProbeExecutable, $IsolatedCom, $ProviderOnly)
   } catch {
     if ($_.Exception.InnerException) { Write-Output $_.Exception.InnerException.ToString() }
     throw

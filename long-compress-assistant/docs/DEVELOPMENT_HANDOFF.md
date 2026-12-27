@@ -1,5 +1,14 @@
 # 开发交接
 
+## 2026-12-27 · v1.10.2 封板核对
+
+本版修复范围为第四轮 0A 至 0C、第三轮 1A 至 4 和空闲占用。最后一项产品修复为 `8b336346`，之后的测试改动不改变应用行为。提交与两个 Windows 作业以 [PR #377 当前结果](https://github.com/Longyuyeee/long_Decompress/pull/377/checks) 为准。[更新说明](RELEASE_NOTES_1.10.2.md) · [ZIP 验收与界面截图](ZIP_OUTER_AUDIT.md) · [空闲占用](IDLE_RESOURCE_USAGE.md)。
+
+- [上一轮 Windows Server 2025](https://github.com/Longyuyeee/long_Decompress/actions/runs/52085803284) 升级和真实回收两卷通过。即使成功注册，系统菜单仍只有剪切、复制、创建快捷方式、删除、属性五项。这个环境未证明 Explorer 显示了扩展。
+- Windows 11 专业版本机用同一份随包 DLL、带空格与中文的路径、普通文件、ZIP、图片、校验清单和名为 folder.zip 的目录，各走一次系统生成的经典菜单和直接调用扩展。两组均实际派发 6、14、9、7、5 个命令，接收程序逐项检查动作及完整路径。两份名称与顺序摘要相同，SHA-256 为 `37C3199C2CA53E098A3CF7FE88C49841060F89424FF9C22323CC536497AC3DAA`。[桌面基准](../scripts/fixtures/classic-windows-shell.json)只含菜单文字和数量。
+- `cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- explorer_menu_audit_tests` 在桌面上要求系统菜单和扩展同时通过。托管 ServerNT 按平台预先区分，验证注册和随包扩展，传入真实 Shell 选择，调用全部命令，对照桌面基准和独立动作表。没有在菜单出错后改用另一条路径重试。系统生成的经典菜单和 Windows 11 新菜单鼠标实点分开记账。
+- 后续优先用更多外部工具生成的真实标准 ZIP/ZIPX、7Z 和 RAR 多卷补充互操作矩阵，区分格式、方法、加密、分卷、读取、写入和失败退路。本版不扩大格式支持承诺。
+
 ## 2026-12-27 · v1.10.2 候选复验
 
 [PR #377](https://github.com/Longyuyeee/long_Decompress/pull/377) 的最新两项 Windows 检查和 PR 验收摘要记录最终结果。前一提交 03c37183 的归档回归曾有 16 个失败。用带空格的 8.3 短目录在本机复现路径差异。归档库仍传入原路径，检查保存后的规范路径。旧版监控数据从扫描结果生成，交付对照读取实际保存的规则。Windows 菜单用展开的长路径验证原样转交，要求系统同步填充子菜单，保留五类菜单及每个动作的断言。短路径复跑 75 项通过，两个 Shell 提供程序另测 6 项通过。GitHub Windows Server 2025 在 8b336346 的安装升级作业成功，归档作业 74 项通过，仅余空白系统未生成普通文件菜单。它与本机初次参数差异分开记录。CI 对无旧注册的托管测试用户额外运行正式经典菜单注册、通知系统、用实际系统生成菜单并核对全部动作后清理。保留隔离键与测试接收程序。本地没有这一步用户注册操作。回收站测试独立报告结果。
