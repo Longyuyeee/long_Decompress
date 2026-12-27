@@ -107,6 +107,8 @@ jobs:
         run: >-
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --
           zip_outer_tests standard_zip_disks workflow_triggers workflow_schedules
+          import_standard_disks_requires_real_terminal_record volume_import localized_rar_prompts
+          original_159_missing_tail original_159_mixed_tail
           archive_library system_integration::context_menu recycle_bin --test-threads=3
       - name: Recycle both synthetic split volumes on this disposable machine
         if: always() && !cancelled() && runner.environment == 'github-hosted'

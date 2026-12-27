@@ -2,7 +2,7 @@
 
 ## 2026-12-27 · v1.10.3 多卷互操作
 
-[分步审计与复测命令](VOLUME_INTEROP_1103.md)。标准 ZIP / ZIPX、7Z 导入及七组 Windows 补卷取回已通过，接续 RAR。基于未合并的 v1.10.2 封板提交独立开发。
+[分步审计与复测命令](VOLUME_INTEROP_1103.md) · [候选说明](RELEASE_NOTES_1.10.3.md)。标准 ZIP / ZIPX、7Z、RAR 十六组 Windows 补卷取回已通过，另修正中文 RAR 修复。基于 PR #377 的 `be913fa5`，保留其封板提交。当前分支 `codex/multivolume-interop-1103` 的封板依据为同一提交的两个 Windows 作业、安装包升级报告、隔离桌面实测和资源复核。最终记录见该分支 PR。未合并前不更新正式下载入口。
 
 ## 2026-12-27 · v1.10.2 封板核对
 
