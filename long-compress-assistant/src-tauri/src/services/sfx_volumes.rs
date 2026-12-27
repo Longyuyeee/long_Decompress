@@ -4,6 +4,8 @@ use super::{
     split_archive_detector::{SplitArchiveDetector, SplitArchiveInfo, SplitFormat},
 };
 use anyhow::{ensure, Result};
+use once_cell::sync::Lazy;
+use regex::Regex;
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
@@ -228,11 +230,11 @@ pub(crate) fn inspect(path: &Path) -> Result<Option<SplitArchiveInfo>> {
     let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
         return Ok(None);
     };
-    let modern = regex::Regex::new(r"(?i)^(.+)\.part(\d+)\.(rar|exe)$")?;
-    let legacy = regex::Regex::new(r"(?i)^(.+)\.(r\d{2,3}|exe)$")?;
-    let (base, is_modern, width) = if let Some(c) = modern.captures(name) {
+    static MODERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(.+)\.part(\d+)\.(rar|exe)$").unwrap());
+    static LEGACY: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(.+)\.(r\d{2,3}|exe)$").unwrap());
+    let (base, is_modern, width) = if let Some(c) = MODERN.captures(name) {
         (c[1].to_string(), true, c[2].len())
-    } else if let Some(c) = legacy.captures(name) {
+    } else if let Some(c) = LEGACY.captures(name) {
         (c[1].to_string(), false, 2)
     } else {
         return Ok(None);

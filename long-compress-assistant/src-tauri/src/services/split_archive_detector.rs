@@ -1,7 +1,19 @@
 use anyhow::{anyhow, Result};
+use once_cell::sync::Lazy;
 use regex::Regex;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+// The workflow watcher and archive library classify every file in a directory.
+// Share only fixed patterns. Matchers containing user filenames stay local.
+static ZIPX_DISK: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.zx\d{2,5}$").unwrap());
+static ZIP_DISK: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.z\d{2,5}$").unwrap());
+static FORUM_ZIP: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(?:.*\.)?haozip(\d{2,5})\.zip$").unwrap());
+static FORUM_SEVEN_ZIP: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(?:.*\.)?haozip\d{2,5}\.7z$").unwrap());
+static RAR_DISK: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(?:\.rar|\.r\d{2,3}|\.part\d+\.rar)$").unwrap());
+static SEVEN_ZIP_DISK: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.7z\.\d{3,}$").unwrap());
+static NUMERIC_DISK: Lazy<Regex> = Lazy::new(|| Regex::new(r"\.\d{3,}$").unwrap());
+static PART_DISK: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\.part\d+$").unwrap());
 
 #[derive(Debug, Clone)]
 pub struct SplitArchiveDetector;
@@ -56,19 +68,16 @@ impl SplitArchiveDetector {
     }
 
     pub fn is_split_archive(path: &Path) -> bool {
-        if !path.is_file() {
-            return false;
-        }
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             return false;
         };
-        path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("swm"))
+        (path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("swm"))
             || Self::is_zip_split(name)
             || Self::is_rar_split(name)
             || Self::is_7z_split(name)
             || Self::is_haozip_seven_zip(path)
             || Self::is_generic_numeric_split(name)
-            || Self::is_generic_part_split(name)
+            || Self::is_generic_part_split(name)) && path.is_file()
     }
 
     pub fn detect_split_archive(path: &Path) -> Result<Option<SplitArchiveInfo>> {
@@ -184,9 +193,9 @@ impl SplitArchiveDetector {
     /// Keep standard ZIP and ZIPX families separate, even with the same stem.
     pub(crate) fn zip_disk_family(name: &str) -> Option<(&'static str, &'static str)> {
         let lower = name.to_ascii_lowercase();
-        if lower.ends_with(".zipx") || Regex::new(r"(?i)\.zx\d{2,5}$").unwrap().is_match(name) {
+        if lower.ends_with(".zipx") || ZIPX_DISK.is_match(name) {
             Some(("zipx", "zx"))
-        } else if lower.ends_with(".zip") || Regex::new(r"(?i)\.z\d{2,5}$").unwrap().is_match(name) {
+        } else if lower.ends_with(".zip") || ZIP_DISK.is_match(name) {
             Some(("zip", "z"))
         } else { None }
     }
@@ -196,18 +205,17 @@ impl SplitArchiveDetector {
     // HaoZip's forum ZIPs are native ZIP disks, not independent ZIP files or
     // numeric byte slices. Their terminal EOCD declares the actual disk count.
     fn is_haozip_split(name: &str) -> bool {
-        Regex::new(r"(?i)^(?:.*\.)?haozip\d{2,5}\.zip$").unwrap().is_match(name)
+        FORUM_ZIP.is_match(name)
     }
 
     pub(crate) fn forum_zip_disk(path: &Path) -> Option<usize> {
-        let captures = Regex::new(r"(?i)^(?:.*\.)?haozip(\d{2,5})\.zip$").unwrap()
-            .captures(path.file_name()?.to_str()?)?;
+        let captures = FORUM_ZIP.captures(path.file_name()?.to_str()?)?;
         captures[1].parse::<usize>().ok()?.checked_sub(1)
     }
 
     pub(crate) fn is_haozip_seven_zip(path: &Path) -> bool {
         path.file_name().and_then(|name| name.to_str()).is_some_and(|name|
-            Regex::new(r"(?i)^(?:.*\.)?haozip\d{2,5}\.7z$").unwrap().is_match(name))
+            FORUM_SEVEN_ZIP.is_match(name))
     }
 
     fn detect_haozip_seven_zip(path: &Path, parent: &Path) -> Result<Option<SplitArchiveInfo>> {
@@ -338,9 +346,7 @@ impl SplitArchiveDetector {
     }
 
     fn is_rar_split(name: &str) -> bool {
-        Regex::new(r"(?i)(?:\.rar|\.r\d{2,3}|\.part\d+\.rar)$")
-            .unwrap()
-            .is_match(name)
+        RAR_DISK.is_match(name)
     }
 
     fn detect_rar_split(path: &Path, parent: &Path) -> Result<Option<SplitArchiveInfo>> {
@@ -401,12 +407,11 @@ impl SplitArchiveDetector {
     }
 
     fn is_7z_split(name: &str) -> bool {
-        Regex::new(r"(?i)\.7z\.\d{3,}$").unwrap().is_match(name)
+        SEVEN_ZIP_DISK.is_match(name)
     }
     fn detect_7z_split(path: &Path, parent: &Path) -> Result<Option<SplitArchiveInfo>> {
         let name = Self::file_name(path)?;
-        let base = Regex::new(r"(?i)\.7z\.\d{3,}$")
-            .unwrap()
+        let base = SEVEN_ZIP_DISK
             .replace(name, "")
             .to_string();
         let matcher = Regex::new(&format!(r"(?i)^{}\.7z\.(\d{{3,}})$", regex::escape(&base)))?;
@@ -423,15 +428,14 @@ impl SplitArchiveDetector {
     }
 
     fn is_generic_numeric_split(name: &str) -> bool {
-        Regex::new(r"\.\d{3,}$").unwrap().is_match(name)
+        NUMERIC_DISK.is_match(name)
     }
     fn detect_generic_numeric_split(
         path: &Path,
         parent: &Path,
     ) -> Result<Option<SplitArchiveInfo>> {
         let name = Self::file_name(path)?;
-        let base = Regex::new(r"\.\d{3,}$")
-            .unwrap()
+        let base = NUMERIC_DISK
             .replace(name, "")
             .to_string();
         let matcher = Regex::new(&format!(r"(?i)^{}\.(\d{{3,}})$", regex::escape(&base)))?;
@@ -448,12 +452,11 @@ impl SplitArchiveDetector {
     }
 
     fn is_generic_part_split(name: &str) -> bool {
-        Regex::new(r"(?i)\.part\d+$").unwrap().is_match(name)
+        PART_DISK.is_match(name)
     }
     fn detect_generic_part_split(path: &Path, parent: &Path) -> Result<Option<SplitArchiveInfo>> {
         let name = Self::file_name(path)?;
-        let base = Regex::new(r"(?i)\.part\d+$")
-            .unwrap()
+        let base = PART_DISK
             .replace(name, "")
             .to_string();
         let matcher = Regex::new(&format!(r"(?i)^{}\.part(\d+)$", regex::escape(&base)))?;
@@ -514,6 +517,25 @@ mod tests {
     use tempfile::tempdir;
     fn touch(path: &Path) {
         fs::write(path, b"part").unwrap();
+    }
+
+    #[test]
+    fn shared_patterns_still_require_a_file_and_keep_disk_families_separate() {
+        let dir = tempdir().unwrap();
+        for name in ["卷.ZX03", "卷.Z01", "卷.R02", "卷.7Z.001", "卷.HaoZip02.7Z",
+                     "卷.pArt3", "卷.002", "卷.part01.RAR", "卷.swm"] {
+            let path = dir.path().join(name);
+            assert!(!SplitArchiveDetector::is_split_archive(&path));
+            touch(&path);
+            assert!(SplitArchiveDetector::is_split_archive(&path), "{name}");
+        }
+        let folder = dir.path().join("目录.zip");
+        fs::create_dir(&folder).unwrap();
+        assert!(!SplitArchiveDetector::is_split_archive(&folder));
+        assert_eq!(SplitArchiveDetector::zip_disk_family("卷.ZX03"), Some(("zipx", "zx")));
+        assert_eq!(SplitArchiveDetector::zip_disk_family("卷.Z01"), Some(("zip", "z")));
+        assert_eq!(SplitArchiveDetector::forum_zip_disk(Path::new("卷.HaoZip02.ZIP")), Some(1));
+        assert_eq!(SplitArchiveDetector::zip_disk_family("卷.ZX03.txt"), None);
     }
 
     #[test]

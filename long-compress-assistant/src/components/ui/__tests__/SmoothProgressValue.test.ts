@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
+import { progressMotionKey } from '@/utils/progress'
 import SmoothProgressValue from '../SmoothProgressValue.vue'
 
 describe('SmoothProgressValue', () => {
@@ -17,6 +18,32 @@ describe('SmoothProgressValue', () => {
     wrapper.unmount()
   })
   afterEach(() => vi.unstubAllGlobals())
+
+  it('stops the current frame on blur, keeps live values, and only eases new updates after focus', async () => {
+    const focused = ref(true)
+    const request = vi.fn(() => 42)
+    const cancel = vi.fn()
+    vi.stubGlobal('requestAnimationFrame', request)
+    vi.stubGlobal('cancelAnimationFrame', cancel)
+    const wrapper = mount(SmoothProgressValue, {
+      props: { value: 10, decimals: 0 },
+      global: { provide: { [progressMotionKey]: focused } },
+    })
+    await wrapper.setProps({ value: 20 })
+    expect(request).toHaveBeenCalledTimes(1)
+    focused.value = false
+    await nextTick()
+    expect(cancel).toHaveBeenCalledWith(42)
+    expect(wrapper.text()).toBe('20%')
+    await wrapper.setProps({ value: 45 })
+    expect(wrapper.text()).toBe('45%')
+    focused.value = true
+    await nextTick()
+    expect(request).toHaveBeenCalledTimes(1)
+    await wrapper.setProps({ value: 60 })
+    expect(request).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
 
   it('eases a forward jump instead of replacing the visible number immediately', async () => {
     const frames: FrameRequestCallback[] = []

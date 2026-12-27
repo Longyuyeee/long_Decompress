@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
-import { formatProgressPercent } from '@/utils/progress'
+import { inject, onBeforeUnmount, ref, watch } from 'vue'
+import { formatProgressPercent, progressMotionKey } from '@/utils/progress'
 
 const props = withDefaults(defineProps<{ value?: number, suffix?: string, decimals?: 0 | 2, immediate?: boolean }>(), {
   value: 0,
@@ -14,13 +14,14 @@ const clampPercent = (value?: number) => typeof value === 'number' && Number.isF
   : 0
 
 const displayed = ref(clampPercent(props.value))
+const motion = inject(progressMotionKey, null)
 let frame = 0
 
 const animateTo = (rawTarget: number) => {
   const target = clampPercent(rawTarget)
   const start = displayed.value
   cancelAnimationFrame(frame)
-  if (props.immediate || target <= start || document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+  if (props.immediate || motion?.value === false || target <= start || document.documentElement.classList.contains('reduce-motion') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
     displayed.value = target
     return
   }
@@ -34,7 +35,7 @@ const animateTo = (rawTarget: number) => {
   frame = requestAnimationFrame(tick)
 }
 
-watch(() => [props.value, props.immediate], () => animateTo(props.value))
+watch(() => [props.value, props.immediate, motion?.value], () => animateTo(props.value))
 onBeforeUnmount(() => cancelAnimationFrame(frame))
 
 const formatDisplay = (value: number) => props.decimals === 0

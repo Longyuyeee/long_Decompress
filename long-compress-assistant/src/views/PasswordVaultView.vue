@@ -977,7 +977,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                     <div v-for="category in categoryBreakdown" :key="category.label" class="grid grid-cols-[90px_1fr_28px] gap-3 items-center">
                       <span class="text-xs text-muted truncate">{{ category.label }}</span>
                       <div class="category-track h-2 bg-input rounded-full overflow-hidden">
-                        <div class="category-fill h-full rounded-full bg-gradient-to-r from-primary/60 to-primary" :style="{ width: `${category.percent}%` }"></div>
+                        <div class="category-fill h-full rounded-full" :style="{ width: `${category.percent}%` }"></div>
                       </div>
                       <strong class="text-xs text-right">{{ category.count }}</strong>
                     </div>
@@ -1173,7 +1173,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
   pointer-events: none;
   filter: blur(1px);
   opacity: 0.28;
-  animation: analytics-orb-drift 9s ease-in-out infinite alternate;
 }
 
 .analytics-orb-primary {
@@ -1191,8 +1190,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
   bottom: -170px;
   background: radial-gradient(circle, #8b5cf6, transparent 68%);
   opacity: 0.14;
-  animation-delay: -4s;
-  animation-duration: 12s;
 }
 
 .analytics-kpi,
@@ -1363,7 +1360,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
   border-radius: inherit;
   border: 1px solid color-mix(in srgb, var(--dynamic-accent) 18%, transparent);
   border-left-color: color-mix(in srgb, var(--dynamic-accent) 62%, transparent);
-  animation: analytics-orbit 8s linear infinite;
 }
 
 .usage-donut::after {
@@ -1557,6 +1553,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
 
 .category-fill {
   position: relative;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--dynamic-accent) 60%, transparent), var(--dynamic-accent));
   transform-origin: left;
   animation: analytics-bar-grow 0.75s 0.25s both cubic-bezier(0.22, 1, 0.36, 1);
   box-shadow: 0 0 12px color-mix(in srgb, var(--dynamic-accent) 18%, transparent);
@@ -1568,7 +1565,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
   inset: 0;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.48), transparent);
   transform: translateX(-120%);
-  animation: analytics-bar-shine 2.8s 1s infinite ease-in-out;
+  animation: analytics-bar-shine 1.2s 0.5s ease-in-out;
 }
 
 .entry-profile-hero {
@@ -1663,11 +1660,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-@keyframes analytics-orb-drift {
-  from { transform: translate3d(-10px, -6px, 0) scale(0.94); opacity: 0.18; }
-  to { transform: translate3d(14px, 10px, 0) scale(1.08); opacity: 0.34; }
-}
-
 @keyframes analytics-sheen {
   from { background-position: 180% 0; }
   to { background-position: -40% 0; }
@@ -1676,10 +1668,6 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
 @keyframes analytics-donut-arrive {
   from { opacity: 0; transform: scale(0.72) rotate(-34deg); }
   to { opacity: 1; transform: scale(1) rotate(0); }
-}
-
-@keyframes analytics-orbit {
-  to { transform: rotate(360deg); }
 }
 
 @keyframes analytics-area-reveal {

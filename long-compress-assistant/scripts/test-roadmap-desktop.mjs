@@ -1,5 +1,5 @@
 // Run with node scripts/test-roadmap-desktop.mjs on Windows.
-// Uses an isolated desktop-e2e instance. Only --only=idle shows the window.
+// Uses an isolated desktop-e2e instance. Only --only=idle and --only=cpu show the window.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -42,8 +42,8 @@ const marker = path('visibility.txt')
 const dist = path('web')
 for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
 const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
-const idle = selected.includes('idle')
-if (idle) assert.deepEqual(selected,['idle'])
+const idle = selected.includes('idle') || selected.includes('cpu')
+if (idle) assert.equal(selected.length,1)
 const desktopEnv = {...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token}
 const secret = 'sample-' + randomUUID()
 const data = randomBytes(220000)
@@ -188,7 +188,7 @@ function previewPattern(index) {
 const variedPreviews = process.argv.includes('--varied-previews')
 const previewStress = variedPreviews || process.argv.includes('--preview-stress')
 const previewRows = Array.from({length:18}, (_,i)=>i*112)
-if (!selected.length || selected.includes('browser')) {
+if (!selected.length || selected.includes('browser') || selected.includes('cpu')) {
   mkdirSync(path('目录'))
   for (let i=0; i<2048; i++) {
     const file=String(i).padStart(4,'0')
@@ -196,6 +196,9 @@ if (!selected.length || selected.includes('browser')) {
     if (variedPreviews && index!==-1) writeFileSync(path('目录',file+'.png'),previewPattern(index))
     else if (i===0) copyFileSync(path('透明.png'),path('目录','0000.png'))
     else writeFileSync(path('目录',file+'.txt'),'row-'+i)
+  }
+  if (selected.includes('cpu')) {
+    for (let i=0; i<128; i++) writeFileSync(path('目录',i+'.md'),'existing-'+i)
   }
 }
 const originals = ['单页.pdf','透明.png','字幕.mp4','签名栏.pdf','扫描页.pdf','已签署.pdf','双音轨.mp4',...imageNames]
@@ -308,6 +311,11 @@ const control = {
           } else if (event.step === 'unlock-entry') {
             chmodSync(originalEntryFile,0o600)
             originalEntryFile = undefined
+            response('ok')
+          } else if (selected.includes('cpu') && event.step === 'watch-parts') {
+            for (const file of parts) {
+              if ((file === parts[1]) === event.complete) copyFileSync(path(file), path('目录', file))
+            }
             response('ok')
           } else if (event.step === 'complete-parts') {
             clearInterval(writing)

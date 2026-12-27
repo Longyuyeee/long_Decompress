@@ -62,6 +62,12 @@ for (const [width, height, scale, theme] of [
       await page.screenshot({path:info.outputPath('paused-indicator.png'),animations:'disabled'})
       await page.getByRole('button',{name:'继续全部'}).click()
       await expect(dot).toHaveCSS('animation-name','pulse')
+      await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
+      await expect(dot).toHaveCSS('animation-name','none')
+      await expect(page.locator('.working-progress-fill').first()).toHaveCSS('transition-duration','0s')
+      await page.screenshot({path:info.outputPath('background-progress.png'),animations:'disabled'})
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+      await expect(dot).toHaveCSS('animation-name','pulse')
       await dot.click()
     }
 
@@ -79,6 +85,20 @@ for (const [width, height, scale, theme] of [
       await expect(page.locator(selector).first()).toBeVisible({timeout:25000})
       await page.evaluate(()=>document.fonts.ready)
       if(button === 'nav-Vault') {
+        await page.getByTestId('vault-analytics-trigger').click()
+        const analytics = page.getByTestId('vault-analytics-modal')
+        await expect(analytics).toBeVisible()
+        await expect.poll(()=>analytics.evaluate(el=>el.getAnimations({subtree:true}).filter(a=>a.playState==='running').length)).toBe(0)
+        await expect(analytics.locator('.category-fill').first()).not.toHaveCSS('background-image','none')
+        await page.screenshot({path:info.outputPath('vault-analytics-idle.png'),animations:'disabled'})
+        if (width===920) {
+          for (const chart of ['usage-donut','category-fill']) {
+            await analytics.locator('.'+chart).first().scrollIntoViewIfNeeded()
+            await page.screenshot({path:info.outputPath(chart+'.png'),animations:'disabled'})
+          }
+        }
+        await analytics.locator('header button').click()
+        await expect(analytics).toBeHidden()
         const edit = page.locator('.vault-row-actions button').first()
         await edit.focus()
         await expect(edit).toBeInViewport({ratio:1})

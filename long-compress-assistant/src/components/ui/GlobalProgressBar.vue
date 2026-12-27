@@ -339,7 +339,7 @@ const copyToClipboard = async (text: string) => {
                     </span>
                     <!-- 密码/锁图标 -->
                     <i v-if="task.password" class="pi pi-lock text-xs text-amber-400 shrink-0" :title="appStore.t('progress.password_used')"></i>
-                    <i v-if="task.passwordRequired" class="pi pi-exclamation-triangle text-sm text-rose-400 shrink-0 animate-pulse" :title="appStore.t('progress.password_needed')"></i>
+                    <i v-if="task.passwordRequired" class="pi pi-exclamation-triangle text-sm text-rose-400 shrink-0" :title="appStore.t('progress.password_needed')"></i>
                   </div>
                   <!-- 状态 + 进度 -->
                   <div class="flex items-center gap-2 mt-1">

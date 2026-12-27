@@ -9,6 +9,9 @@ import { useAppStore } from '@/stores/app'
 import { usePasswordStore } from '@/stores/password'
 import { useWaitingVolumes } from '@/stores/waitingVolumes'
 import { useTaskStore } from '@/stores/task'
+import { useWorkflowAutomationStore } from '@/stores/workflowAutomation'
+import { useWorkflowStore } from '@/stores/workflows'
+import { workflowTemplate } from '@/utils/workflow'
 import { useZipEditStore } from '@/stores/zipEdit'
 import { useImageCompressionBatch } from '@/composables/useImageCompressionBatch'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -54,8 +57,8 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
-    if (selected.includes('idle')) {
-      await run('idle',async()=>{
+    if (selected.includes('idle') || selected.includes('cpu')) {
+      await run(selected[0],async()=>{
         const sample=stage=>report('memory',{stage,visibility:document.visibilityState,
           animations:document.getAnimations().filter(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName)})
         const measure=async name=>{
@@ -63,13 +66,66 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
           await sample(name+'-start')
           await wait(15000)
           await sample(name+'-end')
-          check(document.hidden===(name!=='open'),'Unexpected renderer visibility during '+name)
+          check(document.hidden===['autostart','minimized','tray'].includes(name),'Unexpected renderer visibility during '+name)
         }
         const restore=async()=>{
           await report('restore')
           await wait(1000)
           check(await bridge.isWindowVisible() && !await appWindow.isMinimized() && !document.hidden,'Restore failed')
           await new Promise(resolve=>requestAnimationFrame(resolve))
+        }
+        if (selected.includes('cpu')) {
+          await restore()
+          const vault=usePasswordStore()
+          await vault.checkUnlockStatus()
+          await vault.addEntry({name:'测试用归档',password:secret,category:'Work',tags:[],favorite:false})
+          await router.push('/vault')
+          const modal='[data-testid="vault-analytics-modal"]'
+          const button=await until(()=>document.querySelector('[data-testid="vault-analytics-trigger"]'),'Missing usage summary')
+          button.click()
+          await until(()=>document.querySelector(modal),'Missing usage dialog')
+          await measure('analytics')
+          check(document.querySelector(modal),'Usage dialog closed during measurement')
+          check(!document.getAnimations().some(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity),
+            'Usage dialog kept rendering after settling')
+          document.querySelector(modal).click()
+          await router.push('/')
+          const automation=useWorkflowAutomationStore()
+          await automation.initialize()
+          const plan=await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+          const rule={id:key(),name:'下载目录',planId:plan.id,root:fixture('目录'),outputDirectory:fixture('交付'),
+            mode:'files',extensions:'zip,md',recursive:true,settleSeconds:3,enabled:true,includeExisting:false}
+          check(await automation.pause(true) && await automation.saveRule(rule),automation.error)
+          await report('watch-parts',{complete:false})
+          const expectState=async state=>{
+            for (let i=0;i<60;i++) {
+              if (automation.items.length===1 && automation.items[0].state===state) return automation.items[0].id
+              await wait(250)
+            }
+            throw Error('Expected '+state+', got '+automation.items.map(i=>i.state)+' '+automation.error)
+          }
+          const id=await expectState('waiting_parts')
+          await measure('waiting-parts')
+          check(automation.items.length===1 && automation.items[0].state==='waiting_parts','Dispatched incomplete volumes')
+          await report('watch-parts',{complete:true})
+          check(await expectState('settling')===id && await expectState('queued')===id,'Changed job after completing volumes')
+          await measure('paused-queue')
+          // Include the 30 second safety scan in a separate sample.
+          await sample('periodic-check-start')
+          await wait(20000)
+          await sample('periodic-check-end')
+          check(automation.paused && automation.items.length===1 && automation.items[0].state==='queued','Lost paused job')
+          automation.remember(rule.id,{sourcePassword:secret,passwords:{}})
+          check(await automation.pause(false),automation.error)
+          check(await expectState('completed')===id,'Resumed a different job')
+          const runs=useWorkflowStore().runs
+          check(runs.length===1 && runs[0].steps.every(s=>s.taskIds.length===1 && s.status==='completed'),
+            'Expected a single extraction and repack')
+          const output=runs[0].steps[0].outputs[0].path
+          check(await hash(output+'\\资料.bin')===expected,'Restored file content changed')
+          await automation.removeRule(rule.id)
+          check(!automation.rules.length && automation.items[0]?.state==='completed','Did not clean up test rule')
+          return
         }
         await measure('autostart')
         await restore()
