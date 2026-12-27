@@ -100,6 +100,7 @@ export interface Task {
   heartbeatAt?: string
   // 密码相关
   zipPasswordEncoding?: ZipPasswordEncoding
+  zstdDictionaryPath?: string
   password?: string
   passwordRequired?: boolean
   compressionOptions?: {
@@ -381,6 +382,7 @@ export const useTaskStore = defineStore('task', () => {
         task.startTime = new Date()
       }
       if (terminalStatuses.includes(status)) {
+        delete task.zstdDictionaryPath
         task.pausedFromStatus = undefined
         task.endTime = new Date()
         task.speed = undefined

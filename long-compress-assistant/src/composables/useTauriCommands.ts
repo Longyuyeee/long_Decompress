@@ -52,6 +52,7 @@ export interface DecompressOptions {
   sourceFormat?: string
   /** ZIP automatic compatibility; ALZ CP949 default for names and password. */
   zipPasswordEncoding?: ZipPasswordEncoding
+  zstdDictionaryPath?: string
   outputPath: string
   password?: string
   keepStructure: boolean
@@ -388,7 +389,7 @@ export const useTauriCommands = () => {
       taskStore.updateTaskStatus(taskId, 'extracting')
 
       let comparisonResult: {path:string;outputBytes:number} | undefined
-      const nested = !!options.nestedDepth && !options.comparisonSelection && !options.readerSelection &&
+      const nested = !!options.nestedDepth && !options.zstdDictionaryPath && !options.comparisonSelection && !options.readerSelection &&
         !options.librarySourceId && !options.zpaqRetrieval && !options.zpaqSnapshot && !options.zpaqCatalogId &&
         !options.selectedEntries?.length && !options.fileFilter
       const response = options.comparisonSelection
@@ -408,6 +409,7 @@ export const useTauriCommands = () => {
           ...(options.zipPasswordEncoding === undefined ? {} : { zip_password_encoding: options.zipPasswordEncoding }),
           preserve_paths: options.keepStructure,
           parallel_zip: appStore.settings.parallelZipExtraction === true,
+          ...(options.zstdDictionaryPath ? { zstd_dictionary_path: options.zstdDictionaryPath } : {}),
           overwrite_existing: options.overwrite,
           delete_after: options.deleteAfter,
           preserve_timestamps: options.preserveTimestamps ?? true,

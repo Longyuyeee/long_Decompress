@@ -554,6 +554,7 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
     // 不预先添加密码，先尝试解压，只有明确要求密码时才使用保险箱
     const options = {
       ...nested,
+      zstdDictionaryPath: task.zstdDictionaryPath,
       outputPath: task.outputPath,
       zpaqRetrieval:task.zpaqRetrieval,
       readerSelection:task.readerSelection,

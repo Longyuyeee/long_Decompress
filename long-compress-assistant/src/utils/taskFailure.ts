@@ -22,6 +22,7 @@ export const failureCategories = {
   'ambiguous-data': '加密数据异常（原因未确定）',
   'rar-later-data': 'RAR 后续数据异常（前段密码已通过）',
   'password-encoding': '原包编码不兼容',
+  'zstd-dictionary': '需要 Zstandard 字典',
   unsupported: '暂不支持的归档特性',
   unknown: '未分类',
 } as const
@@ -97,6 +98,11 @@ export function getTaskRecoveryGuidance(record: Pick<TaskHistoryRecord, 'status'
   }
   const report = '可通过下方“导出诊断报告”保留本任务的最终原因、原始错误和路径；旧记录不会因查看指引而改变。'
   switch (failure.category) {
+    case 'zstd-dictionary':
+      return { title: '需要匹配的 Zstandard 字典', steps: [
+        '请选择提供者随包给出的原字典（最多 8 MiB），仅本次使用。没有字典时，请索取不依赖字典的 ZIP。',
+        '在解压中心处理失败任务时选择字典。重试会保留原包，遇到同名文件自动改名。', report,
+      ] }
     case 'rar-later-data':
       return { title: 'RAR 后续数据异常：核对原始卷组', steps: [
         '当前密码已成功读取前面的加密头或内容；这不代表全包完整，也不能证明后续条目使用相同密码。不要把此结果当作整个压缩包密码错误。',
