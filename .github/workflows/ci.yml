@@ -56,6 +56,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Exercise the packaged app on a disposable Windows runner
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: ./scripts/test-candidate-upgrade.ps1
+      - uses: actions/upload-artifact@v6
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: installed-validation
+          path: long-compress-assistant/test-results/installed-release-validation/
+          if-no-files-found: warn
+          retention-days: 7
+
   archive-io:
     name: Isolated archive I/O
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.archive_io_only }}
