@@ -279,13 +279,32 @@ pub async fn check_source(pool:&SqlitePool,id:&str,entry:Option<&str>)->Result<S
     ensure!(item.availability=="available","{}",item.availability_note);
     if let Some(entry)=entry{let (count,):(i64,)=sqlx::query_as("SELECT COUNT(*) FROM archive_library_entries WHERE source_id=? AND path=?").bind(id).bind(entry).fetch_one(pool).await?;ensure!(count==1,"所选条目已不在当前索引中，请重新搜索");}Ok(item)
 }
-fn category_extensions(category:&str)->&'static [&'static str]{match category{"image"=>&["png","jpg","jpeg","gif","webp","bmp","svg","avif","heic"],"document"=>&["txt","md","pdf","doc","docx","xls","xlsx","ppt","pptx","csv","rtf"],"audio"=>&["mp3","flac","wav","aac","ogg","m4a"],"video"=>&["mp4","mkv","mov","avi","webm","wmv"],"archive"=>&["zip","tar","7z","rar","gz","xz","bz2","zst"],_=>&[]}}
+fn category_extensions(category:&str)->&'static [&'static str]{match category{"image"=>&["png","jpg","jpeg","gif","webp","bmp","svg","avif","heic"],"document"=>&["txt","md","pdf","doc","docx","xls","xlsx","ppt","pptx","csv","rtf"],"audio"=>&["mp3","flac","wav","aac","ogg","m4a"],"video"=>&["mp4","mkv","mov","avi","webm","wmv"],"archive"=>&["zip","zipx","7z","rar","tar","tgz","tbz","tbz2","txz","tzst","tlz","gz","gzip","bz2","bzip2","xz","zst","zstd","lz","lz4","lzma","lzo","br","cab","arj","lha","lzh","alz","egg","cpio","xar","z","lzop"],_=>&[]}}
 pub async fn search(pool:&SqlitePool,request:Search)->Result<Results>{
     ensure!(request.query.chars().count()<=512,"搜索文字请控制在 512 字以内");
     let query=request.query.trim().to_lowercase();let escaped=query.replace('\\',"\\\\").replace('%',"\\%").replace('_',"\\_");
     let mut filter=String::from(" FROM archive_library_entries e JOIN archive_library_sources s ON s.id=e.source_id WHERE s.indexed_at IS NOT NULL AND (e.search_path LIKE ? ESCAPE '\\') AND (?='' OR s.id=?)");
     filter.push_str(" AND (?=0 OR EXISTS(SELECT 1 FROM archive_library_organization o WHERE o.source_id=s.id AND o.favorite=1)) AND (?='' OR EXISTS(SELECT 1 FROM archive_library_organization o,json_each(o.tags) t WHERE o.source_id=s.id AND t.value=?))");
-    let extensions=category_extensions(&request.category);if !extensions.is_empty(){filter.push_str(" AND e.extension IN (");filter.push_str(&vec!["?";extensions.len()].join(","));filter.push(')');}
+    let extensions = category_extensions(&request.category);
+    if !extensions.is_empty() {
+        filter.push_str(" AND (e.extension IN (");
+        filter.push_str(&vec!["?"; extensions.len()].join(","));
+        filter.push(')');
+        // Existing indexes retain only the final extension. Classify numbered
+        // members using the full name without treating arbitrary .001 as ZIP.
+        if request.category == "archive" {
+            filter.push_str(" OR (length(e.extension) BETWEEN 3 AND 5
+                AND e.extension NOT GLOB '*[^0-9]*'
+                AND (substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.7z.'
+                     OR substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.zip.'
+                     OR substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.zipx.'
+                     OR substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.rar.'))
+                OR (e.extension GLOB 'z[0-9][0-9]*' AND length(e.extension)<=6 AND substr(e.extension,2) NOT GLOB '*[^0-9]*')
+                OR (e.extension GLOB 'zx[0-9][0-9]*' AND length(e.extension)<=7 AND substr(e.extension,3) NOT GLOB '*[^0-9]*')
+                OR e.extension GLOB 'r[0-9][0-9]'");
+        }
+        filter.push(')');
+    }
     let pattern=format!("%{escaped}%");
     let count_sql=format!("SELECT COUNT(*){filter}");
     let mut count=sqlx::query_as::<_,(i64,)>(&count_sql).bind(&pattern).bind(&request.source_id).bind(&request.source_id).bind(request.favorites_only).bind(&request.tag).bind(&request.tag);for value in extensions{count=count.bind(value)}let (total,)=count.fetch_one(pool).await?;
@@ -302,6 +321,32 @@ mod tests {
     fn zip(path:&Path,names:&[&str],password:bool){let mut writer=zip_aes::ZipWriter::new(File::create(path).unwrap());for name in names{let options=zip_aes::write::SimpleFileOptions::default().compression_method(zip_aes::CompressionMethod::Deflated);let options=if password{options.with_aes_encryption(zip_aes::AesMode::Aes256,"fixture")}else{options};writer.start_file(*name,options).unwrap();writer.write_all(b"library fixture contents").unwrap();}writer.finish().unwrap();}
     fn tar(path:&Path){let mut builder=tar::Builder::new(File::create(path).unwrap());let mut header=tar::Header::new_gnu();header.set_size(7);header.set_mode(0o644);header.set_mtime(1_700_000_000);header.set_cksum();builder.append_data(&mut header,"资料/说明.txt",&b"content"[..]).unwrap();builder.finish().unwrap();}
     async fn add_one(pool:&SqlitePool,path:&Path)->Source{add(pool,vec![path.to_string_lossy().into()]).await.unwrap().into_iter().find(|row|Path::new(&row.path)==path).unwrap()}
+    #[tokio::test]
+    async fn archive_filter_finds_aliases_and_paginated_tagged_hits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("外包.zip");
+        let mut names: Vec<String> = (0..49).map(|i| format!("{i:02}.ZIP")).collect();
+        names.extend(["源码.TGZ", "目标.zipx", "拼包.tar.lz4", "资料.EGG", "资料.alz",
+            "预览.docx", "普通.exe", "说明.txt", "z.7z.001", "照片.001", "试卷.001.txt",
+            "z.zip.002", "s.z01", "笔记.tgz.txt", "普通.001", "稿件.tar.gz"].map(String::from));
+        zip(&path, &names.iter().map(String::as_str).collect::<Vec<_>>(), false);
+        let pool = db().await;
+        let id = add_one(&pool, &path).await.id;
+        index(&pool, &id).await.unwrap();
+        sqlx::query("INSERT INTO archive_library_organization(source_id,favorite,tags) VALUES(?,1,'[\"交付\"]')")
+            .bind(&id).execute(&pool).await.unwrap();
+        let request = |page| Search { category:"archive".into(), page, tag:"交付".into(), favorites_only:true, ..Search::default() };
+        let mut hits = search(&pool, request(1)).await.unwrap();
+        assert_eq!(hits.total, 58);
+        assert_eq!(hits.items.len(), 50);
+        hits.items.extend(search(&pool, request(2)).await.unwrap().items);
+        let mut actual: Vec<_> = hits.items.iter().map(|hit| hit.name.as_str()).collect();
+        actual.sort();
+        let mut expected: Vec<_> = names.iter().enumerate().filter(|(i,_)| *i < 54 || [57,60,61,64].contains(i)).map(|(_,name)| name.as_str()).collect();
+        expected.sort();
+        assert_eq!(actual, expected);
+    }
+
     #[tokio::test]
     async fn same_size_replacement_stales_index_even_when_mtime_was_restored() {
         let dir = tempfile::tempdir().unwrap();
