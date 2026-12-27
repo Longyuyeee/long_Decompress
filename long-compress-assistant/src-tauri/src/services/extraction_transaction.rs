@@ -1489,6 +1489,20 @@ mod tests {
     }
 
     #[test]
+    fn delivery_rollback_keeps_new_arrival_between_backup_and_publish() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("报价.txt");
+        let backup = temp.path().join("previous.bak");
+        std::fs::write(&destination, b"accepted").unwrap();
+        std::fs::rename(&destination, &backup).unwrap();
+        std::fs::write(&destination, b"new arrival").unwrap();
+        let result = rollback_extraction_commit(&[], &[], &[(destination.clone(), backup.clone())], &[]);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"new arrival");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"accepted");
+        assert!(result.is_err());
+    }
+
+    #[test]
     fn rollback_failures_are_reported_instead_of_silently_ignored() {
         let temp = tempfile::tempdir().expect("temp dir");
         let destination = temp.path().join("destination.txt");
