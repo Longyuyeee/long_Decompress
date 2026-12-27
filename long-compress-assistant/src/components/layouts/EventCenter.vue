@@ -70,7 +70,7 @@ async function recheck(key: string) {
   }
 }
 async function openVolumeFolder(source: string) {
-  try { await invoke('open_folder_in_explorer', { path: parentDirectory(source) }) }
+  try { await invoke('open_in_explorer', { path: parentDirectory(source) }) }
   catch { ui.recordEvent('warning', tr('等待补卷','Missing volumes'), tr('无法打开来源目录。','Unable to open the volume folder.')) }
 }
 const recoveryEntries = computed(() => [

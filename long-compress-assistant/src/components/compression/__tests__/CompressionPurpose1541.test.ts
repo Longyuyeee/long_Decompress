@@ -19,6 +19,24 @@ const global = () => ({ plugins:[createPinia()], stubs:{Teleport:true,Transition
 const choose = async (wrapper: ReturnType<typeof mount>, id: string) => { await wrapper.get(`[data-testid="purpose-${id}"]`).trigger('click'); await wrapper.get('[data-testid="purpose-apply"]').trigger('click'); await flushPromises() }
 beforeEach(() => { setActivePinia(createPinia()); localStorage.clear() })
 
+it('rejects oversized standard presets and validates all selected targets before modifying the first', async () => {
+  expect(() => compressionPurposePatch('split', {splitMiB:4096})).toThrow('4095')
+  const picker = mount(CompressionPurposePicker)
+  await picker.get('[data-testid="purpose-split"]').trigger('click')
+  await picker.get('[data-testid="purpose-split-size"]').setValue('4096')
+  expect(picker.get('[role="alert"]').text()).toContain('4095')
+  expect(picker.get('[data-testid="purpose-apply"]').attributes('disabled')).toBeDefined()
+  picker.unmount()
+  const store = useCompressionStore()
+  for (const name of ['a','b']) {
+    store.addFile({path:'C:/'+name,name,size:1,type:'file',isDirectory:false})
+    store.updateFileSettings('C:/'+name,{...options(),format:'zip',splitArchive:true,zipSplitMode:name==='a'?'numeric':'standard',splitSize:'2'})
+  }
+  expect(() => store.applyBatchConfiguration(['C:/a','C:/b'],{splitSize:'4096'})).toThrow('4095')
+  expect(store.selectedFiles.map(f => f.settings?.splitSize)).toEqual(['2','2'])
+  expect(store.applyBatchConfiguration(['C:/a','C:/b'],{zipSplitMode:'numeric',splitSize:'4096'})).toBe(2)
+})
+
 it('1541 requires confirmation and a real password; reuse is explicit and reopening clears typed secrets', async () => {
   const wrapper = mount(CompressionPurposePicker)
   expect(wrapper.emitted('apply')).toBeUndefined()

@@ -40,6 +40,29 @@ async fn assert_outer(path: &Path) {
 }
 
 #[tokio::test]
+async fn import_waits_for_a_real_tail_without_guessing_the_last_number() {
+    use crate::commands::archive_helpers::detect_split_archive;
+    let dir = tempfile::tempdir().unwrap();
+    for ext in ["zip", "zipx"] {
+        let path = |index| dir.path().join(format!("交付.{ext}.{index:03}"));
+        let source = path(1).to_string_lossy().into_owned();
+        let data = outer(true);
+        fs::write(path(1), &data[..data.len() - 10]).unwrap();
+        let missing = detect_split_archive(source.clone()).await.unwrap();
+        assert!(missing.unconfirmed_tail && !missing.is_complete && missing.missing_parts.is_empty());
+        fs::write(path(3), &data[data.len() - 10..]).unwrap();
+        let gap = detect_split_archive(source.clone()).await.unwrap();
+        assert!(!gap.unconfirmed_tail && !gap.is_complete);
+        assert_eq!(gap.missing_parts, [path(2).to_string_lossy()]);
+        fs::rename(path(3), path(2)).unwrap();
+        assert!(detect_split_archive(source.clone()).await.unwrap().is_complete);
+        fs::remove_file(path(2)).unwrap();
+        fs::write(path(1), &data).unwrap();
+        assert!(detect_split_archive(source).await.unwrap().is_complete);
+    }
+}
+
+#[tokio::test]
 async fn truncated_outer_never_promotes_a_stored_zip() {
     let dir = tempfile::tempdir().unwrap();
     for encrypted in [false, true] {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Modal from '@/components/ui/Modal.vue'
+import { standardZip, standardSizeError } from '@/utils/archiveSizeUnits'
 
 import { visibleTags } from '@/utils/vaultScope'
 import { isFixedLzopFormat } from '@/utils/compressionFormat'
@@ -136,7 +137,10 @@ const splitArchiveUnavailableReason = computed(() => {
   return ''
 })
 
+const english = computed(() => appStore.language === 'en-US')
+const sizeError = computed(() => standardSizeError(compressionOptions.value, english.value))
 const normalizeSplitSize = () => {
+  if (standardZip(compressionOptions.value)) return
   const value = Math.max(1, Math.round(Number(compressionOptions.value.splitSize) || 1024))
   compressionOptions.value.splitSize = String(value)
 }
@@ -308,6 +312,7 @@ const openSaveProfileModal = () => {
 }
 
 const saveAsNewProfile = async () => {
+  if (sizeError.value) { appStore.setError(sizeError.value); return }
   if (!newProfileName.value.trim()) {
     appStore.setError(appStore.t('profiles.name_required'))
     return
@@ -557,10 +562,12 @@ const closeVaultPasswordsAfterFocus = () => {
         </span>
       </label>
       <label v-if="compressionOptions.splitArchive" class="split-size-field">
-        <span>{{ compressionOptions.format === 'swm' ? '目标卷大小' : '每卷大小' }}</span>
+        <span>{{ compressionOptions.format === 'swm' ? (english ? 'Target size' : '目标卷大小') : (english ? 'Volume size' : '每卷大小') }}</span>
         <input
           :value="compressionOptions.splitSize"
           data-testid="compression-split-size"
+          :max="standardZip(compressionOptions) ? 4095 : undefined"
+          :aria-invalid="!!sizeError"
           type="number"
           inputmode="numeric"
           min="1"
@@ -570,7 +577,8 @@ const closeVaultPasswordsAfterFocus = () => {
         />
         <b>MiB</b>
       </label>
-      <span v-else-if="canCreateSplitArchive" class="split-settings-state">关闭</span>
+      <span v-else-if="canCreateSplitArchive" class="split-settings-state">{{ english ? 'Off' : '关闭' }}</span>
+      <p v-if="sizeError" role="alert" data-testid="compression-split-error" class="split-size-error">{{ sizeError }}</p>
       <p v-if="['lzma', 'tar.lzma'].includes(compressionOptions.format) && compressionOptions.splitArchive" class="w-full text-xs leading-relaxed text-muted" data-testid="lzma-volume-hint">将生成 .{{ compressionOptions.format }}.001、.002 等数字分卷。请把全部卷放在同一目录；其他软件如不能打开分卷，可按序合并后打开完整 .{{ compressionOptions.format }} 文件。</p>
       <p v-if="compressionOptions.format === 'swm'" class="w-full text-xs leading-relaxed text-muted" data-testid="swm-volume-hint">生成 name.swm、name2.swm 等原生资源分包，需整组保留，可从任意成员打开。单个文件资源可能超过目标卷大小；支持仅存储、XPRESS、LZX，无原生密码，不保证系统部署。</p>
       <p v-if="['wim','esd'].includes(compressionOptions.format) && compressionOptions.splitArchive" class="w-full text-xs leading-relaxed text-muted" data-testid="wim-volume-hint">将生成 .{{ compressionOptions.format }}.001、.002 等数字切片，需整组保留，可选择任意一卷打开。可选仅存储、XPRESS、LZX、LZMS 或固实压缩；ESD 固定固实，均支持去重，不使用强度滑块。它不是原生 SWM，不用于系统部署；WIM 无原生密码，需要加密时请选择 ZIP 或 7Z。</p>
@@ -578,9 +586,10 @@ const closeVaultPasswordsAfterFocus = () => {
       <p v-if="['lz', 'tar.lz'].includes(compressionOptions.format) && compressionOptions.splitArchive" class="w-full text-xs leading-relaxed text-muted" data-testid="lzip-volume-hint">数字切卷将生成 .lz.001、.002 等文件，解压时需将全部卷放在同一目录。这与 LZIP 原生成员不同；分享给其他软件时，请先按序合并成完整文件。</p>
       <p v-if="compressionOptions.format.endsWith('.aes')" class="w-full text-xs leading-relaxed text-muted" data-testid="aes-volume-hint">Long 自有加密格式，接收方请使用 Long解压。分卷解压需把全部 .aes.001、.002 等文件放在同一目录。</p>
       <div v-if="compressionOptions.splitArchive && ['zip', 'zipx'].includes(compressionOptions.format)" class="zip-split-kind">
-        <span class="shrink-0 text-xs">ZIP 卷型</span>
-        <ThemedSelect :model-value="compressionOptions.zipSplitMode ?? 'numeric'" :options="[{ value: 'numeric', label: `数字切卷 · .${compressionOptions.format}.001` }, { value: 'standard', label: compressionOptions.format === 'zipx' ? '标准 ZIPX' : '标准 ZIP · .z01/.zip', detail: compressionOptions.format === 'zipx' ? '.zx01/.zipx' : undefined }]" test-id="compression-zip-split-mode" floating @update:model-value="compressionOptions.zipSplitMode = $event as 'numeric' | 'standard'" />
-        <HelpHint label="ZIP 卷型说明">{{ compressionOptions.format === 'zipx' ? '标准 ZIPX 的入口是 .zipx，其他卷为 .zx01、.zx02 等。接收方需要支持该卷型及 XZ 方法；已使用 WinRAR 独立验证。' : '标准 ZIP 分卷供其他支持该卷型的软件打开，入口是 .zip。' }}数字切卷保留旧版方式。两种方式解压都需要全部分卷。</HelpHint>
+        <span class="shrink-0 text-xs">{{ english ? 'ZIP mode' : 'ZIP 卷型' }}</span>
+        <ThemedSelect :model-value="compressionOptions.zipSplitMode ?? 'numeric'" :options="[{ value: 'numeric', label: `${english ? 'Numeric' : '数字切卷'} · .${compressionOptions.format}.001` }, { value: 'standard', label: (english ? 'Standard ' : '标准 ') + (compressionOptions.format === 'zipx' ? 'ZIPX' : 'ZIP · .z01/.zip'), detail: compressionOptions.format === 'zipx' ? '.zx01/.zipx' : undefined }]" test-id="compression-zip-split-mode" floating @update:model-value="compressionOptions.zipSplitMode = $event as 'numeric' | 'standard'" />
+        <HelpHint v-if="english" label="ZIP volumes">Open the .zip or .zipx file for standard volumes, or .001 for numeric parts. Keep all volumes together.</HelpHint>
+        <HelpHint v-else label="ZIP 卷型说明">{{ compressionOptions.format === 'zipx' ? '标准 ZIPX 的入口是 .zipx，其他卷为 .zx01、.zx02 等。接收方需要支持该卷型及 XZ 方法；已使用 WinRAR 独立验证。' : '标准 ZIP 分卷供其他支持该卷型的软件打开，入口是 .zip。' }}数字切卷保留旧版方式。两种方式解压都需要全部分卷。</HelpHint>
       </div>
     </section>
 
@@ -979,6 +988,10 @@ const closeVaultPasswordsAfterFocus = () => {
 .split-size-field input:focus {
   border-color: var(--dynamic-accent);
 }
+
+.split-size-field input[aria-invalid="true"] { border-color: #ef4444; }
+.split-size-field input:focus-visible { outline: 2px solid var(--dynamic-accent); outline-offset: 2px; }
+.split-size-error { width: 100%; min-width: 0; color: var(--text-content); font-size: .75rem; line-height: 1.5; border-left: 3px solid #ef4444; padding-left: .5rem; }
 
 .split-size-field b,
 .split-settings-state {

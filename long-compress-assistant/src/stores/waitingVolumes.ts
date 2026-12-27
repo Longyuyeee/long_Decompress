@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
-import { archiveGroupKey, detectArchiveGroup, type ArchiveVolumeGroup } from '@/utils/archiveSource'
+import { archiveGroupKey, detectArchiveGroup, uncertainZipTail, type ArchiveVolumeGroup } from '@/utils/archiveSource'
 import { useAppStore } from './app'
 import { useTaskStore } from './task'
 import { generateId } from '@/utils'
@@ -47,7 +47,7 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
       missing: group.missing_parts || [], parts: group.parts || [] }
     // Never carry a destructive preference over a missing-volume interruption.
     // A new import also invalidates any previous consent to start automatically.
-    const review = { ...info, error: '', autoStart: false, recycleSourceAfterExtract: false }
+    const review = { ...info, error: group.unconfirmed_tail ? uncertainZipTail(app.language === 'en-US') : '', autoStart: false, recycleSourceAfterExtract: false }
     if (!existing) groups.value.push({ ...settings, ...review, key, busy: false })
     else if (!existing.busy) Object.assign(existing, review)
   }
@@ -71,7 +71,7 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
       }
       row.missing = group.missing_parts || []
       if (!group.is_complete || row.missing.length) {
-        row.error = tr('分卷还未补齐。','Some volumes are still missing.')
+        row.error = group.unconfirmed_tail ? uncertainZipTail(app.language === 'en-US') : tr('分卷还未补齐。','Some volumes are still missing.')
         return
       }
       const paths = group.parts || []

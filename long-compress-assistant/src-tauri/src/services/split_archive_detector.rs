@@ -318,7 +318,13 @@ impl SplitArchiveDetector {
                     (u32::from_le_bytes(tail[index - 4..index].try_into().unwrap()) as usize).saturating_sub(1)
                 } else { disk };
                 anyhow::ensure!(declared <= 65_535, "ZIP 卷数超过可读取范围");
-                max = max.max(declared);
+                if max > declared {
+                    let extra = indexed.iter().filter(|(n, _)| *n > declared)
+                        .filter_map(|(_, path)| path.file_name()?.to_str()).take(5)
+                        .collect::<Vec<_>>().join("、");
+                    anyhow::bail!("[archive-inspection:incomplete] ZIP 终卷与同名分卷冲突，请核对并分开放置不同批次的文件：{extra}");
+                }
+                max = declared;
             }
         }
         if max == 0 && indexed.is_empty() { return Ok(None); }
@@ -536,6 +542,29 @@ mod tests {
         assert_eq!(SplitArchiveDetector::zip_disk_family("卷.Z01"), Some(("zip", "z")));
         assert_eq!(SplitArchiveDetector::forum_zip_disk(Path::new("卷.HaoZip02.ZIP")), Some(1));
         assert_eq!(SplitArchiveDetector::zip_disk_family("卷.ZX03.txt"), None);
+    }
+
+    #[test]
+    fn extra_standard_disks_identify_conflicting_names_from_either_side() {
+        let dir = tempdir().unwrap();
+        for (ext, marker, disk) in [("zip", "z", 0u16), ("zipx", "zx", 2)] {
+            let end = dir.path().join(format!("交付.{ext}"));
+            let mut tail = [0u8; 22];
+            tail[..4].copy_from_slice(b"PK\x05\x06");
+            tail[4..6].copy_from_slice(&disk.to_le_bytes());
+            fs::write(&end, tail).unwrap();
+            for i in 1..=disk { touch(&dir.path().join(format!("交付.{marker}{i:02}"))); }
+            let name = format!("交付.{marker}{:02}", disk + 1);
+            let extra = dir.path().join(&name);
+            touch(&extra);
+            for selected in [&end, &extra] {
+                let error = SplitArchiveDetector::detect_split_archive(selected).unwrap_err().to_string();
+                assert!(error.contains(&name) && error.contains("冲突"), "{error}");
+            }
+            fs::remove_file(&extra).unwrap();
+            let group = SplitArchiveDetector::detect_split_archive(&end).unwrap();
+            assert!(group.is_none_or(|group| group.is_complete && group.total_parts == 3));
+        }
     }
 
     #[test]

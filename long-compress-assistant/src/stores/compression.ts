@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { standardSizeError } from '@/utils/archiveSizeUnits'
 import type { ZipPasswordEncoding } from '@/types/zipPassword'
 import { ref, computed } from 'vue'
 import type { BatchConfigPatch } from '@/types/batchConfig'
@@ -484,6 +485,18 @@ export const useCompressionStore = defineStore('compression', () => {
     const drafts = [...selectedFiles.value.map(file => ({ id: file.path, draft: file })),
       ...groups.value.map(group => ({ id: group.id, draft: group }))]
     const targets = drafts.filter(({id,draft}) => selected.has(id) && !draft.taskId)
+    if (patch.format !== undefined || patch.splitArchive !== undefined || patch.splitSize !== undefined || patch.zipSplitMode !== undefined) {
+      for (const { draft } of targets) {
+        const current = getEffectiveSettings(draft.settings)
+        const splitError = standardSizeError({
+          format: patch.format ?? current.format,
+          splitArchive: patch.splitArchive ?? current.splitArchive,
+          splitSize: patch.splitSize ?? current.splitSize,
+          zipSplitMode: patch.zipSplitMode ?? current.zipSplitMode,
+        })
+        if (splitError) throw new Error(splitError + '所选配置未修改。')
+      }
+    }
     if (patch.password && targets.some(({draft}) => !supportsNativePassword(patch.format || getEffectiveSettings(draft.settings).format))) throw new Error('此目标格式不支持密码，请选择 ZIP、7Z 或 RAR。所选配置未修改。')
     if (patch.encryptFilenames && targets.some(({draft}) => !supportsFilenameEncryption(patch.format || getEffectiveSettings(draft.settings).format))) throw new Error('文件名加密仅适用于 7Z/RAR，请调整目标格式，或重新选择兼容分享方案。所选配置未修改。')
     if (patch.splitArchive && targets.some(({draft}) => !supportsArchiveSplit(patch.format || getEffectiveSettings(draft.settings).format))) throw new Error('此目标格式不支持分卷，请调整格式。所选配置未修改。')

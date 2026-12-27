@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { standardSizeError } from '@/utils/archiveSizeUnits'
+import { useAppStore } from '@/stores/app'
 import { compressionPurposes, compressionPurposePatch, type CompressionPurposeId, type PurposePatch } from '@/utils/compressionPurpose'
 
 const props = withDefaults(defineProps<{ hasPassword?: boolean; allowSplit?: boolean; disabled?: boolean; staged?: boolean; livePreview?: boolean }>(), { allowSplit: true })
@@ -8,10 +10,19 @@ const selected = ref<CompressionPurposeId>()
 const password = ref('')
 const reuse = ref(false)
 const splitMiB = ref('1024')
+const app = useAppStore()
+const en = computed(() => app.language === 'en-US')
+const sizeError = computed(() => standardSizeError({ format: 'zip', zipSplitMode: 'standard', splitArchive: true, splitSize: splitMiB.value }, en.value))
+const choices = computed(() => en.value ? [
+  { id: 'share', name: 'Share', icon: 'pi pi-send', parameters: 'ZIP · Deflate · Level 6', hint: 'Keeps any password and volume settings. Recipients need a compatible tool.' },
+  { id: 'smaller', name: 'Smaller size', icon: 'pi pi-box', parameters: '7Z · Level 9', hint: 'Can take more time and memory. Recipients need 7Z support.' },
+  { id: 'encrypted', name: 'Encrypt', icon: 'pi pi-lock', parameters: '7Z · Level 6 · Encrypt file names', hint: 'Use a compatible tool and share the password separately.' },
+  { id: 'split', name: 'Split by size', icon: 'pi pi-th-large', parameters: 'ZIP · Deflate · Level 6 · Standard volumes', hint: 'Keep .z01, .z02 and all other parts together. Open the .zip file.' },
+] as const : compressionPurposes)
 const message = ref('')
-const purpose = computed(() => compressionPurposes.find(item => item.id === selected.value))
+const purpose = computed(() => choices.value.find(item => item.id === selected.value))
 const valid = computed(() => selected.value === 'encrypted' ? reuse.value && props.hasPassword || password.value.length > 0
-  : selected.value === 'split' ? Number.isSafeInteger(Number(splitMiB.value) * 1048576) && Number.isSafeInteger(Number(splitMiB.value)) && Number(splitMiB.value) >= 1 : !!selected.value)
+  : selected.value === 'split' ? !sizeError.value : !!selected.value)
 const showPreview = computed(() => purpose.value && (!props.livePreview || selected.value === 'encrypted' || selected.value === 'split'))
 function select(id: CompressionPurposeId) {
   if (props.livePreview && selected.value === id) return
@@ -29,31 +40,32 @@ watch([selected, password, reuse, splitMiB], () => {
 function apply() {
   if (!selected.value || !valid.value || props.disabled) return
   emit('apply', buildPatch(selected.value))
-  message.value = `${props.staged ? '已填入，确认弹窗后生效' : '已应用，可继续微调'} · ${purpose.value!.parameters}${selected.value === 'split' ? ` · ${splitMiB.value} MiB` : ''}`
+  const status = en.value ? (props.staged ? 'Confirm to apply' : 'Applied') : (props.staged ? '已填入，确认弹窗后生效' : '已应用，可继续微调')
+  message.value = `${status} · ${purpose.value!.parameters}${selected.value === 'split' ? ` · ${splitMiB.value} MiB` : ''}`
   selected.value = undefined; password.value = ''
 }
 </script>
 
 <template>
-  <section class="purpose-picker" data-testid="purpose-picker" aria-label="按用途快捷配置">
-    <div class="purpose-heading"><span><i class="pi pi-sparkles" aria-hidden="true"></i> 用途方案</span><span v-if="!livePreview" class="text-muted">选择后确认应用</span></div>
+  <section class="purpose-picker" data-testid="purpose-picker" :aria-label="en ? 'Presets' : '按用途快捷配置'">
+    <div class="purpose-heading"><span><i class="pi pi-sparkles" aria-hidden="true"></i> {{ en ? 'Presets' : '用途方案' }}</span><span v-if="!livePreview" class="text-muted">{{ en ? 'Select and apply' : '选择后确认应用' }}</span></div>
     <div class="purpose-choices">
-      <button v-for="item in compressionPurposes" :key="item.id" type="button" :data-testid="`purpose-${item.id}`" :disabled="disabled || item.id === 'split' && !allowSplit" :aria-pressed="selected === item.id" :title="item.parameters" @click="select(item.id)">
+      <button v-for="item in choices" :key="item.id" type="button" :data-testid="`purpose-${item.id}`" :disabled="disabled || item.id === 'split' && !allowSplit" :aria-pressed="selected === item.id" :title="item.parameters" @click="select(item.id)">
         <i :class="item.icon" aria-hidden="true"></i><span>{{ item.name }}</span>
       </button>
     </div>
     <div v-if="purpose && showPreview" class="purpose-preview" data-testid="purpose-preview">
       <p class="font-semibold text-content">{{ purpose.parameters }}</p>
       <p class="text-muted">{{ purpose.hint }}</p>
-      <p v-if="selected === 'share' || selected === 'split'" class="text-muted">关闭不适用的文件名加密；{{ selected === 'share' ? '密码、分卷大小与卷型保留。' : '已有密码保留。' }}</p>
-      <p v-if="selected === 'smaller'" class="text-muted">密码、分卷和文件名加密沿用当前设置。</p>
+      <p v-if="selected === 'share' || selected === 'split'" class="text-muted">{{ en ? 'File name encryption is turned off. Your password is kept.' : (selected === 'share' ? '关闭文件名加密，保留密码、分卷大小与卷型。' : '关闭文件名加密，保留已有密码。') }}</p>
+      <p v-if="selected === 'smaller'" class="text-muted">{{ en ? 'Keeps passwords, volumes and file name encryption.' : '密码、分卷和文件名加密沿用当前设置。' }}</p>
       <div v-if="selected === 'encrypted'" class="purpose-inputs">
-        <label v-if="hasPassword" class="purpose-reuse"><input v-model="reuse" type="checkbox" data-testid="purpose-reuse-password" />沿用已有新包密码</label>
-        <label v-if="!reuse || !hasPassword" class="purpose-field">{{ staged ? '所选任务的新包密码' : '新包密码' }}<input v-model="password" data-testid="purpose-password" type="password" autocomplete="new-password" placeholder="填写后才能应用加密方案" /></label>
-        <p class="text-muted">分卷保留{{ staged ? '各自设置；填写时会统一新包密码。' : '当前设置。' }}</p>
+        <label v-if="hasPassword" class="purpose-reuse"><input v-model="reuse" type="checkbox" data-testid="purpose-reuse-password" />{{ en ? 'Keep the current password' : '沿用已有新包密码' }}</label>
+        <label v-if="!reuse || !hasPassword" class="purpose-field">{{ en ? 'New archive password' : (staged ? '所选任务的新包密码' : '新包密码') }}<input v-model="password" data-testid="purpose-password" type="password" autocomplete="new-password" :placeholder="en ? 'Required to encrypt' : '填写后才能应用加密方案'" /></label>
+        <p class="text-muted">{{ en ? (staged ? 'Keeps volume settings. One password applies to all selected jobs.' : 'Keeps volume settings.') : (staged ? '分卷保留各自设置，填写时会统一新包密码。' : '分卷保留当前设置。') }}</p>
       </div>
-      <label v-if="selected === 'split'" class="purpose-field">每卷大小（MiB）<input v-model="splitMiB" data-testid="purpose-split-size" type="number" min="1" step="1" inputmode="numeric" /><span v-if="!valid" class="text-amber-600">请输入大于等于 1 的整数。</span></label>
-      <div v-if="!livePreview" class="purpose-footer"><span class="text-muted">名称、目录和其他参数保留{{ staged ? '各自设置' : '原值' }}；可继续微调。</span><button type="button" class="purpose-apply" data-testid="purpose-apply" :disabled="!valid || disabled" @click="apply">{{ staged ? '填入方案' : '应用方案' }}</button></div>
+      <label v-if="selected === 'split'" class="purpose-field">{{ en ? 'Volume size (MiB)' : '每卷大小（MiB）' }}<input v-model="splitMiB" data-testid="purpose-split-size" type="number" min="1" max="4095" step="1" inputmode="numeric" :aria-invalid="!valid" /><span v-if="!valid" role="alert" class="text-content border-l-2 border-red-500 pl-2">{{ sizeError }}</span></label>
+      <div v-if="!livePreview" class="purpose-footer"><span class="text-muted">{{ en ? 'Names and folders are kept.' : '名称、目录和其他参数保留，可继续微调。' }}</span><button type="button" class="purpose-apply" data-testid="purpose-apply" :disabled="!valid || disabled" @click="apply">{{ en ? (staged ? 'Use preset' : 'Apply') : (staged ? '填入方案' : '应用方案') }}</button></div>
     </div>
     <p v-if="message" class="purpose-message text-primary" role="status" data-testid="purpose-message">{{ message }}</p>
   </section>

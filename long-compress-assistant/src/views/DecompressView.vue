@@ -23,6 +23,7 @@ import EnhancedFileDropzone from '@/components/ui/EnhancedFileDropzone.vue'
 import { DECOMPRESS_ARCHIVE_ACCEPT, DECOMPRESS_ARCHIVE_HINT, isDecompressArchivePath, isPotentialSplitArchivePath, isPotentialSfxPath } from '@/utils/compressionFormat'
 import { archiveGroupKey, detectArchiveGroup } from '@/utils/archiveSource'
 import { useWaitingVolumes } from '@/stores/waitingVolumes'
+import { uncertainZipTail } from '@/utils/archiveSource'
 import BatchExtractionPreview from '@/components/tasks/BatchExtractionPreview.vue'
 import { appendResourcePreflightFallback, attachResourcePreflight } from '@/utils/resourcePreflight'
 import { runArchiveTasks } from '@/utils/taskConcurrency'
@@ -189,13 +190,14 @@ const drainPendingContextActions = () => {
           continue
         }
 
-        const createdTaskIds = await onFilesSelected(files.map(path => ({ path })) as any, true)
+        const extractToSubfolder = request.extractToSubfolder ?? request.action !== 'context-extract-here'
+        const createdTaskIds = await onFilesSelected(files.map(path => ({ path })), true,
+          request.action === 'context-open' ? undefined : { output: request.outputPath, extractToSubfolder })
         if (request.action === 'context-open') continue
 
         const createdTasks = decompressionTasks.value.filter(
           task => createdTaskIds.includes(task.id) && task.status === 'pending'
         )
-        const extractToSubfolder = request.extractToSubfolder ?? request.action !== 'context-extract-here'
         let queuedCount = 0
         for (const task of createdTasks) {
           try { task.outputPath = request.outputPath || await archiveSourceDirectory(task.sourceFiles[0]) }
@@ -233,7 +235,7 @@ onUnmounted(() => {
   unsubConflict()
 })
 
-const onFilesSelected = async (files: any[], reusePending = false) => {
+const onFilesSelected = async (files: any[], reusePending = false, requested?: {output?: string, extractToSubfolder: boolean}) => {
   batchStore.showingFailures = false
   const createdTaskIds: string[] = []
   const errors: string[] = []
@@ -309,8 +311,8 @@ const onFilesSelected = async (files: any[], reusePending = false) => {
         const firstPart = typeof splitInfo.first_part === 'string' ? splitInfo.first_part : ''
         if (!firstPart || splitInfo.is_complete === false || splitInfo.missing_parts?.length) {
           waitingVolumes.remember(sourcePath, splitInfo, {
-            outputPath: isGlobalSameDir.value ? parentDirectory(sourcePath) : globalOutputPath.value,
-            extractToSubfolder: globalExtractToSubfolder.value,
+            outputPath: requested ? requested.output || parentDirectory(sourcePath) : isGlobalSameDir.value ? parentDirectory(sourcePath) : globalOutputPath.value,
+            extractToSubfolder: requested?.extractToSubfolder ?? globalExtractToSubfolder.value,
             recycleSourceAfterExtract: globalRecycleSourceAfterExtract.value,
           })
         }
@@ -320,6 +322,10 @@ const onFilesSelected = async (files: any[], reusePending = false) => {
         }
         const missingParts = Array.isArray(splitInfo.missing_parts) ? splitInfo.missing_parts : []
         if (splitInfo.is_complete === false || missingParts.length > 0) {
+          if (splitInfo.unconfirmed_tail) {
+            errors.push(`${file.name || sourcePath} · ${uncertainZipTail(appStore.language === 'en-US')}`)
+            continue
+          }
           const missingNames = missingParts.slice(0, 5).map((part: string) => part.split(/[\\/]/).pop()).join('、')
           errors.push(appStore.t('decompress.split.incomplete')
             .replace('{0}', file.name || sourcePath)
@@ -351,7 +357,7 @@ const onFilesSelected = async (files: any[], reusePending = false) => {
         errors.push(`${file.name || sourcePath}：${detail}`)
         continue
       }
-      if (isPotentialSplitArchivePath(sourcePath)) {
+      if (isPotentialSplitArchivePath(sourcePath) || /\[archive-inspection:(incomplete|damaged)\]/.test(extractErrorMessage(error))) {
         const detail = archiveInspectionMessageForDisplay(extractErrorMessage(error))
         errors.push(appStore.t('decompress.split.detection_failed')
           .replace('{0}', file.name || sourcePath)

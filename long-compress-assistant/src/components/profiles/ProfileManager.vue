@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { standardSizeError } from '@/utils/archiveSizeUnits'
 import WimMethodField from '@/components/compression/WimMethodField.vue'
 import SevenZipMethodField from '@/components/compression/SevenZipMethodField.vue'
 import ZipMethodField from '@/components/compression/ZipMethodField.vue'
@@ -208,7 +209,8 @@ const validateForm = () => {
     return '分卷大小必须大于 0 MB'
   }
   const includePatterns = parsePatternText(includePatternsText.value)
-  if (['zip', 'zipx'].includes(formData.value.config.format) && formData.value.config.splitArchive && formData.value.config.zipSplitMode === 'standard' && Number(formData.value.config.splitSize) >= 4096) return '标准 ZIP 每卷大小必须小于 4 GiB'
+  const splitError = standardSizeError(formData.value.config)
+  if (splitError) return splitError
   const excludePatterns = parsePatternText(excludePatternsText.value)
   if (includePatterns.length + excludePatterns.length > 32) return '包含与排除规则合计不能超过 32 条'
   if ([...includePatterns, ...excludePatterns].some(pattern => pattern.length > 128)) {

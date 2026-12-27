@@ -85,7 +85,41 @@ pub struct SplitArchiveResponse {
     pub total_parts: usize,
     pub total_size: u64,
     pub is_complete: bool,
+    pub unconfirmed_tail: bool,
     pub missing_parts: Vec<String>,
+}
+
+// Numeric names do not declare a final disk. Read across boundaries without
+// parsing every central entry during import. A shifted directory might belong
+// to a stored child, so leave that case to the regular ZIP reader.
+fn numeric_zip_tail(parts: &[std::path::PathBuf]) -> anyhow::Result<bool> {
+    use crate::services::numeric_volume_reader::NumericVolumeReader;
+    use std::io::{Seek, SeekFrom};
+    let mut stream = NumericVolumeReader::from_paths(parts.to_vec())?;
+    let len = stream.seek(SeekFrom::End(0))?;
+    let start = len.saturating_sub(65_557);
+    stream.seek(SeekFrom::Start(start))?;
+    let mut tail = vec![0; (len - start) as usize];
+    stream.read_exact(&mut tail)?;
+    let mut ambiguous = false;
+    for at in (0..tail.len().saturating_sub(21)).rev() {
+        let record = &tail[at..];
+        if !record.starts_with(b"PK\x05\x06") { continue; }
+        let comment = usize::from(u16::from_le_bytes([record[20], record[21]]));
+        if record.len() < 22 + comment { continue; }
+        let size = u32::from_le_bytes(record[12..16].try_into()?);
+        let offset = u32::from_le_bytes(record[16..20].try_into()?);
+        if u64::from(offset) + u64::from(size) == start + at as u64 && record[4..8] == [0; 4] {
+            return Ok(true);
+        }
+        ambiguous = true;
+    }
+    if !ambiguous { return Ok(false); }
+    match zip_aes::ZipArchive::new(stream) {
+        Ok(_) => Ok(true),
+        Err(zip_aes::result::ZipError::Io(error)) => Err(error.into()),
+        Err(_) => Ok(false),
+    }
 }
 
 #[tauri::command]
@@ -96,10 +130,21 @@ pub async fn detect_split_archive(path: String) -> Result<SplitArchiveResponse, 
         }
         let info = SplitArchiveDetector::detect_split_archive(Path::new(&path))
             .map_err(|error| error.to_string())?;
+        let first = info.as_ref().map_or(Path::new(&path), |group| group.first_part.as_path());
+        let archive_format = input_archive_format(first);
+        let mut unconfirmed_tail = false;
+        if let Some(group) = &info {
+            if group.is_complete
+                && group.format == crate::services::split_archive_detector::SplitFormat::GenericNumeric
+                && matches!(archive_format.as_deref(), Some("zip" | "zipx"))
+            {
+                unconfirmed_tail = !numeric_zip_tail(&group.parts).map_err(|e| e.to_string())?;
+            }
+        }
         Ok(match info {
             Some(info) => SplitArchiveResponse {
                 is_split: true,
-                archive_format: input_archive_format(&info.first_part),
+                archive_format,
                 format: Some(format!("{:?}", info.format)),
                 base_name: Some(info.base_name),
                 parts: info
@@ -110,7 +155,8 @@ pub async fn detect_split_archive(path: String) -> Result<SplitArchiveResponse, 
                 first_part: Some(info.first_part.to_string_lossy().into_owned()),
                 total_parts: info.total_parts,
                 total_size: info.total_size,
-                is_complete: info.is_complete,
+                is_complete: info.is_complete && !unconfirmed_tail,
+                unconfirmed_tail,
                 missing_parts: info
                     .missing_parts
                     .iter()
@@ -119,7 +165,7 @@ pub async fn detect_split_archive(path: String) -> Result<SplitArchiveResponse, 
             },
             None => SplitArchiveResponse {
                 is_split: false,
-                archive_format: input_archive_format(Path::new(&path)),
+                archive_format,
                 format: None,
                 base_name: None,
                 parts: Vec::new(),
@@ -127,6 +173,7 @@ pub async fn detect_split_archive(path: String) -> Result<SplitArchiveResponse, 
                 total_parts: 0,
                 total_size: 0,
                 is_complete: true,
+                unconfirmed_tail: false,
                 missing_parts: Vec::new(),
             },
         })

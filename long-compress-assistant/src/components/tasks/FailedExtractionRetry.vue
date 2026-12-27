@@ -11,7 +11,7 @@ import { useAppStore } from '@/stores/app'
 import { parentDirectory } from '@/utils/resultLocation'
 import ZipPasswordEncodingField from '@/components/ui/ZipPasswordEncodingField.vue'
 import { supportsZipPasswordEncoding } from '@/utils/zipPasswordSource'
-import { archiveSourceFormat } from '@/utils/archiveSource'
+import { archiveSourceFormat, uncertainZipTail, detectArchiveGroup } from '@/utils/archiveSource'
 
 const props = defineProps<{ taskIds: string[]; suppliedPassword?: string; inline?: boolean }>()
 const emit = defineEmits<{ close: []; created: [ids: string[]] }>()
@@ -85,14 +85,17 @@ onMounted(async () => {
     if (!['missing-volume', 'incomplete'].includes(row.policy.category || '')) continue
     const source = row.source
     try {
-      const split = await invoke<{ missing_parts?: string[] } | null>('detect_split_archive', { path: source })
-      if (!disposed && row.source === source) row.missing = split?.missing_parts?.map(path => path.split(/[\\/]/).pop() || path) || []
+      const split = await detectArchiveGroup(source)
+      if (!disposed && row.source === source) {
+        row.missing = split?.missing_parts?.map(path => path.split(/[\\/]/).pop() || path) || []
+        if (split?.unconfirmed_tail) row.nextStep = uncertainZipTail(appStore.language === 'en-US')
+      }
     } catch { /* The user can reselect a moved or unreadable source below. */ }
   }
 })
 
 async function openSourceFolder(row: typeof rows.value[number]) {
-  try { await invoke('open_folder_in_explorer', { path: parentDirectory(row.source) }) }
+  try { await invoke('open_in_explorer', { path: parentDirectory(row.source) }) }
   catch (error) { row.error = extractErrorMessage(error) }
 }
 function rescueSource(row: typeof rows.value[number]) {
@@ -213,9 +216,9 @@ function close() {
         <p v-if="row.policy.blocked" class="text-sm text-amber-500">{{ row.policy.blocked }}</p>
         <template v-else-if="!row.createdId">
           <div v-if="['missing-volume', 'incomplete'].includes(row.policy.category || '')" class="rounded-lg bg-amber-500/5 border border-amber-500/20 p-3 space-y-2">
-            <p class="text-xs text-muted">把缺失分卷补到原目录，保持文件名，再点击下方检查。</p>
+            <p class="text-xs text-muted">{{ appStore.language === 'en-US' ? 'Check the original volumes, keep their names and recheck below.' : '请核对原目录中的分卷，保留原文件名，再点击下方检查。' }}</p>
             <p v-if="row.missing.length" data-testid="retry-missing-volumes" class="text-xs font-mono text-amber-500 break-words">缺少：{{ row.missing.join('、') }}</p>
-            <button class="retry-button" :disabled="busy || pickerBusy" @click="openSourceFolder(row)"><i class="pi pi-folder-open mr-1"></i>打开分卷目录</button>
+            <button class="retry-button" :disabled="busy || pickerBusy" @click="openSourceFolder(row)"><i class="pi pi-folder-open mr-1"></i>{{ appStore.language === 'en-US' ? 'Open volume folder' : '打开分卷目录' }}</button>
           </div>
           <button v-if="['damaged', 'ambiguous-data', 'unknown', 'missing-volume', 'incomplete'].includes(row.policy.category || '')" data-testid="retry-rescue" class="retry-button text-primary" :disabled="busy || pickerBusy" @click="rescueSource(row)"><i class="pi pi-wrench mr-1"></i>检查并尝试救援</button>
           <p v-if="row.policy.requireIntegrity" data-testid="retry-guidance" class="text-xs text-muted">{{ row.zpaqRetrieval?'重新检查原快照和所选文件，其他受影响内容不会混入。':'请重新选择下载完整的文件。' }}添加前会检查完整性，大文件可能需要一些时间。</p>
