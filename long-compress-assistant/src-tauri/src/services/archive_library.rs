@@ -320,7 +320,14 @@ mod tests {
     async fn db()->SqlitePool {let pool=sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();sqlx::query("PRAGMA foreign_keys=ON").execute(&pool).await.unwrap();init_tables(&pool).await.unwrap();pool}
     fn zip(path:&Path,names:&[&str],password:bool){let mut writer=zip_aes::ZipWriter::new(File::create(path).unwrap());for name in names{let options=zip_aes::write::SimpleFileOptions::default().compression_method(zip_aes::CompressionMethod::Deflated);let options=if password{options.with_aes_encryption(zip_aes::AesMode::Aes256,"fixture")}else{options};writer.start_file(*name,options).unwrap();writer.write_all(b"library fixture contents").unwrap();}writer.finish().unwrap();}
     fn tar(path:&Path){let mut builder=tar::Builder::new(File::create(path).unwrap());let mut header=tar::Header::new_gnu();header.set_size(7);header.set_mode(0o644);header.set_mtime(1_700_000_000);header.set_cksum();builder.append_data(&mut header,"资料/说明.txt",&b"content"[..]).unwrap();builder.finish().unwrap();}
-    async fn add_one(pool:&SqlitePool,path:&Path)->Source{add(pool,vec![path.to_string_lossy().into()]).await.unwrap().into_iter().find(|row|Path::new(&row.path)==path).unwrap()}
+    async fn add_one(pool:&SqlitePool,path:&Path)->Source {
+        // The selected path can be an 8.3 alias. The library stores the
+        // canonical display path even when the file picker returned an alias.
+        let expected = canonical(path).unwrap();
+        add(pool,vec![path.to_string_lossy().into()]).await.unwrap()
+            .into_iter().find(|row|Path::new(&row.path)==expected)
+            .expect("selected archive missing under its canonical path")
+    }
     #[tokio::test]
     async fn archive_filter_finds_aliases_and_paginated_tagged_hits() {
         let dir = tempfile::tempdir().unwrap();
@@ -435,7 +442,7 @@ mod tests {
     async fn library1548_relocate_preserves_identity_and_old_cache_but_requires_refresh(){
         let dir=tempfile::tempdir().unwrap();let a=dir.path().join("old.zip");let b=dir.path().join("moved.zip");let other=dir.path().join("other.zip");zip(&a,&["old.txt"],false);zip(&other,&["other.txt"],false);let pool=db().await;let item=add_one(&pool,&a).await;index(&pool,&item.id).await.unwrap();add_one(&pool,&other).await;std::fs::rename(&a,&b).unwrap();
         assert_eq!(audit(&pool,&item.id).await.unwrap().availability,"missing");assert_eq!(search(&pool,Search::default()).await.unwrap().total,1);let moved=relocate(&pool,&item.id,&b).await.unwrap();assert_eq!(moved.id,item.id);assert_eq!(moved.availability,"changed");assert!(check_source(&pool,&item.id,None).await.is_err());assert!(relocate(&pool,&item.id,&other).await.is_err());
-        index(&pool,&item.id).await.unwrap();assert_eq!(check_source(&pool,&item.id,None).await.unwrap().path,b.to_string_lossy());assert!(b.exists()&&other.exists());
+        index(&pool,&item.id).await.unwrap();assert_eq!(check_source(&pool,&item.id,None).await.unwrap().path,canonical(&b).unwrap().to_string_lossy());assert!(b.exists()&&other.exists());
     }
     #[tokio::test]
     async fn library1548_existing_sevenz_and_compressed_tar_metadata_use_original_browse_engine(){

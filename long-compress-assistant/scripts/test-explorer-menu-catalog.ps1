@@ -188,7 +188,10 @@ public static class ExplorerMenuCatalog {
         var iid=typeof(IContextMenu).GUID;
         Marshal.ThrowExceptionForHR(SHCreateDefaultContextMenu(ref definition,ref iid,out context));
         menu=CreatePopupMenu();
-        Marshal.ThrowExceptionForHR(context.QueryContextMenu(menu,0,1,0x7fff,0));
+        // There is no Explorer message loop in this isolated probe. Ask the
+        // Shell to finish populating cascades before enumerating the HMENU.
+        const uint CMF_SYNCCASCADEMENU = 0x1000;
+        Marshal.ThrowExceptionForHR(context.QueryContextMenu(menu,0,1,0x7fff,CMF_SYNCCASCADEMENU));
         var entries=Read(menu,context,context as IContextMenu3,0);
         if(!String.IsNullOrEmpty(probe)) {
           foreach(var entry in entries) if(entry.Label==Encoding.UTF8.GetString(Convert.FromBase64String("TG9uZ+ino+WOiw=="))) {

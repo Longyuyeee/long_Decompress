@@ -1047,7 +1047,7 @@ mod tests {
         let (pool, dir, rule) = setup().await;
         let path = dir.path().join("in/old.txt");
         fs::write(&path, b"already delivered").unwrap();
-        let value = candidate(&path, &[]).unwrap();
+        let value = scan(&rule, &[]).unwrap().pop().unwrap();
         sqlx::query("INSERT INTO workflow_trigger_seen VALUES(?,?,?,?,?)")
             .bind(&rule.id).bind(&value.key).bind(&value.legacy_revision)
             .bind(1).bind(&value.legacy_revision).execute(&pool).await.unwrap();
@@ -1330,7 +1330,10 @@ mod tests {
         let (pool, dir, rule) = setup().await;
         let source = dir.path().join("in/source.txt");
         fs::write(&source, b"shared input").unwrap();
-        save_rule(&pool, rule.clone()).await.unwrap();
+        // Use the persisted paths used by the real observer. A short TEMP
+        // path and its expanded spelling can otherwise look like two outputs.
+        let state = save_rule(&pool, rule.clone()).await.unwrap();
+        let rule = state.rules.into_iter().find(|r| r.id == rule.id).unwrap();
         let scheduled:super::super::workflow_schedules::Schedule=serde_json::from_value(serde_json::json!({"id":"schedule-shared","name":"同来源定时","planId":"plan","paths":[source.to_string_lossy()],"outputDirectory":rule.output_directory,"kind":"daily","time":"18:00","busyPolicy":"queue","enabled":true})).unwrap();
         super::super::workflow_schedules::save(&pool, scheduled)
             .await

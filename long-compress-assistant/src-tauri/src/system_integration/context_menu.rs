@@ -1463,14 +1463,18 @@ mod explorer_menu_audit_tests {
     #[test]
     fn windows_shell_materializes_every_classic_profile_and_detects_stale_children() {
         let temp = tempfile::Builder::new().prefix("Long 菜单-").tempdir().unwrap();
+        // The Shell expands short path components when constructing PIDLs.
+        // Give it a long input so the exact path assertion is meaningful.
+        let resolved = temp.path().canonicalize().unwrap();
+        let directory = std::path::PathBuf::from(resolved.to_string_lossy().trim_start_matches(r"\\?\"));
         let root = format!(r"Software\LongDecompressTests\MenuAudit.{}", uuid::Uuid::new_v4());
         struct Cleanup(String);
         impl Drop for Cleanup { fn drop(&mut self) { let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&self.0); } }
         let _cleanup = Cleanup(root.clone());
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let all = verbs();
-        let probe = temp.path().join("receiver.rs");
-        let exe = temp.path().join("菜单 接收.exe");
+        let probe = directory.join("receiver.rs");
+        let exe = directory.join("菜单 接收.exe");
         std::fs::write(&probe, r#"fn main(){std::fs::write(std::env::current_exe().unwrap().with_extension("args"),std::env::args().skip(1).collect::<Vec<_>>().join("\n")).unwrap();}"#).unwrap();
         assert!(Command::new("rustc").args(["--crate-name","menu_probe"]).arg(&probe).arg("-o").arg(&exe).creation_flags(CREATE_NO_WINDOW).status().unwrap().success());
         for (profile, selected) in [
@@ -1511,12 +1515,12 @@ mod explorer_menu_audit_tests {
         target.set_value("ApplicationPath", &r"C:\stale-version.exe").unwrap();
         assert!(!context_menu_is_current(&fixture, &exe.to_string_lossy()));
         target.set_value("ApplicationPath", &exe.to_string_lossy().as_ref()).unwrap();
-        for sample in ["ordinary.txt", "archive.zip", "image.png", "manifest.sha256"] { std::fs::write(temp.path().join(sample), b"menu selection").unwrap(); }
-        std::fs::create_dir(temp.path().join("folder.zip")).unwrap();
-        let report = temp.path().join("menu.json");
+        for sample in ["ordinary.txt", "archive.zip", "image.png", "manifest.sha256"] { std::fs::write(directory.join(sample), b"menu selection").unwrap(); }
+        std::fs::create_dir(directory.join("folder.zip")).unwrap();
+        let report = directory.join("menu.json");
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/test-explorer-menu-catalog.ps1");
         let output = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(script).arg("-RegistryRoot").arg(&root).arg("-SampleDirectory").arg(temp.path())
+            .arg(script).arg("-RegistryRoot").arg(&root).arg("-SampleDirectory").arg(&directory)
             .arg("-ReportPath").arg(&report).arg("-ProbeExecutable").arg(&exe).arg("-IsolatedCom")
             .creation_flags(CREATE_NO_WINDOW).output().unwrap();
         assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
