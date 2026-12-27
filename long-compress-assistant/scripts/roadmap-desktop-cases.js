@@ -353,11 +353,53 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       { step:'zstd-skips', label:'zstd', format:'zip', root:'附加帧', damaged:'附加帧损坏.zip',
         repair:[['目录丢失.zip','取回全部',4],['目录和帧损坏.zip','取回前两件',2],['分片交付.zip.004','分片恢复',4]] },
     ].filter(item=>selected.includes(item.step))
-    if (volumes?.length || framedCases.length) {
+    if (volumes?.length || framedCases.length || selected.includes('zstd-dictionary')) {
       await report('memory',{stage:'waiting-start'})
       await wait(5000)
       await report('memory',{stage:'waiting-end'})
     }
+    if (selected.includes('zstd-dictionary')) await run('zstd-dictionary', async () => {
+      await router.push('/decompress')
+      await report('memory',{stage:'dictionary-start'})
+      const path = name => fixture('字典',name)
+      const button = name => until(()=>document.querySelector('[data-testid="'+name+'"]:not(:disabled)'), 'Missing '+name)
+      const verify = async (id, status) => {
+        const task = tasks.tasks.find(t=>t.id===id)
+        await until(()=>['completed','cancelled','failed'].includes(task.status),'No final order result')
+        check(task.status===status && !task.passwordRequired && !task.zstdDictionaryPath,'Unexpected result '+task.status+' '+task.error)
+        check(await tasks.waitForHistoryPersistence(id),'Order history missing')
+        const saved=(await invoke('list_task_history',{limit:500})).filter(r=>r.id===id)
+        check(saved.length===1 && saved[0].status===status && !JSON.stringify(saved).includes('号码表.dict'),'Invalid dictionary history')
+        if(status==='failed') check(saved[0].errorMessage?.includes('[archive-inspection:zstd-dictionary]'),'Wrong cause '+saved[0].errorMessage)
+      }
+      const source = path('订单.zip')
+      let id=tasks.addTask({id:key(),type:'decompression',name:'订单.zip',sourceFiles:[source],outputPath:path('缺字典'),
+        format:'zip',configurationMode:'individual',extractToSubfolder:false})
+      ;(await button('start-decompression-queue')).click()
+      await verify(id,'failed')
+      for (const [dict,output,status] of [['另一套号码表.dict','选错','failed'],['订单号码表.dict','正常','completed']]) {
+        ;(await button('retry-batch-failures')).click()
+        bridge.queueDesktopDialogSelections([path(dict)])
+        ;(await button('retry-dictionary')).click()
+        await until(()=>document.querySelector('[data-testid="retry-dictionary"]')?.textContent.includes('更换字典'),'No dictionary selection')
+        const field=document.querySelector('[data-testid="retry-output"]')
+        field.value=path(output)
+        field.dispatchEvent(new Event('input',{bubbles:true}))
+        ;(await button('create-retry-drafts')).click()
+        const draft=await until(()=>tasks.tasks.find(t=>t.retryOfTaskId===id),'Retry did not create a draft')
+        check(draft.zstdDictionaryPath===path(dict) && draft.outputPath===path(output),'Retry lost its inputs')
+        const back=await until(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('返回队列确认并启动')),'Missing confirmation')
+        back.click()
+        id=draft.id
+        ;(await button('start-decompression-queue')).click()
+        await verify(id,status)
+      }
+      const part=path('下载.zip.002'), output=path('分片')
+      id=tasks.addTask({id:key(),type:'decompression',name:'下载.zip.002',sourceFiles:[part],outputPath:output,format:'zip'})
+      await api.decompressFile(part,{...options(output),zstdDictionaryPath:path('订单号码表.dict')},id)
+      await verify(id,'completed')
+      await report('memory',{stage:'dictionary-end'})
+    })
     for (const scenario of framedCases) await run(scenario.step, async () => {
       const path = name => fixture(scenario.root, name)
       const extract = async (id, source, destination, success) => {

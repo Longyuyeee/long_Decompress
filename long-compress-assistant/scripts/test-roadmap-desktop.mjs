@@ -220,7 +220,23 @@ const zstdStreams = selected.includes('zstd-skips')
 const zstdControl = action => execFileSync('python', ['scripts/zip-zstd-skips-1105.py',action,path('附加帧')],
   {cwd:root, windowsHide:true, timeout:120000})
 if (zstdStreams) zstdControl('prepare')
-const profileVolumes = (volumes.length > 0 || xzStreams || zstdStreams) && process.argv.includes('--measure-volumes')
+const dictionary = selected.includes('zstd-dictionary')
+const dictSource = name => join(root,'tests/fixtures/archives/zip-zstd-dictionary-1106',name)
+const dictPath = (...parts) => path('字典',...parts)
+const dictionaryInputs = new Map()
+if (dictionary) {
+  mkdirSync(dictPath())
+  const zip = readFileSync(dictSource('orders.zip'))
+  for (const [name,data] of [
+    ['订单.zip',zip], ['下载.zip.001',zip.subarray(0,630)], ['下载.zip.002',zip.subarray(630)],
+    ['订单号码表.dict',readFileSync(dictSource('orders.dict'))], ['另一套号码表.dict',readFileSync(dictSource('other.dict'))],
+  ]) {
+    dictionaryInputs.set(name,digest(data))
+    writeFileSync(dictPath(name),data)
+  }
+  for (const name of ['正常','缺字典','选错','分片']) mkdirSync(dictPath(name))
+}
+const profileVolumes = (volumes.length > 0 || xzStreams || zstdStreams || dictionary) && process.argv.includes('--measure-volumes')
 const config = { volumes:volumes.map(item=>item.config), dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
 process.env.VITE_DESKTOP_E2E = '1'
 const testPlugin = {
@@ -425,6 +441,18 @@ try {
   if (success) for (const item of volumes) item.verify()
   if (success && xzStreams) xzControl('verify')
   if (success && zstdStreams) zstdControl('verify')
+  if (success && dictionary) {
+    for (const [name,sha] of dictionaryInputs) assert.equal(digest(readFileSync(dictPath(name))),sha)
+    for (const folder of ['缺字典','选错']) assert.deepEqual(readdirSync(dictPath(folder)),[])
+    const order = readFileSync(dictSource('order.bin'))
+    for (const folder of ['正常','分片']) {
+      assert.deepEqual(readdirSync(dictPath(folder)).sort(),['end.txt','订单','说明.txt'].sort())
+      assert.deepEqual(readdirSync(dictPath(folder,'订单')),['明细.txt'])
+      assert.deepEqual(readFileSync(dictPath(folder,'订单','明细.txt')),Buffer.concat([order,order]))
+      assert.equal(readFileSync(dictPath(folder,'说明.txt'),'utf8'),'start')
+      assert.equal(readFileSync(dictPath(folder,'end.txt'),'utf8'),'end')
+    }
+  }
   for (const [name, original] of originals) assert.equal(digest(readFileSync(path(name))),original)
   assert.equal(digest(readFileSync(path(launchFiles[0]))),digest(readFileSync(path('外层.zip'))))
   assert.equal(digest(readFileSync(path('资料.zip'))),sourceBefore)
