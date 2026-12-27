@@ -25,6 +25,7 @@ interface ExtractionDraft {
   libraryKeepStructure?: boolean
   libraryConflictPolicy?: 'rename' | 'skip'
   zipPasswordEncoding?: ZipPasswordEncoding
+  zstdDictionaryRequired?: boolean
   id: string; name: string; sourceFiles: string[]; outputPath: string
   extractToSubfolder?: boolean; recycleSourceAfterExtract?: boolean
   configurationMode?: 'global' | 'individual'; fileFilter?: string; selectedEntries?: string[]
@@ -101,6 +102,7 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
             librarySourceId:task.librarySourceId,libraryRevision:task.libraryRevision,libraryKeepStructure:task.libraryKeepStructure,libraryConflictPolicy:task.libraryConflictPolicy,
             zipPasswordEncoding: task.zipPasswordEncoding, zpaqSnapshot: task.zpaqSnapshot, zpaqCatalogId: task.zpaqCatalogId,zpaqRetrieval:task.zpaqRetrieval,
             retryOfTaskId: task.startTime || task.conflicts.length ? task.id : task.retryOfTaskId,
+            ...(task.zstdDictionaryRequired || task.zstdDictionaryPath ? { zstdDictionaryRequired: true } : {}),
             draftPasswordRequired: task.draftPasswordRequired || !!task.password })) },
       conversion: { defaults: cleanConversion(conversion.defaults), items: conversion.pending.map(item => ({
         id: item.id, sourcePath: item.sourcePath, sourceParts: item.sourceParts, sourceReference: item.sourceReference, intent: item.intent, defaultFormat: item.defaultFormat, expanded: item.expanded, selected: item.selected,
@@ -203,6 +205,7 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
       for (const item of saved.extraction.items) {
         if (pendingIds.has(item.id)) continue
         tasks.addTask({ ...item, draftId: item.id, id: crypto.randomUUID(), type: 'decompression',
+          zstdDictionaryPath: undefined,
           ...(item.tarSelection?{selectedEntries:[...item.tarSelection.paths],executionConfig:copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:item.outputPath,extractToSubfolder:item.extractToSubfolder??false,tarSelection:item.tarSelection})!}:{}),
           configurationMode: hadExtraction ? 'individual' : item.configurationMode,
           sourceIssue: item.sourceFiles.some(path => missing.has(path)) ? '来源不存在或无法访问，请重新选择。' : undefined })

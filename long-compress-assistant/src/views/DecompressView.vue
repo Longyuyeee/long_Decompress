@@ -99,7 +99,7 @@ async function applySelectedConfiguration(patch: BatchConfigPatch, complete?: (e
   let skipped = 0, updated = 0
   for (const { task, source } of selected) {
     let changed = false
-    if (encodingChanged && !task.zstdDictionaryPath && !task.comparisonSelection) {
+    if (encodingChanged && !task.zstdDictionaryRequired && !task.comparisonSelection) {
       // Read the actual input format, not its possibly renamed extension.
       try {
         const group = await detectArchiveGroup(source)
@@ -242,7 +242,7 @@ onUnmounted(() => {
 // A whole-archive shell action must not start a waiting selection or a dictionary retry.
 const hasSpecificScope = (task: Task) => !!(task.selectedEntries?.length || task.fileFilter ||
   task.readerSelection || task.comparisonSelection || task.librarySourceId || task.zpaqSnapshot ||
-  task.zpaqRetrieval || task.zstdDictionaryPath || task.draftPasswordRequired ||
+  task.zpaqRetrieval || task.zstdDictionaryRequired || task.draftPasswordRequired ||
   task.executionConfig?.kind === 'archive-extraction' && task.executionConfig.tarSelection)
 
 const onFilesSelected = async (files: any[], reusePending = false, requested?: {output?: string, extractToSubfolder: boolean}) => {
@@ -528,15 +528,18 @@ const runDecompressionResourcePreflight = async (task: Task) => {
   return !stopped()
 }
 
+const needsDictionary = (task: Task) => !!task.zstdDictionaryRequired && !task.zstdDictionaryPath
 const startDecompression = async (onlyTaskIds?: string[]) => {
   // 防止重复点击
   if (isProcessing.value) return
   // 如果有选中的任务，优先处理选中的；否则处理所有 pending 任务
-  const pendingTasks = sortTasksByName(onlyTaskIds
+  const candidates = sortTasksByName(onlyTaskIds
     ? decompressionTasks.value.filter(t => onlyTaskIds.includes(t.id) && t.status === 'pending')
     : selectedTaskIds.value.size > 0
     ? decompressionTasks.value.filter(t => selectedTaskIds.value.has(t.id) && t.status === 'pending')
     : decompressionTasks.value.filter(t => t.status === 'pending')).filter(task => !task.conflicts.length && !task.conflictResolutionPending)
+  const pendingTasks = candidates.filter(task => !needsDictionary(task))
+  if (pendingTasks.length !== candidates.length) appStore.setError('需要字典的任务已留在队列中，请展开任务选择字典。')
   if (pendingTasks.length === 0) return
   scope.value = 'all'
 
@@ -651,6 +654,10 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
 }
 
 const pendingCount = computed(() => decompressionTasks.value.filter(canConfigureTask).length)
+const waitingForDictionary = computed(() => {
+  const candidates = selectedPendingTasks.value.length ? selectedPendingTasks.value : decompressionTasks.value.filter(canConfigureTask)
+  return candidates.length > 0 && candidates.every(needsDictionary)
+})
 const hasPendingTasks = computed(() => pendingCount.value > 0)
 const awaitingConfirmation = computed(() => decompressionTasks.value.some(task =>
   task.status === 'pending' && task.conflicts.length > 0))
@@ -815,11 +822,13 @@ watch(() => taskStore.recoveryTaskId, id => {
         <button
           v-if="(hasPendingTasks || awaitingConfirmation) && !isRunning && !batchStore.showingFailures"
           data-testid="start-decompression-queue"
-          @click="!hasPendingTasks ? openNextConflict() : reviewingResults ? changeScope('pending') : startDecompression()"
+          :disabled="waitingForDictionary && !reviewingResults && !awaitingConfirmation"
+          @click="!hasPendingTasks || (waitingForDictionary && awaitingConfirmation) ? openNextConflict() : reviewingResults ? changeScope('pending') : startDecompression()"
           class="h-9 px-6 rounded-lg bg-primary text-white text-xs font-bold uppercase tracking-wider hover:brightness-110 active:scale-[0.98] transition-all shadow-lg shadow-primary/25 flex items-center gap-2"
         >
           <i class="pi text-xs" :class="reviewingResults ? 'pi-list' : 'pi-play-circle'"></i>
-          {{ hasPendingTasks ? queueActionLabel('decompress', pendingCount, selectedPendingTasks.length, reviewingResults, appStore.language)
+          {{ waitingForDictionary && !reviewingResults && !awaitingConfirmation ? '请先选择字典'
+            : hasPendingTasks && !(waitingForDictionary && awaitingConfirmation) ? queueActionLabel('decompress', pendingCount, selectedPendingTasks.length, reviewingResults, appStore.language)
             : appStore.language === 'en-US' ? 'Review conflicts' : '处理同名文件' }}
         </button>
       </div>

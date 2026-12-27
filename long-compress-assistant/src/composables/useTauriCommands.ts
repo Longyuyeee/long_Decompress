@@ -381,6 +381,7 @@ export const useTauriCommands = () => {
         ...(options.zpaqSnapshot ? { zpaqSnapshot: { ...options.zpaqSnapshot } } : {}),
         extractToSubfolder: options.createSubdirectory ?? false,
         ...(options.zipPasswordEncoding ? { zipPasswordEncoding: options.zipPasswordEncoding } : {}),
+        ...(options.zstdDictionaryPath ? { zstdDictionaryRequired: true } : {}),
       }
     }
 

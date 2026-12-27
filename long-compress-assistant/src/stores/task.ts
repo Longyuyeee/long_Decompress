@@ -108,6 +108,7 @@ export interface Task {
   // 密码相关
   zipPasswordEncoding?: ZipPasswordEncoding
   zstdDictionaryPath?: string
+  zstdDictionaryRequired?: boolean
   password?: string
   passwordRequired?: boolean
   compressionOptions?: {
@@ -376,6 +377,28 @@ export const useTaskStore = defineStore('task', () => {
     return listenerInitialization
   }
 
+  const observeSource = (task: Task) => {
+    observations.delete(task.id)
+    if (task.type === 'decompression' && task.sourceFiles[0] && '__TAURI_IPC__' in window) {
+      observations.set(task.id, invoke<Observation>('observe_queued_archive', { filePath: task.sourceFiles[0] })
+        .catch(error => ({ error: String(error) })))
+    }
+  }
+
+  const replaceExtractionSource = (task: Task, index: number, path: string) => {
+    if (task.type !== 'decompression' || !canConfigureTask(task) || !task.sourceFiles[index]) return
+    if (task.sourceFiles[index] !== path) {
+      delete task.zstdDictionaryRequired
+      if (task.executionConfig?.kind === 'archive-extraction') delete task.executionConfig.zstdDictionaryRequired
+    }
+    delete task.zstdDictionaryPath
+    task.sourceFiles[index] = path
+    task.name = path.split(/[\\/]/).pop() || path
+    task.sourceIssue = undefined
+    task.format = undefined
+    observeSource(task)
+  }
+
   const addTask = (task: Omit<Task, 'logs' | 'progress' | 'status' | 'conflicts'>) => {
     const newTask: Task = {
       ...task,
@@ -384,11 +407,9 @@ export const useTaskStore = defineStore('task', () => {
       logs: [],
       conflicts: []
     }
+    if (task.zstdDictionaryPath) newTask.zstdDictionaryRequired = true
     tasks.value.push(newTask)
-    if (task.type === 'decompression' && task.sourceFiles[0] && '__TAURI_IPC__' in window) {
-      observations.set(task.id, invoke<Observation>('observe_queued_archive', { filePath: task.sourceFiles[0] })
-        .catch(error => ({ error: String(error) })))
-    }
+    observeSource(newTask)
     return newTask.id
   }
 
@@ -559,6 +580,7 @@ export const useTaskStore = defineStore('task', () => {
     initListeners,
     queuedInputs,
     addTask,
+    replaceExtractionSource,
     updateTaskStatus,
     failTask,
     waitForHistoryPersistence,

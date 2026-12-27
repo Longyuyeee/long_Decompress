@@ -14,6 +14,26 @@ afterEach(() => { session?.dispose(); session = undefined })
 function file(path: string) { return { path, name: path.split('/').pop()!, size: 20, type: 'file', isDirectory: false } }
 function reopen() { session?.dispose(); setActivePinia(createPinia()); session = usePendingDraftStore(); session.initialize(); return session }
 describe('pending archive draft recovery', () => {
+  it('retains a ZIP dictionary requirement across two restarts without persisting its path', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    useTaskStore().addTask({ id: 'dict', name: '订单.zip', type: 'decompression',
+      sourceFiles: ['C:/订单.zip'], outputPath: 'D:/结果', zstdDictionaryPath: 'C:/货运.dict' })
+    for (let i = 0; i < 2; i++) {
+      session.prepareExit()
+      expect(localStorage.getItem(PENDING_DRAFTS_KEY)).not.toContain('货运.dict')
+      await reopen().restore()
+      const [task] = useTaskStore().tasks
+      expect(task.zstdDictionaryRequired).toBe(true)
+      expect(task.zstdDictionaryPath).toBeUndefined()
+    }
+    const store = useTaskStore()
+    const [task] = store.tasks
+    task.zstdDictionaryPath = 'C:/货运.dict'
+    store.replaceExtractionSource(task, 0, 'C:/替换.zip')
+    expect(task.zstdDictionaryRequired).toBeUndefined()
+    expect(task.zstdDictionaryPath).toBeUndefined()
+  })
   it('keeps the cancelled run and gives its restored draft a separate history identity', async () => {
     session = usePendingDraftStore()
     session.initialize()
