@@ -2,12 +2,13 @@ import { defineStore } from 'pinia'
 import { computed,ref,watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
 import { useWorkflowStore } from './workflows'
+import { matchesSchedule, samePlanSteps } from '@/utils/workflowDelivery'
 import { normalizeWorkflowPlan,validateWorkflow,workflowClone } from '@/utils/workflow'
 import type { WorkflowRunRequest } from '@/types/workflow'
 import { workflowQueueTerminal,type WorkflowDirectoryRule,type WorkflowQueueItem,type WorkflowTriggerState,type WorkflowScheduleRule,type WorkflowSessionCredentials } from '@/types/workflowTrigger'
 export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  const workflow=useWorkflowStore(),rules=ref<WorkflowDirectoryRule[]>([]),schedules=ref<WorkflowScheduleRule[]>([]),items=ref<WorkflowQueueItem[]>([]),paused=ref(false),error=ref(''),saving=ref(false),polling=ref(false),closing=ref(false),holds=ref<string[]>([])
- const credentials=new Map<string,WorkflowSessionCredentials>()
+ const credentials=new Map<string,{value:WorkflowSessionCredentials;scope:string}>()
  let initializing:Promise<void>|undefined,pending:Promise<void>|undefined,execution:Promise<void>|undefined
  const started=ref(false),initialized=ref(false)
  const needsPolling=computed(()=>!initialized.value
@@ -25,10 +26,32 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  function accept(state:WorkflowTriggerState){rules.value=state?.rules||[];schedules.value=state?.schedules||[];items.value=state?.items||[];paused.value=state?.paused||false}
  function hold(key:string,on:boolean){holds.value=[...holds.value.filter(value=>value!==key),...(on?[key]:[])]}
  async function initialize(){if(initialized.value)return;if(initializing)return initializing;initializing=(async()=>{try{accept(await invoke<WorkflowTriggerState>('workflow_trigger_state'));if(rules.value.length||schedules.value.length)await workflow.initialize();initialized.value=true;error.value=''}catch(cause){error.value=String(cause)}finally{initializing=undefined}})();return initializing}
- function missingCredentials(item:WorkflowQueueItem){const session=credentials.get(item.ruleId);return item.plan.steps.some(step=>step.passwordRequired&&!session?.passwords[step.id])}
- function request(item:WorkflowQueueItem):WorkflowRunRequest{const session=credentials.get(item.ruleId);return {paths:[...item.paths],outputDirectory:item.outputDirectory,sourcePassword:session?.sourcePassword||'',sourceEncoding:session?.sourceEncoding,passwords:{...session?.passwords}}}
- function sessionFor(ruleId:string){return workflowClone(credentials.get(ruleId)||{sourcePassword:'',passwords:{}})}
- function remember(ruleId:string,value:WorkflowSessionCredentials){credentials.set(ruleId,workflowClone(value));error.value='';void tick()}
+ function credentialKey(item:WorkflowQueueItem){
+  if(item.id==='session-'+item.ruleId)return item.ruleId
+  if(item.trigger!=='schedule'){
+   const rule=rules.value.find(rule=>rule.id===item.ruleId)
+   const plan=workflow.plans.find(plan=>plan.id===rule?.planId)
+   return rule && plan && plan.id===item.plan.id && rule.outputDirectory===item.outputDirectory && samePlanSteps(item.plan,plan) ? item.ruleId : 'item:'+item.id
+  }
+  const rule=schedules.value.find(rule=>rule.id===item.ruleId)
+  const plan=workflow.plans.find(plan=>plan.id===rule?.planId)
+  return rule && matchesSchedule(item,rule,plan) && !item.sourceKey.startsWith('retry:') ? item.ruleId : 'item:'+item.id
+ }
+ function scope(id:string){
+  if(id.startsWith('item:'))return id
+  const rule=schedules.value.find(r=>r.id===id) || rules.value.find(r=>r.id===id)
+  const plan=workflow.plans.find(p=>p.id===rule?.planId)
+  return JSON.stringify([rule?.planId,rule?.outputDirectory,rule&&('paths' in rule?rule.paths:[rule.root,rule.recursive,rule.extensions,rule.mode]),plan?.steps])
+ }
+ function session(id:string){
+  const saved=credentials.get(id)
+  if(saved&&saved.scope!==scope(id)){credentials.delete(id);return}
+  return saved?.value
+ }
+ function missingCredentials(item:WorkflowQueueItem){const saved=session(credentialKey(item));return item.plan.steps.some(step=>step.passwordRequired&&!saved?.passwords[step.id])}
+ function request(item:WorkflowQueueItem):WorkflowRunRequest{const saved=session(credentialKey(item));return {paths:[...item.paths],outputDirectory:item.outputDirectory,sourcePassword:saved?.sourcePassword||'',sourceEncoding:saved?.sourceEncoding,passwords:{...saved?.passwords}}}
+ function sessionFor(ruleId:string){return workflowClone(session(ruleId)||{sourcePassword:'',passwords:{}})}
+ function remember(ruleId:string,value:WorkflowSessionCredentials){credentials.set(ruleId,{scope:scope(ruleId),value:workflowClone(value)});error.value='';void tick()}
  function forget(ruleId:string){credentials.delete(ruleId)}
  async function change(command:string,args:Record<string,unknown>){saving.value=true;error.value='';try{accept(await invoke<WorkflowTriggerState>(command,args));initialized.value=true;return true}catch(cause){error.value=String(cause);return false}finally{saving.value=false}}
  const saveRule=(rule:WorkflowDirectoryRule)=>change('workflow_trigger_save',{rule})
@@ -72,5 +95,5 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  function resumeAfterExitFailure(){closing.value=false}
  async function flush(){try{await pending;await execution;if(initialized.value&&(rules.value.length||schedules.value.length))accept(await invoke<WorkflowTriggerState>('workflow_trigger_finish'));return true}catch(cause){error.value='自动化队列暂未保存：'+String(cause);return false}}
  function dispose(){started.value=false;closing.value=true;credentials.clear();holds.value=[]}
- return {rules,schedules,saveSchedule,scheduleAction,items,waiting,needsPolling,paused,error,saving,polling,closing,initialize,tick,begin,dispose,hold,saveRule,enable,removeRule,pause,action,missingCredentials,remember,forget,sessionFor,prepareExit,resumeAfterExitFailure,flush}
+ return {rules,schedules,saveSchedule,scheduleAction,items,waiting,needsPolling,paused,error,saving,polling,closing,initialize,tick,begin,dispose,hold,saveRule,enable,removeRule,pause,action,missingCredentials,remember,forget,sessionFor,credentialKey,prepareExit,resumeAfterExitFailure,flush}
 })

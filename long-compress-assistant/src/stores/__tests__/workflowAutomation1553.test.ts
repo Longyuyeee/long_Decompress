@@ -20,6 +20,22 @@ beforeEach(()=>{
  store=useWorkflowAutomationStore()
 })
 afterEach(()=>{store.dispose();vi.useRealTimers()})
+it('keeps old and retried deliveries separate from current session credentials',async()=>{
+ entry.plan.steps[0].passwordRequired=true
+ state.paused=true
+ await store.initialize()
+ store.remember('rule',{sourcePassword:'current',passwords:{[entry.plan.steps[0].id]:'current'}})
+ await flushPromises()
+ expect(store.missingCredentials(entry)).toBe(false)
+ expect(store.missingCredentials({...entry,sourceKey:'retry:item'})).toBe(true)
+ const old={...entry,paths:['C:/in/old.zip']}
+ expect(store.missingCredentials(old)).toBe(true)
+ store.remember(store.credentialKey(old),{sourcePassword:'old',passwords:{[entry.plan.steps[0].id]:'old'}})
+ expect(store.missingCredentials(old)).toBe(false)
+ expect(store.sessionFor('rule').sourcePassword).toBe('current')
+ mocks.workflow.plans[0].steps[0].settings.level=3
+ expect(store.sessionFor('rule').sourcePassword).toBe('')
+})
 it('sleeps without rules, wakes on enable and stops on disable or exit',async()=>{
  vi.useFakeTimers()
  state.schedules=[];state.items=[]

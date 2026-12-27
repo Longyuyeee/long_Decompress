@@ -725,14 +725,13 @@ async fn observe(
         if matches!(item.state.as_str(), "queued" | "needs_input")
             && existing.iter().any(|other| {
                 other.id != item.id
-                    && other.trigger == "schedule"
-                    && !terminal(&other.state)
-                    && other.plan.id == item.plan.id
-                    && super::workflow_schedules::overlap(&other.paths, &item.paths)
+                    && (other.trigger == "schedule" || other.rule_id != item.rule_id && other.revision == item.revision)
+                    && matches!(other.state.as_str(), "queued" | "needs_input" | "running")
+                    && super::workflow_schedules::same_delivery(other, &item)
             })
         {
             item.state = "skipped".into();
-            item.reason = "相同方案与来源已在定时队列中，本次目录变化不重复派发".into();
+            item.reason = "相同方案、完整来源和保存位置已在队列中，本次目录变化不重复派发".into();
             acknowledge(pool, &item).await?;
         }
         put_item(pool, &item).await?;
@@ -900,8 +899,7 @@ pub async fn action(pool: &SqlitePool, id: &str, action: &str) -> Result<State> 
         }
         "retry" if item.trigger == "schedule" => {
             ensure!(terminal(&item.state), "此项仍在等待或执行");
-            super::workflow_schedules::enqueue_by_id(pool, &item.rule_id, now(), true, false)
-                .await?;
+            super::workflow_schedules::retry_snapshot(pool, &item).await?;
         }
         "run_missed" if item.trigger == "schedule" => {
             ensure!(item.state == "missed", "此项不是错过的计划");
@@ -1192,6 +1190,26 @@ mod tests {
         observed(&pool, &rule, 6000).await;
         assert_eq!(items(&pool).await.unwrap()[0].state, "queued");
     }
+    #[tokio::test]
+    async fn equivalent_observers_coalesce_only_complete_matching_deliveries() {
+        let (pool, dir, rule) = setup().await;
+        fs::write(dir.path().join("in/source.txt"), b"one").unwrap();
+        let mut other = rule.clone();
+        other.id = "second".into();
+        let mut third = rule.clone();
+        third.id = "third".into();
+        let out = dir.path().join("another");
+        fs::create_dir(&out).unwrap();
+        third.output_directory = out.to_string_lossy().into();
+        for r in [&rule, &other, &third] {
+            observed(&pool, r, 1000).await;
+            observed(&pool, r, 4500).await;
+        }
+        let all = items(&pool).await.unwrap();
+        assert_eq!(all.iter().filter(|i| i.state == "queued").count(), 2);
+        assert!(all.iter().any(|i| i.rule_id == "second" && i.state == "skipped"));
+    }
+
     #[tokio::test]
     async fn workflow1553_shared_directory_schedule_dedup_in_both_orders() {
         let (pool, dir, rule) = setup().await;
