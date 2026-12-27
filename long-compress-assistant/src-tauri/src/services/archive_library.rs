@@ -112,7 +112,13 @@ fn canonical(path:&Path)->Result<PathBuf>{
     let display=value.to_string_lossy();
     Ok(if let Some(unc)=display.strip_prefix(r"\\?\UNC\"){PathBuf::from(format!(r"\\{unc}"))}else{PathBuf::from(display.strip_prefix(r"\\?\").unwrap_or(&display))})
 }
-pub fn revision(path:&Path)->Result<String>{let meta=std::fs::metadata(path).context("原包缺失或无法访问，请重新选择来源")?;ensure!(meta.is_file(),"原包不再是文件");Ok(format!("{}:{:?}",meta.len(),meta.modified()?))}
+pub fn revision(path: &Path) -> Result<String> {
+    let file = std::fs::File::open(path).context("原包缺失或无法访问，请重新选择来源")?;
+    let meta = file.metadata()?;
+    ensure!(meta.is_file(), "原包不再是文件");
+    let change = super::file_change::stamp(&file);
+    Ok(format!("v2:{}:{:?}:{change:?}", meta.len(), meta.modified()?))
+}
 async fn existing_identities(pool:&SqlitePool)->Result<HashMap<String,(String,String)>>{
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT id,path FROM archive_library_sources").fetch_all(pool).await?;
     Ok(rows.into_iter().map(|(id,path)|{let key=group_identity(Path::new(&path)).unwrap_or_else(|_|PathBuf::from(&path)).to_string_lossy().to_lowercase();(key,(id,path))}).collect())
@@ -296,6 +302,24 @@ mod tests {
     fn zip(path:&Path,names:&[&str],password:bool){let mut writer=zip_aes::ZipWriter::new(File::create(path).unwrap());for name in names{let options=zip_aes::write::SimpleFileOptions::default().compression_method(zip_aes::CompressionMethod::Deflated);let options=if password{options.with_aes_encryption(zip_aes::AesMode::Aes256,"fixture")}else{options};writer.start_file(*name,options).unwrap();writer.write_all(b"library fixture contents").unwrap();}writer.finish().unwrap();}
     fn tar(path:&Path){let mut builder=tar::Builder::new(File::create(path).unwrap());let mut header=tar::Header::new_gnu();header.set_size(7);header.set_mode(0o644);header.set_mtime(1_700_000_000);header.set_cksum();builder.append_data(&mut header,"资料/说明.txt",&b"content"[..]).unwrap();builder.finish().unwrap();}
     async fn add_one(pool:&SqlitePool,path:&Path)->Source{add(pool,vec![path.to_string_lossy().into()]).await.unwrap().into_iter().find(|row|Path::new(&row.path)==path).unwrap()}
+    #[tokio::test]
+    async fn same_size_replacement_stales_index_even_when_mtime_was_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("原包.zip");
+        zip(&path, &["旧稿.txt"], false);
+        let pool = db().await;
+        let id = add_one(&pool, &path).await.id;
+        index(&pool, &id).await.unwrap();
+        let before = std::fs::metadata(&path).unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        zip(&path, &["新稿.txt"], false);
+        assert_eq!(before.len(), std::fs::metadata(&path).unwrap().len());
+        File::options().write(true).open(&path).unwrap().set_modified(before.modified().unwrap()).unwrap();
+        assert!(check_source(&pool, &id, Some("旧稿.txt")).await.is_err());
+        assert!(!index_with_credentials(&pool, &id, &Credentials::default(), false).await.unwrap().skipped);
+        check_source(&pool, &id, Some("新稿.txt")).await.unwrap();
+    }
+
     #[tokio::test]
     async fn old_zip_index_requires_one_refresh_before_retrieval() {
         let dir = tempfile::tempdir().unwrap();

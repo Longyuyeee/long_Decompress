@@ -1,3 +1,4 @@
+mod file_change;
 pub mod zip_edit;
 pub mod archive_engine;
 pub mod archive_browser;

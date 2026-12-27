@@ -108,6 +108,7 @@ struct Candidate {
     key: String,
     paths: Vec<String>,
     revision: String,
+    legacy_revision: String,
     missing: String,
     files: usize,
     copying: bool,
@@ -280,9 +281,10 @@ fn fingerprint(
     paths: &[PathBuf],
     excludes: &[PathBuf],
     visits: &mut usize,
-) -> Result<(String, usize, bool)> {
+) -> Result<(String, String, usize, bool)> {
     let mut pending = paths.to_vec();
     let mut entries = BTreeMap::new();
+    let mut stamps = BTreeMap::new();
     let mut files = 0;
     let mut copying = false;
     while let Some(path) = pending.pop() {
@@ -319,18 +321,25 @@ fn fingerprint(
             }
         } else {
             files += 1;
+            let mut options = fs::OpenOptions::new();
+            options.read(true);
             #[cfg(windows)]
             {
                 use std::os::windows::fs::OpenOptionsExt;
-                copying |= fs::OpenOptions::new()
-                    .read(true)
-                    .share_mode(1)
-                    .open(&path)
-                    .is_err();
+                options.share_mode(1);
             }
-            #[cfg(not(windows))]
-            {
-                copying |= fs::File::open(&path).is_err();
+            match options.open(&path) {
+                Ok(file) => {
+                    stamps.insert(key(&path), super::file_change::stamp(&file));
+                }
+                Err(_) => {
+                    copying = true;
+                    // Read attributes with sharing when a writer prevents our
+                    // read-only lease. Never mark an open writer ready.
+                    if let Ok(file) = fs::File::open(&path) {
+                        stamps.insert(key(&path), super::file_change::stamp(&file));
+                    }
+                }
             }
         }
     }
@@ -341,7 +350,13 @@ fn fingerprint(
         hash.update(v.as_bytes());
         hash.update(&[0]);
     }
-    Ok((hash.finalize().to_hex().to_string(), files, copying))
+    let legacy = hash.finalize().to_hex().to_string();
+    for (path, change) in stamps {
+        hash.update(path.as_bytes());
+        hash.update(&[0]);
+        hash.update(&change.unwrap_or_default().to_le_bytes());
+    }
+    Ok((hash.finalize().to_hex().to_string(), legacy, files, copying))
 }
 fn candidate(path: &Path, excludes: &[PathBuf]) -> Result<Candidate> {
     candidate_with_budget(path, excludes, &mut 0)
@@ -365,11 +380,13 @@ fn candidate_with_budget(
     }
     paths.sort_by_key(|p| key(p));
     paths.dedup();
-    let (digest, files, copying) = fingerprint(&paths, excludes, visits)?;
+    let (digest, legacy, files, copying) = fingerprint(&paths, excludes, visits)?;
     let revision = blake3::hash(format!("{digest}\0{missing}").as_bytes())
         .to_hex()
         .to_string();
+    let legacy_revision = blake3::hash(format!("{legacy}\0{missing}").as_bytes()).to_hex().to_string();
     Ok(Candidate {
+        legacy_revision,
         key: key(&primary),
         paths: paths.iter().map(|p| display_path(p)).collect(),
         revision,
@@ -654,6 +671,13 @@ async fn observe(
     for value in candidates {
         visible.insert(value.key.clone());
         let row:Option<(String,i64,String)>=sqlx::query_as("SELECT revision,changed_at,ack FROM workflow_trigger_seen WHERE rule_id=? AND source_key=?").bind(&rule.id).bind(&value.key).fetch_optional(pool).await?;
+        // Adopt a new baseline once for acknowledged pre-upgrade inputs,
+        // without replaying every file ever processed by this rule.
+        if row.as_ref().is_some_and(|(old, _, ack)| old == &value.legacy_revision && old == ack && !value.copying) {
+            sqlx::query("UPDATE workflow_trigger_seen SET revision=?,ack=? WHERE rule_id=? AND source_key=?")
+                .bind(&value.revision).bind(&value.revision).bind(&rule.id).bind(&value.key).execute(pool).await?;
+            continue;
+        }
         let (changed_at, ack, changed) = match row {
             Some((old, since, ack)) if old == value.revision => (since, ack, false),
             Some((_, _, ack)) => (at, ack, true),
@@ -974,6 +998,42 @@ mod tests {
             .await
             .unwrap();
     }
+    #[tokio::test]
+    async fn same_size_replacement_invalidates_both_delivery_paths() {
+        let (pool, dir, rule) = setup().await;
+        let path = dir.path().join("in/稿.txt");
+        fs::write(&path, b"abc").unwrap();
+        let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+        let paths = vec![display_path(&path)];
+        let before = schedule_sources(&pool, &paths).await.unwrap();
+        observed(&pool, &rule, 1000).await;
+        observed(&pool, &rule, 4500).await;
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        fs::write(&path, b"xyz").unwrap();
+        fs::File::options().write(true).open(&path).unwrap().set_modified(mtime).unwrap();
+        observed(&pool, &rule, 5500).await;
+        assert_eq!(items(&pool).await.unwrap()[0].state, "settling");
+        assert_ne!(schedule_sources(&pool, &paths).await.unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn old_acknowledged_sources_upgrade_without_running_again() {
+        let (pool, dir, rule) = setup().await;
+        let path = dir.path().join("in/old.txt");
+        fs::write(&path, b"already delivered").unwrap();
+        let value = candidate(&path, &[]).unwrap();
+        sqlx::query("INSERT INTO workflow_trigger_seen VALUES(?,?,?,?,?)")
+            .bind(&rule.id).bind(&value.key).bind(&value.legacy_revision)
+            .bind(1).bind(&value.legacy_revision).execute(&pool).await.unwrap();
+        observed(&pool, &rule, 1000).await;
+        observed(&pool, &rule, 5000).await;
+        assert!(items(&pool).await.unwrap().is_empty());
+        fs::write(&path, b"new").unwrap();
+        observed(&pool, &rule, 6000).await;
+        observed(&pool, &rule, 10000).await;
+        assert_eq!(items(&pool).await.unwrap()[0].state, "queued");
+    }
+
     #[tokio::test]
     async fn quiet_directory_waits_for_changes_then_rescans_even_if_a_notice_was_lost() {
         let (_pool, _dir, rule) = setup().await;
