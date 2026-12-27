@@ -114,6 +114,37 @@ mod streamed_tests {
     }
 
     #[test]
+    fn zstd1105_exact_metadata_and_frame_limits_require_one_data_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("budget.zip");
+        for (frames, payload, ordinary, valid) in [
+            (4095, 0, true, true), (4096, 0, true, false), (2, 524288, true, true),
+            (2, 524289, true, false), (1, 0, false, false),
+        ] {
+            let mut skip = 0x184d2a5fu32.to_le_bytes().to_vec();
+            skip.extend((payload as u32).to_le_bytes());
+            skip.resize(payload + 8, 0xff);
+            let mut raw = skip.repeat(frames);
+            if ordinary {
+                raw.extend(zstd::encode_all(&b""[..], 1).unwrap());
+            }
+            let size = raw.len();
+            raw.extend(0u32.to_le_bytes());
+            raw.extend((size as u64).to_le_bytes());
+            raw.extend(0u64.to_le_bytes());
+            std::fs::write(&file, &raw).unwrap();
+            let mut reader = ZipInputReader::open(&file).unwrap();
+            let result = zstd_boundary(&mut reader, 0, &AtomicBool::new(false), 0, true);
+            if valid {
+                assert_eq!(result.unwrap(), (size as u64, 0, 0, raw.len() as u64));
+            } else {
+                let why = result.unwrap_err().to_string();
+                assert!(why.contains(if !ordinary { "帧头" } else if payload == 0 { "4096" } else { "1 MiB" }), "{why}");
+            }
+        }
+    }
+
+    #[test]
     fn zstdmulti1737_frame_budget_cumulative_output_limit_and_cancel() {
         let dir = tempfile::tempdir().unwrap();
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/archives/zip-zstd-rescue-1736");
@@ -346,6 +377,7 @@ fn xz_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBool, 
 }
 
 const MAX_ZSTD_RECOVERY_FRAMES: usize = 4096;
+const MAX_ZSTD_SKIP_BYTES: u64 = 1024 * 1024;
 
 // Return the validated descriptor end as well, so the caller does not match it
 // again. A frame is not a complete member until cumulative CRC/sizes agree.
@@ -356,25 +388,68 @@ fn zstd_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBool
     let mut output = [0u8; 65536];
     let mut decoder = Decoder::new()?;
     decoder.set_parameter(DParameter::WindowLogMax(28))?;
-    let (mut compressed, mut expanded) = (0u64, 0u64);
+    reader.seek(SeekFrom::Start(start))?;
+    let (mut compressed, mut expanded, mut skipped) = (0u64, 0u64, 0u64);
+    let (mut at, mut length) = (0, 0);
+    let mut has_data_frame = false;
     let mut crc = crc32fast::Hasher::new();
-    for _ in 0..MAX_ZSTD_RECOVERY_FRAMES {
+    for frame in 0..=MAX_ZSTD_RECOVERY_FRAMES {
         ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
-        reader.seek(SeekFrom::Start(start.checked_add(compressed).context("ZIP offset overflow")?))?;
-        let mut length = 0;
-        while length < 18 {
-            let read = reader.read(&mut input[length..])?;
-            if read == 0 { break; }
-            length += read;
+        // Preserve lookahead from the preceding frame. A ZIP64 descriptor
+        // with signature needs 24 bytes, a Zstandard frame header at most 18.
+        if length - at < 24 {
+            input.copy_within(at..length, 0);
+            length -= at;
+            at = 0;
+            while length < 24 {
+                let n = reader.read(&mut input[length..])?;
+                if n == 0 { break; }
+                length += n;
+            }
         }
-        ensure!(length >= 4 && input[..4] == [0x28, 0xb5, 0x2f, 0xfd], "Zstandard 帧头无效或不是普通帧");
-        ensure!(zstd::zstd_safe::get_dict_id_from_frame(&input[..length]).is_none(), "Zstandard 需要外部字典，未读取此条目");
+        let next = &input[at..length];
+        // An unsigned CRC can itself be either kind of frame magic.
+        if has_data_frame {
+            let checksum = crc.clone().finalize();
+            if let Some((used, _, _)) = match_descriptor(next, compressed, Some(expanded), Some(checksum), zip64) {
+                let end = start.checked_add(compressed).and_then(|v| v.checked_add(used as u64))
+                    .context("ZIP offset overflow")?;
+                return Ok((compressed, expanded, checksum, end));
+            }
+        }
+        if frame == MAX_ZSTD_RECOVERY_FRAMES { break; }
+        ensure!(next.len() >= 4, "Zstandard 帧头或数据描述符被截断");
+        match dword(next, 0) {
+            0x184d2a50..=0x184d2a5f => {
+                ensure!(next.len() >= 8, "Zstandard 可跳过帧头被截断");
+                let size = u64::from(dword(next, 4));
+                skipped += size;
+                ensure!(skipped <= MAX_ZSTD_SKIP_BYTES, "Zstandard 附加数据累计超过 1 MiB");
+                // Consume exactly the declared range, never search its contents.
+                let mut left = size as usize + 8;
+                compressed = compressed.checked_add(left as u64).context("ZIP 压缩体积溢出")?;
+                while left > 0 {
+                    ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
+                    if at == length {
+                        length = reader.read(&mut input)?;
+                        ensure!(length != 0, "Zstandard 可跳过帧内容被截断");
+                        at = 0;
+                    }
+                    let n = left.min(length - at);
+                    at += n;
+                    left -= n;
+                }
+                continue;
+            }
+            0xfd2fb528 => {
+                ensure!(zstd::zstd_safe::get_dict_id_from_frame(next).is_none(), "Zstandard 需要外部字典，未读取此条目");
+            }
+            _ => anyhow::bail!("Zstandard 数据描述符不吻合或帧头无效"),
+        }
         decoder.reinit()?; // Session-only reset retains the window limit.
-        let mut at = 0;
         loop {
             ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
             if at == length {
-                reader.seek(SeekFrom::Start(start.checked_add(compressed).context("ZIP offset overflow")?))?;
                 length = reader.read(&mut input)?;
                 at = 0;
             }
@@ -388,25 +463,7 @@ fn zstd_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBool
             if status.remaining == 0 { break; }
             ensure!(status.bytes_read > 0 || status.bytes_written > 0, "Zstandard 数据无效或被截断");
         }
-        let end = start.checked_add(compressed).context("ZIP offset overflow")?;
-        let checksum = crc.clone().finalize();
-        // Descriptor first: an unsigned descriptor's CRC may itself equal the
-        // Zstandard magic. Only continue at this exact end if it is not valid.
-        match descriptor(reader, end, compressed, Some(expanded), Some(checksum), zip64) {
-            Ok((next, _, _)) => return Ok((compressed, expanded, checksum, next)),
-            Err(error) => {
-                if error.downcast_ref::<io::Error>().is_some() { return Err(error); }
-                reader.seek(SeekFrom::Start(end))?;
-                let mut magic = [0u8; 4];
-                match reader.read_exact(&mut magic) {
-                    Ok(()) if magic == [0x28, 0xb5, 0x2f, 0xfd] => {}
-                    Err(read_error) if read_error.kind() != io::ErrorKind::UnexpectedEof => return Err(read_error.into()),
-                    _ => {
-                        return Err(error.context("Zstandard 成员描述符不吻合，后续也不是可继续的普通帧"));
-                    }
-                }
-            }
-        }
+        has_data_frame = true;
     }
     anyhow::bail!("Zstandard 成员帧数超过 4096，未读取此条目")
 }

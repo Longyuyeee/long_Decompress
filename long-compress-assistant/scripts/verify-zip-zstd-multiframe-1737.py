@@ -5,6 +5,8 @@ import struct
 import hashlib
 import json
 import subprocess
+import sys
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,8 +19,11 @@ producer = load(FIXTURES / 'manifest.json')
 
 
 def external(archive, expected, label):
-    destination = BASE / ('external-' + label)
-    destination.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='external-' + label, dir=BASE) as temp:
+        extract(archive, expected, Path(temp))
+
+
+def extract(archive, expected, destination):
     result = subprocess.run([str(SEVEN), 'x', '-y', '-bd', '-o' + str(destination), str(archive)], capture_output=True)
     assert result.returncode == 0, (archive, result.stdout.decode(errors='replace'), result.stderr.decode(errors='replace'))
     actual = {p.relative_to(destination).as_posix(): p for p in destination.rglob('*')}
@@ -72,6 +77,27 @@ for variant in producer['cases']:
     external(path,variant['entries'],'control-'+variant['name'])
 assert producer['cases'][-1]['entries'][0]['crc']==0xfd2fb528
 cases = load(BASE / 'native.json') + load(BASE / 'numeric.json') + load(BASE / 'stops.json') + [load(BASE / 'retry.json')]
+supplementary = '--skips-1105' in sys.argv
+if supplementary:
+    controls = load(ROOT / 'docs/evidence/zip-zstd-1105/controls.json')
+    hashes = {c['name']: c['lostSha256'] for c in controls}
+    whole = load(BASE / 'valid-1105.json')
+    damaged = load(BASE / 'stops-1105.json')
+    assert len(hashes) == 16 and len(whole) == 20 and len(damaged) == 32
+    assert {c['variant'] for c in whole} == set(hashes) | {
+        'numeric-' + name for name in hashes if name.startswith('mixed-')}
+    for row in whole:
+        name = row['variant'].removeprefix('numeric-')
+        sources = row['sources']
+        assert len(sources) == (6 if row['variant'].startswith('numeric-') else 1)
+        assert sha(b''.join(Path(s['path']).read_bytes() for s in sources)) == hashes[name]
+        original = next(s for s in producer['cases'] if name.endswith(s['name']))
+        assert row['expected'] == original['entries']
+    assert len({c['variant'] for c in damaged}) == 32
+    for row in damaged:
+        original = next(s for s in producer['cases'] if row['variant'].endswith(s['name']))
+        assert row['expected'] == original['entries'][:3]
+    cases += whole + damaged
 checked = []
 for index, case in enumerate(cases):
     result = case['result']
@@ -91,6 +117,7 @@ for index, case in enumerate(cases):
     raw=archive_path.read_bytes()
     with zipfile.ZipFile(archive_path) as archive:
         assert archive.testzip() is None
+        assert len(archive.infolist()) == len(expected)
         assert set(archive.namelist()) == {e['name'] for e in expected}
         for entry in expected:
             member = archive.getinfo(entry['name'])
@@ -122,5 +149,8 @@ receipt = {'version': '1.7.37', 'passed': True, 'frozenSources': len(producer['s
            'recoveredArchives': len(cases), 'recoveredEntries': sum(c['entries'] for c in checked),
            'externalReadbacks': len(cases) + len(producer['cases']), 'controlledStops': len(load(BASE / 'stops.json')),
            'noPublicationCases': len(failures), 'checks': checked}
-(BASE / 'verified.json').write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+if supplementary:
+    receipt['version'] = '1.10.5'
+    receipt['controlledStops'] += len(damaged)
+(BASE / ('verified-1105.json' if supplementary else 'verified.json')).write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 print(json.dumps({k: v for k, v in receipt.items() if k != 'checks'}))

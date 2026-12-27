@@ -1,0 +1,863 @@
+{
+  "version": "1.10.5",
+  "passed": true,
+  "frozenSources": 3,
+  "structuralControls": 5,
+  "recoveredArchives": 85,
+  "recoveredEntries": 331,
+  "externalReadbacks": 90,
+  "controlledStops": 58,
+  "noPublicationCases": 2,
+  "checks": [
+    {
+      "variant": "multi32-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "multi32-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "multi64-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "multi64-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "crc-magic-unsigned.zip",
+      "entries": 1,
+      "files": 1,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "numeric-frame-and-descriptor-cuts",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-header-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-truncated-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-content-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-crc-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "compressed-size-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "expanded-size-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "descriptor-truncated-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "gap-before-last-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "missing-last-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "dictionary-last-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "skippable-between-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "local-size-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "only-last-descriptor-32",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-header-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-truncated-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-content-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-crc-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "compressed-size-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "expanded-size-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "descriptor-truncated-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "gap-before-last-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "missing-last-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "dictionary-last-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "skippable-between-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "local-size-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "only-last-descriptor-64",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "retry-after-whole-member-restored",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "first-multi32-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "between-multi32-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-multi32-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "mixed-multi32-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "numeric-mixed-multi32-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "first-multi32-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "between-multi32-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-multi32-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "mixed-multi32-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "numeric-mixed-multi32-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "first-multi64-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "between-multi64-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-multi64-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "mixed-multi64-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "numeric-mixed-multi64-signed.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "first-multi64-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "between-multi64-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-multi64-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "mixed-multi64-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "numeric-mixed-multi64-unsigned.zip",
+      "entries": 6,
+      "files": 4,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-header-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-body-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "wrong-length-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "excess-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-length-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-later-frame-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-descriptor-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "garbage-multi32-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-header-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-body-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "wrong-length-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "excess-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-length-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-later-frame-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-descriptor-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "garbage-multi32-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-header-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-body-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "wrong-length-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "excess-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-length-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-later-frame-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-descriptor-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "garbage-multi64-signed.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-header-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "short-body-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "wrong-length-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "excess-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "last-length-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-later-frame-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "bad-descriptor-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    },
+    {
+      "variant": "garbage-multi64-unsigned.zip",
+      "entries": 3,
+      "files": 2,
+      "partial": true,
+      "unknownTotalRetained": true,
+      "originalUnchanged": true,
+      "externalReadback": true,
+      "nativeDatesAndContent": true
+    }
+  ]
+}
