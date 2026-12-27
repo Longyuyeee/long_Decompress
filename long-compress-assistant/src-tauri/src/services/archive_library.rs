@@ -52,6 +52,29 @@ fn group_identity(path:&Path)->Result<PathBuf>{
     let selected=canonical(path)?;
     Ok(super::split_archive_detector::SplitArchiveDetector::detect_split_archive(&selected)?.map(|group|group.first_part).unwrap_or(selected))
 }
+
+// Previously an intact child could be indexed as the complete outer ZIP.
+// Recheck those cached sources once without deleting offline hits or tags.
+fn index_revision(format: &str, revision: &str) -> String {
+    if format.eq_ignore_ascii_case("zip") {
+        format!("zip-outer-v1:{revision}")
+    } else {
+        revision.to_owned()
+    }
+}
+
+fn check_zip_count(path: &Path, count: usize) -> Result<()> {
+    use std::io::Read;
+    let mut stream = super::numeric_volume_reader::ZipInputReader::open(path)?;
+    let mut header = [0u8; 2];
+    stream.read_exact(&mut header)?;
+    if &header != b"MZ" {
+        let declared = super::zip_edit::declared_count_reader(&mut stream)
+            .context("无法确认 ZIP 外层目录，请核对完整原包和分卷")?;
+        ensure!(declared == count as u64, "ZIP 存在重复目录条目，请使用原浏览/提取");
+    }
+    Ok(())
+}
 pub fn source_revision(path:&Path)->Result<(String,i64)>{
     if let Some(group)=super::split_archive_detector::SplitArchiveDetector::detect_split_archive(path)?{
         ensure!(group.is_complete,"缺少分卷：{}；请补齐原卷后重新检查",group.missing_part_names());
@@ -97,7 +120,17 @@ async fn existing_identities(pool:&SqlitePool)->Result<HashMap<String,(String,St
 pub async fn add(pool:&SqlitePool,paths:Vec<String>)->Result<Vec<Source>>{
     ensure!(paths.len()<=10_000,"一次最多添加 10000 份来源，请分批选择");
     let mut items=vec![];
-    for path in paths{let selected=canonical(Path::new(&path))?;let mut item=candidate(&selected).context("这个后缀不在当前可浏览的归档范围，请从原浏览器确认")?;let identity=group_identity(&selected)?;item.path=identity.to_string_lossy().into();item.name=identity.file_name().unwrap_or_default().to_string_lossy().into();items.push(item)}
+    for path in paths {
+        let selected = canonical(Path::new(&path))?;
+        let mut item = candidate(&selected).context("这个后缀不在当前可浏览的归档范围，请从原浏览器确认")?;
+        let identity = group_identity(&selected)?;
+        if let Some(primary) = candidate(&identity) {
+            item.format = primary.format;
+        }
+        item.path = identity.to_string_lossy().into();
+        item.name = identity.file_name().unwrap_or_default().to_string_lossy().into();
+        items.push(item)
+    }
     let existing=existing_identities(pool).await?;
     for item in &mut items{if let Some((_,path))=existing.get(&item.path.to_lowercase()){item.path=path.clone();}}
     let mut transaction=pool.begin().await?;
@@ -158,7 +191,15 @@ async fn observed(pool:&SqlitePool,id:&str,state:&str,note:&str,members:i64)->Re
 pub async fn audit(pool:&SqlitePool,id:&str)->Result<Source>{
     let _job=Job::start(id)?;let item=source(pool,id).await?;
     match source_revision(Path::new(&item.path)){
-        Ok((current,members))=>{let changed=item.indexed_at.is_some()&&current!=item.revision;observed(pool,id,if changed{"changed"}else{"available"},if changed{"原包或分卷已变化，当前搜索显示上次索引；请刷新后使用"}else{""},members).await?;}
+        Ok((current,members))=>{
+            let changed = item.indexed_at.is_some() && index_revision(&item.format, &current) != item.revision;
+            let note = if !changed { "" } else if item.revision == current {
+                "请刷新旧版 ZIP 索引，核对外层目录后再使用"
+            } else {
+                "原包或分卷已变化，当前搜索显示上次索引；请刷新后使用"
+            };
+            observed(pool,id,if changed{"changed"}else{"available"},note,members).await?;
+        }
         Err(error)=>{let(state,note)=issue(&error);observed(pool,id,state,&note,item.member_count).await?;}
     }source(pool,id).await
 }
@@ -203,15 +244,14 @@ async fn index_contents_with_credentials(pool:&SqlitePool,item:&Source,flag:Arc<
     let path=PathBuf::from(&item.path);checkpoint(&flag)?;
     let (before,members)=match source_revision(&path){Ok(value)=>value,Err(error)=>{let(state,note)=issue(&error);observed(pool,&item.id,state,&note,item.member_count).await?;return Err(error)}};
     observed(pool,&item.id,"available","",members).await?;
-    if !force&&item.indexed_at.is_some()&&before==item.revision&&credentials.encoding.map(|v|v.as_str())==item.source_encoding.as_deref(){
+    if !force&&item.indexed_at.is_some()&&index_revision(&item.format,&before)==item.revision&&credentials.encoding.map(|v|v.as_str())==item.source_encoding.as_deref(){
         if item.encrypted{verify_credentials(&path,&item.format,credentials,flag.clone()).await?;}
         sqlx::query("UPDATE archive_library_sources SET status='ready',note='',source_encoding=? WHERE id=?").bind(credentials.encoding.map(|v|v.as_str())).bind(&item.id).execute(pool).await?;
         return Ok(IndexOutcome{skipped:true})
     }
     let result=super::archive_browser::browse_archive_cancellable_at(&path,(!credentials.password.is_empty()).then_some(credentials.password.as_str()),flag.clone(),credentials.encoding,None).await?;
-    if result.format=="ZIP"&&members==1{
-        let mut file=std::fs::File::open(&path)?;use std::io::Read;let mut header=[0u8;2];file.read_exact(&mut header)?;
-        if &header!=b"MZ"{let declared=super::zip_edit::declared_count(&mut file).context("ZIP 目录不完整，无法唯一索引")?;ensure!(declared==result.entries.len() as u64,"ZIP 存在重复目录条目，请使用原浏览/提取");}
+    if result.format == "ZIP" {
+        check_zip_count(&path, result.entries.len())?;
     }
     ensure!(result.entries.len()<=MAX_ENTRIES,"单包超过 100 万条，请先按资料范围拆分");
     if result.encrypted{verify_credentials(&path,&result.format,credentials,flag.clone()).await?;}
@@ -224,6 +264,7 @@ async fn index_contents_with_credentials(pool:&SqlitePool,item:&Source,flag:Arc<
         sqlx::query("INSERT INTO archive_library_entries(source_id,path,name,search_path,extension,size,modified,size_known) VALUES(?,?,?,?,?,?,?,?)").bind(&item.id).bind(&entry.path).bind(entry.name).bind(entry.path.to_lowercase()).bind(extension).bind(i64::try_from(entry.size)?).bind(entry.modified).bind(entry.size_known.unwrap_or(true)).execute(&mut *tx).await?;count+=1;
     }
     checkpoint(&flag)?;ensure!(before==source_revision(&path)?.0,"建立索引期间原包或分卷发生变化，请重新刷新");
+    let before = index_revision(&result.format, &before);
     sqlx::query("UPDATE archive_library_sources SET status='ready',note='',revision=?,indexed_at=?,entry_count=?,format=?,encrypted=?,source_encoding=?,availability='available',availability_note='',checked_at=?,member_count=? WHERE id=?").bind(before).bind(chrono::Utc::now().to_rfc3339()).bind(count).bind(result.format).bind(result.encrypted).bind(credentials.encoding.map(|v|v.as_str())).bind(chrono::Utc::now().to_rfc3339()).bind(members).bind(&item.id).execute(&mut *tx).await?;
     tx.commit().await?;Ok(IndexOutcome{skipped:false})
 }
@@ -255,6 +296,26 @@ mod tests {
     fn zip(path:&Path,names:&[&str],password:bool){let mut writer=zip_aes::ZipWriter::new(File::create(path).unwrap());for name in names{let options=zip_aes::write::SimpleFileOptions::default().compression_method(zip_aes::CompressionMethod::Deflated);let options=if password{options.with_aes_encryption(zip_aes::AesMode::Aes256,"fixture")}else{options};writer.start_file(*name,options).unwrap();writer.write_all(b"library fixture contents").unwrap();}writer.finish().unwrap();}
     fn tar(path:&Path){let mut builder=tar::Builder::new(File::create(path).unwrap());let mut header=tar::Header::new_gnu();header.set_size(7);header.set_mode(0o644);header.set_mtime(1_700_000_000);header.set_cksum();builder.append_data(&mut header,"资料/说明.txt",&b"content"[..]).unwrap();builder.finish().unwrap();}
     async fn add_one(pool:&SqlitePool,path:&Path)->Source{add(pool,vec![path.to_string_lossy().into()]).await.unwrap().into_iter().find(|row|Path::new(&row.path)==path).unwrap()}
+    #[tokio::test]
+    async fn old_zip_index_requires_one_refresh_before_retrieval() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("原包.zip");
+        zip(&path, &["保留.txt"], false);
+        let pool = db().await;
+        let id = add_one(&pool, &path).await.id;
+        index(&pool, &id).await.unwrap();
+        sqlx::query("INSERT INTO archive_library_organization(source_id,favorite,tags) VALUES(?,1,'[\"交付\"]')")
+            .bind(&id).execute(&pool).await.unwrap();
+        sqlx::query("UPDATE archive_library_sources SET revision=? WHERE id=?")
+            .bind(source_revision(&path).unwrap().0).bind(&id).execute(&pool).await.unwrap();
+        assert!(check_source(&pool, &id, None).await.is_err());
+        assert_eq!(search(&pool, Search::default()).await.unwrap().total, 1);
+        assert!(!index_with_credentials(&pool, &id, &Credentials::default(), false).await.unwrap().skipped);
+        check_source(&pool, &id, Some("保留.txt")).await.unwrap();
+        let tagged = Search { tag: "交付".into(), favorites_only: true, ..Search::default() };
+        assert_eq!(search(&pool, tagged).await.unwrap().total, 1);
+        assert!(index_with_credentials(&pool, &id, &Credentials::default(), false).await.unwrap().skipped);
+    }
     #[tokio::test]
     async fn library1547_zip_tar_literal_unicode_search_and_source_filter(){
         let dir=tempfile::tempdir().unwrap();let zip_path=dir.path().join("资料.zip");let tar_path=dir.path().join("资料.tar");zip(&zip_path,&["资料/ÉCOLE_100%.txt","素材/image.png","other.bin"],false);tar(&tar_path);let pool=db().await;
