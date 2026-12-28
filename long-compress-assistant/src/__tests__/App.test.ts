@@ -9,6 +9,8 @@ import { useWorkflowAutomationStore } from '@/stores/workflowAutomation'
 import { useAppStore } from '@/stores/app'
 import { useCompressionStore } from '@/stores/compression'
 import { useTaskStore } from '@/stores/task'
+import { useUpdateStore } from '@/stores/update'
+import { useWaitingVolumes } from '@/stores/waitingVolumes'
 import { useUIStore } from '@/stores/ui'
 
 const mocks = vi.hoisted(() => {
@@ -35,7 +37,7 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: mocks.routerPush }),
+  useRouter: () => ({ push: mocks.routerPush, currentRoute: { value: { path: '/decompress' } } }),
 }))
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
@@ -185,6 +187,92 @@ describe('App orchestration', () => {
     expect(ui.toasts.some(toast => toast.message === '请填写密码')).toBe(false)
     expect(ui.toasts.some(toast => toast.message === '另一个任务失败')).toBe(true)
     wrapper.unmount()
+  })
+
+  it('arms tray sleep only after startup, cancelling for tasks, updates, schedules, watches and visibility', async () => {
+    mocks.contextActions = []
+    const normal = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation(async (cmd: string) => cmd === 'list_task_template_watch_folders' ? [] : normal(cmd))
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(App, { global: { plugins: [pinia], stubs: { MainLayout: true, ToastContainer: true, UpdateDialog: true, Modal: true } } })
+    const hidden = vi.spyOn(document, 'hidden', 'get')
+    const idle = () => mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'set_tray_idle').at(-1)?.[1].idle
+    try {
+      await flushPromises()
+      expect(idle()).toBeUndefined()
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await nextTick()
+      expect(idle()).toBe(true)
+      const tasks = useTaskStore()
+      const id = tasks.addTask({ id: 'tray', name: 'tray.zip', type: 'decompression', sourceFiles: ['tray.zip'], outputPath: 'C:/out' })
+      for (const status of ['pending', 'extracting', 'paused', 'completed'] as const) {
+        tasks.updateTaskStatus(id, status)
+        await flushPromises()
+        expect(idle()).toBe(status === 'completed')
+      }
+      const automation = useWorkflowAutomationStore()
+      automation.schedules.push({ enabled: true, kind: 'once', nextAt: new Date(Date.now()+60000).toISOString() } as any)
+      await nextTick()
+      expect(idle()).toBe(false)
+      automation.schedules = []
+      await nextTick()
+      expect(idle()).toBe(true)
+      automation.rules.push({ enabled: true } as any)
+      await nextTick()
+      expect(idle()).toBe(false)
+      automation.rules = []
+      await nextTick()
+      expect(idle()).toBe(true)
+      const updates = useUpdateStore()
+      updates.status = 'installing'
+      await nextTick()
+      expect(idle()).toBe(false)
+      updates.status = 'idle'
+      await nextTick()
+      expect(idle()).toBe(true)
+      useWaitingVolumes().requestedStarts.push('waiting')
+      await nextTick()
+      expect(idle()).toBe(false)
+      useWaitingVolumes().requestedStarts = []
+      await nextTick()
+      expect(idle()).toBe(true)
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await nextTick()
+      expect(idle()).toBe(false)
+    } finally {
+      hidden.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it('does not sleep until template monitoring is known to be inactive', async () => {
+    mocks.contextActions = []
+    const normal = mocks.invoke.getMockImplementation()!
+    let status: string | undefined
+    mocks.invoke.mockImplementation(async (cmd: string, ...args) => {
+      if (cmd === 'list_task_template_watch_folders') return status && [{ status }]
+      if (cmd === 'set_task_template_watch_folder_status') status = args[0].status
+      return normal(cmd, ...args)
+    })
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const wrapper = mount(App, { global: { plugins: [createPinia()], stubs: { MainLayout: true, ToastContainer: true, UpdateDialog: true, Modal: true } } })
+    try {
+      await flushPromises()
+      const commands = () => mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'set_tray_idle').map(([,args])=>args.idle)
+      expect(commands()).toEqual([])
+      const profiles = useCompressionProfiles()
+      for (const state of ['active', 'paused', 'active'] as const) {
+        await profiles.setTaskTemplateWatchFolderStatus('folder', state)
+        await flushPromises()
+      }
+      expect(commands()).toEqual([true, false])
+    } finally {
+      wrapper.unmount()
+      hidden.mockRestore()
+    }
   })
 
   it('keeps draft exit protection independent from background rendering', async () => {

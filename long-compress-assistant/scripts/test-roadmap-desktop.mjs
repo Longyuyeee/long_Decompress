@@ -1,5 +1,5 @@
 // Run with node scripts/test-roadmap-desktop.mjs on Windows.
-// Uses an isolated desktop-e2e instance. Only --only=idle and --only=cpu show the window.
+// Uses an isolated desktop-e2e instance. Run --only=tray-wake on a private Windows desktop. It exercises native restores.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
@@ -48,6 +48,14 @@ if (idle) assert.equal(selected.length,1)
 // Seed only the disposable desktop database. Node 22.13+ for this scenario.
 const sqlite = selected.includes('queue-idle') ? await import('node:sqlite') : null
 const desktopEnv = {...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token}
+const trayWake = selected.includes('tray-wake')
+if (trayWake) {
+  assert(process.env.LONG_PRIVATE_DESKTOP, 'Launch tray-wake via python scripts/test-tray-wake.py')
+  assert.equal(selected.length, 1)
+  desktopEnv.LONG_E2E_TRAY_LOG = path('suspended.txt')
+  mkdirSync(path('唤醒'))
+  mkdirSync(path('休眠监控'))
+}
 const secret = 'sample-' + randomUUID()
 const data = randomBytes(220000)
 const digest = input => createHash('sha256').update(input).digest('hex')
@@ -63,6 +71,7 @@ for (const file of parts) {
   if (!file.endsWith('.002')) copyFileSync(path(file), path('补齐', file))
 }
 pack('资料.zip', ['资料.bin'], ['-p'+secret, '-mem=AES256'])
+if (trayWake) pack('唤醒/样本.zip', ['资料.bin'])
 pack('内层.zip', ['资料.zip'])
 pack('外层.zip', ['内层.zip'])
 if (selected.includes('queue-idle')) mkdirSync(path('空闲监控'))
@@ -346,6 +355,23 @@ function desktopFootprint(pid) {
 }
 const samples=[]
 const shutdowns=[]
+let observedSleeps = 0
+async function activateTray(action) {
+  if (action !== 'baseline') {
+    const log = desktopEnv.LONG_E2E_TRAY_LOG
+    const count = () => existsSync(log) ? readFileSync(log,'utf8').split(/\r?\n/).filter(s=>s==='asleep').length : 0
+    const until = Date.now() + 18000
+    while (count() <= observedSleeps && Date.now() < until) {
+      await new Promise(resolve=>setTimeout(resolve,75))
+    }
+    assert.equal(count(), ++observedSleeps, 'Expected WebView2 suspension before '+action)
+  }
+  const args = {baseline:[],restore:[],open:[path('内层.zip')],extract:['--extract-here',path('唤醒','样本.zip')],quit:['--desktop-e2e-tray-quit']}[action]
+  const start = Date.now()
+  execFileSync(exe,args,{cwd:root,env:desktopEnv,windowsHide:true,timeout:10000})
+  console.log(JSON.stringify({action,observedSleeps,forwardMs:Date.now()-start}))
+  return start
+}
 const control = {
   name:'roadmap-report',
   configurePreviewServer(server) {
@@ -362,6 +388,25 @@ const control = {
             assert.equal(readFileSync(marker,'utf8'), 'hidden')
             assert(existsSync(join(home, 'data.db')))
             response(launchingArchives ? 'explorer-open' : reopening ? 'reopen' : 'init')
+          } else if (trayWake && event.step === 'tray-guard') {
+            setTimeout(()=>{
+              const entries = readFileSync(desktopEnv.LONG_E2E_TRAY_LOG, 'utf8').trim().split(/\r?\n/)
+              if (entries.length !== observedSleeps) {
+                execFileSync(exe,[],{cwd:root,env:desktopEnv,windowsHide:true,timeout:10000})
+                response(false)
+              } else {
+                console.log(JSON.stringify({awake:event.reason}))
+                response(true)
+              }
+            },3800)
+          } else if (trayWake && event.step === 'tray-activate') {
+            activateTray(event.action).then(response).catch(error=>{
+              console.error(error.message)
+              response(null)
+            })
+          } else if (trayWake && event.step === 'tray-metrics') {
+            console.log(JSON.stringify(event))
+            response('ok')
           } else if (sqlite && event.step === 'queue-seed') {
             const db=new sqlite.DatabaseSync(join(home,'data.db'),{open:true})
             try {
@@ -454,7 +499,10 @@ const control = {
           } else if (event.step === 'done') {
             response('ok')
             const expected = launchingArchives ? ['explorer-open'] : reopening ? ['reopened'] : planned
-            finish(results.every(row=>row.ok) && expected.every(name => results.some(row=>row.name===name)))
+            const passed = results.every(row=>row.ok) && expected.every(name => results.some(row=>row.name===name))
+            if (passed && trayWake) {
+              activateTray('quit').then(()=>finish(true)).catch(error=>{console.error(error.message);finish(false)})
+            } else finish(passed)
           } else {
             const row = { name:event.step, ok:event.ok === true, ...(event.error ? {error:String(event.error).replaceAll(secret,'[sample]').slice(0,450)} : {}) }
             results.push(row)
@@ -489,7 +537,7 @@ async function runDesktop() {
     child.once('error',err=>{console.error(err.message);resolve(false)})
   })
   const timeout = ms => new Promise(resolve => {const t=setTimeout(()=>resolve(false),ms);t.unref()})
-  const success = await Promise.race([completed, exited, timeout(420000)])
+  const success = await Promise.race([completed, exited, timeout(trayWake ? 95000 : 420000)])
   await Promise.race([exited,timeout(10000)])
   assert.equal(child.exitCode,0,'Desktop instance did not exit cleanly')
   // Report a leftover separately from the WebView unregister warning.

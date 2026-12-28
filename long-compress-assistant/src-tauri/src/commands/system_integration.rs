@@ -52,6 +52,7 @@ pub fn handle_window_close(window: &Window, state: &DesktopBehaviorState) -> Res
         window_activity::restore(window).map_err(|error| error.to_string())?;
         window.emit("exit-confirmation-requested", ()).map_err(|error| error.to_string())
     } else {
+        crate::system_integration::tray_idle::wake(window);
         window.emit("exit-drafts-requested", ()).map_err(|error| error.to_string())
     }
 }
@@ -68,7 +69,8 @@ pub fn hide_to_tray(window: Window) -> Result<(), String> {
 
 #[command]
 pub fn set_background_activity(window: Window, state: State<'_, DesktopBehaviorState>, active: bool) {
-    state.background_activity.store(active, Ordering::Relaxed);
+    state.background_activity.store(active, Ordering::SeqCst);
+    if active { crate::system_integration::tray_idle::wake(&window); }
     window_activity::sync(&window);
 }
 

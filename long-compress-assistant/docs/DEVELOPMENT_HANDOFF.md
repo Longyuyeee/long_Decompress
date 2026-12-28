@@ -1,5 +1,11 @@
 # 开发交接
 
+## v1.10.8 · 托盘休眠
+
+[版本说明](RELEASE_NOTES_1.10.8.md) · [触发条件与复现](IDLE_RESOURCE_USAGE.md)。安装升级基线已更新为 v1.10.7。进入托盘后由原生计时，失去空闲条件、收到文件或退出时取消等待并唤醒。Windows 不支持该接口时沿用普通隐藏。
+
+接续 [便携版预研](https://github.com/Longyuyeee/long_Decompress/blob/codex/portable-preview-1109/long-compress-assistant/docs/PORTABLE_1109.md)。无 Explorer 的隔离桌面可以启动便携版的两个副本，但无法创建系统托盘，旧原型退出时出现托盘销毁异常。便携版需取消托盘依赖，继续运行任务时保留任务栏入口。
+
 ## v1.10.7 · 后台监控
 
 [发布说明](RELEASE_NOTES_1.10.7.md) · [对照数据与复现](IDLE_RESOURCE_USAGE.md) · [后续计划](PRODUCT_ENHANCEMENT_ROADMAP.md)。本版保留 WebView2 正常执行脚本，修改仅涉及后台唤醒和草稿查询。升级和回退的安装基线更新到 v1.10.6。下一步只在隔离构建比较休眠与普通隐藏，并核对原生唤醒入口。

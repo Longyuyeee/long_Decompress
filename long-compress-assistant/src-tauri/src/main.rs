@@ -15,7 +15,7 @@ use interprocess::local_socket::{
 use std::io::{BufRead, BufReader, Read, Write};
 use tauri::Manager;
 use long_compress_assistant::system_integration::window_memory::WindowMemory;
-use long_compress_assistant::system_integration::window_activity;
+use long_compress_assistant::system_integration::{window_activity, tray_idle};
 use window_shadows::set_shadow;
 
 use long_compress_assistant::commands::system_integration::{ContextAction, DesktopBehaviorState};
@@ -301,7 +301,17 @@ fn main() {
     // 数据库路径指向 data_dir
     let db_path = data_dir.join("data.db");
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Disposable Windows desktops have no Explorer notification area.
+    // Their test IPC invokes the same exit handler as the tray menu.
+    let builder = if cfg!(feature = "desktop-e2e") && std::env::var_os("LONG_E2E_TRAY_LOG").is_some() {
+        builder
+    } else {
+        builder
+            .system_tray(long_compress_assistant::system_integration::setup_tray())
+            .on_system_tray_event(long_compress_assistant::system_integration::handle_tray_event)
+    };
+    builder
         .on_page_load(move |window, _payload| {
             // Configured windows can become visible again when their WebView
             // finishes loading, so enforce the logon activation contract at
@@ -326,10 +336,9 @@ fn main() {
         .manage(CompressionProfileServiceState::new())
         .manage(WatchFolderServiceState::new())
         .manage(DesktopBehaviorState::default())
+        .manage(tray_idle::TrayIdle::default())
         .manage(WindowMemory::new(data_dir.clone()))
         .manage(long_compress_assistant::services::archive_entry_open::ArchiveEntryOpenCache::new(preview_cache_dir()))
-        .system_tray(long_compress_assistant::system_integration::setup_tray())
-        .on_system_tray_event(long_compress_assistant::system_integration::handle_tray_event)
         .on_window_event(|event| {
             if matches!(event.event(), tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true)) {
                 window_activity::sync(event.window());
@@ -401,6 +410,7 @@ fn main() {
 
                                 let watch_handle = app.handle();
                                 let watch_service = long_compress_assistant::services::watch_folder_service::WatchFolderService::new(pool.clone(), move || {
+                                    if let Some(window) = watch_handle.get_window("main") { tray_idle::wake(&window); }
                                     if let Err(error) = watch_handle.emit_all("watch-folder-batches-ready", ()) {
                                         log::warn!("Unable to notify the application about watch-folder drafts: {error}");
                                     }
@@ -468,17 +478,29 @@ fn main() {
                                 return;
                             }
                             let Ok(args) = serde_json::from_str::<Vec<String>>(payload.trim()) else { return };
-                            if let Some(action) = parse_context_action(&args) {
+                            #[cfg(feature = "desktop-e2e")]
+                            if args.get(1).is_some_and(|s| s == "--desktop-e2e-tray-quit") {
+                                let _ = reader.get_mut().write_all(b"ok\n");
+                                let _ = reader.get_mut().flush();
+                                long_compress_assistant::system_integration::tray::request_exit(&connection_handle);
+                                return;
+                            }
+                            let action = parse_context_action(&args);
+                            let has_action = action.is_some();
+                            if let Some(action) = action {
                                 let state = connection_handle.state::<DesktopBehaviorState>();
                                 if let Ok(mut pending) = state.pending_context_actions.lock() {
                                     pending.push(action);
-                                }
-                                let _ = connection_handle.emit_all("context-actions-available", ());
+                                };
                             }
                             if let Some(window) = connection_handle.get_window("main") {
                                 let _ = window_activity::restore(&window);
                                 #[cfg(feature = "desktop-e2e")]
                                 write_restore_visibility_probe(&args, &window);
+                            }
+                            // Queue first, then resume the page before notifying it.
+                            if has_action {
+                                let _ = connection_handle.emit_all("context-actions-available", ());
                             }
                             let _ = reader.get_mut().write_all(b"ok\n");
                             let _ = reader.get_mut().flush();
@@ -644,6 +666,7 @@ fn main() {
             long_compress_assistant::commands::system_integration::request_window_close,
             long_compress_assistant::commands::system_integration::hide_to_tray,
             long_compress_assistant::commands::system_integration::set_background_activity,
+            long_compress_assistant::system_integration::tray_idle::set_tray_idle,
             long_compress_assistant::commands::system_integration::set_has_active_tasks,
             long_compress_assistant::commands::system_integration::desktop_e2e_get_behavior_state,
             long_compress_assistant::commands::system_integration::desktop_e2e_request_exit_confirmation,
