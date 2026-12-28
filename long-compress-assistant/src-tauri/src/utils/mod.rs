@@ -5,5 +5,7 @@ pub mod file_utils;
 pub mod io_utils;
 pub mod async_utils;
 pub mod app_paths;
+#[cfg(feature = "portable-preview")]
+pub mod portable;
 pub mod archive_tools;
 pub mod process;

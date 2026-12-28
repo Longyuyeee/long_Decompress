@@ -131,6 +131,8 @@ proptest = "1.4"
 default = []
 custom-protocol = ["tauri/custom-protocol"]
 desktop-e2e = []
+# Developer-only edition, not included in installer or updater builds.
+portable-preview = []
 
 [patch.crates-io]
 zip = { path = "vendor/zip" }

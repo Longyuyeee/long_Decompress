@@ -89,7 +89,9 @@ pub struct BackupConfig {
 
 impl Default for DatabaseConfig {
     fn default() -> Self {
-        let data_dir = if cfg!(debug_assertions) {
+        let data_dir = if cfg!(feature = "portable-preview") {
+            crate::utils::app_paths::app_data_dir()
+        } else if cfg!(debug_assertions) {
             PathBuf::from("./data")
         } else {
             dirs::data_dir()
@@ -137,7 +139,9 @@ impl Default for PerformanceConfig {
 
 impl Default for BackupConfig {
     fn default() -> Self {
-        let data_dir = if cfg!(debug_assertions) {
+        let data_dir = if cfg!(feature = "portable-preview") {
+            crate::utils::app_paths::app_data_dir()
+        } else if cfg!(debug_assertions) {
             PathBuf::from("./data")
         } else {
             dirs::data_dir()

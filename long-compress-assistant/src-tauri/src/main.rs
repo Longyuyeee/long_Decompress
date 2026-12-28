@@ -20,7 +20,7 @@ use window_shadows::set_shadow;
 
 use long_compress_assistant::commands::system_integration::{ContextAction, DesktopBehaviorState};
 
-#[cfg(all(target_os = "windows", not(feature = "desktop-e2e")))]
+#[cfg(all(target_os = "windows", not(any(feature = "desktop-e2e", feature = "portable-preview"))))]
 fn schedule_context_menu_refresh_retries(app_path: String) {
     tauri::async_runtime::spawn(async move {
         // A passive Tauri update can finish the previous uninstaller's registry
@@ -37,18 +37,21 @@ fn schedule_context_menu_refresh_retries(app_path: String) {
     });
 }
 
-#[cfg(not(feature = "desktop-e2e"))]
+#[cfg(not(any(feature = "desktop-e2e", feature = "portable-preview")))]
 const INSTANCE_NAME: &str = "com.longcompress.assistant.desktop";
 #[cfg(feature = "desktop-e2e")]
 const INSTANCE_NAME_PREFIX: &str = "com.longcompress.assistant.desktop.e2e";
-#[cfg(not(feature = "desktop-e2e"))]
+#[cfg(not(any(feature = "desktop-e2e", feature = "portable-preview")))]
 const INSTANCE_SOCKET_NAME: &str = "com.longcompress.assistant.desktop.sock";
 #[cfg(feature = "desktop-e2e")]
 const INSTANCE_SOCKET_NAME_PREFIX: &str = "com.longcompress.assistant.desktop.e2e";
 
 #[cfg(not(feature = "desktop-e2e"))]
 fn instance_name() -> String {
-    INSTANCE_NAME.to_string()
+    #[cfg(feature = "portable-preview")]
+    { long_compress_assistant::utils::portable::layout().instance_id() }
+    #[cfg(not(feature = "portable-preview"))]
+    { INSTANCE_NAME.to_string() }
 }
 
 #[cfg(feature = "desktop-e2e")]
@@ -73,7 +76,10 @@ fn instance_name() -> String {
 
 #[cfg(not(feature = "desktop-e2e"))]
 fn instance_socket_name_value() -> String {
-    INSTANCE_SOCKET_NAME.to_string()
+    #[cfg(feature = "portable-preview")]
+    { format!("{}.sock", instance_name()) }
+    #[cfg(not(feature = "portable-preview"))]
+    { INSTANCE_SOCKET_NAME.to_string() }
 }
 
 #[cfg(feature = "desktop-e2e")]
@@ -136,7 +142,8 @@ fn parse_context_action(args: &[String]) -> Option<ContextAction> {
 }
 
 fn is_auto_start_activation(args: &[String]) -> bool {
-    args.iter().any(|argument| argument == "--autostart")
+    (!cfg!(feature = "portable-preview") || cfg!(feature = "desktop-e2e"))
+        && args.iter().any(|argument| argument == "--autostart")
 }
 
 #[cfg(feature = "desktop-e2e")]
@@ -247,6 +254,16 @@ fn main() {
         };
         std::process::exit(exit_code);
     }
+
+    #[cfg(all(feature = "portable-preview", not(feature = "desktop-e2e")))]
+    if let Err(error) = long_compress_assistant::utils::portable::initialize() {
+        rfd::MessageDialog::new()
+            .set_title("Long解压")
+            .set_description(format!("无法写入便携版资料目录。请将软件解压到可写的文件夹后再打开。\n{error}"))
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        return;
+    }
     let instance_name = instance_name();
     let instance = single_instance::SingleInstance::new(&instance_name)
         .expect("failed to create application instance guard");
@@ -301,6 +318,17 @@ fn main() {
     // 数据库路径指向 data_dir
     let db_path = data_dir.join("data.db");
 
+    let context = tauri::generate_context!();
+    // Without an explicit data directory Tauri creates an installed-edition
+    // folder in LocalAppData even if WebView2's environment points elsewhere.
+    #[cfg(all(feature = "portable-preview", not(feature = "desktop-e2e")))]
+    let (context, portable_windows) = {
+        let mut context = context;
+        context.config_mut().tauri.updater.active = false;
+        let windows = std::mem::take(&mut context.config_mut().tauri.windows);
+        (context, windows)
+    };
+
     tauri::Builder::default()
         .on_page_load(move |window, _payload| {
             // Configured windows can become visible again when their WebView
@@ -346,6 +374,12 @@ fn main() {
             }
         })
         .setup(move |app| {
+            #[cfg(all(feature = "portable-preview", not(feature = "desktop-e2e")))]
+            for config in portable_windows {
+                tauri::WindowBuilder::from_config(app, config)
+                    .data_directory(long_compress_assistant::utils::portable::layout().webview.clone())
+                    .build()?;
+            }
             let window = match app.get_window("main") {
                 Some(w) => w,
                 None => {
@@ -360,7 +394,7 @@ fn main() {
             #[cfg(any(target_os = "windows", target_os = "macos"))]
             let _ = set_shadow(&window, true);
 
-            #[cfg(not(feature = "desktop-e2e"))]
+            #[cfg(not(any(feature = "desktop-e2e", feature = "portable-preview")))]
             if let Ok(exe_path) = std::env::current_exe() {
                 #[cfg(all(target_os = "windows", not(debug_assertions)))]
                 if let Err(error) = long_compress_assistant::system_integration::file_association::refresh_archive_opening_if_present(&exe_path) {
@@ -710,9 +744,12 @@ fn main() {
             long_compress_assistant::commands::task_history::delete_task_history,
             long_compress_assistant::commands::task_history::clear_task_history
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
+
+#[cfg(all(test, feature = "portable-preview", not(feature = "desktop-e2e")))]
+mod portable_probe;
 
 #[cfg(test)]
 mod tests {
@@ -731,10 +768,10 @@ mod tests {
 
     #[test]
     fn only_the_dedicated_flag_is_treated_as_logon_activation() {
-        assert!(is_auto_start_activation(&[
+        assert_eq!(is_auto_start_activation(&[
             "Long解压.exe".to_string(),
             "--autostart".to_string(),
-        ]));
+        ]), !cfg!(all(feature = "portable-preview", not(feature = "desktop-e2e"))));
         assert!(!is_auto_start_activation(&[
             "Long解压.exe".to_string(),
             "--quick-pack".to_string(),
