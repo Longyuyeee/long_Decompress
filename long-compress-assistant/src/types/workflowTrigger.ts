@@ -4,7 +4,7 @@ export interface WorkflowDirectoryRule {
 }
 export type WorkflowQueueStatus='settling'|'waiting_parts'|'queued'|'needs_input'|'missing'|'running'|'completed'|'failed'|'stopped'|'cancelled'|'interrupted'|'missed'|'skipped'
 export interface WorkflowQueueItem {id:string;ruleId:string;ruleName:string;sourceKey:string;paths:string[];revision:string;plan:WorkflowPlan;outputDirectory:string;state:WorkflowQueueStatus;reason:string;createdAt:string;runId?:string|null;originalRunId?:string;trigger?:'schedule'|'';scheduledAt?:string|null;explicit?:boolean}
-export interface WorkflowTriggerState {rules:WorkflowDirectoryRule[];schedules?:WorkflowScheduleRule[];items:WorkflowQueueItem[];paused:boolean}
+export interface WorkflowTriggerState {directoryRecheckMs?:number;rules:WorkflowDirectoryRule[];schedules?:WorkflowScheduleRule[];items:WorkflowQueueItem[];paused:boolean}
 export type WorkflowSessionCredentials=Pick<WorkflowRunRequest,'sourcePassword'|'sourceEncoding'|'passwords'>
 export const workflowQueueStatuses:Record<WorkflowQueueStatus,string>={settling:'等待稳定',waiting_parts:'等待分卷',queued:'已排队',needs_input:'待补密码',missing:'来源不可用',running:'正在运行',completed:'已完成',failed:'未完成',stopped:'已停止',cancelled:'已取消',interrupted:'上次中断',missed:'错过 · 未执行',skipped:'已跳过'}
 export const workflowQueueTerminal=(state:string)=>['completed','failed','stopped','cancelled','interrupted','skipped'].includes(state)

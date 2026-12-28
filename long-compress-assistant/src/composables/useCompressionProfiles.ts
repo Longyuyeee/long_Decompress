@@ -1,8 +1,12 @@
+import { ref } from 'vue'
 import { normalizeSevenZipMethod } from '@/utils/sevenZipMethod'
 import { invoke } from '@tauri-apps/api/tauri'
 import { extractErrorMessage } from '@/utils'
 import { isZipPasswordEncoding } from '@/types/zipPassword'
 import type { CompressionProfile, CreateProfileRequest, PasswordStrategy, TaskTemplate, TaskTemplateDraftPlan, TaskTemplatePreview, TaskTemplateWatchFolderPreview, WatchFolderDraftBatch, WatchFolderRegistration, WatchFolderStatus } from '@/types'
+
+// All instances share one invalidation signal for the app's draft listener.
+export const watchFolderRevision = ref(0)
 
 interface ApplyProfileParams {
   profile_id: string
@@ -317,24 +321,29 @@ export const useCompressionProfiles = () => {
     profileId: string,
     folderPath: string,
   ): Promise<WatchFolderRegistration> => {
-    return await invoke<WatchFolderRegistration>('create_task_template_watch_folder', {
+    const result = await invoke<WatchFolderRegistration>('create_task_template_watch_folder', {
       profileId,
       folderPath,
     })
+    watchFolderRevision.value++
+    return result
   }
 
   const setTaskTemplateWatchFolderStatus = async (
     id: string,
     status: WatchFolderStatus,
   ): Promise<WatchFolderRegistration> => {
-    return await invoke<WatchFolderRegistration>('set_task_template_watch_folder_status', {
+    const result = await invoke<WatchFolderRegistration>('set_task_template_watch_folder_status', {
       id,
       status,
     })
+    watchFolderRevision.value++
+    return result
   }
 
   const deleteTaskTemplateWatchFolder = async (id: string): Promise<void> => {
     await invoke<void>('delete_task_template_watch_folder', { id })
+    watchFolderRevision.value++
   }
 
   const listPendingTaskTemplateWatchBatches = async (): Promise<WatchFolderDraftBatch[]> => {

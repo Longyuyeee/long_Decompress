@@ -43,8 +43,10 @@ const marker = path('visibility.txt')
 const dist = path('web')
 for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
 const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
-const idle = selected.some(name => ['idle', 'cpu', 'once-idle', 'password-idle','scheduled-wait'].includes(name))
+const idle = selected.some(name => ['idle', 'cpu', 'once-idle', 'password-idle','scheduled-wait','queue-idle'].includes(name))
 if (idle) assert.equal(selected.length,1)
+// Seed only the disposable desktop database. Node 22.13+ for this scenario.
+const sqlite = selected.includes('queue-idle') ? await import('node:sqlite') : null
 const desktopEnv = {...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token}
 const secret = 'sample-' + randomUUID()
 const data = randomBytes(220000)
@@ -63,6 +65,7 @@ for (const file of parts) {
 pack('资料.zip', ['资料.bin'], ['-p'+secret, '-mem=AES256'])
 pack('内层.zip', ['资料.zip'])
 pack('外层.zip', ['内层.zip'])
+if (selected.includes('queue-idle')) mkdirSync(path('空闲监控'))
 if (selected.includes('watch-output')) {
   mkdirSync(path('自动接收','已交付'),{recursive:true})
   copyFileSync(path('内层.zip'),path('自动接收','第一份.zip'))
@@ -359,6 +362,23 @@ const control = {
             assert.equal(readFileSync(marker,'utf8'), 'hidden')
             assert(existsSync(join(home, 'data.db')))
             response(launchingArchives ? 'explorer-open' : reopening ? 'reopen' : 'init')
+          } else if (sqlite && event.step === 'queue-seed') {
+            const db=new sqlite.DatabaseSync(join(home,'data.db'),{open:true})
+            try {
+              db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE')
+              const add=db.prepare('INSERT INTO workflow_trigger_queue VALUES(?,?,?,?,?,?,?)')
+              for(let i=0;i<500;i++){
+                const id=String(i), stamp=new Date(1700000000000+i).toISOString()
+                const item={id,ruleId:'old',ruleName:'历史',state:'completed',sourceKey:id,revision:'one',
+                  paths:[path('已完成',id+'.zip')],plan:event.plan,outputDirectory:path('交付'),reason:'',createdAt:stamp,runId:id}
+                add.run(id,'old',id,'one',item.state,JSON.stringify(item),stamp)
+              }
+              db.exec('COMMIT')
+            }finally{db.close()}
+            response('ok')
+          } else if (sqlite && event.step === 'queue-wake') {
+            copyFileSync(path('内层.zip'),path('空闲监控','新资料.zip'))
+            response('ok')
           } else if (idle && event.step === 'restore') {
             execFileSync(exe,[],{cwd:root,env:desktopEnv,windowsHide:true,timeout:15000})
             response('ok')
@@ -391,6 +411,7 @@ const control = {
             }
             assert(sample.byRoleMiB.app>0 && sample.byRoleMiB.renderer>0,'Missing app or renderer in process snapshot')
             if (Number.isInteger(event.polls)) sample.workflowPolls = event.polls
+            if (event.deliveries != null) sample.deliveries=event.deliveries
             if (event.timings) {
               for (const values of Object.values(event.timings)) assert(values.every(ms=>Number.isFinite(ms) && ms>=0))
               sample.timingsMs=event.timings

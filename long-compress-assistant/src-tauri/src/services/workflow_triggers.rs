@@ -72,7 +72,13 @@ pub struct State {
     pub schedules: Vec<super::workflow_schedules::Schedule>,
     pub items: Vec<Item>,
     pub paused: bool,
+    // Only a completed observation can permit a longer wait. All edits and
+    // failed or unavailable watches fall back to the normal two-second tick.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory_recheck_ms: Option<u64>,
 }
+const RECONCILE: Duration = Duration::from_secs(30);
+type Wake = Arc<dyn Fn() + Send + Sync>;
 struct Watch {
     _watcher: RecommendedWatcher,
     dirty: Arc<AtomicBool>,
@@ -83,16 +89,27 @@ impl Watch {
     fn needs_scan(&self, signature: &str) -> bool {
         self.signature != signature
             || self.dirty.swap(false, Ordering::SeqCst)
-            || self.last.elapsed() >= Duration::from_secs(30)
+            || self.last.elapsed() >= RECONCILE
     }
 
-    fn start(rule: &Rule, signature: String) -> notify::Result<Self> {
+    fn quiet_for(&self) -> Option<Duration> {
+        if self.dirty.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(RECONCILE.saturating_sub(self.last.elapsed()))
+    }
+
+    fn start(rule: &Rule, signature: String, wake: Wake) -> notify::Result<Self> {
         // One follow-up covers the gap between the initial scan and registration.
         let dirty = Arc::new(AtomicBool::new(true));
         let signal = dirty.clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             if !matches!(event, Ok(event) if matches!(event.kind, EventKind::Access(_))) {
-                signal.store(true, Ordering::SeqCst);
+                // One wake per burst. needs_scan consumes the flag before the
+                // scan so writes arriving during the scan are not lost.
+                if !signal.swap(true, Ordering::SeqCst) {
+                    wake();
+                }
             }
         })?;
         watcher.watch(Path::new(&rule.root), RecursiveMode::Recursive)?;
@@ -205,6 +222,7 @@ async fn acknowledge(pool: &SqlitePool, item: &Item) -> Result<()> {
 }
 pub(crate) async fn snapshot(pool: &SqlitePool) -> Result<State> {
     Ok(State {
+        directory_recheck_ms: None,
         rules: rules(pool).await?,
         schedules: super::workflow_schedules::list(pool).await?,
         items: items(pool).await?,
@@ -792,7 +810,7 @@ async fn observe_batch(
     }
     Ok((recheck || full && pending_count < 200, full))
 }
-pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
+pub async fn poll(pool: &SqlitePool, busy: bool, wake: Wake) -> Result<State> {
     let mut runtime = RUNTIME.lock().await;
     sync_runs(pool, false).await?;
     // Give due schedules a chance before a busy directory consumes every slot.
@@ -839,7 +857,7 @@ pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
                 };
                 if runtime.watchers.get(&rule.id).is_none_or(|watch| watch.signature != signature) {
                     runtime.watchers.remove(&rule.id);
-                    match Watch::start(&rule, signature) {
+                    match Watch::start(&rule, signature, wake.clone()) {
                         Ok(watch) => {
                             runtime.watchers.insert(rule.id.clone(), watch);
                         }
@@ -865,7 +883,21 @@ pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
     }
     // Keep the latest 500 visible receipts; deduplication remains in observations.
     sqlx::query("DELETE FROM workflow_trigger_queue WHERE state IN ('completed','failed','stopped','cancelled','interrupted','skipped') AND id NOT IN (SELECT id FROM workflow_trigger_queue ORDER BY created_at DESC,id LIMIT 500)").execute(pool).await?;
-    snapshot(pool).await
+    let mut state = snapshot(pool).await?;
+    let mut remaining = RECONCILE;
+    for rule in state.rules.iter().filter(|r| r.enabled) {
+        let Some(wait) = runtime.watchers.get(&rule.id).and_then(Watch::quiet_for) else {
+            return Ok(state);
+        };
+        if !rule.note.is_empty() {
+            return Ok(state);
+        }
+        remaining = remaining.min(wait);
+    }
+    if !runtime.watchers.is_empty() {
+        state.directory_recheck_ms = Some(remaining.as_millis() as u64);
+    }
+    Ok(state)
 }
 pub async fn claim(pool: &SqlitePool, id: &str, run_id: &str) -> Result<Item> {
     let runtime = RUNTIME.lock().await;
@@ -1095,14 +1127,17 @@ mod tests {
     #[tokio::test]
     async fn quiet_directory_waits_for_changes_then_rescans_even_if_a_notice_was_lost() {
         let (_pool, _dir, rule) = setup().await;
-        let mut watch = Watch::start(&rule, "current".into()).unwrap();
+        let mut watch = Watch::start(&rule, "current".into(), Arc::new(|| {})).unwrap();
+        assert_eq!(watch.quiet_for(), None);
         assert!(watch.needs_scan("current")); // cover registration gap
+        assert!(watch.quiet_for().unwrap() > Duration::from_secs(20));
         assert!(!watch.needs_scan("current"));
         assert!(watch.needs_scan("edited"));
         watch.dirty.store(true, Ordering::SeqCst);
         assert!(watch.needs_scan("current"));
         assert!(!watch.needs_scan("current"));
         watch.last -= Duration::from_secs(31);
+        assert_eq!(watch.quiet_for(), Some(Duration::ZERO));
         assert!(watch.needs_scan("current"));
     }
 

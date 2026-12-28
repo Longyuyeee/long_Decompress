@@ -60,6 +60,37 @@ export async function runChecks({profileVolumes, dir, secret, token, selected, v
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
+    if(selected.includes('queue-idle')){
+      await run('queue-idle',async()=>{
+        const automation=useWorkflowAutomationStore()
+        await automation.initialize()
+        const plan=await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+        await report('queue-seed',{plan})
+        const rule={id:key(),name:'监控',planId:plan.id,root:fixture('空闲监控'),outputDirectory:fixture('交付'),
+          mode:'files',extensions:'zip',recursive:true,settleSeconds:3,enabled:true,includeExisting:true}
+        check(await automation.saveRule(rule),automation.error)
+        await wait(8500)
+        check(automation.items.length===500,'History was not loaded')
+        let polls=0, deliveries=0
+        const stop=watch(()=>automation.polling,v=>{if(v)polls++},{flush:'sync'})
+        const stopItems=watch(()=>automation.items,()=>{deliveries++},{flush:'sync'})
+        try{
+          await report('memory',{stage:'queue-idle-start'})
+          await wait(66000)
+          await report('memory',{stage:'queue-idle-end',polls,deliveries})
+          check(polls>=2 && polls<=4 && deliveries===polls,'Quiet directory checks: '+polls+' / '+deliveries)
+        }finally{stop();stopItems()}
+        await report('queue-wake')
+        for(let i=0;i<60 && !automation.items.some(item=>item.ruleId===rule.id && item.state==='completed');i++)await wait(250)
+        const jobs=automation.items.filter(item=>item.ruleId===rule.id)
+        check(jobs.length===1 && jobs[0].state==='completed','Missing or repeated delivery '+automation.error)
+        check(useWorkflowStore().runs.length===1,'Run count changed')
+        check(await hash(useWorkflowStore().runs[0].steps[0].outputs[0].path+'\\资料.zip')===await hash(fixture('资料.zip')),'Bad output')
+        await automation.removeRule(rule.id)
+        check(!automation.needsPolling && !await bridge.isWindowVisible(),'Watcher kept running')
+      })
+      return
+    }
     if (selected.some(name=>['idle','cpu','once-idle','password-idle','scheduled-wait'].includes(name))) {
       await run(selected[0],async()=>{
         const sample=stage=>report('memory',{stage,visibility:document.visibilityState,

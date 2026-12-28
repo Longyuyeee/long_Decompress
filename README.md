@@ -96,7 +96,7 @@
 | 预览或提取包内文件 | 在「文件浏览器」双击压缩包。点眼睛预览图片或文本，选中文件后可提取到另一栏，或按 `Ctrl+C` 后粘贴到 Windows 文件夹 |
 | 编辑 ZIP / ZIPX | 在包内选项点「编辑内容」，整理后另存新包 |
 | 检查分卷压缩结果 | 展开已完成的压缩任务，点「查看文件」核对各卷名称和大小，点「定位首卷」找到第一卷 |
-| 按时间或目录变化处理 | 进「工具中心 → 工作流中心」保存方案，再在「自动化与队列」添加定时规则或目录规则。应用运行或驻留托盘时触发 |
+| 按时间或目录变化处理 | 在「工具中心 → 工作流中心」保存方案，在「自动化与队列」添加规则。监控目录出现新文件后，等文件写完再处理。关掉主窗口后想继续接收，请保持应用驻留托盘 |
 | 设置双击打开或右键 | 进「设置中心 → 行为」设置默认打开方式并到 Windows 设置确认。Windows 11 的完整右键入口在「显示更多选项 → Long解压」 |
 | 切换主题 | 在「设置中心 → 外观」选主题或自选强调色 |
 | 恢复草稿或查看任务提醒 | 点窗口右上角的铃铛，在「待处理」恢复上次未完成的工作，或在「消息」查看结果 |
@@ -196,10 +196,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.7](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.7) | 工作流按目录变化唤醒，减少后台重复读取历史记录，未启用目录监控时停止定期检查压缩草稿 |
 | [v1.10.6](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6) | 保护同名文件和分卷，恢复不同输出目录的任务，支持 ZIP Zstandard 多字典解压，降低定时等待时的后台占用 |
 | [v1.10.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.1) | 补卷前核对输出与回收、双栏保留标签、密码合并重试修复、小窗口与英文界面改进 |
 | [v1.10.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.0) | 归档密码关联与备份、补卷重试、嵌套解压、双栏多标签、九种主题与动效更新 |
 | [v1.9.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.1) | 右上角事件中心、特殊压缩单项重试、双栏长列表优化 |
-| [v1.9.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.0) | 降低大目录、压缩包预览和后台监控的资源占用 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

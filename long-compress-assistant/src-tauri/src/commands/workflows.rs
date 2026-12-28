@@ -106,9 +106,15 @@ pub async fn workflow_trigger_state() -> Result<crate::services::workflow_trigge
 }
 #[tauri::command]
 pub async fn workflow_trigger_poll(
+    window: tauri::Window,
     busy: Option<bool>,
 ) -> Result<crate::services::workflow_triggers::State, String> {
-    crate::services::workflow_triggers::poll(&pool().await?, busy.unwrap_or(false))
+    let wake = std::sync::Arc::new(move || {
+        if let Err(error) = window.emit("workflow-directory-changed", ()) {
+            log::warn!("Workflow directory notification failed: {error}");
+        }
+    });
+    crate::services::workflow_triggers::poll(&pool().await?, busy.unwrap_or(false), wake)
         .await
         .map_err(|e| format!("{e:#}"))
 }

@@ -14,8 +14,8 @@ if ((Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $data)) { throw 'E
 $installer = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis' -File -Filter "*_$($version)_x64-setup.exe")
 if ($installer.Count -ne 1) { throw 'Missing or ambiguous candidate installer' }
 $baseline = Join-Path $env:RUNNER_TEMP 'previous.exe'
-Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.1/Long-Decompress_1.10.1_x64-setup.exe' -OutFile $baseline
-if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'FA3BE6FD42E8A08C75A899B5556B591DCB1E2490419A4CC013204A742A46E2A5') {
+Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.6/Long-Decompress_1.10.6_x64-setup.exe' -OutFile $baseline
+if ((Get-FileHash -LiteralPath $baseline).Hash -ne '401780B49A4F973F7F4BCAEA95183840CD9D72C3622D8A345DF7D8C3580BD3DC') {
     throw 'Unexpected baseline installer'
 }
 function Invoke-TestInstaller([string]$file) {
@@ -30,7 +30,7 @@ function Get-TestExecutable([string]$expected) {
     return $exe
 }
 Invoke-TestInstaller $baseline
-$old = Get-TestExecutable '1.10.1'
+$old = Get-TestExecutable '1.10.6'
 $database = Join-Path $data 'data.db'
 $process = Start-Process -FilePath $old -ArgumentList '--autostart' -PassThru -WindowStyle Hidden
 try {
@@ -47,7 +47,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("INSERT INTO archive_library_entries(source_id,path,name,search_path,extension,size) VALUES('previous','archive.tgz','archive.tgz','archive.tgz','tgz',123)")
 '@ | python - $database
 if ($LASTEXITCODE) { throw 'Could not seed the old archive library' }
-& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion '1.10.1' -CandidateVersion $version -AllowExistingInstall
+& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion '1.10.6' -CandidateVersion $version -AllowExistingInstall
 # The existing gate restores the previous installation, including its original user data.
 # A second overlay opens that same data for an independent lookup.
 Invoke-TestInstaller $installer[0].FullName

@@ -11,15 +11,22 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  const credentials=shallowReactive(new Map<string,{value:WorkflowSessionCredentials;scope:string}>())
  let initializing:Promise<void>|undefined,pending:Promise<void>|undefined,execution:Promise<void>|undefined
  const started=ref(false),initialized=ref(false)
- // null means asleep, 0 means active work. Only future schedules may wait
- // longer. Watch the deadline itself so saving an earlier time re-arms it.
+ // A watch can sleep only after the native watcher is armed, all sources
+ // have settled, and the listener was installed before that observation.
+ const directoryDeadline=ref(0)
+ let receivesChanges=false, notificationRevision=0
+ function directoryChanged(){
+  notificationRevision++
+  directoryDeadline.value=0
+ }
  const pollDeadline=computed(()=>{
-  if(!initialized.value||rules.value.some(rule=>rule.enabled)
-    ||items.value.some(item=>item.state==='running'||(!paused.value && item.trigger==='schedule'
-      && ['queued','needs_input'].includes(item.state)
-      && (item.explicit||schedules.value.some(rule=>rule.id===item.ruleId&&rule.enabled))
+  if(!initialized.value || items.value.some(item=>item.state==='running'||(!paused.value &&
+      ['queued','needs_input'].includes(item.state)
+      && (item.trigger==='schedule'
+       ? item.explicit||schedules.value.some(rule=>rule.id===item.ruleId&&rule.enabled)
+       : rules.value.some(rule=>rule.id===item.ruleId&&rule.enabled))
       && !missingCredentials(item))))return 0
-  let next:number|null=null
+  let next:number|null=rules.value.some(rule=>rule.enabled)?directoryDeadline.value:null
   for(const rule of schedules.value){
    if(!rule.enabled||(rule.kind==='once'&&!rule.nextAt))continue
    const due=Date.parse(rule.nextAt||'')
@@ -34,15 +41,23 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
   let timer:ReturnType<typeof setTimeout>
   function arm(){
    const wait=Number(due)-Date.now()
-   // Rust records a heartbeat at 60 s and flags gaps over 90 s as missed.
-   // Wake at the next due time even inside the 20 s heartbeat window.
-   timer=setTimeout(()=>{void tick();arm()},wait>0?Math.min(wait,20000):2000)
+   // Preserve the existing scheduled-job heartbeat even alongside a watcher.
+   const limit=schedules.value.some(rule=>rule.enabled && rule.nextAt)?20000:30000
+   timer=setTimeout(()=>{void tick();arm()},wait>0?Math.min(wait,limit):2000)
   }
   arm()
   onCleanup(()=>clearTimeout(timer))
  })
  const waiting=computed(()=>items.value.filter(item=>!workflowQueueTerminal(item.state)&&item.state!=='running'))
- function accept(state:WorkflowTriggerState){rules.value=state?.rules||[];schedules.value=state?.schedules||[];items.value=state?.items||[];paused.value=state?.paused||false}
+ function accept(state:WorkflowTriggerState, observedRevision?:number){
+  const delay=state?.directoryRecheckMs
+  directoryDeadline.value=receivesChanges && observedRevision===notificationRevision &&
+   typeof delay==='number' && Number.isFinite(delay) && delay>0 ? Date.now()+Math.min(delay,30000) : 0
+  rules.value=state?.rules||[]
+  schedules.value=state?.schedules||[]
+  items.value=state?.items||[]
+  paused.value=state?.paused||false
+ }
  function hold(key:string,on:boolean){holds.value=[...holds.value.filter(value=>value!==key),...(on?[key]:[])]}
  async function initialize(){if(initialized.value)return;if(initializing)return initializing;initializing=(async()=>{try{accept(await invoke<WorkflowTriggerState>('workflow_trigger_state'));if(rules.value.length||schedules.value.length)await workflow.initialize();initialized.value=true;error.value=''}catch(cause){error.value=String(cause)}finally{initializing=undefined}})();return initializing}
  function credentialKey(item:WorkflowQueueItem){
@@ -104,19 +119,24 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
   if(pending||closing.value)return pending
   pending=(async()=>{polling.value=true;try{
    await initialize();if(!initialized.value||closing.value||!rules.value.length&&!schedules.value.length)return
-   const before=items.value
+   const before=items.value, revision=notificationRevision
    const snapshot=await invoke<WorkflowTriggerState>('workflow_trigger_poll',{busy:workflow.busy})
    if(before!==items.value)return // A newer edit or completion already replaced the snapshot.
-   accept(snapshot)
+   accept(snapshot,revision)
    if(closing.value||execution||workflow.busy||paused.value||saving.value||holds.value.length)return
    const item=[...items.value].reverse().find(item=>['queued','needs_input'].includes(item.state)&&!missingCredentials(item)&&(item.trigger==='schedule'?schedules.value.some(rule=>rule.id===item.ruleId&&(rule.enabled||item.explicit)):rules.value.some(rule=>rule.id===item.ruleId&&rule.enabled)))
    if(item){await workflow.initialize();if(closing.value||holds.value.length||paused.value)return;execution=dispatch(item).finally(()=>{execution=undefined})}
-  }catch(cause){error.value=String(cause)}finally{polling.value=false;pending=undefined}})();return pending
+  }catch(cause){directoryDeadline.value=0;error.value=String(cause)}finally{polling.value=false;pending=undefined}})();return pending
  }
- function begin(){if(started.value)return;started.value=true;closing.value=false;void tick()}
+ function begin(listening=false){
+  if(started.value)return
+  receivesChanges=listening
+  directoryChanged()
+  started.value=true;closing.value=false;void tick()
+ }
  function prepareExit(){closing.value=true}
  function resumeAfterExitFailure(){closing.value=false}
  async function flush(){try{await pending;await execution;if(initialized.value&&(rules.value.length||schedules.value.length))accept(await invoke<WorkflowTriggerState>('workflow_trigger_finish'));return true}catch(cause){error.value='自动化队列暂未保存：'+String(cause);return false}}
  function dispose(){started.value=false;closing.value=true;credentials.clear();holds.value=[]}
- return {rules,schedules,saveSchedule,scheduleAction,items,waiting,needsPolling,paused,error,saving,polling,closing,initialize,tick,begin,dispose,hold,saveRule,enable,removeRule,pause,action,missingCredentials,remember,forget,sessionFor,credentialKey,prepareExit,resumeAfterExitFailure,flush}
+ return {rules,schedules,saveSchedule,scheduleAction,items,waiting,needsPolling,paused,error,saving,polling,closing,initialize,tick,begin,directoryChanged,dispose,hold,saveRule,enable,removeRule,pause,action,missingCredentials,remember,forget,sessionFor,credentialKey,prepareExit,resumeAfterExitFailure,flush}
 })
