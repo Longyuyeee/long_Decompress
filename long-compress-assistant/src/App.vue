@@ -118,29 +118,33 @@ const exitInProgress = ref(false)
 
 const continueInBackground = async () => {
   showExitConfirmation.value = false
-  await appWindow.hide()
+  await invoke('hide_to_tray')
 }
 
 const cancelTasksAndExit = async () => {
   if (exitInProgress.value) return
   exitInProgress.value = true
-  pendingDrafts.flush()
   if(!await zipEdit.flush()){exitInProgress.value=false;appStore.setError(zipEdit.saveError);return}
   const unfinished = taskStore.tasks.filter(
     task => !['completed', 'failed', 'cancelled'].includes(task.status)
   )
   try {
+    if (unfinished.some(task => task.conflictResolutionPending)) throw new Error('正在处理同名文件，请稍后再退出。')
     workflowAutomation.prepareExit()
     await workflows.stop()
+    pendingDrafts.prepareExit()
     await invoke('cancel_tasks_and_wait', { taskIds: unfinished.map(task => task.id) })
     unfinished.forEach(task => taskStore.updateTaskStatus(task.id, 'cancelled'))
-    if(!await workflowAutomation.flush()){exitInProgress.value=false;workflowAutomation.resumeAfterExitFailure();appStore.setError(workflowAutomation.error);return}
-    if(!await workflows.flush()){exitInProgress.value=false;workflowAutomation.resumeAfterExitFailure();appStore.setError(workflows.saveError);return}
+    const saved = await Promise.all(unfinished.map(task => taskStore.waitForHistoryPersistence(task.id)))
+    if (saved.includes(false)) throw new Error('有任务历史尚未保存，请重试保存后退出。')
+    if (!await workflowAutomation.flush()) throw new Error(workflowAutomation.error)
+    if (!await workflows.flush()) throw new Error(workflows.saveError)
     await invoke('exit_app')
   } catch (error) {
     exitInProgress.value = false
     workflowAutomation.resumeAfterExitFailure()
-    appStore.setError(String(error))
+    pendingDrafts.resumeAfterExitFailure()
+    appStore.setError(error instanceof Error ? error.message : String(error))
   }
 }
 
@@ -160,6 +164,16 @@ watch(() => appStore.successMessage, message => {
 watch(
   () => taskStore.activeTaskCount,
   count => { void invoke('set_has_active_tasks', { active: count > 0 }).catch(() => {}) },
+  { immediate: true }
+)
+
+// A draft or paused task still needs exit confirmation, but neither needs
+// a live rendering loop. Running work and automation keep their timers.
+watch(
+  () => workflows.busy || workflowAutomation.needsPolling || taskStore.tasks.some(
+    task => !['pending', 'paused', 'completed', 'failed', 'cancelled'].includes(task.status)
+  ),
+  active => { void invoke('set_background_activity', { active }).catch(() => {}) },
   { immediate: true }
 )
 
@@ -281,7 +295,10 @@ onMounted(async () => {
     await workflows.stop()
     if(!await workflowAutomation.flush()){workflowAutomation.resumeAfterExitFailure();appStore.setError(workflowAutomation.error);return}
     if(!await workflows.flush()){workflowAutomation.resumeAfterExitFailure();appStore.setError(workflows.saveError);return}
-    if(await zipEdit.flush())await invoke('exit_app')
+    if(await zipEdit.flush()) {
+      try { await invoke('exit_app') }
+      catch (error) { workflowAutomation.resumeAfterExitFailure(); appStore.setError(String(error)) }
+    }
     else {workflowAutomation.resumeAfterExitFailure();appStore.setError(zipEdit.saveError)}
   }))
   window.addEventListener('keydown', handleKeydown)

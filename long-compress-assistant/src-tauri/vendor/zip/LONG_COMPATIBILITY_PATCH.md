@@ -77,3 +77,14 @@ through the existing CRC/crypto wrappers. Extra payload, including zero padding
 or a subsequent stream, is explicitly rejected rather than ignored: independent
 7-Zip full ZIP decoding rejects a padded method-95 payload. Empty reads do not initialize the stream. No
 writer or dependency change. Modified source: `src/compression.rs`.
+
+## Outer ZIP directory selection
+
+In `src/read/zip_archive.rs`, when a directory implies a prepended prefix,
+check for an enclosing local record before accepting a stored child as the
+selected ZIP. Limit the prefix probe to 16 MiB, matching the SFX reader.
+Zero-offset archives have no extra prefix reads. In `src/spec.rs`, bound
+the search for an enclosing footer on retry to the ZIP comment range.
+Ordinary SFX prefixes and trailing bytes remain readable. Explicit recovery
+can still rebuild from local entries. Regression coverage lives in
+`src/services/zip_outer_tests.rs` in the application.

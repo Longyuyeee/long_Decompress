@@ -8,6 +8,19 @@ vi.mock('@tauri-apps/api/tauri', () => ({ invoke: mocks.invoke }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (name:string,listener:(event:any)=>void) => {mocks.listeners.set(name,listener);return()=>mocks.listeners.delete(name)}) }))
 vi.mock('@tauri-apps/api/dialog', () => ({ ask: mocks.ask }))
 beforeEach(() => { setActivePinia(createPinia()); mocks.invoke.mockReset(); mocks.ask.mockReset(); mocks.ask.mockResolvedValue(true);mocks.listeners.clear() })
+
+it('checks inherited volume modes across a batch before changing any conversion', async () => {
+  const store = useArchiveConversionStore()
+  store.addSources(['C:/甲.zip','C:/乙.zip'])
+  store.items.forEach((item,i) => {
+    item.selected = true
+    store.updateItem(item.id, {format:'zipx',zipSplitMode:i?'standard':'numeric',splitMiB:1})
+  })
+  expect(await store.applySelected({splitMiB:4096})).toContain('4 GiB')
+  expect(store.items.map(item => store.effectiveSettings(item).splitMiB)).toEqual([1,1])
+  await store.applySelected({splitMiB:0.0625})
+  expect(store.items.map(item => store.effectiveSettings(item).splitMiB)).toEqual([0.0625,0.0625])
+})
 it('zpaq1536 keeps update and conversion separate, inherits common defaults and only batches effective update fields',async()=>{
   mocks.invoke.mockImplementation(async cmd=>cmd==='detect_split_archive'?{is_split:false,archive_format:'zpaq'}:undefined)
   const store=useArchiveConversionStore();store.defaults.level=3;store.showUpdate(['C:/old.zpaq']);const update=store.pending[0]

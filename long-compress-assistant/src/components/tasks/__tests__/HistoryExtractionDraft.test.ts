@@ -23,6 +23,45 @@ const setup = async () => {
   return { wrapper, store: useTaskStore() }
 }
 describe('history extraction draft', () => {
+  it.each(['failed', 'completed'] as const)('requests a fresh dictionary on %s without password or stale path', async status => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const saved: TaskHistoryRecord = { ...record, status, sourcePaths: ['C:/订单.zip'],
+      errorMessage: status === 'failed' ? '[archive-inspection:zstd-dictionary] 请选择字典' : undefined,
+      executionConfig: { schemaVersion: 1, kind: 'archive-extraction', outputDirectory: 'D:/out',
+        extractToSubfolder: false, zstdDictionaryRequired: status === 'completed' } }
+    const view = mount(HistoryExtractionDraft, { props: { record: saved },
+      global: { plugins: [pinia], stubs: { ExtractionOutputPreview: true } } })
+    const create = view.get('[data-testid="history-draft-create"]')
+    expect(create.attributes('disabled')).toBeDefined()
+    expect(view.find('[data-testid="history-draft-password"]').exists()).toBe(false)
+    mocks.open.mockResolvedValueOnce('C:/货运.dict')
+    await view.get('[data-testid="select-zstd-dictionary"]').trigger('click')
+    await flushPromises()
+    expect(create.attributes('disabled')).toBeUndefined()
+    const choose = view.get('[data-testid="select-zstd-dictionary"]')
+    mocks.open.mockResolvedValueOnce(['C:/货运.dict','D:/补充.dict'])
+    await choose.trigger('click')
+    await flushPromises()
+    expect(mocks.open).toHaveBeenLastCalledWith(expect.objectContaining({ multiple: true }))
+    expect(view.text()).toContain('补充.dict')
+    mocks.open.mockResolvedValueOnce(null)
+    await choose.trigger('click')
+    await flushPromises()
+    expect(view.text()).toContain('补充.dict')
+    mocks.open.mockResolvedValueOnce(Array(9).fill('C:/超限.dict'))
+    await choose.trigger('click')
+    await flushPromises()
+    expect(view.get('[role="alert"]').text()).toContain('8 份')
+    expect(view.text()).toContain('补充.dict')
+    const input = view.get('[data-testid="history-draft-source"]')
+    await input.setValue('C:/发票.zip')
+    expect(view.find('[data-testid="history-draft-password"]').exists()).toBe(true)
+    await input.setValue('C:/订单.zip')
+    expect(create.attributes('disabled')).toBeDefined()
+    expect(view.text()).not.toContain('货运.dict')
+    expect(view.text()).not.toContain('补充.dict')
+  })
   it('selected1720 restores a scoped TAR.LZO draft without expanding to the whole archive', async () => {
     const pinia=createPinia();setActivePinia(pinia)
     const tarSelection={paths:['阅读副本.txt'],keepStructure:false,conflictPolicy:'skip' as const}

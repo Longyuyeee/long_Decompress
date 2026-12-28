@@ -51,7 +51,7 @@ fn classify_failure(record: &TaskHistoryRecord) -> Option<TaskFailureV1> {
         .filter(|code| matches!(*code, "disk-full" | "target-busy" | "permission" | "io"));
     let category = io_category.or_else(|| marker.filter(|code| matches!(*code,
         "damaged" | "missing-volume" | "incomplete" | "permission" | "timeout" |
-        "engine-unavailable" | "engine-start" | "io" | "ambiguous-data" | "rar-later-data" | "password-encoding" | "unsupported"
+        "engine-unavailable" | "engine-start" | "io" | "ambiguous-data" | "rar-later-data" | "password-encoding" | "zstd-dictionary" | "unsupported"
     ))).unwrap_or("unknown");
     let observed = record.failure.as_ref().filter(|failure| failure.schema_version == 1)
         .map(|failure| failure.stage.as_str()).filter(|stage| matches!(*stage,
@@ -488,7 +488,7 @@ pub struct HistoryQuery {
 fn history_failure_category_sql() -> String {
     let categories = ["rollback-incomplete", "output-conflict", "publication-failed", "verification-failed",
         "source-changed", "source-missing", "source-unavailable", "source-invalid", "disk-full", "target-busy", "damaged",
-        "missing-volume", "incomplete", "permission", "timeout", "engine-unavailable", "engine-start", "io", "ambiguous-data", "rar-later-data", "password-encoding", "unsupported", "unknown"];
+        "missing-volume", "incomplete", "permission", "timeout", "engine-unavailable", "engine-start", "io", "ambiguous-data", "rar-later-data", "password-encoding", "zstd-dictionary", "unsupported"];
     let accepted = categories.iter().map(|value| format!("'{value}'")).collect::<Vec<_>>().join(",");
     let mut expression = format!("CASE WHEN status != 'failed' THEN NULL WHEN json_valid(failure) THEN CASE WHEN json_extract(failure, '$.schemaVersion') = 1 AND json_extract(failure, '$.category') IN ({accepted}) THEN json_extract(failure, '$.category') END END");
     let mut fallback = String::from("CASE WHEN status != 'failed' THEN NULL ");
@@ -731,6 +731,85 @@ mod tests {
         assert_eq!(page.records.len(), 1);
         assert_eq!(page.records[0].failure.as_ref().unwrap().category, "password-encoding");
         assert_eq!(page.records[0].error_message.as_deref(), Some(message));
+    }
+
+    #[tokio::test]
+    async fn dictionary_history_filters_include_legacy_unknown_with_explicit_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::database::connection::DatabaseConnection::new(&dir.path().join("dict.db"), None).await.unwrap();
+        for id in ["current", "legacy"] {
+            let record = serde_json::from_value(serde_json::json!({
+                "id":id, "name":"订单.zip", "taskType":"decompression", "workloadKind":"archive",
+                "status":"failed", "sourcePaths":["D:/订单.zip"], "outputPath":"D:/out",
+                "completedAt":"2026-12-27T00:00:00Z", "durationMs":1, "processedBytes":0,
+                "totalBytes":0, "logs":[], "errorMessage":"[archive-inspection:zstd-dictionary] 请选择字典",
+                "executionConfig":{"kind":"archive-extraction","schemaVersion":1,"outputDirectory":"D:/out",
+                    "extractToSubfolder":false,"zstdDictionaryRequired":true,"zstdDictionaryPath":"D:/private.dict"}
+            })).unwrap();
+            save_task_history_to_pool(db.pool(), record).await.unwrap();
+        }
+        sqlx::query("UPDATE task_operation_history SET failure=json_set(failure,'$.category','unknown') WHERE id='legacy'")
+            .execute(db.pool()).await.unwrap();
+        for (category, count) in [("zstd-dictionary", 2), ("unknown", 0)] {
+            let page = history_query_from_pool(db.pool(), 100, None, HistoryQuery {
+                failure_category: Some(category.into()), ..Default::default()
+            }).await.unwrap();
+            assert_eq!(page.records.len(), count);
+            for record in page.records {
+                let config = record.execution_config.unwrap();
+                assert_eq!(config["zstdDictionaryRequired"], true);
+                assert!(config.get("zstdDictionaryPath").is_none());
+                if record.id == "current" { assert_eq!(record.failure.unwrap().category, category); }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn dictionary_history_crosses_650_mixed_records_in_both_directions() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::database::connection::DatabaseConnection::new(&dir.path().join("mixed.db"), None).await.unwrap();
+        let time = "2026-12-27T00:00:00Z";
+        let mut expected = Vec::new();
+        for i in 0..660 {
+            let id = format!("row-{i:04}");
+            let kind = i % 6;
+            let message = match kind {
+                4 => "unknown",
+                5 => "[archive-inspection:damaged] 已截断",
+                _ => "[archive-inspection:zstd-dictionary] 请选择字典",
+            };
+            let record = serde_json::from_value(serde_json::json!({
+                "id":id, "name":"订单.zip", "taskType":"decompression", "workloadKind":"archive",
+                "status":if kind == 3 { "completed" } else { "failed" },
+                "sourcePaths":["D:/订单.zip"], "outputPath":"D:/out","completedAt":time,
+                "durationMs":1,"processedBytes":0,"totalBytes":0,"logs":[],"errorMessage":message
+            })).unwrap();
+            save_task_history_to_pool(db.pool(), record).await.unwrap();
+            if kind == 1 {
+                sqlx::query("UPDATE task_operation_history SET failure=NULL WHERE id=?")
+                    .bind(&id).execute(db.pool()).await.unwrap();
+            }
+            if kind == 2 {
+                sqlx::query("UPDATE task_operation_history SET failure=json_set(failure,'$.category','damaged') WHERE id=?")
+                    .bind(&id).execute(db.pool()).await.unwrap();
+            }
+            if kind <= 1 { expected.push(id); }
+        }
+        let query = HistoryQuery { failure_category: Some("zstd-dictionary".into()), ..Default::default() };
+        for newer in [false, true] {
+            let mut cursor = None;
+            let mut ids = Vec::new();
+            loop {
+                let mut page = history_query_direction_from_pool(db.pool(), 50, cursor, query.clone(), true, newer).await.unwrap();
+                if newer { page.records.reverse(); }
+                ids.extend(page.records.into_iter().map(|row| row.id));
+                assert!(ids.len() <= expected.len());
+                cursor = page.next_cursor;
+                if cursor.is_none() { break; }
+            }
+            if !newer { ids.reverse(); }
+            assert_eq!(ids, expected);
+        }
     }
 
     #[tokio::test]

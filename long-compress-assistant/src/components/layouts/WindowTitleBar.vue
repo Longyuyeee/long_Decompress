@@ -20,7 +20,7 @@ const startDragging = (event: MouseEvent) => {
 </script>
 
 <template>
-  <div class="window-titlebar flex items-center justify-end h-8 bg-gradient-to-r from-card/40 via-card/30 to-card/40 backdrop-blur-2xl border-b border-subtle/50 select-none relative z-[100] shadow-sm" @mousedown="startDragging">
+  <div class="window-titlebar flex items-center justify-end h-8 bg-gradient-to-r from-card/40 via-card/30 to-card/40 border-b border-subtle/50 select-none relative z-[100] shadow-sm" @mousedown="startDragging">
 
     <!-- 右侧控制组 -->
     <div class="flex h-full items-center">

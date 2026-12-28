@@ -1,0 +1,3891 @@
+{
+  "basis": "8e1c10a60d64d5ae570c96fc0ffb4203d8bd3cb8",
+  "reviewed": "2026-12-27 UTC+08",
+  "environment": "Isolated Windows desktop, existing optimized desktop-e2e build, synthetic archives and destinations. No real user profile. Paths relative to fixtures. <stage> replaces any generated staging name. Counts of owned refer to this test fixture only.",
+  "exeSHA256": "b6315f3fdf9777d3518acce914f9fc033af62bcf111e94cf529abd31c1a6b876",
+  "cases": {
+    "family": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "waiting": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 100,
+            "bytes": 3,
+            "total": 3,
+            "conflicts": [
+              "报价.txt"
+            ],
+            "logs": [
+              "正在检测归档加密状态...",
+              "开始解压：发货.zip",
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式"
+            ]
+          },
+          "disk": {
+            "id": "交接",
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "history": []
+        },
+        {
+          "stage": "reopen",
+          "rows": {},
+          "offered": 1,
+          "before": {
+            "id": "交接",
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "sent": [
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.zip",
+              "parts": 1
+            }
+          ],
+          "preDiscard": {
+            "id": "交接",
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "actual": "priceallnotesacceptedapproved",
+            "original": true
+          },
+          "buttons": [
+            "待处理\n1",
+            "消息\n1",
+            "待处理任务\n1 项待恢复",
+            "全部标为已读",
+            "",
+            "丢弃上次草稿",
+            "恢复任务"
+          ],
+          "offeredEnd": 0,
+          "after": {
+            "id": "交接",
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "actual": "priceallnotesacceptedapproved",
+            "original": true
+          },
+          "history": [
+            {
+              "name": "正常",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 943,
+                "savingsRatio": -43.904761904761905,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1661,
+                "savingsRatio": -56.27586206896552,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "交接",
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\<stage>",
+            "交付材料\\<stage>\\报价.txt",
+            "交付材料\\<stage>\\清单.txt",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "priceallnotesacceptedapproved",
+          "original": true
+        },
+        {
+          "id": "正常",
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notesacceptedapproved",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "discard": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "waiting": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 100,
+            "bytes": 3,
+            "total": 3,
+            "conflicts": [
+              "报价.txt"
+            ],
+            "logs": [
+              "正在检测归档加密状态...",
+              "开始解压：发货.zip",
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式"
+            ]
+          },
+          "disk": {
+            "id": "交接",
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "history": []
+        },
+        {
+          "stage": "reopen",
+          "rows": {
+            "交接": {},
+            "正常": {}
+          },
+          "offered": 1,
+          "before": {
+            "id": "交接",
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "remaining": 0,
+          "discarded": {
+            "id": "交接",
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "交接-list": [
+            "\\<stage>",
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "交接-workflow": [
+            "\\<stage>\\报价.txt",
+            "\\<stage>\\清单.txt",
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "交接-comparison": [
+            "<stage>",
+            "<stage>/报价.txt",
+            "<stage>/清单.txt",
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "交接-copy": [
+            5,
+            4
+          ],
+          "正常-list": [
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "正常-workflow": [
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "正常-comparison": [
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "正常-copy": [
+            3,
+            3
+          ],
+          "sent": [
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.7z",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.tar",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.7z",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.tar",
+              "parts": 1
+            }
+          ],
+          "after": {
+            "id": "交接",
+            "others": {
+              "客户.7z": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ],
+              "客户.tar": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ],
+              "客户.zip": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ]
+            },
+            "copied": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "actual": "priceallnotesacceptedapproved",
+            "original": true
+          },
+          "history": [
+            {
+              "name": "正常tar",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 5632,
+                "savingsRatio": -267.1904761904762,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\正常\\寄送\\客户.tar",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "正常7z",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 315,
+                "savingsRatio": -14,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\正常\\寄送\\客户.7z",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "正常zip",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 943,
+                "savingsRatio": -43.904761904761905,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接tar",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 8192,
+                "savingsRatio": -281.48275862068965,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\交接\\寄送\\客户.tar",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接7z",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 438,
+                "savingsRatio": -14.10344827586207,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\交接\\寄送\\客户.7z",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接zip",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1661,
+                "savingsRatio": -56.27586206896552,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "交接",
+          "others": {
+            "客户.7z": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.tar": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\<stage>",
+            "交付材料\\<stage>\\报价.txt",
+            "交付材料\\<stage>\\清单.txt",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "priceallnotesacceptedapproved",
+          "original": true
+        },
+        {
+          "id": "正常",
+          "others": {
+            "客户.7z": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.tar": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notesacceptedapproved",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "encrypted": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "savedCredentialInDraft": false,
+          "waiting": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 100,
+            "bytes": 3,
+            "total": 3,
+            "conflicts": [
+              "报价.txt"
+            ],
+            "logs": [
+              "密码验证通过，开始解压",
+              "开始解压：合同.zip",
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式"
+            ]
+          },
+          "disk": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "history": []
+        },
+        {
+          "stage": "reopen",
+          "rows": {
+            "交接": {},
+            "正常": {}
+          },
+          "offered": 1,
+          "before": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "dialog": "将清除这 1 项任务的草稿，原文件会保留。",
+          "remaining": 0,
+          "discarded": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "交接-list": [
+            "\\<stage>",
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "交接-workflow": [
+            "\\<stage>\\报价.txt",
+            "\\<stage>\\清单.txt",
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "交接-comparison": [
+            "<stage>",
+            "<stage>/报价.txt",
+            "<stage>/清单.txt",
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "交接-copy": [
+            5,
+            4
+          ],
+          "正常-list": [
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "正常-workflow": [
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "正常-comparison": [
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "正常-copy": [
+            3,
+            3
+          ],
+          "sent": [
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.zip",
+              "parts": 1
+            }
+          ],
+          "after": {
+            "id": "交接",
+            "canRead": true,
+            "others": {
+              "客户.zip": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ]
+            },
+            "copied": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "actual": "priceallnotesacceptedapproved",
+            "original": true
+          },
+          "history": [
+            {
+              "name": "正常zip",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 943,
+                "savingsRatio": -43.904761904761905,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接zip",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1661,
+                "savingsRatio": -56.27586206896552,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "交接",
+          "canRead": true,
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\<stage>",
+            "交付材料\\<stage>\\报价.txt",
+            "交付材料\\<stage>\\清单.txt",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "priceallnotesacceptedapproved",
+          "original": true
+        },
+        {
+          "id": "正常",
+          "canRead": false,
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notesacceptedapproved",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "remove": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "重命名": {
+              "initial": {
+                "status": "pending",
+                "recycle": false,
+                "output": "重命名\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "before": {
+                "id": "重命名",
+                "others": {},
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "remains": true,
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "重命名\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 8,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 8.00 B"
+                ]
+              },
+              "action": {
+                "id": "重命名",
+                "others": {},
+                "copied": [],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价 (1).txt",
+                  "发票\\报价.txt",
+                  "发票\\清单.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "sent": {
+                "id": "重命名",
+                "others": {
+                  "客户.zip": [
+                    "交付材料",
+                    "交付材料\\.long-extract-notes",
+                    "交付材料\\.long-extract-notes\\说明.txt",
+                    "交付材料\\发票",
+                    "交付材料\\发票\\报价 (1).txt",
+                    "交付材料\\发票\\报价.txt",
+                    "交付材料\\发票\\清单.txt",
+                    "交付材料\\给客户.txt"
+                  ]
+                },
+                "copied": [],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价 (1).txt",
+                  "发票\\报价.txt",
+                  "发票\\清单.txt"
+                ],
+                "entries": [
+                  "交付材料",
+                  "交付材料\\.long-extract-notes",
+                  "交付材料\\.long-extract-notes\\说明.txt",
+                  "交付材料\\发票",
+                  "交付材料\\发票\\报价 (1).txt",
+                  "交付材料\\发票\\报价.txt",
+                  "交付材料\\发票\\清单.txt",
+                  "交付材料\\给客户.txt"
+                ],
+                "actual": "notespriceacceptedallapproved",
+                "original": true
+              }
+            },
+            "跳过": {
+              "initial": {
+                "status": "pending",
+                "recycle": false,
+                "output": "跳过\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "before": {
+                "id": "跳过",
+                "others": {},
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "remains": true,
+              "end": {
+                "status": "completed",
+                "recycle": false,
+                "output": "跳过\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 8,
+                "conflicts": [],
+                "logs": [
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式",
+                  "冲突策略已应用，直接提交既有解压暂存结果",
+                  "解压完成，共 3.00 B"
+                ]
+              },
+              "action": {
+                "id": "跳过",
+                "others": {},
+                "copied": [],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt",
+                  "发票\\清单.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "sent": {
+                "id": "跳过",
+                "others": {
+                  "客户.zip": [
+                    "交付材料",
+                    "交付材料\\.long-extract-notes",
+                    "交付材料\\.long-extract-notes\\说明.txt",
+                    "交付材料\\发票",
+                    "交付材料\\发票\\报价.txt",
+                    "交付材料\\发票\\清单.txt",
+                    "交付材料\\给客户.txt"
+                  ]
+                },
+                "copied": [],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt",
+                  "发票\\清单.txt"
+                ],
+                "entries": [
+                  "交付材料",
+                  "交付材料\\.long-extract-notes",
+                  "交付材料\\.long-extract-notes\\说明.txt",
+                  "交付材料\\发票",
+                  "交付材料\\发票\\报价.txt",
+                  "交付材料\\发票\\清单.txt",
+                  "交付材料\\给客户.txt"
+                ],
+                "actual": "notesacceptedallapproved",
+                "original": true
+              }
+            },
+            "放弃": {
+              "initial": {
+                "status": "pending",
+                "recycle": false,
+                "output": "放弃\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "before": {
+                "id": "放弃",
+                "others": {},
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "remains": true,
+              "end": {
+                "status": "cancelled",
+                "recycle": false,
+                "output": "放弃\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "action": {
+                "id": "放弃",
+                "others": {},
+                "copied": [],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "sent": {
+                "id": "放弃",
+                "others": {
+                  "客户.zip": [
+                    "交付材料",
+                    "交付材料\\.long-extract-notes",
+                    "交付材料\\.long-extract-notes\\说明.txt",
+                    "交付材料\\发票",
+                    "交付材料\\发票\\报价.txt",
+                    "交付材料\\给客户.txt"
+                  ]
+                },
+                "copied": [],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [
+                  "交付材料",
+                  "交付材料\\.long-extract-notes",
+                  "交付材料\\.long-extract-notes\\说明.txt",
+                  "交付材料\\发票",
+                  "交付材料\\发票\\报价.txt",
+                  "交付材料\\给客户.txt"
+                ],
+                "actual": "notesacceptedapproved",
+                "original": true
+              }
+            },
+            "移除": {
+              "initial": {
+                "status": "pending",
+                "recycle": false,
+                "output": "移除\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "before": {
+                "id": "移除",
+                "others": {},
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "message": "确认移除任务？\n\n发货.zip\n\n取消\n确认删除",
+              "remains": false,
+              "end": {
+                "status": "pending",
+                "recycle": false,
+                "output": "移除\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "action": {
+                "id": "移除",
+                "others": {},
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "sent": {
+                "id": "移除",
+                "others": {
+                  "客户.zip": [
+                    "交付材料",
+                    "交付材料\\<stage>",
+                    "交付材料\\<stage>\\报价.txt",
+                    "交付材料\\<stage>\\清单.txt",
+                    "交付材料\\.long-extract-notes",
+                    "交付材料\\.long-extract-notes\\说明.txt",
+                    "交付材料\\发票",
+                    "交付材料\\发票\\报价.txt",
+                    "交付材料\\给客户.txt"
+                  ]
+                },
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [
+                  "交付材料",
+                  "交付材料\\<stage>",
+                  "交付材料\\<stage>\\报价.txt",
+                  "交付材料\\<stage>\\清单.txt",
+                  "交付材料\\.long-extract-notes",
+                  "交付材料\\.long-extract-notes\\说明.txt",
+                  "交付材料\\发票",
+                  "交付材料\\发票\\报价.txt",
+                  "交付材料\\给客户.txt"
+                ],
+                "actual": "priceallnotesacceptedapproved",
+                "original": true
+              }
+            },
+            "未操作": {
+              "initial": {
+                "status": "pending",
+                "recycle": false,
+                "output": "未操作\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "before": {
+                "id": "未操作",
+                "others": {},
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "remains": true,
+              "end": {
+                "status": "pending",
+                "recycle": false,
+                "output": "未操作\\交付材料\\发票",
+                "progress": 100,
+                "bytes": 3,
+                "total": 3,
+                "conflicts": [
+                  "报价.txt"
+                ],
+                "logs": [
+                  "正在检测归档加密状态...",
+                  "开始解压：发货.zip",
+                  "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                  "最终失败原因：解压失败: File conflict requires resolution",
+                  "检测到同名文件，正在等待你选择处理方式"
+                ]
+              },
+              "action": {
+                "id": "未操作",
+                "others": {},
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              },
+              "sent": {
+                "id": "未操作",
+                "others": {
+                  "客户.zip": [
+                    "交付材料",
+                    "交付材料\\<stage>",
+                    "交付材料\\<stage>\\报价.txt",
+                    "交付材料\\<stage>\\清单.txt",
+                    "交付材料\\.long-extract-notes",
+                    "交付材料\\.long-extract-notes\\说明.txt",
+                    "交付材料\\发票",
+                    "交付材料\\发票\\报价.txt",
+                    "交付材料\\给客户.txt"
+                  ]
+                },
+                "copied": [],
+                "owned": 1,
+                "paths": [
+                  "<stage>",
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  "<stage>\\报价.txt",
+                  "<stage>\\清单.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价.txt"
+                ],
+                "entries": [
+                  "交付材料",
+                  "交付材料\\<stage>",
+                  "交付材料\\<stage>\\报价.txt",
+                  "交付材料\\<stage>\\清单.txt",
+                  "交付材料\\.long-extract-notes",
+                  "交付材料\\.long-extract-notes\\说明.txt",
+                  "交付材料\\发票",
+                  "交付材料\\发票\\报价.txt",
+                  "交付材料\\给客户.txt"
+                ],
+                "actual": "priceallnotesacceptedapproved",
+                "original": true
+              }
+            }
+          },
+          "sent": [
+            {
+              "state": "completed",
+              "source": [
+                "重命名\\交付材料"
+              ],
+              "target": "重命名\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "跳过\\交付材料"
+              ],
+              "target": "跳过\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "放弃\\交付材料"
+              ],
+              "target": "放弃\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "移除\\交付材料"
+              ],
+              "target": "移除\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "未操作\\交付材料"
+              ],
+              "target": "未操作\\寄送\\客户.zip",
+              "parts": 1
+            }
+          ],
+          "history": [
+            {
+              "name": "未操作",
+              "status": "completed",
+              "source": "未操作\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1661,
+                "savingsRatio": -56.27586206896552,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "移除",
+              "status": "completed",
+              "source": "移除\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1661,
+                "savingsRatio": -56.27586206896552,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "放弃",
+              "status": "completed",
+              "source": "放弃\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 943,
+                "savingsRatio": -43.904761904761905,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "跳过",
+              "status": "completed",
+              "source": "跳过\\交付材料",
+              "bytes": 24,
+              "total": 24,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 24,
+                "outputBytes": 1102,
+                "savingsRatio": -44.916666666666664,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "重命名",
+              "status": "completed",
+              "source": "重命名\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1271,
+                "savingsRatio": -42.827586206896555,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "cancelled",
+              "source": "放弃\\发货.zip",
+              "bytes": 3,
+              "total": 3,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "开始解压：发货.zip",
+                "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "跳过\\发货.zip",
+              "bytes": 3,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 3.00 B"
+              ]
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "重命名\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "移除",
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [],
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\<stage>",
+            "交付材料\\<stage>\\报价.txt",
+            "交付材料\\<stage>\\清单.txt",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "priceallnotesacceptedapproved",
+          "original": true
+        },
+        {
+          "id": "放弃",
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notesacceptedapproved",
+          "original": true
+        },
+        {
+          "id": "重命名",
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价 (1).txt",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\发票\\清单.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价 (1).txt",
+            "发票\\报价.txt",
+            "发票\\清单.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价 (1).txt",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\发票\\清单.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notespriceacceptedallapproved",
+          "original": true
+        },
+        {
+          "id": "跳过",
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\发票\\清单.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt",
+            "发票\\清单.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\发票\\清单.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notesacceptedallapproved",
+          "original": true
+        },
+        {
+          "id": "未操作",
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [],
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\<stage>",
+            "交付材料\\<stage>\\报价.txt",
+            "交付材料\\<stage>\\清单.txt",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "priceallnotesacceptedapproved",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "realexit": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "savedCredentialInDraft": false,
+          "waiting": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 100,
+            "bytes": 3,
+            "total": 3,
+            "conflicts": [
+              "报价.txt"
+            ],
+            "logs": [
+              "密码验证通过，开始解压",
+              "开始解压：合同.zip",
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式"
+            ]
+          },
+          "disk": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "behavior": {
+            "close_to_tray": false,
+            "has_active_tasks": true
+          },
+          "confirmation": true,
+          "exit": "仍有任务未完成\n\n当前有 1 个任务正在运行或等待处理\n\n直接退出可能留下不完整文件。你可以让任务继续在后台运行，或等待任务安全停止后退出。\n\n取消\n继续后台运行\n停止任务并退出",
+          "actionChosen": true
+        },
+        {
+          "stage": "reopen",
+          "rows": {
+            "交接": {},
+            "正常": {}
+          },
+          "offered": 1,
+          "before": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "dialog": "将清除这 1 项任务的草稿，原文件会保留。",
+          "remaining": 0,
+          "discarded": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "交接-list": [
+            "\\<stage>",
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "交接-workflow": [
+            "\\<stage>\\报价.txt",
+            "\\<stage>\\清单.txt",
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "交接-comparison": [
+            "<stage>",
+            "<stage>/报价.txt",
+            "<stage>/清单.txt",
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "交接-copy": [
+            5,
+            4
+          ],
+          "正常-list": [
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "正常-workflow": [
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "正常-comparison": [
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "正常-copy": [
+            3,
+            3
+          ],
+          "sent": [
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.zip",
+              "parts": 1
+            }
+          ],
+          "after": {
+            "id": "交接",
+            "canRead": true,
+            "others": {
+              "客户.zip": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ]
+            },
+            "copied": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "actual": "priceallnotesacceptedapproved",
+            "original": true
+          },
+          "history": [
+            {
+              "name": "正常zip",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 943,
+                "savingsRatio": -43.904761904761905,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接zip",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1661,
+                "savingsRatio": -56.27586206896552,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "合同.zip",
+              "status": "cancelled",
+              "source": "交接\\合同.zip",
+              "bytes": 3,
+              "total": 3,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "开始解压：合同.zip",
+                "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "交接",
+          "canRead": true,
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\<stage>",
+            "交付材料\\<stage>\\报价.txt",
+            "交付材料\\<stage>\\清单.txt",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "priceallnotesacceptedapproved",
+          "original": true
+        },
+        {
+          "id": "正常",
+          "canRead": false,
+          "others": {
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notesacceptedapproved",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "retry": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "testIdKnown": true,
+          "waiting": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 100,
+            "bytes": 3,
+            "total": 3,
+            "conflicts": [
+              "报价.txt"
+            ],
+            "logs": [
+              "正在检测归档加密状态...",
+              "开始解压：发货.zip",
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式"
+            ]
+          },
+          "disk": {
+            "id": "交接",
+            "newFiles": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "behavior": {
+            "close_to_tray": false,
+            "has_active_tasks": true
+          },
+          "confirmation": true,
+          "exit": "仍有任务未完成\n\n当前有 1 个任务正在运行或等待处理\n\n直接退出可能留下不完整文件。你可以让任务继续在后台运行，或等待任务安全停止后退出。\n\n取消\n继续后台运行\n停止任务并退出",
+          "actionChosen": true
+        },
+        {
+          "stage": "reopen",
+          "rows": {},
+          "offered": 1,
+          "before": {
+            "id": "交接",
+            "newFiles": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "historyBefore": [
+            {
+              "source": "交接\\发货.zip",
+              "sameId": true,
+              "related": false,
+              "status": "cancelled",
+              "output": "交接\\交付材料\\发票",
+              "timestamp": "2026-12-27T14:47:29.977Z"
+            }
+          ],
+          "sameId": true,
+          "restored": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 0,
+            "conflicts": [],
+            "logs": []
+          },
+          "chosen": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 0,
+            "conflicts": [],
+            "logs": []
+          },
+          "whileWaiting": {
+            "id": "交接",
+            "newFiles": [],
+            "owned": 2,
+            "paths": [
+              "<stage>",
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "end": {
+            "status": "completed",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 100,
+            "bytes": 8,
+            "total": 8,
+            "conflicts": [],
+            "logs": [
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式",
+              "冲突策略已应用，直接提交既有解压暂存结果",
+              "解压完成，共 8.00 B"
+            ]
+          },
+          "historyAfter": [
+            {
+              "source": "交接\\发货.zip",
+              "sameId": true,
+              "related": false,
+              "status": "completed",
+              "output": "交接\\交付材料\\发票",
+              "timestamp": "2026-12-27T14:47:38.011Z"
+            }
+          ],
+          "after": {
+            "id": "交接",
+            "newFiles": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价 (1).txt",
+              "发票\\报价.txt",
+              "发票\\清单.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "source": "交接\\发货.zip",
+              "bytes": 8,
+              "total": 8,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式",
+                "冲突策略已应用，直接提交既有解压暂存结果",
+                "解压完成，共 8.00 B"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "交接",
+          "newFiles": [],
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价 (1).txt",
+            "发票\\报价.txt",
+            "发票\\清单.txt"
+          ],
+          "entries": [],
+          "actual": "",
+          "original": true
+        },
+        {
+          "id": "正常",
+          "newFiles": [],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [],
+          "actual": "",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "template": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {},
+          "savedCredentialInDraft": false,
+          "waiting": {
+            "status": "pending",
+            "recycle": false,
+            "output": "交接\\交付材料\\发票",
+            "progress": 100,
+            "bytes": 3,
+            "total": 3,
+            "conflicts": [
+              "报价.txt"
+            ],
+            "logs": [
+              "密码验证通过，开始解压",
+              "开始解压：合同.zip",
+              "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+              "最终失败原因：解压失败: File conflict requires resolution",
+              "检测到同名文件，正在等待你选择处理方式"
+            ]
+          },
+          "disk": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "behavior": {
+            "close_to_tray": false,
+            "has_active_tasks": true
+          },
+          "confirmation": true,
+          "exit": "仍有任务未完成\n\n当前有 1 个任务正在运行或等待处理\n\n直接退出可能留下不完整文件。你可以让任务继续在后台运行，或等待任务安全停止后退出。\n\n取消\n继续后台运行\n停止任务并退出",
+          "actionChosen": true
+        },
+        {
+          "stage": "reopen",
+          "rows": {
+            "交接": {},
+            "正常": {}
+          },
+          "offered": 1,
+          "before": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "dialog": "将清除这 1 项任务的草稿，原文件会保留。",
+          "remaining": 0,
+          "discarded": {
+            "id": "交接",
+            "canRead": true,
+            "others": {},
+            "copied": [],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [],
+            "actual": "",
+            "original": true
+          },
+          "交接-preview": {
+            "count": 5,
+            "entries": [
+              "\\<stage>\\报价.txt",
+              "\\<stage>\\清单.txt",
+              "\\.long-extract-notes\\说明.txt",
+              "\\发票\\报价.txt",
+              "\\给客户.txt"
+            ]
+          },
+          "交接-list": [
+            "\\<stage>",
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "交接-workflow": [
+            "\\<stage>\\报价.txt",
+            "\\<stage>\\清单.txt",
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "交接-comparison": [
+            "<stage>",
+            "<stage>/报价.txt",
+            "<stage>/清单.txt",
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "交接-copy": [
+            5,
+            4
+          ],
+          "正常-preview": {
+            "count": 3,
+            "entries": [
+              "\\.long-extract-notes\\说明.txt",
+              "\\发票\\报价.txt",
+              "\\给客户.txt"
+            ]
+          },
+          "正常-list": [
+            "\\.long-extract-notes",
+            "\\发票",
+            "\\给客户.txt"
+          ],
+          "正常-workflow": [
+            "\\.long-extract-notes\\说明.txt",
+            "\\发票\\报价.txt",
+            "\\给客户.txt"
+          ],
+          "正常-comparison": [
+            ".long-extract-notes",
+            ".long-extract-notes/说明.txt",
+            "发票",
+            "发票/报价.txt",
+            "给客户.txt"
+          ],
+          "正常-copy": [
+            3,
+            3
+          ],
+          "sent": [
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.7z",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "交接\\交付材料"
+              ],
+              "target": "交接\\寄送\\客户.tar",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.zip",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.7z",
+              "parts": 1
+            },
+            {
+              "state": "completed",
+              "source": [
+                "正常\\交付材料"
+              ],
+              "target": "正常\\寄送\\客户.tar",
+              "parts": 1
+            }
+          ],
+          "after": {
+            "id": "交接",
+            "canRead": true,
+            "others": {
+              "客户.7z": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ],
+              "客户.tar": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ],
+              "客户.zip": [
+                "交付材料",
+                "交付材料\\<stage>",
+                "交付材料\\<stage>\\报价.txt",
+                "交付材料\\<stage>\\清单.txt",
+                "交付材料\\.long-extract-notes",
+                "交付材料\\.long-extract-notes\\说明.txt",
+                "交付材料\\发票",
+                "交付材料\\发票\\报价.txt",
+                "交付材料\\给客户.txt"
+              ]
+            },
+            "copied": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "owned": 1,
+            "paths": [
+              "<stage>",
+              ".long-extract-notes",
+              "发票",
+              "给客户.txt",
+              "<stage>\\报价.txt",
+              "<stage>\\清单.txt",
+              ".long-extract-notes\\说明.txt",
+              "发票\\报价.txt"
+            ],
+            "entries": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "actual": "priceallnotesacceptedapproved",
+            "original": true
+          },
+          "history": [
+            {
+              "name": "正常tar",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 5632,
+                "savingsRatio": -267.1904761904762,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\正常\\寄送\\客户.tar",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "正常7z",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 315,
+                "savingsRatio": -14,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\正常\\寄送\\客户.7z",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "正常zip",
+              "status": "completed",
+              "source": "正常\\交付材料",
+              "bytes": 21,
+              "total": 21,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 21,
+                "outputBytes": 943,
+                "savingsRatio": -43.904761904761905,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接tar",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 8192,
+                "savingsRatio": -281.48275862068965,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\交接\\寄送\\客户.tar",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接7z",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 443,
+                "savingsRatio": -14.275862068965518,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "开始压缩到: <test>\\测试\\交接\\寄送\\客户.7z",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "交接zip",
+              "status": "completed",
+              "source": "交接\\交付材料",
+              "bytes": 29,
+              "total": 29,
+              "metrics": {
+                "schemaVersion": 1,
+                "inputBytes": 29,
+                "outputBytes": 1661,
+                "savingsRatio": -56.27586206896552,
+                "media": null
+              },
+              "error": null,
+              "logs": [
+                "ZIP · Deflate 创建完成",
+                "正在校验新压缩包的完整性",
+                "压缩包完整性校验通过",
+                "压缩完成"
+              ]
+            },
+            {
+              "name": "合同.zip",
+              "status": "cancelled",
+              "source": "交接\\合同.zip",
+              "bytes": 3,
+              "total": 3,
+              "metrics": null,
+              "error": null,
+              "logs": [
+                "开始解压：合同.zip",
+                "解压数据已安全保留，等待冲突策略；确认后只提交暂存文件，不会重新解压",
+                "最终失败原因：解压失败: File conflict requires resolution",
+                "检测到同名文件，正在等待你选择处理方式"
+              ]
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "交接",
+          "canRead": true,
+          "others": {
+            "客户.7z": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.tar": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\<stage>",
+              "交付材料\\<stage>\\报价.txt",
+              "交付材料\\<stage>\\清单.txt",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 1,
+          "paths": [
+            "<stage>",
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            "<stage>\\报价.txt",
+            "<stage>\\清单.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\<stage>",
+            "交付材料\\<stage>\\报价.txt",
+            "交付材料\\<stage>\\清单.txt",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "priceallnotesacceptedapproved",
+          "original": true
+        },
+        {
+          "id": "正常",
+          "canRead": false,
+          "others": {
+            "客户.7z": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.tar": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ],
+            "客户.zip": [
+              "交付材料",
+              "交付材料\\.long-extract-notes",
+              "交付材料\\.long-extract-notes\\说明.txt",
+              "交付材料\\发票",
+              "交付材料\\发票\\报价.txt",
+              "交付材料\\给客户.txt"
+            ]
+          },
+          "copied": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价.txt"
+          ],
+          "entries": [
+            "交付材料",
+            "交付材料\\.long-extract-notes",
+            "交付材料\\.long-extract-notes\\说明.txt",
+            "交付材料\\发票",
+            "交付材料\\发票\\报价.txt",
+            "交付材料\\给客户.txt"
+          ],
+          "actual": "notesacceptedapproved",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "config": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "改建子目录": {
+              "first": {
+                "target": "改建子目录\\交付材料\\发票",
+                "sub": false,
+                "status": "pending",
+                "conflicts": 1
+              },
+              "field": "解压到同名文件夹",
+              "visible": true,
+              "disabled": false,
+              "preview": "配置详情\n关联密码\n常用目录\n输出目标目录\n同目录\n选择目录\n<test>\\测试\\改建子目录\\交付材料\\发票\n预计解压到\n?\n正在更新…\nZIP 密码编码\n?\n自动兼容（默认）",
+              "after": {
+                "target": "改建子目录\\交付材料\\发票",
+                "sub": true,
+                "status": "pending",
+                "conflicts": 1
+              },
+              "modal": "发现同名文件\n目标路径冲突\n<test>\\测试\\改建子目录\\交付材料\\发票\\报价.txt\n现有文件\n8 B\n2026/12/27 22:49:53\n即将解压\n5 B\n2026/12/27 22:49:54\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "end": {
+                "target": "改建子目录\\交付材料\\发票",
+                "sub": true,
+                "status": "completed",
+                "conflicts": 0
+              },
+              "disk": {
+                "id": "改建子目录",
+                "sent": [
+                  "交付材料/发票/清单.txt",
+                  "交付材料/发票/报价 (1).txt"
+                ],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价 (1).txt",
+                  "发票\\报价.txt",
+                  "发票\\清单.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              }
+            },
+            "改到同目录": {
+              "first": {
+                "target": "改到同目录\\交付材料\\发票",
+                "sub": false,
+                "status": "pending",
+                "conflicts": 1
+              },
+              "field": "同目录",
+              "visible": true,
+              "disabled": false,
+              "preview": "配置详情\n关联密码\n常用目录\n输出目标目录\n同目录\n选择目录\n<test>\\测试\\改到同目录\n预计解压到\n?\n正在更新…\nZIP 密码编码\n?\n自动兼容（默认）",
+              "after": {
+                "target": "改到同目录",
+                "sub": false,
+                "status": "pending",
+                "conflicts": 1
+              },
+              "modal": "发现同名文件\n目标路径冲突\n<test>\\测试\\改到同目录\\交付材料\\发票\\报价.txt\n现有文件\n8 B\n2026/12/27 22:49:53\n即将解压\n5 B\n2026/12/27 22:49:54\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "end": {
+                "target": "改到同目录\\交付材料\\发票",
+                "sub": false,
+                "status": "completed",
+                "conflicts": 0
+              },
+              "disk": {
+                "id": "改到同目录",
+                "sent": [
+                  "交付材料/发票/清单.txt",
+                  "交付材料/发票/报价 (1).txt"
+                ],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价 (1).txt",
+                  "发票\\报价.txt",
+                  "发票\\清单.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              }
+            },
+            "直接改名": {
+              "first": {
+                "target": "直接改名\\交付材料\\发票",
+                "sub": false,
+                "status": "pending",
+                "conflicts": 1
+              },
+              "after": {
+                "target": "直接改名\\交付材料\\发票",
+                "sub": false,
+                "status": "pending",
+                "conflicts": 1
+              },
+              "modal": "发现同名文件\n目标路径冲突\n<test>\\测试\\直接改名\\交付材料\\发票\\报价.txt\n现有文件\n8 B\n2026/12/27 22:49:53\n即将解压\n5 B\n2026/12/27 22:49:54\n自动重命名\n保留两个文件\n跳过\n保留原文件\n覆盖\n替换现有文件\n仅应用到此任务的所有后续冲突",
+              "end": {
+                "target": "直接改名\\交付材料\\发票",
+                "sub": false,
+                "status": "completed",
+                "conflicts": 0
+              },
+              "disk": {
+                "id": "直接改名",
+                "sent": [
+                  "交付材料/发票/清单.txt",
+                  "交付材料/发票/报价 (1).txt"
+                ],
+                "owned": 0,
+                "paths": [
+                  ".long-extract-notes",
+                  "发票",
+                  "给客户.txt",
+                  ".long-extract-notes\\说明.txt",
+                  "发票\\报价 (1).txt",
+                  "发票\\报价.txt",
+                  "发票\\清单.txt"
+                ],
+                "entries": [],
+                "actual": "",
+                "original": true
+              }
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "直接改名\\交付材料\\发票",
+              "configOut": "直接改名\\交付材料\\发票",
+              "source": "直接改名\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "改到同目录\\交付材料\\发票",
+              "configOut": "改到同目录\\交付材料\\发票",
+              "source": "改到同目录\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "改建子目录\\交付材料\\发票",
+              "configOut": "改建子目录\\交付材料\\发票",
+              "source": "改建子目录\\发货.zip",
+              "sub": false
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "改建子目录",
+          "sent": [
+            "交付材料/发票/清单.txt",
+            "交付材料/发票/报价 (1).txt"
+          ],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价 (1).txt",
+            "发票\\报价.txt",
+            "发票\\清单.txt"
+          ],
+          "entries": [],
+          "actual": "",
+          "original": true
+        },
+        {
+          "id": "改到同目录",
+          "sent": [
+            "交付材料/发票/清单.txt",
+            "交付材料/发票/报价 (1).txt"
+          ],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价 (1).txt",
+            "发票\\报价.txt",
+            "发票\\清单.txt"
+          ],
+          "entries": [],
+          "actual": "",
+          "original": true
+        },
+        {
+          "id": "直接改名",
+          "sent": [
+            "交付材料/发票/清单.txt",
+            "交付材料/发票/报价 (1).txt"
+          ],
+          "owned": 0,
+          "paths": [
+            ".long-extract-notes",
+            "发票",
+            "给客户.txt",
+            ".long-extract-notes\\说明.txt",
+            "发票\\报价 (1).txt",
+            "发票\\报价.txt",
+            "发票\\清单.txt"
+          ],
+          "entries": [],
+          "actual": "",
+          "original": true
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    }
+  },
+  "external": {
+    "attrs": [
+      "H",
+      "I"
+    ],
+    "data": [
+      {
+        "tool": "7-Zip 26.04",
+        "args": [
+          "a",
+          "-tzip"
+        ],
+        "suffix": "zip",
+        "entries": [
+          "交付材料",
+          "交付材料\\<stage>",
+          "交付材料\\<stage>\\报价.txt",
+          "交付材料\\<stage>\\清单.txt",
+          "交付材料\\.long-extract-notes",
+          "交付材料\\.long-extract-notes\\说明.txt",
+          "交付材料\\发票",
+          "交付材料\\发票\\报价.txt",
+          "交付材料\\给客户.txt"
+        ],
+        "stageQuote": true,
+        "stageList": true,
+        "userData": true
+      },
+      {
+        "tool": "Bandizip 7.38",
+        "args": [
+          "c",
+          "-fmt:zip",
+          "-r"
+        ],
+        "suffix": "zip",
+        "entries": [
+          "交付材料",
+          "交付材料\\<stage>",
+          "交付材料\\<stage>\\报价.txt",
+          "交付材料\\<stage>\\清单.txt",
+          "交付材料\\.long-extract-notes",
+          "交付材料\\.long-extract-notes\\说明.txt",
+          "交付材料\\发票",
+          "交付材料\\发票\\报价.txt",
+          "交付材料\\给客户.txt"
+        ],
+        "stageQuote": true,
+        "stageList": true,
+        "userData": true
+      },
+      {
+        "tool": "RAR 7.11",
+        "args": [
+          "a",
+          "-cfg-",
+          "-idq",
+          "-r"
+        ],
+        "suffix": "rar",
+        "entries": [
+          "交付材料\\<stage>\\报价.txt",
+          "交付材料\\<stage>\\清单.txt",
+          "交付材料\\.long-extract-notes\\说明.txt",
+          "交付材料\\发票\\报价.txt",
+          "交付材料\\给客户.txt",
+          "交付材料\\<stage>",
+          "交付材料\\.long-extract-notes",
+          "交付材料\\发票",
+          "交付材料"
+        ],
+        "stageQuote": true,
+        "stageList": true,
+        "userData": true
+      },
+      {
+        "tool": "bsdtar 3.7.2",
+        "args": [
+          "-cf"
+        ],
+        "suffix": "tar",
+        "entries": [
+          "交付材料",
+          "交付材料\\<stage>",
+          "交付材料\\.long-extract-notes",
+          "交付材料\\发票",
+          "交付材料\\给客户.txt",
+          "交付材料\\发票\\报价.txt",
+          "交付材料\\.long-extract-notes\\说明.txt",
+          "交付材料\\<stage>\\报价.txt",
+          "交付材料\\<stage>\\清单.txt"
+        ],
+        "stageQuote": true,
+        "stageList": true,
+        "userData": true
+      }
+    ]
+  },
+  "chromium": {
+    "mode": "Vue via Playwright with test IPC (not native desktop)",
+    "mouse": {
+      "remove": "确认移除任务？\n\n发货.zip\n\n取消\n确认删除",
+      "discard": "将清除这 1 项任务的草稿，原文件会保留。",
+      "focus": "BODY",
+      "afterEscape": {
+        "dialog": false,
+        "focus": "event-center-open"
+      },
+      "afterConfirm": 0
+    },
+    "keyboard": {
+      "remove": "确认移除任务？\n\n发货.zip\n\n取消\n确认删除",
+      "enter": {
+        "label": "事件中心\n1\nLong解压\n解压",
+        "tag": "BODY",
+        "inside": false
+      },
+      "tabs": [
+        {
+          "label": "事件中心\n1\nLong解压\n解压",
+          "tag": "BODY",
+          "inside": false
+        },
+        {
+          "label": "事件中心 (1)",
+          "tag": "BUTTON",
+          "inside": false
+        },
+        {
+          "label": "最小化",
+          "tag": "BUTTON",
+          "inside": false
+        },
+        {
+          "label": "最大化或还原",
+          "tag": "BUTTON",
+          "inside": false
+        },
+        {
+          "label": "关闭",
+          "tag": "BUTTON",
+          "inside": false
+        }
+      ],
+      "discard": "将清除这 1 项任务的草稿，原文件会保留。",
+      "focus": "BUTTON",
+      "afterEscape": {
+        "dialog": false,
+        "focus": "event-center-open"
+      },
+      "afterConfirm": 0
+    },
+    "config": {
+      "before": {
+        "output": "<demo>/交付材料/发票",
+        "sub": false,
+        "modal": false
+      },
+      "after": {
+        "output": "<demo>/交接",
+        "sub": false,
+        "modal": true
+      }
+    },
+    "images": [
+      {
+        "file": "remove.png",
+        "sha256": "1d700eb6c936bdd7aa9f3554d2046b31df731f0aca0d4cfd7a4842755e696019"
+      },
+      {
+        "file": "recovery.png",
+        "sha256": "432b9bd296780c873eedea6b08a77c74930ef8f46d45677f396e14342e61df49"
+      },
+      {
+        "file": "discard.png",
+        "sha256": "c42bd18fe59823651d98931e6c9d4b317514f4c70579fa62ff811413e705f3ed"
+      },
+      {
+        "file": "compact.png",
+        "sha256": "1b46d40fda3e86a5bcac9d9a2ba72849e26614c876c58e4fde0c033b05037229"
+      },
+      {
+        "file": "focus.png",
+        "sha256": "77a5bbc62eab02d464e7b84a09d2433e7878bbaacbd0faa66dbbe48e2d0dffc0"
+      },
+      {
+        "file": "edit.png",
+        "sha256": "6d907e601e213f7edc48553d6e0a8c9d4bb11ac535307a027d98b12a516fa469"
+      },
+      {
+        "file": "new.png",
+        "sha256": "1d145a2bedb76a7fd5aa63b77213c3e0218b0b601ab8dc052302e525eeaccf20"
+      }
+    ]
+  },
+  "regression": {
+    "commands": {
+      "vitest": "node node_modules/vitest/vitest.mjs run src/__tests__/App.test.ts task.test.ts pendingDrafts.test.ts ConflictResolutionModal.test.ts EventCenter.test.ts history.test.ts DecompressView.test.ts CompressionView.test.ts DualPaneFileManager.test.ts src/stores/__tests__/workflow src/stores/__tests__/sourceComparison",
+      "rust": "cargo test --manifest-path src-tauri/Cargo.toml --locked --lib -- extraction_transaction::tests output_publish_transaction::tests task_history::tests task_template::tests file_manager::tests workflow_triggers::tests source_comparison::tests pending_conflict --test-threads=3",
+      "chromium": "node node_modules/@playwright/test/cli.js test e2e/conflict-resolution.spec.ts e2e/conflict-compact.spec.ts e2e/batch-conversion-drafts.spec.ts e2e/history-compression-retry.spec.ts --project=chromium --reporter=list --output=test-results/review9/pw",
+      "desktop": "node scripts/test-roadmap-desktop.mjs --optimized --built"
+    },
+    "playwrightPort": 17967,
+    "vitest": [
+      "Test Files  16 passed (16)",
+      "Tests  309 passed (309)"
+    ],
+    "rust": "test result: ok. 117 passed; 0 failed; 0 ignored; 0 measured; 1527 filtered out; finished in 6.68s",
+    "chromium": "7 passed (12.2s)",
+    "desktop": [
+      {
+        "name": "explorer-open",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "explorer-open",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      },
+      {
+        "name": "vault",
+        "ok": true
+      },
+      {
+        "name": "protection",
+        "ok": true
+      },
+      {
+        "name": "identity",
+        "ok": true
+      },
+      {
+        "name": "volumes",
+        "ok": true
+      },
+      {
+        "name": "nested",
+        "ok": true
+      },
+      {
+        "name": "retained",
+        "ok": true
+      },
+      {
+        "name": "cancel",
+        "ok": true
+      },
+      {
+        "name": "failed-summary",
+        "ok": true
+      },
+      {
+        "name": "image",
+        "ok": true
+      },
+      {
+        "name": "image-batch",
+        "ok": true
+      },
+      {
+        "name": "pdf",
+        "ok": true
+      },
+      {
+        "name": "pdf-guard",
+        "ok": true
+      },
+      {
+        "name": "signed-pdf",
+        "ok": true
+      },
+      {
+        "name": "video",
+        "ok": true
+      },
+      {
+        "name": "multi-audio",
+        "ok": true
+      },
+      {
+        "name": "transfer",
+        "ok": true
+      },
+      {
+        "name": "browser",
+        "ok": true
+      },
+      {
+        "name": "rotation",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      },
+      {
+        "name": "reopened",
+        "ok": true
+      },
+      {
+        "optimized": true,
+        "stage": "reopen",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ]
+  }
+}

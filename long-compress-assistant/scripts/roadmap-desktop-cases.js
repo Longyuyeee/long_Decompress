@@ -1,13 +1,20 @@
 // This module is included only by the isolated desktop test build.
+import { watch } from 'vue'
 import { createDefaultImageSettings, createImageCompressionRequest } from '@/utils/imageCompressionWorkspace'
 import { invoke } from '@tauri-apps/api/tauri'
+import { appWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 import router from '@/router'
+import { usePendingDraftStore } from '@/stores/pendingDrafts'
+import { useArchiveConversionStore } from '@/stores/archiveConversion'
 import { useCompressionStore } from '@/stores/compression'
 import { useAppStore } from '@/stores/app'
 import { usePasswordStore } from '@/stores/password'
 import { useWaitingVolumes } from '@/stores/waitingVolumes'
 import { useTaskStore } from '@/stores/task'
+import { useWorkflowAutomationStore } from '@/stores/workflowAutomation'
+import { useWorkflowStore } from '@/stores/workflows'
+import { workflowTemplate } from '@/utils/workflow'
 import { useZipEditStore } from '@/stores/zipEdit'
 import { useImageCompressionBatch } from '@/composables/useImageCompressionBatch'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -35,7 +42,7 @@ function until(find, message) {
   })
 }
 
-export async function runChecks({dir, secret, token, selected, launchFiles, previewStress, previewRows, hash: expected}) {
+export async function runChecks({profileVolumes, dir, secret, token, selected, volumes, launchFiles, previewStress, previewRows, hash: expected}) {
   const fixture = (...parts) => [dir,...parts].join('\\')
   const report = async (step, fields) => {
     const res = await fetch('/'+token, {method:'POST', body:JSON.stringify({step, ...fields})})
@@ -53,22 +60,209 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
-    async function checkOpenedTabs(first,expectedRight) {
+    if (selected.some(name=>['idle','cpu','once-idle','password-idle','scheduled-wait'].includes(name))) {
+      await run(selected[0],async()=>{
+        const sample=stage=>report('memory',{stage,visibility:document.visibilityState,
+          animations:document.getAnimations().filter(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName)})
+        const needsPassword=selected.includes('password-idle')
+        const future = selected.includes('scheduled-wait')
+        if (future || selected.includes('once-idle') || needsPassword) {
+          const automation=useWorkflowAutomationStore()
+          await automation.initialize()
+          check(await automation.pause(true),automation.error)
+          const proposed=workflowTemplate('repack')
+          if (needsPassword) proposed.steps[1].passwordRequired=true
+          const plan=await invoke('workflow_save_plan',{plan:proposed})
+          // Allow enough time to save the schedule even just before a minute boundary.
+          const due=new Date(Math.ceil((Date.now()+(future ? 54000 : 10000))/60000)*60000)
+          const two=n=>String(n).padStart(2,'0')
+          const schedule={id:key(),name:'一次性计划',planId:plan.id,paths:[fixture('内层.zip')],
+            outputDirectory:fixture('交付'),kind:'once',weekdays:[],busyPolicy:'queue',enabled:true,
+            time:two(due.getHours())+':'+two(due.getMinutes()),
+            date:[due.getFullYear(),two(due.getMonth()+1),two(due.getDate())].join('-')}
+          check(await automation.saveSchedule(schedule),automation.error)
+          if (future) {
+            let calls = 0
+            const stop = watch(() => automation.polling, value => { if (value) calls++ }, { flush:'sync' })
+            try {
+              await wait(3500)
+              await sample('scheduled-wait-start')
+              await wait(36000)
+              await report('memory',{stage:'scheduled-wait-end',polls:calls})
+              check(calls>0 && calls<=3,'Unexpected number of idle checks: '+calls)
+              check(!await bridge.isWindowVisible() && !automation.items.length,'Scheduled early or woke the window')
+            } finally { stop() }
+          }
+          await wait(Math.max(0,due.getTime()-Date.now()+5400))
+          check(automation.paused && automation.items[0]?.trigger==='schedule','Missed the scheduled task')
+          check(await automation.pause(false),automation.error)
+          const item=automation.items[0]
+          const completed=async()=>{
+            for (let i=0;i<70 && !['completed','failed','interrupted'].includes(automation.items[0]?.state);i++) await wait(400)
+            check(automation.items[0]?.state==='completed','One-time task did not complete: '+automation.items[0]?.state)
+            const runs=useWorkflowStore().runs
+            check(runs.length===1 && runs[0].steps.every(s=>s.taskIds.length===1 && s.status==='completed'),'Missing or duplicate delivery')
+            return runs[0].steps[1].outputs[0].path
+          }
+          if (needsPassword) check(item.state==='needs_input' && automation.missingCredentials(item),'Missing password prompt')
+          else await completed()
+          if (future) {
+            check(!automation.needsPolling,'Completed one-shot schedule is still polling')
+            return
+          }
+          let polls=0
+          const stop=watch(()=>automation.polling,on=>{ if(on) polls++ },{flush:'sync'})
+          try {
+            for (let i=1;i<=3;i++) {
+              await sample(selected[0]+i+'-start')
+              await wait(90000)
+              await sample(selected[0]+i+'-end')
+              check(document.hidden && !await bridge.isWindowVisible(),'Window woke during idle')
+              check(!automation.needsPolling && !polls,'Queue kept polling while idle')
+              check(automation.items.length===1 && automation.waiting.length===(needsPassword?1:0) &&
+                automation.items[0].state===(needsPassword?'needs_input':'completed'),'One-time task lost or duplicated')
+            }
+          } finally { stop() }
+          if (needsPassword) {
+            automation.remember(automation.credentialKey(item),{sourcePassword:'',passwords:{[plan.steps[1].id]:secret}})
+            const filePath=await completed()
+            check(await invoke('verify_archive_password',{taskId:key(),filePath,password:secret,zipPasswordEncoding:null}),
+              'Repacked archive did not accept its password')
+            check(!automation.needsPolling,'Completion did not stop polling')
+          }
+          check(await automation.scheduleAction(schedule.id,'pause'),automation.error)
+          check(!automation.needsPolling,'Pausing finished schedule woke the timer')
+          return
+        }
+        const measure=async name=>{
+          await wait(6000)
+          await sample(name+'-start')
+          await wait(15000)
+          await sample(name+'-end')
+          check(document.hidden===['autostart','minimized','tray'].includes(name),'Unexpected renderer visibility during '+name)
+        }
+        const restore=async()=>{
+          await report('restore')
+          await wait(1000)
+          check(await bridge.isWindowVisible() && !await appWindow.isMinimized() && !document.hidden,'Restore failed')
+          await new Promise(resolve=>requestAnimationFrame(resolve))
+        }
+        if (selected.includes('cpu')) {
+          await restore()
+          const vault=usePasswordStore()
+          await vault.checkUnlockStatus()
+          await vault.addEntry({name:'测试用归档',password:secret,category:'Work',tags:[],favorite:false})
+          await router.push('/vault')
+          const modal='[data-testid="vault-analytics-modal"]'
+          const button=await until(()=>document.querySelector('[data-testid="vault-analytics-trigger"]'),'Missing usage summary')
+          button.click()
+          await until(()=>document.querySelector(modal),'Missing usage dialog')
+          await measure('analytics')
+          check(document.querySelector(modal),'Usage dialog closed during measurement')
+          check(!document.getAnimations().some(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity),
+            'Usage dialog kept rendering after settling')
+          document.querySelector(modal).click()
+          await router.push('/')
+          const automation=useWorkflowAutomationStore()
+          await automation.initialize()
+          const plan=await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+          const rule={id:key(),name:'下载目录',planId:plan.id,root:fixture('目录'),outputDirectory:fixture('交付'),
+            mode:'files',extensions:'zip,md',recursive:true,settleSeconds:3,enabled:true,includeExisting:false}
+          check(await automation.pause(true) && await automation.saveRule(rule),automation.error)
+          await report('watch-parts',{complete:false})
+          const expectState=async state=>{
+            for (let i=0;i<60;i++) {
+              if (automation.items.length===1 && automation.items[0].state===state) return automation.items[0].id
+              await wait(250)
+            }
+            throw Error('Expected '+state+', got '+automation.items.map(i=>i.state)+' '+automation.error)
+          }
+          const id=await expectState('waiting_parts')
+          await measure('waiting-parts')
+          check(automation.items.length===1 && automation.items[0].state==='waiting_parts','Dispatched incomplete volumes')
+          await report('watch-parts',{complete:true})
+          check(await expectState('settling')===id && await expectState('queued')===id,'Changed job after completing volumes')
+          await measure('paused-queue')
+          // Include the 30 second safety scan in a separate sample.
+          await sample('periodic-check-start')
+          await wait(20000)
+          await sample('periodic-check-end')
+          check(automation.paused && automation.items.length===1 && automation.items[0].state==='queued','Lost paused job')
+          automation.remember(rule.id,{sourcePassword:secret,passwords:{}})
+          check(await automation.pause(false),automation.error)
+          check(await expectState('completed')===id,'Resumed a different job')
+          const runs=useWorkflowStore().runs
+          check(runs.length===1 && runs[0].steps.every(s=>s.taskIds.length===1 && s.status==='completed'),
+            'Expected a single extraction and repack')
+          const output=runs[0].steps[0].outputs[0].path
+          check(await hash(output+'\\资料.bin')===expected,'Restored file content changed')
+          await automation.removeRule(rule.id)
+          check(!automation.rules.length && automation.items[0]?.state==='completed','Did not clean up test rule')
+          return
+        }
+        await measure('autostart')
+        await restore()
+        await measure('open')
+        document.querySelector('.window-titlebar [aria-label="最小化"]').click()
+        await wait(1000)
+        check(await appWindow.isMinimized(),'Did not minimize')
+        await measure('minimized')
+        await restore()
+        document.querySelector('.window-titlebar [aria-label="关闭"]').click()
+        await wait(1000)
+        check(!await bridge.isWindowVisible(),'Did not close to tray')
+        await measure('tray')
+        await wait(60000)
+        await sample('tray-long')
+        check(document.hidden && !await bridge.isWindowVisible(),'Long idle did not stay in the tray')
+        const tasks=useTaskStore()
+        const source=fixture('内层.zip'),destination=fixture('取回')
+        const id=tasks.addTask({id:key(),type:'decompression',name:'内层.zip',sourceFiles:[source],outputPath:destination,format:'zip'})
+        await wait(1000)
+        check(document.hidden && !await bridge.isWindowVisible() && (await bridge.desktopBehaviorState()).has_active_tasks,
+          'Pending task woke the renderer or lost exit protection')
+        const woke=new Promise(resolve=>{
+          const changed=()=>{if (!document.hidden) { document.removeEventListener('visibilitychange',changed); resolve(true) }}
+          document.addEventListener('visibilitychange',changed)
+        })
+        await useTauriCommands().decompressFile(source,{outputPath:destination,overwrite:false,deleteAfter:false,keepStructure:true},id)
+        check(await Promise.race([woke,wait(2000).then(()=>false)]),'Extraction did not wake the renderer')
+        check(await hash(fixture('取回','资料.zip'))===await hash(fixture('资料.zip')),'Background extraction mismatch')
+        await wait(1500)
+        check(!await bridge.isWindowVisible() && document.hidden,'Renderer did not return to idle')
+        await restore()
+      })
+      return
+    }
+    async function checkOpenedTabs(first,expectedRight,existingDirectory) {
       const left='[data-file-pane="left"] '
       const tabs=()=>[...document.querySelectorAll(left+'.pane-tabs button[aria-pressed]')]
       const panels=()=>[...document.querySelectorAll(left+'[data-testid="archive-pane-browser"]')]
       const showing=name=>panels().some(panel=>panel.style.display!=='none' && panel.textContent.includes(name))
-      await until(()=>tabs().length===3 && showing('内层.zip'),'Multi-open did not show first archive')
+      // v1.10.1 preserves the existing disk tab when a batch arrives in an
+      // already open browser. Cold launch still starts with just three archives.
+      const offset=existingDirectory ? 1 : 0
+      await until(()=>tabs().length===3+offset && showing('内层.zip'),'Multi-open did not show first archive')
       const rightPath=()=>document.querySelector('[data-testid="file-manager-path-input-right"]')?.value
       const opposite=expectedRight || await until(rightPath,'Opposite pane did not open')
       const paths=[first,'目标.zipx','内层.zip'].map(name=>fixture(name))
+      if (existingDirectory) paths.unshift(existingDirectory)
       check(tabs().every((tab,index)=>tab.title===paths[index]),'Tab paths or order changed')
+      check(tabs()[offset].getAttribute('aria-pressed')==='true','First archive not active')
       check(panels().length===1,'Inactive package tabs loaded early')
-      tabs()[1].click()
+      tabs()[offset+1].click()
       await until(()=>showing('说明.txt'),'Second tab did not load ZIPX contents')
       check(panels().length===2,'Unexpected number of loaded tabs')
-      tabs()[0].click()
+      tabs()[offset].click()
       await until(()=>showing('内层.zip'),'Could not restore first package')
+      if (existingDirectory) {
+        tabs()[0].click()
+        // Cached archive panels also have a path input. Check the disk pane itself.
+        await until(()=>tabs()[0].getAttribute('aria-pressed')==='true' &&
+          document.querySelector(left+'> .pane-chrome [data-testid="file-manager-path-input-left"]')?.value===existingDirectory &&
+          document.querySelector(left+'> .file-pane-content .file-list[data-entry-count="2048"]'),
+          'Original directory was not restored')
+      }
       check(rightPath()===opposite,'Opposite pane changed')
     }
     if (stage==='explorer-open') {
@@ -77,6 +271,78 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
         await checkOpenedTabs(launchFiles[0])
         check(!await bridge.isWindowVisible(),'Unexpected window activation')
       })
+      return
+    }
+    if(selected.includes('watch-output')){
+      await run('watch-output',async()=>{
+        const automation=useWorkflowAutomationStore()
+        await automation.initialize()
+        const plan=await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+        const rule={id:key(),name:'接收',planId:plan.id,root:fixture('自动接收'),outputDirectory:fixture('自动接收','已交付'),
+          mode:'files',extensions:'zip,7z',recursive:true,settleSeconds:3,enabled:true,includeExisting:true}
+        check(await automation.saveRule(rule),automation.error)
+        const completed=async count=>{
+          for(let i=0;i<100;i++){
+            if(automation.items.length===count && automation.items.every(item=>item.state==='completed'))return
+            if(automation.items.length>count || automation.items.some(item=>item.state==='failed'))break
+            await wait(250)
+          }
+          throw Error('Expected '+count+' deliveries: '+automation.items.map(item=>item.state+' '+item.reason)+' '+automation.error)
+        }
+        await completed(1)
+        await report('watch-next')
+        await completed(2)
+        await wait(33000) // include a full periodic rescan of the watched folder
+        const runs=useWorkflowStore().runs
+        check(runs.length===2 && automation.items.length===2 && !automation.error,'Output triggered another job')
+        for(const run of runs){
+          check(run.steps.every(step=>step.status==='completed' && step.taskIds.length===1),'Duplicate step')
+          check(await hash(run.steps[0].outputs[0].path+'\\资料.zip')===await hash(fixture('资料.zip')),'Changed workflow content')
+        }
+        await automation.removeRule(rule.id)
+        check(!automation.needsPolling && !await bridge.isWindowVisible(),'Watcher kept running')
+      })
+      return
+    }
+    if (selected.includes('draft-delivery')) {
+      const drafts=usePendingDraftStore(), packing=useCompressionStore(), conversion=useArchiveConversionStore()
+      const tasks=useTaskStore()
+      drafts.initialize()
+      const addBatch=async batch=>{
+        const set=conversion.addSources([0,1,2].map(i=>fixture(i+'.zip')))
+        check(set.length===3,'Missing conversion drafts')
+        for (const item of set) conversion.updateItem(item.id,{format:'7z',outputDirectory:fixture(batch)})
+        await conversion.refreshPendingSources()
+      }
+      if(stage!=='reopen'){
+        await run('draft-delivery',async()=>{
+          for(let i=0;i<8;i++){
+            packing.addExplorerDraft([{path:fixture('0.txt'),name:'0.txt',size:7,isDirectory:false,type:'txt'}],
+              '报价',fixture('组'+i),'custom')
+            packing.groups.at(-1).settings.format=i%2?'7z':'zip'
+          }
+          await addBatch('甲')
+          drafts.flush()
+          check(!drafts.saveError,drafts.saveError)
+        })
+        return
+      }
+      check(drafts.count===11,'Expected 8 groups and 3 conversions on restart: '+drafts.count)
+      await addBatch('乙')
+      await drafts.restore()
+      check(packing.groups.length===8 && conversion.pending.length===6 && !tasks.tasks.length,'Merge: '+drafts.feedback)
+      await router.push('/compress')
+      await until(()=>document.querySelector('[data-testid="compression-group-row"]'),'Missing restored groups')
+      packing.requestAutoStart()
+      for(let i=0;i<240;i++){
+        if(tasks.tasks.length===8 && !packing.isCompressing) break
+        await wait(200)
+      }
+      const failures=()=>tasks.tasks.filter(t=>t.status!=='completed').map(t=>t.status+' '+(t.error||'')).join(', ')
+      check(tasks.tasks.length===8 && !failures(),'Group delivery: '+tasks.tasks.length+' '+failures())
+      await conversion.start()
+      check(tasks.tasks.length===14 && !failures(),'Conversion: '+tasks.tasks.length+' '+conversion.error+' '+failures())
+      await report('reopened',{ok:true})
       return
     }
     const vault = usePasswordStore()
@@ -172,6 +438,181 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
       check(linkedEntryId((await identifyArchive(input)).identity)===undefined,'Unrelated archive inherited a link')
       check(!JSON.stringify(localStorage).includes(secret),'Fixture password leaked into browser storage')
     })
+    const framedCases = [
+      { step:'xz-streams', label:'xz', format:'zipx', root:'多流', damaged:'有目录后流损坏.zipx',
+        repair:[['丢目录.zipx','取回全部',3],['后流损坏.zipx','取回首件',1]] },
+      { step:'zstd-skips', label:'zstd', format:'zip', root:'附加帧', damaged:'附加帧损坏.zip',
+        repair:[['目录丢失.zip','取回全部',4],['目录和帧损坏.zip','取回前两件',2],['分片交付.zip.004','分片恢复',4]] },
+    ].filter(item=>selected.includes(item.step))
+    if (volumes?.length || framedCases.length || selected.includes('zstd-dictionary') || selected.includes('zstd-selection')) {
+      await report('memory',{stage:'waiting-start'})
+      await wait(5000)
+      await report('memory',{stage:'waiting-end'})
+    }
+    if (selected.includes('zstd-selection')) await run('zstd-selection', async () => {
+      const path = name => fixture('字典选取', name)
+      let index = 0
+      for (const [dictionary, entry] of [['orders.dict', 'A.txt'], ['other.dict', 'B.txt']]) {
+        for (const [name, selectedEntries] of [['frames.zip'], ['entries.zip'], ['entries.zip', ['A.txt']], ['entries.zip', ['B.txt']]]) {
+          const file = path(name), outputPath = path(String(index++))
+          const id = tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[file],outputPath,
+            format:'zip',configurationMode:'individual',extractToSubfolder:false})
+          const shouldSucceed = selectedEntries?.[0] === entry
+          let error
+          try {
+            await api.decompressFile(file,{...options(outputPath),selectedEntries,zstdDictionaryPath:path(dictionary)},id)
+          } catch (cause) { error = String(cause) }
+          const task = tasks.tasks.find(t => t.id === id)
+          check(!task.passwordRequired && !task.zstdDictionaryPath, 'Unexpected password or retained dictionary')
+          check(shouldSucceed ? !error && task.status === 'completed'
+            : task.status === 'failed' && error?.includes('[archive-inspection:zstd-dictionary]'),
+          'Unexpected dictionary selection result '+index+' '+error)
+          check(await tasks.waitForHistoryPersistence(id), 'Missing selection history')
+        }
+      }
+      for (const [name, primary, others, failure] of [
+        ['entries.zip', 'orders.dict', ['other.dict']],
+        ['frames.zip', 'other.dict', ['orders.dict']],
+        ['frames.zip', 'orders.dict', ['orders.dict'], '重复'],
+        ['frames.zip', 'largeA.dict', ['largeB.dict', 'other.dict'], '16 MiB'],
+        ['entries.zip', 'largeA.dict', ['largeB.dict']],
+      ]) {
+        const file = path(name), outputPath = path(String(index++))
+        const selection = { zstdDictionaryPath:path(primary), zstdAdditionalDictionaries:others.map(n => path(n)) }
+        const id = tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[file],outputPath,
+          format:'zip',configurationMode:'individual',extractToSubfolder:false,...selection})
+        let error
+        try { await api.decompressFile(file,{...options(outputPath),...selection},id) }
+        catch (cause) { error = String(cause) }
+        const task = tasks.tasks.find(t => t.id === id)
+        check(!task.passwordRequired && !task.zstdDictionaryPath && !task.zstdAdditionalDictionaries,
+          'Unexpected password or retained dictionary set')
+        check(failure ? task.status === 'failed' && error?.includes('[archive-inspection:zstd-dictionary]') && error.includes(failure)
+          : task.status === 'completed' && !error, 'Unexpected multi-dictionary result '+index+' '+error)
+        check(await tasks.waitForHistoryPersistence(id), 'Missing multi-dictionary history')
+      }
+    })
+    if (selected.includes('zstd-dictionary')) await run('zstd-dictionary', async () => {
+      await router.push('/decompress')
+      await report('memory',{stage:'dictionary-start'})
+      const path = name => fixture('字典',name)
+      const button = name => until(()=>document.querySelector('[data-testid="'+name+'"]:not(:disabled)'), 'Missing '+name)
+      const verify = async (id, status) => {
+        const task = tasks.tasks.find(t=>t.id===id)
+        await until(()=>['completed','cancelled','failed'].includes(task.status),'No final order result')
+        check(task.status===status && !task.passwordRequired && !task.zstdDictionaryPath,'Unexpected result '+task.status+' '+task.error)
+        check(await tasks.waitForHistoryPersistence(id),'Order history missing')
+        const saved=(await invoke('list_task_history',{limit:500})).filter(r=>r.id===id)
+        check(saved.length===1 && saved[0].status===status && !JSON.stringify(saved).includes('号码表.dict'),'Invalid dictionary history')
+        if(status==='failed') check(saved[0].errorMessage?.includes('[archive-inspection:zstd-dictionary]'),'Wrong cause '+saved[0].errorMessage)
+      }
+      const source = path('订单.zip')
+      let id=tasks.addTask({id:key(),type:'decompression',name:'订单.zip',sourceFiles:[source],outputPath:path('缺字典'),
+        format:'zip',configurationMode:'individual',extractToSubfolder:false})
+      ;(await button('start-decompression-queue')).click()
+      await verify(id,'failed')
+      for (const [dict,output,status] of [['另一套号码表.dict','选错','failed'],['订单号码表.dict','正常','completed']]) {
+        ;(await button('retry-batch-failures')).click()
+        bridge.queueDesktopDialogSelections([path(dict)])
+        ;(await button('retry-dictionary')).click()
+        await until(()=>document.querySelector('[data-testid="retry-dictionary"]')?.textContent.includes('更换字典'),'No dictionary selection')
+        const field=document.querySelector('[data-testid="retry-output"]')
+        field.value=path(output)
+        field.dispatchEvent(new Event('input',{bubbles:true}))
+        ;(await button('create-retry-drafts')).click()
+        const draft=await until(()=>tasks.tasks.find(t=>t.retryOfTaskId===id),'Retry did not create a draft')
+        check(draft.zstdDictionaryPath===path(dict) && draft.outputPath===path(output),'Retry lost its inputs')
+        const back=await until(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('返回队列确认并启动')),'Missing confirmation')
+        back.click()
+        id=draft.id
+        ;(await button('start-decompression-queue')).click()
+        await verify(id,status)
+      }
+      const part=path('下载.zip.002'), output=path('分片')
+      id=tasks.addTask({id:key(),type:'decompression',name:'下载.zip.002',sourceFiles:[part],outputPath:output,format:'zip'})
+      await api.decompressFile(part,{...options(output),zstdDictionaryPath:path('订单号码表.dict')},id)
+      await verify(id,'completed')
+      const occupied=path('已有')
+      id=tasks.addTask({id:key(),type:'decompression',name:'订单.zip',sourceFiles:[source],outputPath:occupied,format:'zip'})
+      await api.decompressFile(source,{...options(occupied),conflictPolicy:'overwrite',overwrite:true,
+        zstdDictionaryPath:path('订单号码表.dict')},id)
+      await verify(id,'completed')
+      await report('memory',{stage:'dictionary-end'})
+    })
+    for (const scenario of framedCases) await run(scenario.step, async () => {
+      const path = name => fixture(scenario.root, name)
+      const extract = async (id, source, destination, success) => {
+        let rejected = false
+        try { await api.decompressFile(source,options(destination),id) }
+        catch { rejected = true }
+        const task = tasks.tasks.find(t=>t.id===id)
+        check(rejected !== success && task.status === (success ? 'completed' : 'failed'), 'Unexpected task result for '+source)
+        check(!task.passwordRequired && (success || task.error), 'Missing reason or unexpected password prompt for '+source)
+        check(await tasks.waitForHistoryPersistence(id), 'History did not persist for '+source)
+        const records = (await invoke('list_task_history',{limit:500})).filter(r=>r.id===id)
+        check(records.length===1 && records[0].status===task.status && records[0].sourcePaths[0]===source, 'Wrong history for '+source)
+      }
+      await report('memory',{stage:scenario.label+'-start'})
+      for (const [name, folder, valid] of [['完整.'+scenario.format,'直接解压',true],[scenario.damaged,'失败输出',false]]) {
+        const source=path(name), outputPath=path(folder)
+        const id=tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:scenario.format})
+        await extract(id, source, outputPath, valid)
+      }
+      await router.push('/integrity')
+      for (const [name, folder, count] of scenario.repair) {
+        const source=path(name), outputPath=path(folder), saved=path(folder+'.zip')
+        const before=tasks.tasks.length
+        useAppStore().openArchiveForDiagnosis({path:source,outputPath,extractToSubfolder:false})
+        const repair=await until(()=>!document.querySelector('[data-testid="repair-result"]') &&
+          document.querySelector('[data-testid="start-archive-repair"]'), 'Missing repair action for '+name)
+        bridge.queueDesktopDialogSelections([saved])
+        repair.click()
+        const result=await until(()=>document.querySelector('[data-testid="repair-result"]'), 'No saved copy for '+name)
+        check(result.textContent.includes('部分恢复') && result.textContent.includes('另有内容无法确认') &&
+          result.textContent.includes('恢复 '+count+' 个文件') && result.textContent.includes(saved), 'Incorrect recovery summary '+name)
+        const queue=result.querySelector('[data-testid="queue-recovered-archive"]')
+        queue.click()
+        queue.click()
+        await until(()=>queue.disabled, 'Result was not queued')
+        const task=tasks.tasks.find(t=>t.sourceFiles[0]===saved)
+        check(tasks.tasks.length===before+1 && task?.status==='pending' && task.outputPath===outputPath &&
+          !task.extractToSubfolder && !task.recycleSourceAfterExtract, 'Recovery duplicate or wrong target')
+        await extract(task.id, saved, outputPath, true)
+      }
+      await report('memory',{stage:scenario.label+'-end'})
+    })
+    for (const [step,total] of [['volume-zip',4],['volume-7z',3],['volume-rar',9]]) if (selected.includes(step)) await run(step,async()=>{
+      const cases = volumes.filter(row=>row.step===step)
+      check(cases.length===total,'Missing producer cases')
+      await report('memory',{stage:step+'-start'})
+      for (const {id,encrypted,output,source,first,count,missing} of cases) {
+        const group = await detectArchiveGroup(source)
+        const waiting = useWaitingVolumes()
+        check(group.is_split && !group.is_complete,id+' incomplete group accepted')
+        if (missing) check(!group.unconfirmed_tail && group.missing_parts.length===1 && group.missing_parts[0]===missing,id+' incorrect missing member')
+        else check(group.unconfirmed_tail && !group.missing_parts.length,id+' incomplete tail accepted')
+        const settings = {outputPath:output,extractToSubfolder:false,recycleSourceAfterExtract:true}
+        waiting.remember(source,group,settings)
+        waiting.remember(source,group,settings)
+        const before = tasks.tasks.length
+        const key = waiting.groups[0].key
+        if (missing) check(waiting.groups[0].missing[0]===missing,id+' lost missing member')
+        else check(waiting.groups[0].error.includes(id.split('-')[0].toUpperCase()),id+' incorrect format hint')
+        check(waiting.groups.length===1 && !await waiting.check(key) && tasks.tasks.length===before,id+' queued too soon')
+        await report('supply-volume',{id})
+        const complete = await detectArchiveGroup(source)
+        check(complete.is_complete && complete.parts.length===count && complete.first_part===first,id+' incorrect member set')
+        const [ready,second] = await Promise.all([waiting.check(key),waiting.check(key)])
+        check(ready && !second && !ready.start && !waiting.groups.length && tasks.tasks.length===before+1,id+' queue mismatch')
+        const task = tasks.tasks.find(t=>t.id===ready.id)
+        check(task.status==='pending' && task.outputPath===output && task.sourceFiles[0]===first && !task.recycleSourceAfterExtract,id+' lost settings')
+        await api.decompressFile(first,{...options(output),password:encrypted ? secret : undefined},task.id)
+        check(task.status==='completed' && !task.passwordRequired && await tasks.waitForHistoryPersistence(task.id),id+' did not complete')
+        const history = (await invoke('list_task_history',{limit:500})).filter(row=>row.id===task.id)
+        check(history.length===1 && history[0].sourcePaths[0]===first && history[0].status==='completed' && !JSON.stringify(history).includes(secret),id+' incorrect history')
+      }
+      await report('memory',{stage:step+'-end'})
+    })
     await run('volumes',async()=>{
       const source = fixture('补齐','工作.zip.001')
       const group = await detectArchiveGroup(source)
@@ -195,6 +636,31 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
       check((await hash(fixture('取回','资料.bin'))).toLowerCase()===expected,'Recovered bytes differ')
       check(!JSON.stringify(task.logs).includes(secret),'Runtime log leaked fixture password')
     })
+    if(selected.includes('queue-edit')) await run('queue-edit',async()=>{
+      const name='排队A.zip', source=fixture(name), outputPath=fixture('复核结果')
+      const enqueue=()=>tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:'zip'})
+      const id=enqueue()
+      check((await tasks.queuedInputs(id)).revision,'No source snapshot')
+      await report('rewrite-input')
+      let message=''
+      try { await api.decompressFile(source,options(outputPath),id) } catch(error) { message=String(error) }
+      check(message.includes('排队后已更换'),'Unexpected result for modified ZIP: '+message)
+      check(!(await invoke('list_files',{path:outputPath})).length,'Changed data was extracted')
+      await api.decompressFile(source,options(outputPath),enqueue())
+    })
+    if(selected.includes('delivery-time')) await run('delivery-time',async()=>{
+      const timings={small:[],large:[],smallQueue:[],largeQueue:[]}
+      for(let i=0;i<3;i++) for(const [label,size] of [['小件','small'],['大件','large']]){
+        const name=label+'.zip',source=fixture(name),outputPath=fixture(label+i)
+        const start=performance.now()
+        const id=tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:'zip'})
+        check((await tasks.queuedInputs(id)).revision,'Missing snapshot')
+        timings[size+'Queue'].push(performance.now()-start)
+        await api.decompressFile(source,options(outputPath),id)
+        timings[size].push(performance.now()-start)
+      }
+      await report('memory',{stage:'delivery-time',timings})
+    })
     await run('nested',async()=>{
       const source = fixture('外层.zip')
       const destination = fixture('嵌套')
@@ -208,6 +674,12 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
         conflict=true
       }
       check(conflict && tasks.tasks.find(t=>t.id===id)?.status==='pending','Expected manual conflict')
+      if(profileVolumes && selected.includes('nested')){
+        await wait(4000)
+        await report('memory',{stage:'conflict-start'})
+        await wait(18000)
+        await report('memory',{stage:'conflict-end'})
+      }
       await api.resolveExtractionConflict(id,[],'rename')
       const entries=await invoke('list_files',{path:destination})
       const sub=entries.find(f=>f.is_dir)
@@ -262,6 +734,25 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
         check(entries.filter(e=>!e.is_dir && e.name.endsWith('.zip')).length===8,'Published children missing after cancel')
         check(await hash(fixture('中止','子包-7.zip'))===await hash(fixture('内层.zip')),'Unstarted child was modified')
       } finally { stop() }
+    })
+    await run('failed-summary',async()=>{
+      const source=fixture('未下完.zip'), destination=fixture('失败输出')
+      const id=tasks.addTask({id:key(),type:'decompression',name:'未下完.zip',
+        sourceFiles:[source],outputPath:destination,format:'zip'})
+      let rejected=false
+      try { await api.decompressFile(source,options(destination),id) }
+      catch { rejected=true }
+      const failed=tasks.tasks.find(t=>t.id===id)
+      check(rejected && failed?.status==='failed' && failed.error && !failed.passwordRequired,
+        'Truncated outer ZIP must fail with a reason and no password prompt')
+      const summary=await until(()=>document.querySelector('[data-testid="summary-failed-icon"]')
+        ?.closest('[data-testid="global-progress-summary"]'), 'Failure not shown in the task summary')
+      check(summary.querySelector('[data-testid="task-summary-label"]').getClientRects().length,
+        'Failed count hidden')
+      summary.click()
+      await until(()=>document.querySelector('.progress-panel')?.textContent.includes(failed.error),
+        'Task monitor omitted the final failure reason')
+      summary.click()
     })
     await run('image',async()=>{
       const request=createImageCompressionRequest(fixture('透明.png'),fixture('交付','缩小.png'),'png',{
@@ -459,7 +950,7 @@ export async function runChecks({dir, secret, token, selected, launchFiles, prev
       const last=previewRows ? String(previewRows.at(-1)+1)+'.txt' : '0000.png'
       check(rows().length<160 && row(last),'Directory lost position after preview')
       useAppStore().openArchiveInBrowser(fixture('外层.zip'),{},[fixture('目标.zipx'),fixture('内层.zip'),fixture('外层.zip')])
-      await checkOpenedTabs('外层.zip',fixture('交付'))
+      await checkOpenedTabs('外层.zip',fixture('交付'),fixture('目录'))
       check(!await bridge.isWindowVisible(),'Unexpected window activation')
     })
     await run('rotation',async()=>{

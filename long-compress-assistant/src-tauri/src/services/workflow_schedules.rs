@@ -158,7 +158,8 @@ pub async fn save(pool: &SqlitePool, mut rule: Schedule) -> Result<State> {
     put(pool, &rule).await?;
     queue::snapshot(pool).await
 }
-pub(crate) fn overlap(a: &[String], b: &[String]) -> bool {
+#[cfg(test)]
+fn overlap(a: &[String], b: &[String]) -> bool {
     a.iter().any(|a| {
         b.iter().any(|b| {
             let a = queue::key(Path::new(a));
@@ -167,6 +168,19 @@ pub(crate) fn overlap(a: &[String], b: &[String]) -> bool {
         })
     })
 }
+fn same_inputs(a: &[String], b: &[String]) -> bool {
+    let keys = |paths: &[String]| paths.iter().map(|p| queue::key(Path::new(p)))
+        .collect::<std::collections::BTreeSet<_>>();
+    !a.is_empty() && keys(a) == keys(b)
+}
+
+pub(crate) fn same_delivery(a: &Item, b: &Item) -> bool {
+    a.plan.id == b.plan.id
+        && queue::key(Path::new(&a.output_directory)) == queue::key(Path::new(&b.output_directory))
+        && same_inputs(&a.paths, &b.paths)
+        && serde_json::to_value(&a.plan.steps).ok() == serde_json::to_value(&b.plan.steps).ok()
+}
+
 async fn enqueue(
     pool: &SqlitePool,
     rule: &Schedule,
@@ -176,18 +190,10 @@ async fn enqueue(
     busy: bool,
 ) -> Result<Item> {
     let all = queue::items(pool).await?;
-    // A pending occurrence represents the current request; never build an unbounded catch-up queue.
-    if let Some(item) = all
-        .iter()
-        .find(|i| i.rule_id == rule.id && !queue::terminal(&i.state) && i.state != "running")
-    {
-        return Ok(item.clone());
-    }
     let pending = all
         .iter()
         .filter(|i| !queue::terminal(&i.state) && i.state != "running")
         .count();
-    ensure!(pending < 200, "已有 200 份等待来源，请处理或取消后再继续");
     let plan = queue::plan(pool, &rule.plan_id).await?;
     let mut item = Item {
         id: uuid::Uuid::new_v4().to_string(),
@@ -207,21 +213,41 @@ async fn enqueue(
         scheduled_at: Some(stamp(at)),
         explicit,
     };
-    let duplicate = all.iter().any(|i| {
-        i.plan.id == rule.plan_id && !queue::terminal(&i.state) && overlap(&i.paths, &rule.paths)
+    // Normalize split members before comparing. Do not turn partial overlap
+    // into a receipt that drops the other files or a second destination.
+    if !missed && (explicit || rule.busy_policy != "skip" || !busy) {
+        prepare(pool, &mut item).await;
+    }
+    if item.state == "failed" {
+        queue::put_item(pool, &item).await?;
+        return Ok(item);
+    }
+    let equivalent = |i: &&Item| !queue::terminal(&i.state) && same_delivery(i, &item);
+    if let Some(previous) = all.iter().filter(equivalent)
+        .find(|i| i.rule_id == rule.id && i.trigger == "schedule" && i.state != "running"
+            && (i.state == "missed" || missed || i.revision == item.revision))
+    {
+        return Ok(previous.clone());
+    }
+    ensure!(pending < 200, "已有 200 份等待来源，请处理或取消后再继续");
+    let duplicate = all.iter().filter(equivalent).any(|i| {
+        matches!(i.state.as_str(), "queued" | "needs_input" | "running")
+            && (i.trigger != "schedule" || i.revision == item.revision)
     });
     if missed {
         item.state = "missed".into();
-        item.reason="此时段应用未运行、休眠或长时间挂起，尚未执行。错过的多次合并为一条，请选择现在补跑或跳过".into();
+        item.reason = if rule.note.contains(queue::FULL) {
+            "到点时队列已满，尚未执行。请选择现在补跑或跳过"
+        } else {
+            "未能按时执行，原因未确认。多次错过合并为一条，请选择补跑或跳过"
+        }.into();
     } else if duplicate || !explicit && rule.busy_policy == "skip" && busy {
         item.state = "skipped".into();
         item.reason = if duplicate {
-            "相同方案与来源已在目录或定时队列中，本次不重复派发".into()
+            "相同方案、完整来源和保存位置已在队列中，本次不重复派发".into()
         } else {
             "到点时同一方案仍在执行，已按规则跳过本次".into()
         };
-    } else {
-        prepare(pool, &mut item).await;
     }
     queue::put_item(pool, &item).await?;
     Ok(item)
@@ -261,28 +287,31 @@ pub(crate) async fn prepare_missed(pool: &SqlitePool, item: &mut Item) -> Result
     );
     let other = queue::items(pool).await?.into_iter().any(|i| {
         i.id != item.id
-            && !queue::terminal(&i.state)
-            && i.plan.id == item.plan.id
-            && overlap(&i.paths, &item.paths)
+            && matches!(i.state.as_str(), "queued" | "needs_input" | "running")
+            && same_delivery(&i, item)
     });
     ensure!(!other, "同方案与来源已在队列中，请先处理该项");
     item.explicit = true;
     prepare(pool, item).await;
     Ok(())
 }
-pub(crate) async fn enqueue_by_id(
-    pool: &SqlitePool,
-    id: &str,
-    at: i64,
-    explicit: bool,
-    busy: bool,
-) -> Result<Item> {
-    let rule = list(pool)
-        .await?
-        .into_iter()
-        .find(|r| r.id == id)
-        .context("定时规则已删除")?;
-    enqueue(pool, &rule, at, explicit, false, busy).await
+pub(crate) async fn retry_snapshot(pool: &SqlitePool, previous: &Item) -> Result<()> {
+    let all = queue::items(pool).await?;
+    ensure!(all.iter().filter(|i| !queue::terminal(&i.state) && i.state != "running").count() < 200,
+        "已有 200 份等待来源，请处理或取消后再继续");
+    let mut item = previous.clone();
+    item.id = uuid::Uuid::new_v4().to_string();
+    item.source_key = format!("retry:{}", previous.id);
+    item.created_at = stamp(Utc::now().timestamp_millis());
+    item.scheduled_at = None;
+    item.original_run_id = previous.run_id.clone().or_else(|| previous.original_run_id.clone());
+    item.run_id = None;
+    item.revision.clear();
+    prepare_missed(pool, &mut item).await?;
+    if !queue::terminal(&item.state) {
+        item.reason = "按原方案与保存位置重做，读取当前文件内容".into();
+    }
+    queue::put_item(pool, &item).await
 }
 pub(crate) async fn poll_at(pool: &SqlitePool, at: i64, restart: bool, _busy: bool) -> Result<()> {
     for mut rule in list(pool).await? {
@@ -293,6 +322,13 @@ pub(crate) async fn poll_at(pool: &SqlitePool, at: i64, restart: bool, _busy: bo
             continue;
         };
         if due > at {
+            continue;
+        }
+        if rule.note.contains(queue::FULL)
+            && sqlx::query_scalar::<_, i64>(&format!(
+                "SELECT COUNT(*) FROM workflow_trigger_queue WHERE state IN ({})", queue::PENDING
+            )).fetch_one(pool).await? >= 200
+        {
             continue;
         }
         let running: Vec<(String,)> =
@@ -326,7 +362,7 @@ pub(crate) async fn poll_at(pool: &SqlitePool, at: i64, restart: bool, _busy: bo
     }
     // Persist only a lightweight heartbeat at most once per minute, needed for suspend detection.
     for mut rule in list(pool).await? {
-        if rule.enabled && at.saturating_sub(rule.checked_at) >= 60_000 {
+        if rule.enabled && rule.next_at.is_some() && at.saturating_sub(rule.checked_at) >= 60_000 {
             rule.checked_at = at;
             put(pool, &rule).await?;
         }
@@ -467,6 +503,24 @@ mod tests {
         ));
     }
     #[tokio::test]
+    async fn capacity_delay_does_not_claim_the_computer_slept() {
+        for seconds in [89,90,91] {
+            let (pool, _dir, mut rule) = setup().await;
+            let at = Utc::now().timestamp_millis();
+            rule.next_at = Some(stamp(at));
+            rule.note = "尚未执行：已有 200 份等待来源，请处理或取消后再继续".into();
+            rule.checked_at = at + (seconds-1)*1000;
+            put(&pool, &rule).await.unwrap();
+            poll_at(&pool, at + seconds*1000, false, false).await.unwrap();
+            let item = queue::items(&pool).await.unwrap().remove(0);
+            assert_eq!(item.state, if seconds > 90 {"missed"} else {"queued"});
+            if seconds > 90 {
+                assert!(item.reason.contains("已满") && !item.reason.contains("休眠"));
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn workflow1553_restart_missed_coalesces_and_explicit_skip() {
         let (pool, _dir, mut rule) = setup().await;
         let at = Utc::now().timestamp_millis();
@@ -487,6 +541,49 @@ mod tests {
         queue::action(&pool, &first[0].id, "skip").await.unwrap();
         assert_eq!(queue::items(&pool).await.unwrap()[0].state, "skipped");
     }
+    #[tokio::test]
+    async fn edited_schedule_never_promotes_the_old_delivery_or_redirects_retry() {
+        let (pool, dir, mut rule) = setup().await;
+        let at = Utc::now().timestamp_millis();
+        let original = enqueue(&pool, &rule, at, false, false, false).await.unwrap();
+        let second = dir.path().join("second.txt");
+        std::fs::write(&second, b"second").unwrap();
+        rule.paths = vec![second.to_string_lossy().into()];
+        rule.enabled = false;
+        put(&pool, &rule).await.unwrap();
+        action(&pool, &rule.id, "run").await.unwrap();
+        let records = queue::items(&pool).await.unwrap();
+        assert_eq!(records.len(), 2);
+        assert!(!records.iter().find(|r| r.id == original.id).unwrap().explicit);
+        assert!(records.iter().any(|r| r.paths == rule.paths && r.explicit));
+        queue::action(&pool, &original.id, "cancel").await.unwrap();
+        queue::action(&pool, &original.id, "retry").await.unwrap();
+        let records = queue::items(&pool).await.unwrap();
+        assert!(records.iter().any(|r| r.id != original.id && r.paths == original.paths
+            && r.explicit && r.output_directory == original.output_directory && r.state == "queued"));
+    }
+
+    #[tokio::test]
+    async fn overlapping_fixed_inputs_and_different_outputs_are_independent() {
+        let (pool, dir, mut rule) = setup().await;
+        let first = enqueue(&pool, &rule, 1, false, false, false).await.unwrap();
+        assert_eq!(first.state, "queued");
+        let second = dir.path().join("second.txt");
+        std::fs::write(&second, b"second").unwrap();
+        rule.id = "both".into();
+        rule.paths.push(second.to_string_lossy().into());
+        let both = enqueue(&pool, &rule, 2, false, false, false).await.unwrap();
+        assert_eq!(both.state, "queued");
+        assert_eq!(both.paths.len(), 2);
+        rule.paths.reverse();
+        rule.id = "reverse".into();
+        assert_eq!(enqueue(&pool, &rule, 3, false, false, false).await.unwrap().state, "skipped");
+        let output = dir.path().join("new");
+        std::fs::create_dir(&output).unwrap();
+        rule.output_directory = output.to_string_lossy().into();
+        assert_eq!(enqueue(&pool, &rule, 4, false, false, false).await.unwrap().state, "queued");
+    }
+
     #[tokio::test]
     async fn workflow1553_live_due_claim_once_and_immutable_snapshot() {
         let (pool, _dir, mut rule) = setup().await;

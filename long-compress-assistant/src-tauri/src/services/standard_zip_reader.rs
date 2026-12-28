@@ -47,6 +47,13 @@ impl DiskLayout {
     }
 }
 
+pub(crate) fn find_eocd(tail: &[u8]) -> Option<usize> {
+    (0..tail.len().saturating_sub(21)).rev().find(|&index| {
+        &tail[index..index + 4] == b"PK\x05\x06"
+            && index + 22 + u16_at(tail, index + 20) as usize == tail.len()
+    })
+}
+
 fn u16_at(bytes: &[u8], index: usize) -> u16 {
     u16::from_le_bytes(bytes[index..index + 2].try_into().unwrap())
 }
@@ -144,12 +151,7 @@ impl StandardZipReader {
         let mut source = NumericVolumeReader::from_paths(group.parts)?;
         let tail_start = length.saturating_sub(65_557).max(if partial { terminal_start } else { 0 });
         let tail = read_at(&mut source, tail_start, (length - tail_start) as usize)?;
-        let eocd = (0..tail.len().saturating_sub(21))
-            .rev()
-            .find(|&index| {
-                &tail[index..index + 4] == b"PK\x05\x06"
-                    && index + 22 + u16_at(&tail, index + 20) as usize == tail.len()
-            })
+        let eocd = find_eocd(&tail)
             .context("[archive-inspection:damaged] ZIP 终卷目录损坏或不完整")?;
         let eocd_position = tail_start + eocd as u64;
         let footer = &tail[eocd..];

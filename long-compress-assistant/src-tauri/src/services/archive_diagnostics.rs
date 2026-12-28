@@ -179,6 +179,8 @@ fn classify_failure(
         ("io_error", "文件读写未完成", "请按原始原因检查来源、设备和访问条件；不要仅据此继续尝试密码")
     } else if lower.contains("[archive-inspection:incomplete]") || lower.contains("missing disk") {
         ("missing_volume", "缺少分卷", "卷组不完整；请补齐分卷后重新检查，不必反复尝试密码")
+    } else if lower.contains("[archive-inspection:zstd-dictionary]") {
+        ("unsupported_feature", "需要 Zstandard 字典", "ZIP 内的数据依赖外部字典。请向提供者索取原字典或不依赖字典的 ZIP。")
     } else if lower.contains("[archive-inspection:damaged]") {
         // A path can contain incidental words such as "eof". Explicit format
         // evidence must outrank those free-text heuristics.

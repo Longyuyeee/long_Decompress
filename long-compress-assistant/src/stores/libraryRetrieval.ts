@@ -1,3 +1,4 @@
+import { changedPolicy, queueNotice, sameDestination, sameFiles, type PolicyChange } from '@/utils/retrievalQueue'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -20,7 +21,8 @@ export const useLibraryRetrievalStore = defineStore('libraryRetrieval', () => {
     const key=libraryHitKey(hit)
     if(selected.value[key]){delete selected.value[key];return}
     if(items.value.length>=2000){error.value='每批最多选择 2000 个文件，请先提取这批再继续';return}
-    if(!items.value.length){notice.value='';admitted.value=0}
+    changes.value={}
+    if(!items.value.length){revised.value=already.value=0;notice.value='';admitted.value=0}
     selected.value[key]={...hit,revision:hit.revision||library.sources.find(row=>row.id===hit.sourceId)?.revision||''}
   }
   function clear(){if(!busy.value){selected.value={};issues.value={}}}
@@ -39,28 +41,43 @@ export const useLibraryRetrievalStore = defineStore('libraryRetrieval', () => {
     try {for(const group of groups.value){try{await checkGroup(group)}catch(reason){issues.value[group.id]=String(reason).replace(/^Error:\s*/,'')}}}
     finally{busy.value=false}
   }
-  async function queue(){
+  const changes = ref<Record<string, PolicyChange>>({})
+  const already = ref(0), revised = ref(0)
+  async function queue(decision?: {key:string; update:boolean}){
     if(busy.value||!items.value.length)return
     if(!options.value.outputDirectory.trim()){error.value='请先选择保存位置';return}
-    busy.value=true;error.value='';issues.value={};admitted.value=0;let files=0
+    busy.value=true;error.value='';issues.value={};admitted.value=0;already.value=0;changes.value={};revised.value=0
     try {
       for(const group of [...groups.value]){
         try {
           const source=await checkGroup(group)
           const revision=group.hits[0].revision||'',paths=group.hits.map(hit=>hit.path)
           if(JSON.stringify(paths).length>60000)throw Error('这些文件路径过长，请减少所选文件后分批提取')
-          const duplicate=tasks.tasks.find(task=>task.status==='pending'&&task.librarySourceId===source.id&&task.libraryRevision===revision&&JSON.stringify([...(task.selectedEntries||[])].sort())===JSON.stringify([...paths].sort()))
-          if(!duplicate){
-            const credential=library.credentials[source.id],encoding=credential?.encoding||(isZipPasswordEncoding(source.sourceEncoding)?source.sourceEncoding:undefined)
-            const folder=source.name.replace(/\.[^.]+$/,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'').slice(0,80)||'资料'
-            const output=options.value.separateSources?options.value.outputDirectory.replace(/[\\/]+$/,'')+'/'+folder+'-'+source.id.slice(0,8):options.value.outputDirectory
+          const credential=library.credentials[source.id],encoding=credential?.encoding||(isZipPasswordEncoding(source.sourceEncoding)?source.sourceEncoding:undefined)
+          const folder=source.name.replace(/\.[^.]+$/,'').replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'').slice(0,80)||'资料'
+          const output=options.value.separateSources?options.value.outputDirectory.replace(/[\\/]+$/,'')+'/'+folder+'-'+source.id.slice(0,8):options.value.outputDirectory
+          const duplicate = tasks.tasks.find(task => task.status === 'pending' && task.librarySourceId === source.id
+            && task.libraryRevision === revision && sameDestination(task.outputPath, output)
+            && sameFiles(task.selectedEntries, paths) && task.zipPasswordEncoding === encoding)
+          if (duplicate) {
+            const change = changedPolicy(duplicate.id, output, {
+              keepStructure:duplicate.libraryKeepStructure ?? true, conflictPolicy:duplicate.libraryConflictPolicy ?? 'rename',
+            }, options.value, paths)
+            if (change && change.key !== decision?.key) { changes.value[group.id] = change; continue }
+            if (change && decision?.update) {
+              duplicate.libraryKeepStructure = options.value.keepStructure
+              duplicate.libraryConflictPolicy = options.value.conflictPolicy
+              revised.value++
+            } else already.value++
+          } else {
             tasks.addTask({id:crypto.randomUUID(),name:`${source.name} · 所选 ${paths.length} 个文件`,type:'decompression',sourceFiles:[source.path],format:source.format,outputPath:output,configurationMode:'individual',extractToSubfolder:false,recycleSourceAfterExtract:false,selectedEntries:paths,librarySourceId:source.id,libraryRevision:revision,libraryKeepStructure:options.value.keepStructure,libraryConflictPolicy:options.value.conflictPolicy,password:credential?.password,zipPasswordEncoding:encoding,draftPasswordRequired:source.encrypted&&!credential?.password})
+            admitted.value++
           }
-          admitted.value++;files+=paths.length;for(const hit of group.hits)delete selected.value[libraryHitKey(hit)]
+          for (const hit of group.hits) delete selected.value[libraryHitKey(hit)]
         } catch(reason){issues.value[group.id]=String(reason).replace(/^Error:\s*/,'')}
       }
-      notice.value=`已将 ${files} 个文件按 ${admitted.value} 份来源加入解压中心待处理队列`+(items.value.length?`；剩余 ${items.value.length} 个文件请处理来源后继续`:'，核对后点击开始即可')
+      notice.value = queueNotice(admitted.value, already.value, revised.value, items.value.length)
     }finally{busy.value=false}
   }
-  return{selected,busy,error,notice,issues,admitted,options,items,groups,has,toggle,togglePage,clear,inspect,queue}
+  return{changes,already,revised,selected,busy,error,notice,issues,admitted,options,items,groups,has,toggle,togglePage,clear,inspect,queue}
 })

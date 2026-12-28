@@ -21,6 +21,8 @@ export interface TaskLog {
 }
 
 export interface ConflictInfo {
+  outputDirectory?: string
+  protectedInput?: boolean
   taskId: string
   fileName: string
   sourcePath: string
@@ -31,8 +33,13 @@ export interface ConflictInfo {
   destModified: number
 }
 
+export const canConfigureTask = (task: Task) =>
+  task.status === 'pending' && !task.conflicts.length && !task.conflictResolutionPending
+
 export interface Task {
   id: string
+  /** Stable recovery identity. History always uses the current execution id. */
+  draftId?: string
   name: string
   sourceIssue?: string
   draftPasswordRequired?: boolean
@@ -100,6 +107,9 @@ export interface Task {
   heartbeatAt?: string
   // 密码相关
   zipPasswordEncoding?: ZipPasswordEncoding
+  zstdDictionaryPath?: string
+  zstdAdditionalDictionaries?: string[]
+  zstdDictionaryRequired?: boolean
   password?: string
   passwordRequired?: boolean
   compressionOptions?: {
@@ -134,6 +144,22 @@ export const useTaskStore = defineStore('task', () => {
   const tasksFor = (type: TaskType) => tasks.value.filter(task => task.type === type)
   let listenerInitialization: Promise<void> | null = null
   const historyPersistence = new Map<string, Promise<boolean>>()
+  // Session-only, deliberately absent from history, drafts and IPC logs.
+  type Observation = { revision: string; parts: string[] }
+  const observations = new Map<string, Promise<Observation | { error: string } | undefined>>()
+  const queuedInputs = async (taskId: string) => {
+    const pending = tasks.value.filter(t => !['failed', 'cancelled', 'completed'].includes(t.status))
+    const snapshots = await Promise.all(pending.map(t => observations.get(t.id)))
+    const own = snapshots[pending.findIndex(t => t.id === taskId)]
+    if (own && 'error' in own) throw new Error(own.error)
+    const paths = new Set<string>()
+    pending.forEach((task, index) => {
+      if (task.id === taskId) return
+      const entry = snapshots[index]
+      for (const path of entry && 'parts' in entry ? entry.parts : task.sourceFiles) paths.add(path)
+    })
+    return { revision: own?.revision, paths: [...paths] }
+  }
   const missingFailureReason = '任务失败：执行流程未返回具体错误原因'
 
   const persistTerminalHistory = (task: Task) => {
@@ -318,7 +344,7 @@ export const useTaskStore = defineStore('task', () => {
     await listen<ConflictInfo>('file-conflict', (event) => {
       const conflict = event.payload
       const task = tasks.value.find(t => t.id === conflict.taskId)
-      if (task) {
+      if (task && !['completed', 'cancelled', 'failed', 'cancelling'].includes(task.status)) {
         task.conflicts.push(conflict)
       }
     })
@@ -352,6 +378,29 @@ export const useTaskStore = defineStore('task', () => {
     return listenerInitialization
   }
 
+  const observeSource = (task: Task) => {
+    observations.delete(task.id)
+    if (task.type === 'decompression' && task.sourceFiles[0] && '__TAURI_IPC__' in window) {
+      observations.set(task.id, invoke<Observation>('observe_queued_archive', { filePath: task.sourceFiles[0] })
+        .catch(error => ({ error: String(error) })))
+    }
+  }
+
+  const replaceExtractionSource = (task: Task, index: number, path: string) => {
+    if (task.type !== 'decompression' || !canConfigureTask(task) || !task.sourceFiles[index]) return
+    if (task.sourceFiles[index] !== path) {
+      delete task.zstdDictionaryRequired
+      if (task.executionConfig?.kind === 'archive-extraction') delete task.executionConfig.zstdDictionaryRequired
+    }
+    delete task.zstdDictionaryPath
+    delete task.zstdAdditionalDictionaries
+    task.sourceFiles[index] = path
+    task.name = path.split(/[\\/]/).pop() || path
+    task.sourceIssue = undefined
+    task.format = undefined
+    observeSource(task)
+  }
+
   const addTask = (task: Omit<Task, 'logs' | 'progress' | 'status' | 'conflicts'>) => {
     const newTask: Task = {
       ...task,
@@ -360,7 +409,9 @@ export const useTaskStore = defineStore('task', () => {
       logs: [],
       conflicts: []
     }
+    if (task.zstdDictionaryPath) newTask.zstdDictionaryRequired = true
     tasks.value.push(newTask)
+    observeSource(newTask)
     return newTask.id
   }
 
@@ -381,6 +432,11 @@ export const useTaskStore = defineStore('task', () => {
         task.startTime = new Date()
       }
       if (terminalStatuses.includes(status)) {
+        if (status !== 'failed') task.conflicts = []
+        task.conflictSelections = undefined
+        observations.delete(taskId)
+        delete task.zstdDictionaryPath
+        delete task.zstdAdditionalDictionaries
         task.pausedFromStatus = undefined
         task.endTime = new Date()
         task.speed = undefined
@@ -413,9 +469,12 @@ export const useTaskStore = defineStore('task', () => {
 
   const removeTask = (taskId: string) => {
     const index = tasks.value.findIndex(t => t.id === taskId)
-    if (index !== -1 && (tasks.value[index].historySaving || tasks.value[index].historySaveError)) return
+    if (index !== -1 && (tasks.value[index].historySaving || tasks.value[index].historySaveError
+      || (tasks.value[index].status === 'pending' && tasks.value[index].conflicts.length)
+      || tasks.value[index].conflictResolutionPending)) return
     if (index !== -1) {
       tasks.value.splice(index, 1)
+      observations.delete(taskId)
       historyPersistence.delete(taskId)
     }
   }
@@ -425,16 +484,20 @@ export const useTaskStore = defineStore('task', () => {
     if (!task || ['completed', 'failed', 'cancelled', 'cancelling'].includes(task.status)) {
       return false
     }
-    // A queued task has no backend process to cancel. Settle it locally so the
-    // worker snapshot can skip it when a concurrency slot becomes available.
-    if (task.status === 'pending') {
+    if (task.conflictResolutionPending) return false
+    // A waiting extraction still owns unpublished files, even after its
+    // worker exited. Only a genuinely unstarted task can stop locally.
+    if (task.status === 'pending' && !task.conflicts.length) {
       updateTaskStatus(taskId, 'cancelled')
       return true
     }
     const previousStatus = task.status
     updateTaskStatus(taskId, 'cancelling')
     try {
-      await invoke('cancel_compression', { taskId })
+      if (task.conflicts.length) {
+        await invoke('cancel_tasks_and_wait', { taskIds: [taskId] })
+        task.error = undefined
+      } else await invoke('cancel_compression', { taskId })
       // These owners settle from the original command: cancellation can reach
       // the backend after an output was already published.
       if (!['archive-conversion', 'archive-edit', 'image-compression', 'video-compression', 'pdf-optimization'].includes(task.executionConfig?.kind || '')) {
@@ -444,6 +507,7 @@ export const useTaskStore = defineStore('task', () => {
     } catch (e) {
       console.error('Failed to cancel task:', e)
       if (!['completed', 'failed', 'cancelled'].includes(task.status)) updateTaskStatus(taskId, previousStatus)
+      if (task.conflicts.length) task.error = String(e)
       // 将错误信息记录到任务的日志中
       if (task) {
         task.logs.push({
@@ -517,7 +581,9 @@ export const useTaskStore = defineStore('task', () => {
     activeTaskCount,
     tasksFor,
     initListeners,
+    queuedInputs,
     addTask,
+    replaceExtractionSource,
     updateTaskStatus,
     failTask,
     waitForHistoryPersistence,

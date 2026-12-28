@@ -389,10 +389,36 @@ pub(crate) fn scan(
     );
     Ok(report)
 }
-struct Staging(PathBuf);
+struct Staging(PathBuf, (u64, u64));
 impl Drop for Staging {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        if extraction_transaction::directory_id(&self.0).ok() == Some(self.1) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn publish_directory(stage: &Staging, destination: &Path, cancelled: &AtomicBool,
+    mut validate: impl FnMut() -> Result<()>) -> Result<()> {
+    use crate::services::output_publish_transaction::{transfer_no_replace, PublishError};
+    // A freshly closed file may still be open in another process. Retry only
+    // directory publication, never extraction or replacement of a target.
+    let mut delays = [25, 75, 150, 250].into_iter();
+    loop {
+        check(cancelled)?;
+        validate()?;
+        anyhow::ensure!(extraction_transaction::directory_id(&stage.0)? == stage.1, "暂存目录已变化，未交付");
+        match transfer_no_replace(&stage.0, destination) {
+            Ok(()) => return Ok(()),
+            Err(PublishError::Io(error)) if matches!(error.raw_os_error(), Some(5 | 32 | 33)) => {
+                let Some(delay) = delays.next() else {
+                    return Err(error).context("无法发布部分取回结果，请检查目录权限和文件占用后重试");
+                };
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+            }
+            Err(error) => return Err(error.into()),
+        }
     }
 }
 pub(crate) fn recover(
@@ -430,8 +456,9 @@ pub(crate) fn recover(
         .cloned()
         .collect();
     let total = wanted.iter().map(|e| e.bytes).sum::<u64>();
-    let stage = Staging(parent.join(format!(".long-lzop-recovery-{}", uuid::Uuid::new_v4())));
-    fs::create_dir(&stage.0)?;
+    let work = parent.join(format!(".long-lzop-recovery-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&work)?;
+    let stage = Staging(work.clone(), extraction_transaction::directory_id(&work)?);
     let mut done = 0u64;
     if is_tar(path) {
         super::tar_recovery::copy_selected(&src, &stage.0, &mut wanted, cancelled, &mut |bytes| {
@@ -499,7 +526,10 @@ pub(crate) fn recover(
         &uuid::Uuid::new_v4().to_string()[..8]
     ));
     #[cfg(windows)]
-    crate::services::output_publish_transaction::transfer_no_replace(&stage.0, &destination)?;
+    publish_directory(&stage, &destination, cancelled, || {
+        anyhow::ensure!(source(path)?.stamp == src.stamp, "来源在提取时发生变化，请重新检查");
+        Ok(())
+    })?;
     #[cfg(not(windows))]
     {
         anyhow::ensure!(!destination.exists(), "结果位置已存在");
@@ -525,6 +555,38 @@ pub(crate) fn recover(
 #[cfg(test)]
 mod revision_tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn recovery_directory_rechecks_after_a_real_sharing_violation() -> Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = tempfile::tempdir()?;
+        let work = tmp.path().join("work");
+        fs::create_dir(&work)?;
+        let stage = Staging(work.clone(), extraction_transaction::directory_id(&work)?);
+        let dest = tmp.path().join("result");
+        let flag = AtomicBool::new(false);
+        let mut lock = Some(OpenOptions::new().read(true).share_mode(1).custom_flags(
+            windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS
+        ).open(&work)?);
+        let mut attempts = 0;
+        publish_directory(&stage, &dest, &flag, || {
+            attempts += 1;
+            if attempts == 2 { drop(lock.take()); }
+            Ok(())
+        })?;
+        assert!(attempts >= 2 && dest.is_dir());
+        fs::create_dir(&work)?;
+        fs::write(work.join("user.txt"), b"keep")?;
+        assert!(publish_directory(&stage, &dest, &flag, || Ok(())).is_err());
+        drop(stage);
+        assert_eq!(fs::read(work.join("user.txt"))?, b"keep");
+        let replacement = Staging(work.clone(), extraction_transaction::directory_id(&work)?);
+        fs::write(dest.join("old.txt"), b"old")?;
+        assert!(publish_directory(&replacement, &dest, &flag, || Ok(())).is_err());
+        assert_eq!(fs::read(dest.join("old.txt"))?, b"old");
+        Ok(())
+    }
 
     #[test]
     fn recovery_revision_matches_buffered_hash_for_real_archives() -> Result<()> {

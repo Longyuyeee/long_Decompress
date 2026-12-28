@@ -16,6 +16,28 @@ use zip_aes::ZipArchive;
 
 const PROGRESS_EMIT_INTERVAL_BYTES: u64 = 4 * 1024 * 1024;
 
+pub(super) fn read_dictionary(path: &str, budget: usize) -> Result<Vec<u8>> {
+    const LIMIT: u64 = 8 * 1024 * 1024;
+    const INPUT_ERROR: &str = "[archive-inspection:zstd-dictionary] 无法读取所选字典，请重新选择本地字典文件。";
+    const SIZE_ERROR: &str = "[archive-inspection:zstd-dictionary] 字典超过 8 MiB，请向提供者索取不依赖字典的 ZIP。";
+    const INVALID: &str = "[archive-inspection:zstd-dictionary] 请选择带有字典 ID 的完整 Zstandard 字典文件。";
+    let file = File::open(path).map_err(|_| anyhow::anyhow!(INPUT_ERROR))?;
+    let meta = file.metadata().map_err(|_| anyhow::anyhow!(INPUT_ERROR))?;
+    anyhow::ensure!(meta.is_file(), INPUT_ERROR);
+    anyhow::ensure!(meta.len() <= LIMIT, SIZE_ERROR);
+    const TOTAL_ERROR: &str = "[archive-inspection:zstd-dictionary] 所选字典总大小超过 16 MiB，请分批选取。";
+    anyhow::ensure!(meta.len() <= budget as u64, TOTAL_ERROR);
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    file.take(LIMIT.min(budget as u64) + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| anyhow::anyhow!(INPUT_ERROR))?;
+    anyhow::ensure!(bytes.len() as u64 <= LIMIT, SIZE_ERROR);
+    anyhow::ensure!(bytes.len() <= budget, TOTAL_ERROR);
+    anyhow::ensure!(zstd::zstd_safe::get_dict_id_from_dict(&bytes).is_some(), INVALID);
+    zstd::stream::raw::Decoder::with_dictionary(&bytes).map_err(|_| anyhow::anyhow!(INVALID))?;
+    Ok(bytes)
+}
+
 fn skippable_corruption(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| cause.downcast_ref::<std::io::Error>().is_some_and(|error|
         matches!(error.kind(), std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof)))
@@ -102,8 +124,15 @@ pub(crate) fn extract_with_optional_window<R: ExtractionRuntime + Sync>(
     let _worker_slot = super::zip_parallel::WorkerSlot::acquire(runtime)?;
     let mut archive = ZipArchive::new(crate::services::numeric_volume_reader::ZipInputReader::open(Path::new(file))?)?;
     let selection = crate::services::zip_selection::ZipSelection::read(&mut archive, options, || runtime.check_cancellation())?;
+    let dictionary = if let Some(path) = options.zstd_dictionary_path.as_deref() {
+        anyhow::ensure!(selection.has_zstd && !selection.password_required,
+            "[archive-inspection:unsupported] 字典重试只支持含有 Zstandard 数据的未加密 ZIP。");
+        Some(super::zip_dictionaries::Dictionaries::load(path, &options.zstd_additional_dictionaries)?)
+    } else {
+        None
+    };
     validate_password_access(&mut archive, password, options.zip_password_encoding, &selection, || runtime.check_cancellation())?;
-    if super::zip_parallel::try_extract(
+    if dictionary.is_none() && super::zip_parallel::try_extract(
         runtime,
         window,
         task_id,
@@ -116,6 +145,7 @@ pub(crate) fn extract_with_optional_window<R: ExtractionRuntime + Sync>(
     }
 
     let total_files = selection.indices.len();
+    let mut dictionary_frames = 0;
     let mut buffer_handle: Option<crate::services::io_buffer_pool::IOBufferHandle> = None;
     let mut last_parent = None;
     let mut progress_gate = ProgressGate::new();
@@ -158,10 +188,33 @@ pub(crate) fn extract_with_optional_window<R: ExtractionRuntime + Sync>(
                     }
                 }
 
-                let reader = if let Some(password) = password {
-                    crate::services::zip_password::open_entry_with_encoding(&mut archive, index, password, options.zip_password_encoding)?
+                let mut standard;
+                let mut frames;
+                let reader: &mut dyn Read = if let Some(set) = &dictionary {
+                    if let Some(bytes) = set.single() {
+                        standard = archive.by_index_with_options(index, zip_aes::ZipReadOptions::new().zstd_dictionary(bytes))?;
+                        &mut standard
+                    } else {
+                        let raw = archive.by_index_raw(index)?;
+                        if raw.compression() == zip_aes::CompressionMethod::Zstd {
+                            let compressed = raw.compressed_size();
+                            anyhow::ensure!(compressed >= 4, "[archive-inspection:damaged] ZIP Zstandard 帧头不完整");
+                            let crc = raw.crc32();
+                            frames = super::zip_dictionaries::reader(raw, compressed, source_size, crc,
+                                set, runtime, &mut dictionary_frames);
+                            &mut frames
+                        } else {
+                            drop(raw);
+                            standard = archive.by_index(index)?;
+                            &mut standard
+                        }
+                    }
+                } else if let Some(password) = password {
+                    standard = crate::services::zip_password::open_entry_with_encoding(&mut archive, index, password, options.zip_password_encoding)?;
+                    &mut standard
                 } else {
-                    archive.by_index(index)?
+                    standard = archive.by_index(index)?;
+                    &mut standard
                 };
                 let mut outfile = File::create(&outpath)?;
                 created_file = true;
@@ -237,7 +290,10 @@ pub(crate) fn extract_with_optional_window<R: ExtractionRuntime + Sync>(
             })();
 
             if let Err(error) = entry_result {
-                if options.skip_corrupted && skippable_corruption(&error) {
+                if selection.password_required && error.to_string().contains("[archive-inspection:zstd-dictionary]") {
+                    anyhow::bail!("[archive-inspection:unsupported] 此 ZIP 同时需要解密和外部字典，请向提供者索取不依赖字典的版本。");
+                }
+                if options.skip_corrupted && dictionary.is_none() && skippable_corruption(&error) {
                     if created_file {
                         std::fs::remove_file(&outpath).map_err(|cleanup|
                             anyhow::anyhow!("无法清理未完成的 ZIP 条目「{file_name}」：{cleanup}；原始错误：{error}"))?;

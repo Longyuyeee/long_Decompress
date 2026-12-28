@@ -2,7 +2,7 @@
 use super::task_template::metadata_is_link_or_reparse_point;
 use super::{split_archive_detector::SplitArchiveDetector, workflows::Plan};
 use anyhow::{ensure, Context, Result};
-use notify::{RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -19,6 +19,8 @@ use std::{
 use tokio::sync::Mutex;
 const MAX_VISITS: usize = 20000;
 const MAX_CANDIDATES: usize = 1000;
+pub(crate) const FULL: &str = "已有 200 份等待来源";
+const WAIT_CAPACITY: &str = "已有 200 份等待来源，腾出位置后自动补入";
 pub(crate) const PENDING: &str =
     "'settling','waiting_parts','queued','needs_input','missing','missed'";
 #[derive(Clone, Serialize, Deserialize)]
@@ -77,9 +79,30 @@ struct Watch {
     last: Instant,
     signature: String,
 }
+impl Watch {
+    fn needs_scan(&self, signature: &str) -> bool {
+        self.signature != signature
+            || self.dirty.swap(false, Ordering::SeqCst)
+            || self.last.elapsed() >= Duration::from_secs(30)
+    }
+
+    fn start(rule: &Rule, signature: String) -> notify::Result<Self> {
+        // One follow-up covers the gap between the initial scan and registration.
+        let dirty = Arc::new(AtomicBool::new(true));
+        let signal = dirty.clone();
+        let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+            if !matches!(event, Ok(event) if matches!(event.kind, EventKind::Access(_))) {
+                signal.store(true, Ordering::SeqCst);
+            }
+        })?;
+        watcher.watch(Path::new(&rule.root), RecursiveMode::Recursive)?;
+        Ok(Self { _watcher: watcher, dirty, last: Instant::now(), signature })
+    }
+}
 #[derive(Default)]
 pub(crate) struct Runtime {
     watchers: HashMap<String, Watch>,
+    next_directory: usize,
 }
 pub(crate) static RUNS_CHANGED: AtomicBool = AtomicBool::new(true);
 pub(crate) static RUNTIME: Lazy<Mutex<Runtime>> = Lazy::new(|| Mutex::new(Runtime::default()));
@@ -88,6 +111,7 @@ struct Candidate {
     key: String,
     paths: Vec<String>,
     revision: String,
+    legacy_revision: String,
     missing: String,
     files: usize,
     copying: bool,
@@ -260,9 +284,10 @@ fn fingerprint(
     paths: &[PathBuf],
     excludes: &[PathBuf],
     visits: &mut usize,
-) -> Result<(String, usize, bool)> {
+) -> Result<(String, String, usize, bool)> {
     let mut pending = paths.to_vec();
     let mut entries = BTreeMap::new();
+    let mut stamps = BTreeMap::new();
     let mut files = 0;
     let mut copying = false;
     while let Some(path) = pending.pop() {
@@ -294,23 +319,31 @@ fn fingerprint(
             },
         );
         if meta.is_dir() {
+            super::extraction_transaction::check_directory(&path)?;
             for e in fs::read_dir(&path)? {
                 pending.push(e?.path())
             }
         } else {
             files += 1;
+            let mut options = fs::OpenOptions::new();
+            options.read(true);
             #[cfg(windows)]
             {
                 use std::os::windows::fs::OpenOptionsExt;
-                copying |= fs::OpenOptions::new()
-                    .read(true)
-                    .share_mode(1)
-                    .open(&path)
-                    .is_err();
+                options.share_mode(1);
             }
-            #[cfg(not(windows))]
-            {
-                copying |= fs::File::open(&path).is_err();
+            match options.open(&path) {
+                Ok(file) => {
+                    stamps.insert(key(&path), super::file_change::stamp(&file));
+                }
+                Err(_) => {
+                    copying = true;
+                    // Read attributes with sharing when a writer prevents our
+                    // read-only lease. Never mark an open writer ready.
+                    if let Ok(file) = fs::File::open(&path) {
+                        stamps.insert(key(&path), super::file_change::stamp(&file));
+                    }
+                }
             }
         }
     }
@@ -321,7 +354,13 @@ fn fingerprint(
         hash.update(v.as_bytes());
         hash.update(&[0]);
     }
-    Ok((hash.finalize().to_hex().to_string(), files, copying))
+    let legacy = hash.finalize().to_hex().to_string();
+    for (path, change) in stamps {
+        hash.update(path.as_bytes());
+        hash.update(&[0]);
+        hash.update(&change.unwrap_or_default().to_le_bytes());
+    }
+    Ok((hash.finalize().to_hex().to_string(), legacy, files, copying))
 }
 fn candidate(path: &Path, excludes: &[PathBuf]) -> Result<Candidate> {
     candidate_with_budget(path, excludes, &mut 0)
@@ -345,11 +384,13 @@ fn candidate_with_budget(
     }
     paths.sort_by_key(|p| key(p));
     paths.dedup();
-    let (digest, files, copying) = fingerprint(&paths, excludes, visits)?;
+    let (digest, legacy, files, copying) = fingerprint(&paths, excludes, visits)?;
     let revision = blake3::hash(format!("{digest}\0{missing}").as_bytes())
         .to_hex()
         .to_string();
+    let legacy_revision = blake3::hash(format!("{legacy}\0{missing}").as_bytes()).to_hex().to_string();
     Ok(Candidate {
+        legacy_revision,
         key: key(&primary),
         paths: paths.iter().map(|p| display_path(p)).collect(),
         revision,
@@ -360,6 +401,7 @@ fn candidate_with_budget(
 }
 fn scan(rule: &Rule, excludes: &[PathBuf]) -> Result<Vec<Candidate>> {
     let root = path_dir(&rule.root)?;
+    super::extraction_transaction::check_selection(&root)?;
     ensure!(
         !excluded(&root, excludes),
         "来源目录处于已注册输出目录中，请调整目录，避免循环触发"
@@ -384,6 +426,7 @@ fn scan(rule: &Rule, excludes: &[PathBuf]) -> Result<Vec<Candidate>> {
             if metadata_is_link_or_reparse_point(&meta) {
                 continue;
             }
+            if meta.is_dir() { super::extraction_transaction::check_directory(&path)?; }
             if rule.mode == "folders" {
                 if meta.is_dir() && dir == root {
                     let value = candidate_with_budget(&path, excludes, &mut visits)?;
@@ -620,23 +663,42 @@ pub async fn pause(pool: &SqlitePool, paused: bool) -> Result<State> {
         .await?;
     snapshot(pool).await
 }
-async fn observe(
+// Only time passing or a writer releasing a file needs a prompt follow-up.
+// Waiting for parts, a password or a free executor does not change the files.
+#[cfg(test)]
+async fn observe(pool: &SqlitePool, rule: &Rule, candidates: Vec<Candidate>, at: i64) -> Result<bool> {
+    Ok(observe_batch(pool, rule, candidates, at).await?.0)
+}
+
+async fn observe_batch(
     pool: &SqlitePool,
     rule: &Rule,
     candidates: Vec<Candidate>,
     at: i64,
-) -> Result<()> {
+) -> Result<(bool, bool)> {
+    let mut recheck = false;
     let mut visible = HashSet::new();
     let existing = items(pool).await?;
+    let mut pending_count = existing.iter().filter(|item| !terminal(&item.state) && item.state != "running").count();
+    let mut full = false;
     for value in candidates {
         visible.insert(value.key.clone());
         let row:Option<(String,i64,String)>=sqlx::query_as("SELECT revision,changed_at,ack FROM workflow_trigger_seen WHERE rule_id=? AND source_key=?").bind(&rule.id).bind(&value.key).fetch_optional(pool).await?;
-        let (changed_at, ack) = match row {
-            Some((old, since, ack)) if old == value.revision => (since, ack),
-            Some((_, _, ack)) => (at, ack),
-            None => (at, String::new()),
+        // Adopt a new baseline once for acknowledged pre-upgrade inputs,
+        // without replaying every file ever processed by this rule.
+        if row.as_ref().is_some_and(|(old, _, ack)| old == &value.legacy_revision && old == ack && !value.copying) {
+            sqlx::query("UPDATE workflow_trigger_seen SET revision=?,ack=? WHERE rule_id=? AND source_key=?")
+                .bind(&value.revision).bind(&value.revision).bind(&rule.id).bind(&value.key).execute(pool).await?;
+            continue;
+        }
+        let (changed_at, ack, changed) = match row {
+            Some((old, since, ack)) if old == value.revision => (since, ack, false),
+            Some((_, _, ack)) => (at, ack, true),
+            None => (at, String::new(), true),
         };
-        sqlx::query("INSERT INTO workflow_trigger_seen VALUES(?,?,?,?,?) ON CONFLICT(rule_id,source_key) DO UPDATE SET revision=excluded.revision,changed_at=excluded.changed_at").bind(&rule.id).bind(&value.key).bind(&value.revision).bind(changed_at).bind(&ack).execute(pool).await?;
+        if changed {
+            sqlx::query("INSERT INTO workflow_trigger_seen VALUES(?,?,?,?,?) ON CONFLICT(rule_id,source_key) DO UPDATE SET revision=excluded.revision,changed_at=excluded.changed_at").bind(&rule.id).bind(&value.key).bind(&value.revision).bind(changed_at).bind(&ack).execute(pool).await?;
+        }
         if ack == value.revision {
             continue;
         }
@@ -649,12 +711,11 @@ async fn observe(
         let mut item = if let Some(item) = pending {
             item.clone()
         } else {
-            let count: i64 = sqlx::query_scalar(&format!(
-                "SELECT COUNT(*) FROM workflow_trigger_queue WHERE state IN ({PENDING})"
-            ))
-            .fetch_one(pool)
-            .await?;
-            ensure!(count < 200, "已有 200 份等待来源，请处理或取消后再继续观察");
+            if pending_count >= 200 {
+                full = true;
+                continue;
+            }
+            pending_count += 1;
             Item {
                 id: uuid::Uuid::new_v4().to_string(),
                 rule_id: rule.id.clone(),
@@ -681,6 +742,7 @@ async fn observe(
             item.state = "waiting_parts".into();
             item.reason = value.missing;
         } else if !stable || value.files == 0 || value.copying {
+            recheck |= value.copying || value.files > 0;
             item.state = "settling".into();
             item.reason = if value.copying {
                 "文件仍在写入或被占用，释放后继续等待稳定".into()
@@ -699,14 +761,14 @@ async fn observe(
         if matches!(item.state.as_str(), "queued" | "needs_input")
             && existing.iter().any(|other| {
                 other.id != item.id
-                    && other.trigger == "schedule"
-                    && !terminal(&other.state)
-                    && other.plan.id == item.plan.id
-                    && super::workflow_schedules::overlap(&other.paths, &item.paths)
+                    && (other.trigger == "schedule" || other.rule_id != item.rule_id && other.revision == item.revision)
+                    && matches!(other.state.as_str(), "queued" | "needs_input" | "running")
+                    && super::workflow_schedules::same_delivery(other, &item)
             })
         {
+            pending_count -= 1;
             item.state = "skipped".into();
-            item.reason = "相同方案与来源已在定时队列中，本次目录变化不重复派发".into();
+            item.reason = "相同方案、完整来源和保存位置已在队列中，本次目录变化不重复派发".into();
             acknowledge(pool, &item).await?;
         }
         put_item(pool, &item).await?;
@@ -728,73 +790,68 @@ async fn observe(
         .execute(pool)
         .await?;
     }
-    Ok(())
+    Ok((recheck || full && pending_count < 200, full))
 }
 pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
     let mut runtime = RUNTIME.lock().await;
     sync_runs(pool, false).await?;
-    let all = rules(pool).await?;
-    let excludes = output_excludes(pool, &all).await?;
+    // Give due schedules a chance before a busy directory consumes every slot.
+    super::workflow_schedules::poll_at(pool, now(), false, busy).await?;
+    let mut all = rules(pool).await?;
+    if !all.is_empty() {
+        let first = runtime.next_directory % all.len();
+        all.rotate_left(first);
+        runtime.next_directory = (first + 1) % all.len();
+    }
+    let has_capacity = all.iter().any(|r| r.enabled && r.note.starts_with(FULL))
+        && sqlx::query_scalar::<_, i64>(&format!(
+            "SELECT COUNT(*) FROM workflow_trigger_queue WHERE state IN ({PENDING})"
+        )).fetch_one(pool).await? < 200;
+    let mut excludes: Option<Vec<PathBuf>> = None;
     runtime
         .watchers
         .retain(|id, _| all.iter().any(|r| r.id == *id && r.enabled));
     for mut rule in all.iter().filter(|r| r.enabled).cloned() {
         let signature = format!("{}:{}", rule.root, rule.recursive);
-        let pending: i64 = sqlx::query_scalar(&format!(
-            "SELECT COUNT(*) FROM workflow_trigger_queue WHERE rule_id=? AND state IN ({PENDING})"
-        ))
-        .bind(&rule.id)
-        .fetch_one(pool)
-        .await?;
-        let scan_now = runtime.watchers.get(&rule.id).is_none_or(|watch| {
-            watch.signature != signature
-                || watch.dirty.swap(false, Ordering::SeqCst)
-                || pending > 0
-                || watch.last.elapsed() > Duration::from_secs(30)
-        });
-        if !scan_now {
+        if !(has_capacity && rule.note.starts_with(FULL)) && runtime.watchers.get(&rule.id).is_some_and(|watch| !watch.needs_scan(&signature)) {
             continue;
         }
+        let excluded_paths = match &excludes {
+            Some(paths) => paths,
+            None => excludes.insert(output_excludes(pool, &all).await?),
+        };
         let outcome = match path_dir(&rule.output_directory) {
-            Ok(_) => scan_async(rule.clone(), excludes.clone()).await,
+            Ok(_) => scan_async(rule.clone(), excluded_paths.clone()).await,
             Err(e) => Err(e.context("保存位置暂不可用")),
         };
         match outcome {
             Ok(candidates) => {
-                if let Err(e) = observe(pool, &rule, candidates, now()).await {
-                    rule.note = format!("{e:#}")
-                } else {
-                    rule.note.clear()
-                }
-                if !runtime.watchers.contains_key(&rule.id) {
-                    let dirty = Arc::new(AtomicBool::new(true));
-                    let signal = dirty.clone();
-                    let watcher =
-                        notify::recommended_watcher(move |_: notify::Result<notify::Event>| {
-                            signal.store(true, Ordering::SeqCst);
-                        });
-                    match watcher {
-                        Ok(mut watcher) => {
-                            if let Err(e) =
-                                watcher.watch(Path::new(&rule.root), RecursiveMode::Recursive)
-                            {
-                                rule.note = format!("文件通知暂不可用，按周期观察：{e}")
-                            }
-                            runtime.watchers.insert(
-                                rule.id.clone(),
-                                Watch {
-                                    _watcher: watcher,
-                                    dirty,
-                                    last: Instant::now(),
-                                    signature,
-                                },
-                            );
+                rule.note.clear();
+                let recheck = match observe_batch(pool, &rule, candidates, now()).await {
+                    Ok((recheck, full)) => {
+                        if full { rule.note = WAIT_CAPACITY.into(); }
+                        recheck
+                    }
+                    Err(e) => {
+                        rule.note = format!("{e:#}");
+                        true
+                    }
+                };
+                if runtime.watchers.get(&rule.id).is_none_or(|watch| watch.signature != signature) {
+                    runtime.watchers.remove(&rule.id);
+                    match Watch::start(&rule, signature) {
+                        Ok(watch) => {
+                            runtime.watchers.insert(rule.id.clone(), watch);
                         }
                         Err(e) => rule.note = format!("文件通知暂不可用，按周期观察：{e}"),
                     }
                 }
                 if let Some(watch) = runtime.watchers.get_mut(&rule.id) {
                     watch.last = Instant::now();
+                    // Never clear a notification that arrived while scanning.
+                    if recheck {
+                        watch.dirty.store(true, Ordering::SeqCst);
+                    }
                 }
             }
             Err(e) => {
@@ -806,13 +863,12 @@ pub async fn poll(pool: &SqlitePool, busy: bool) -> Result<State> {
             put_rule(pool, &rule).await?;
         }
     }
-    super::workflow_schedules::poll_at(pool, now(), false, busy).await?;
     // Keep the latest 500 visible receipts; deduplication remains in observations.
     sqlx::query("DELETE FROM workflow_trigger_queue WHERE state IN ('completed','failed','stopped','cancelled','interrupted','skipped') AND id NOT IN (SELECT id FROM workflow_trigger_queue ORDER BY created_at DESC,id LIMIT 500)").execute(pool).await?;
     snapshot(pool).await
 }
 pub async fn claim(pool: &SqlitePool, id: &str, run_id: &str) -> Result<Item> {
-    let _guard = RUNTIME.lock().await;
+    let runtime = RUNTIME.lock().await;
     ensure!(!run_id.is_empty() && run_id.len() <= 100, "运行标识无效");
     let state = snapshot(pool).await?;
     ensure!(!state.paused, "队列已暂停");
@@ -856,13 +912,18 @@ pub async fn claim(pool: &SqlitePool, id: &str, run_id: &str) -> Result<Item> {
         let paths = item.paths.iter().map(PathBuf::from).collect::<Vec<_>>();
         let excludes = output_excludes(pool, &state.rules).await?;
         let check_path = paths.first().context("来源为空")?.clone();
-        let current =
-            tauri::async_runtime::spawn_blocking(move || candidate(&check_path, &excludes))
-                .await??;
-        ensure!(
-            current.revision == item.revision && current.missing.is_empty() && !current.copying,
-            "来源已变化或分卷不齐，正在重新等待稳定"
-        );
+        let current = tauri::async_runtime::spawn_blocking(move || candidate(&check_path, &excludes))
+            .await?;
+        if !matches!(&current, Ok(value) if value.revision == item.revision
+            && value.missing.is_empty() && !value.copying)
+        {
+            // A missed notification must not leave a stale job at the head of the queue.
+            if let Some(watch) = runtime.watchers.get(&item.rule_id) {
+                watch.dirty.store(true, Ordering::SeqCst);
+            }
+            current?;
+            anyhow::bail!("来源已变化或分卷不齐，正在重新等待稳定");
+        }
         path_dir(&item.output_directory)?;
     }
     item.state = "running".into();
@@ -891,8 +952,7 @@ pub async fn action(pool: &SqlitePool, id: &str, action: &str) -> Result<State> 
         }
         "retry" if item.trigger == "schedule" => {
             ensure!(terminal(&item.state), "此项仍在等待或执行");
-            super::workflow_schedules::enqueue_by_id(pool, &item.rule_id, now(), true, false)
-                .await?;
+            super::workflow_schedules::retry_snapshot(pool, &item).await?;
         }
         "run_missed" if item.trigger == "schedule" => {
             ensure!(item.state == "missed", "此项不是错过的计划");
@@ -965,8 +1025,87 @@ mod tests {
     async fn observed(pool: &SqlitePool, rule: &Rule, time: i64) {
         observe(pool, rule, scan(rule, &[]).unwrap(), time)
             .await
-            .unwrap()
+            .unwrap();
     }
+    #[tokio::test]
+    async fn same_size_replacement_invalidates_both_delivery_paths() {
+        let (pool, dir, rule) = setup().await;
+        let path = dir.path().join("in/稿.txt");
+        fs::write(&path, b"abc").unwrap();
+        let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+        let paths = vec![display_path(&path)];
+        let before = schedule_sources(&pool, &paths).await.unwrap();
+        observed(&pool, &rule, 1000).await;
+        observed(&pool, &rule, 4500).await;
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        fs::write(&path, b"xyz").unwrap();
+        fs::File::options().write(true).open(&path).unwrap().set_modified(mtime).unwrap();
+        observed(&pool, &rule, 5500).await;
+        assert_eq!(items(&pool).await.unwrap()[0].state, "settling");
+        assert_ne!(schedule_sources(&pool, &paths).await.unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn old_acknowledged_sources_upgrade_without_running_again() {
+        let (pool, dir, rule) = setup().await;
+        let path = dir.path().join("in/old.txt");
+        fs::write(&path, b"already delivered").unwrap();
+        let value = scan(&rule, &[]).unwrap().pop().unwrap();
+        sqlx::query("INSERT INTO workflow_trigger_seen VALUES(?,?,?,?,?)")
+            .bind(&rule.id).bind(&value.key).bind(&value.legacy_revision)
+            .bind(1).bind(&value.legacy_revision).execute(&pool).await.unwrap();
+        observed(&pool, &rule, 1000).await;
+        observed(&pool, &rule, 5000).await;
+        assert!(items(&pool).await.unwrap().is_empty());
+        fs::write(&path, b"new").unwrap();
+        observed(&pool, &rule, 6000).await;
+        observed(&pool, &rule, 10000).await;
+        assert_eq!(items(&pool).await.unwrap()[0].state, "queued");
+    }
+
+    #[tokio::test]
+    async fn full_queue_keeps_tracking_later_items_and_refills_when_space_opens() {
+        let (pool, dir, rule) = setup().await;
+        let input = dir.path().join("in");
+        for n in 1..=200 {
+            fs::write(input.join(format!("{n:03}.txt")), b"base").unwrap();
+        }
+        observed(&pool, &rule, 1000).await;
+        observed(&pool, &rule, 5000).await;
+        let full = items(&pool).await.unwrap();
+        assert_eq!(full.len(), 200);
+        fs::write(input.join("000.txt"), b"new").unwrap();
+        fs::write(input.join("200.txt"), b"changed").unwrap();
+        fs::remove_file(input.join("199.txt")).unwrap();
+        let mut candidates = scan(&rule, &[]).unwrap();
+        candidates.sort_by_key(|v| v.key.clone());
+        let _ = observe(&pool, &rule, candidates.clone(), 6000).await;
+        let items_before = items(&pool).await.unwrap();
+        assert!(items_before.iter().any(|i| i.source_key.ends_with("200.txt") && i.state=="settling"));
+        assert!(items_before.iter().any(|i| i.source_key.ends_with("199.txt") && i.state=="missing"));
+        assert!(!items_before.iter().any(|i| i.source_key.ends_with("000.txt")));
+        let remove = full.iter().find(|i| i.source_key.ends_with("001.txt")).unwrap();
+        action(&pool, &remove.id, "cancel").await.unwrap();
+        observe(&pool, &rule, candidates, 10000).await.unwrap();
+        let after = items(&pool).await.unwrap();
+        assert_eq!(after.iter().filter(|i| !terminal(&i.state)).count(), 200);
+        assert!(after.iter().any(|i| i.source_key.ends_with("000.txt") && i.state=="queued"));
+    }
+
+    #[tokio::test]
+    async fn quiet_directory_waits_for_changes_then_rescans_even_if_a_notice_was_lost() {
+        let (_pool, _dir, rule) = setup().await;
+        let mut watch = Watch::start(&rule, "current".into()).unwrap();
+        assert!(watch.needs_scan("current")); // cover registration gap
+        assert!(!watch.needs_scan("current"));
+        assert!(watch.needs_scan("edited"));
+        watch.dirty.store(true, Ordering::SeqCst);
+        assert!(watch.needs_scan("current"));
+        assert!(!watch.needs_scan("current"));
+        watch.last -= Duration::from_secs(31);
+        assert!(watch.needs_scan("current"));
+    }
+
     #[tokio::test]
     async fn workflow1552_stability_change_dedup_cancel_and_explicit_retry() {
         let (pool, dir, rule) = setup().await;
@@ -1074,15 +1213,15 @@ mod tests {
         let value = candidate(&file, &[]).unwrap();
         let mut missing = value.clone();
         missing.missing = "等待分卷：part2".into();
-        observe(&pool, &rule, vec![missing], 1000).await.unwrap();
+        assert!(!observe(&pool, &rule, vec![missing], 1000).await.unwrap());
         assert_eq!(items(&pool).await.unwrap()[0].state, "waiting_parts");
-        observe(&pool, &rule, vec![], 5000).await.unwrap();
+        assert!(!observe(&pool, &rule, vec![], 5000).await.unwrap());
         assert_eq!(items(&pool).await.unwrap()[0].state, "missing");
-        observe(&pool, &rule, vec![value.clone()], 6000)
+        assert!(observe(&pool, &rule, vec![value.clone()], 6000)
             .await
-            .unwrap();
+            .unwrap());
         assert_eq!(items(&pool).await.unwrap()[0].state, "settling");
-        observe(&pool, &rule, vec![value], 10000).await.unwrap();
+        assert!(!observe(&pool, &rule, vec![value], 10000).await.unwrap());
         assert_eq!(items(&pool).await.unwrap()[0].state, "queued");
     }
     #[tokio::test]
@@ -1097,7 +1236,7 @@ mod tests {
             .await
             .unwrap();
         observed(&pool, &rule, 1000).await;
-        observed(&pool, &rule, 5000).await;
+        assert!(!observe(&pool, &rule, scan(&rule, &[]).unwrap(), 5000).await.unwrap());
         assert_eq!(items(&pool).await.unwrap()[0].state, "needs_input");
         let mut edited = plan(&pool, "plan").await.unwrap();
         edited.name = "edited".into();
@@ -1162,7 +1301,7 @@ mod tests {
         writer.write_all(b"copy still open").unwrap();
         writer.flush().unwrap();
         observed(&pool, &rule, 1000).await;
-        observed(&pool, &rule, 5000).await;
+        assert!(observe(&pool, &rule, scan(&rule, &[]).unwrap(), 5000).await.unwrap());
         assert_eq!(items(&pool).await.unwrap()[0].state, "settling");
         assert!(items(&pool).await.unwrap()[0].reason.contains("写入"));
         drop(writer);
@@ -1170,11 +1309,34 @@ mod tests {
         assert_eq!(items(&pool).await.unwrap()[0].state, "queued");
     }
     #[tokio::test]
+    async fn equivalent_observers_coalesce_only_complete_matching_deliveries() {
+        let (pool, dir, rule) = setup().await;
+        fs::write(dir.path().join("in/source.txt"), b"one").unwrap();
+        let mut other = rule.clone();
+        other.id = "second".into();
+        let mut third = rule.clone();
+        third.id = "third".into();
+        let out = dir.path().join("another");
+        fs::create_dir(&out).unwrap();
+        third.output_directory = out.to_string_lossy().into();
+        for r in [&rule, &other, &third] {
+            observed(&pool, r, 1000).await;
+            observed(&pool, r, 4500).await;
+        }
+        let all = items(&pool).await.unwrap();
+        assert_eq!(all.iter().filter(|i| i.state == "queued").count(), 2);
+        assert!(all.iter().any(|i| i.rule_id == "second" && i.state == "skipped"));
+    }
+
+    #[tokio::test]
     async fn workflow1553_shared_directory_schedule_dedup_in_both_orders() {
         let (pool, dir, rule) = setup().await;
         let source = dir.path().join("in/source.txt");
         fs::write(&source, b"shared input").unwrap();
-        save_rule(&pool, rule.clone()).await.unwrap();
+        // Use the persisted paths used by the real observer. A short TEMP
+        // path and its expanded spelling can otherwise look like two outputs.
+        let state = save_rule(&pool, rule.clone()).await.unwrap();
+        let rule = state.rules.into_iter().find(|r| r.id == rule.id).unwrap();
         let scheduled:super::super::workflow_schedules::Schedule=serde_json::from_value(serde_json::json!({"id":"schedule-shared","name":"同来源定时","planId":"plan","paths":[source.to_string_lossy()],"outputDirectory":rule.output_directory,"kind":"daily","time":"18:00","busyPolicy":"queue","enabled":true})).unwrap();
         super::super::workflow_schedules::save(&pool, scheduled)
             .await

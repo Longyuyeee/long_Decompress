@@ -75,6 +75,35 @@ pub async fn cancellable_archive_output_with_progress(
     output_with_stdin_mode(command, cancelled, timeout, Some(input), 0, Some(cancelled.clone()), Some(progress)).await
 }
 
+// Only answer explicit RAR prompts. The localized 7.11 console build
+// emits GBK and includes a stray 'd' before the closing parenthesis.
+fn rar_prompt_end(bytes: &[u8], from: usize) -> Option<usize> {
+    const PROMPTS: &[&[u8]] = &[
+        b"Enter password (will not be echoed)",
+        b"\xca\xe4\xc8\xeb\xc3\xdc\xc2\xeb (\xb2\xbb\xbb\xe1\xcf\xd4\xca\xbed)",
+        b"\xca\xe4\xc8\xeb\xc3\xdc\xc2\xeb (\xb2\xbb\xbb\xe1\xcf\xd4\xca\xbe)",
+        "输入密码 (不会显示d)".as_bytes(),
+        "输入密码 (不会显示)".as_bytes(),
+    ];
+    (from..bytes.len()).find_map(|at| {
+        if at != 0 && !matches!(bytes[at - 1], b'\r' | b'\n') { return None; }
+        PROMPTS.iter().find(|p| bytes[at..].starts_with(p)).map(|p| at + p.len())
+    })
+}
+
+#[test]
+fn localized_rar_prompts_require_a_full_line_prefix_and_are_consumed_once() {
+    let (localized, _, _) = encoding_rs::GBK.encode("\r\n输入密码 (不会显示d)");
+    assert_eq!(rar_prompt_end(&localized[..localized.len()-1], 0), None);
+    let mut bytes = localized.to_vec();
+    let end = rar_prompt_end(&bytes, 0).unwrap();
+    assert_eq!(end, bytes.len());
+    bytes.extend_from_slice(b": \r\nfilename Enter password (will not be echoed)");
+    assert_eq!(rar_prompt_end(&bytes, end), None);
+    bytes.extend_from_slice(b"\r\nEnter password (will not be echoed)");
+    assert_eq!(rar_prompt_end(&bytes, end), Some(bytes.len()));
+}
+
 async fn output_with_stdin_mode(
     command: &mut tokio::process::Command,
     cancelled: &std::sync::atomic::AtomicBool,
@@ -120,7 +149,6 @@ async fn output_with_stdin_mode(
         let mut prompt_input = input.unwrap_or_default();
         let mut seen = 0;
         let mut scan_from: usize = 0;
-        let prompt = b"Enter password (will not be echoed)";
         let result = async {
             let mut buffer = [0; 8192];
             loop {
@@ -129,8 +157,8 @@ async fn output_with_stdin_mode(
                 bytes.extend_from_slice(&buffer[..count]);
                 if let Some(progress) = &progress { progress(&buffer[..count]); }
                 if max_prompts == 0 { continue; }
-                while let Some(offset) = bytes[scan_from..].windows(prompt.len()).position(|w| w == prompt) {
-                    scan_from += offset + prompt.len();
+                while let Some(end) = rar_prompt_end(&bytes, scan_from) {
+                    scan_from = end;
                     if seen < max_prompts {
                         if let Some(stdin) = prompt_stdin.as_mut() {
                             if let Err(error) = stdin.write_all(&prompt_input).await {
@@ -141,7 +169,8 @@ async fn output_with_stdin_mode(
                     }
                     if seen >= max_prompts { prompt_stdin.take(); }
                 }
-                scan_from = scan_from.max(bytes.len().saturating_sub(prompt.len() - 1));
+                // Retain enough overlap for a prompt split between pipe reads.
+                scan_from = scan_from.max(bytes.len().saturating_sub(64));
             }
             Ok(bytes)
         }.await;

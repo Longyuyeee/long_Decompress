@@ -52,6 +52,29 @@ fn group_identity(path:&Path)->Result<PathBuf>{
     let selected=canonical(path)?;
     Ok(super::split_archive_detector::SplitArchiveDetector::detect_split_archive(&selected)?.map(|group|group.first_part).unwrap_or(selected))
 }
+
+// Previously an intact child could be indexed as the complete outer ZIP.
+// Recheck those cached sources once without deleting offline hits or tags.
+fn index_revision(format: &str, revision: &str) -> String {
+    if format.eq_ignore_ascii_case("zip") {
+        format!("zip-outer-v1:{revision}")
+    } else {
+        revision.to_owned()
+    }
+}
+
+fn check_zip_count(path: &Path, count: usize) -> Result<()> {
+    use std::io::Read;
+    let mut stream = super::numeric_volume_reader::ZipInputReader::open(path)?;
+    let mut header = [0u8; 2];
+    stream.read_exact(&mut header)?;
+    if &header != b"MZ" {
+        let declared = super::zip_edit::declared_count_reader(&mut stream)
+            .context("无法确认 ZIP 外层目录，请核对完整原包和分卷")?;
+        ensure!(declared == count as u64, "ZIP 存在重复目录条目，请使用原浏览/提取");
+    }
+    Ok(())
+}
 pub fn source_revision(path:&Path)->Result<(String,i64)>{
     if let Some(group)=super::split_archive_detector::SplitArchiveDetector::detect_split_archive(path)?{
         ensure!(group.is_complete,"缺少分卷：{}；请补齐原卷后重新检查",group.missing_part_names());
@@ -89,7 +112,13 @@ fn canonical(path:&Path)->Result<PathBuf>{
     let display=value.to_string_lossy();
     Ok(if let Some(unc)=display.strip_prefix(r"\\?\UNC\"){PathBuf::from(format!(r"\\{unc}"))}else{PathBuf::from(display.strip_prefix(r"\\?\").unwrap_or(&display))})
 }
-pub fn revision(path:&Path)->Result<String>{let meta=std::fs::metadata(path).context("原包缺失或无法访问，请重新选择来源")?;ensure!(meta.is_file(),"原包不再是文件");Ok(format!("{}:{:?}",meta.len(),meta.modified()?))}
+pub fn revision(path: &Path) -> Result<String> {
+    let file = std::fs::File::open(path).context("原包缺失或无法访问，请重新选择来源")?;
+    let meta = file.metadata()?;
+    ensure!(meta.is_file(), "原包不再是文件");
+    let change = super::file_change::stamp(&file);
+    Ok(format!("v2:{}:{:?}:{change:?}", meta.len(), meta.modified()?))
+}
 async fn existing_identities(pool:&SqlitePool)->Result<HashMap<String,(String,String)>>{
     let rows:Vec<(String,String)>=sqlx::query_as("SELECT id,path FROM archive_library_sources").fetch_all(pool).await?;
     Ok(rows.into_iter().map(|(id,path)|{let key=group_identity(Path::new(&path)).unwrap_or_else(|_|PathBuf::from(&path)).to_string_lossy().to_lowercase();(key,(id,path))}).collect())
@@ -97,7 +126,17 @@ async fn existing_identities(pool:&SqlitePool)->Result<HashMap<String,(String,St
 pub async fn add(pool:&SqlitePool,paths:Vec<String>)->Result<Vec<Source>>{
     ensure!(paths.len()<=10_000,"一次最多添加 10000 份来源，请分批选择");
     let mut items=vec![];
-    for path in paths{let selected=canonical(Path::new(&path))?;let mut item=candidate(&selected).context("这个后缀不在当前可浏览的归档范围，请从原浏览器确认")?;let identity=group_identity(&selected)?;item.path=identity.to_string_lossy().into();item.name=identity.file_name().unwrap_or_default().to_string_lossy().into();items.push(item)}
+    for path in paths {
+        let selected = canonical(Path::new(&path))?;
+        let mut item = candidate(&selected).context("这个后缀不在当前可浏览的归档范围，请从原浏览器确认")?;
+        let identity = group_identity(&selected)?;
+        if let Some(primary) = candidate(&identity) {
+            item.format = primary.format;
+        }
+        item.path = identity.to_string_lossy().into();
+        item.name = identity.file_name().unwrap_or_default().to_string_lossy().into();
+        items.push(item)
+    }
     let existing=existing_identities(pool).await?;
     for item in &mut items{if let Some((_,path))=existing.get(&item.path.to_lowercase()){item.path=path.clone();}}
     let mut transaction=pool.begin().await?;
@@ -158,7 +197,15 @@ async fn observed(pool:&SqlitePool,id:&str,state:&str,note:&str,members:i64)->Re
 pub async fn audit(pool:&SqlitePool,id:&str)->Result<Source>{
     let _job=Job::start(id)?;let item=source(pool,id).await?;
     match source_revision(Path::new(&item.path)){
-        Ok((current,members))=>{let changed=item.indexed_at.is_some()&&current!=item.revision;observed(pool,id,if changed{"changed"}else{"available"},if changed{"原包或分卷已变化，当前搜索显示上次索引；请刷新后使用"}else{""},members).await?;}
+        Ok((current,members))=>{
+            let changed = item.indexed_at.is_some() && index_revision(&item.format, &current) != item.revision;
+            let note = if !changed { "" } else if item.revision == current {
+                "请刷新旧版 ZIP 索引，核对外层目录后再使用"
+            } else {
+                "原包或分卷已变化，当前搜索显示上次索引；请刷新后使用"
+            };
+            observed(pool,id,if changed{"changed"}else{"available"},note,members).await?;
+        }
         Err(error)=>{let(state,note)=issue(&error);observed(pool,id,state,&note,item.member_count).await?;}
     }source(pool,id).await
 }
@@ -203,15 +250,14 @@ async fn index_contents_with_credentials(pool:&SqlitePool,item:&Source,flag:Arc<
     let path=PathBuf::from(&item.path);checkpoint(&flag)?;
     let (before,members)=match source_revision(&path){Ok(value)=>value,Err(error)=>{let(state,note)=issue(&error);observed(pool,&item.id,state,&note,item.member_count).await?;return Err(error)}};
     observed(pool,&item.id,"available","",members).await?;
-    if !force&&item.indexed_at.is_some()&&before==item.revision&&credentials.encoding.map(|v|v.as_str())==item.source_encoding.as_deref(){
+    if !force&&item.indexed_at.is_some()&&index_revision(&item.format,&before)==item.revision&&credentials.encoding.map(|v|v.as_str())==item.source_encoding.as_deref(){
         if item.encrypted{verify_credentials(&path,&item.format,credentials,flag.clone()).await?;}
         sqlx::query("UPDATE archive_library_sources SET status='ready',note='',source_encoding=? WHERE id=?").bind(credentials.encoding.map(|v|v.as_str())).bind(&item.id).execute(pool).await?;
         return Ok(IndexOutcome{skipped:true})
     }
     let result=super::archive_browser::browse_archive_cancellable_at(&path,(!credentials.password.is_empty()).then_some(credentials.password.as_str()),flag.clone(),credentials.encoding,None).await?;
-    if result.format=="ZIP"&&members==1{
-        let mut file=std::fs::File::open(&path)?;use std::io::Read;let mut header=[0u8;2];file.read_exact(&mut header)?;
-        if &header!=b"MZ"{let declared=super::zip_edit::declared_count(&mut file).context("ZIP 目录不完整，无法唯一索引")?;ensure!(declared==result.entries.len() as u64,"ZIP 存在重复目录条目，请使用原浏览/提取");}
+    if result.format == "ZIP" {
+        check_zip_count(&path, result.entries.len())?;
     }
     ensure!(result.entries.len()<=MAX_ENTRIES,"单包超过 100 万条，请先按资料范围拆分");
     if result.encrypted{verify_credentials(&path,&result.format,credentials,flag.clone()).await?;}
@@ -224,6 +270,7 @@ async fn index_contents_with_credentials(pool:&SqlitePool,item:&Source,flag:Arc<
         sqlx::query("INSERT INTO archive_library_entries(source_id,path,name,search_path,extension,size,modified,size_known) VALUES(?,?,?,?,?,?,?,?)").bind(&item.id).bind(&entry.path).bind(entry.name).bind(entry.path.to_lowercase()).bind(extension).bind(i64::try_from(entry.size)?).bind(entry.modified).bind(entry.size_known.unwrap_or(true)).execute(&mut *tx).await?;count+=1;
     }
     checkpoint(&flag)?;ensure!(before==source_revision(&path)?.0,"建立索引期间原包或分卷发生变化，请重新刷新");
+    let before = index_revision(&result.format, &before);
     sqlx::query("UPDATE archive_library_sources SET status='ready',note='',revision=?,indexed_at=?,entry_count=?,format=?,encrypted=?,source_encoding=?,availability='available',availability_note='',checked_at=?,member_count=? WHERE id=?").bind(before).bind(chrono::Utc::now().to_rfc3339()).bind(count).bind(result.format).bind(result.encrypted).bind(credentials.encoding.map(|v|v.as_str())).bind(chrono::Utc::now().to_rfc3339()).bind(members).bind(&item.id).execute(&mut *tx).await?;
     tx.commit().await?;Ok(IndexOutcome{skipped:false})
 }
@@ -232,13 +279,32 @@ pub async fn check_source(pool:&SqlitePool,id:&str,entry:Option<&str>)->Result<S
     ensure!(item.availability=="available","{}",item.availability_note);
     if let Some(entry)=entry{let (count,):(i64,)=sqlx::query_as("SELECT COUNT(*) FROM archive_library_entries WHERE source_id=? AND path=?").bind(id).bind(entry).fetch_one(pool).await?;ensure!(count==1,"所选条目已不在当前索引中，请重新搜索");}Ok(item)
 }
-fn category_extensions(category:&str)->&'static [&'static str]{match category{"image"=>&["png","jpg","jpeg","gif","webp","bmp","svg","avif","heic"],"document"=>&["txt","md","pdf","doc","docx","xls","xlsx","ppt","pptx","csv","rtf"],"audio"=>&["mp3","flac","wav","aac","ogg","m4a"],"video"=>&["mp4","mkv","mov","avi","webm","wmv"],"archive"=>&["zip","tar","7z","rar","gz","xz","bz2","zst"],_=>&[]}}
+fn category_extensions(category:&str)->&'static [&'static str]{match category{"image"=>&["png","jpg","jpeg","gif","webp","bmp","svg","avif","heic"],"document"=>&["txt","md","pdf","doc","docx","xls","xlsx","ppt","pptx","csv","rtf"],"audio"=>&["mp3","flac","wav","aac","ogg","m4a"],"video"=>&["mp4","mkv","mov","avi","webm","wmv"],"archive"=>&["zip","zipx","7z","rar","tar","tgz","tbz","tbz2","txz","tzst","tlz","gz","gzip","bz2","bzip2","xz","zst","zstd","lz","lz4","lzma","lzo","br","cab","arj","lha","lzh","alz","egg","cpio","xar","z","lzop"],_=>&[]}}
 pub async fn search(pool:&SqlitePool,request:Search)->Result<Results>{
     ensure!(request.query.chars().count()<=512,"搜索文字请控制在 512 字以内");
     let query=request.query.trim().to_lowercase();let escaped=query.replace('\\',"\\\\").replace('%',"\\%").replace('_',"\\_");
     let mut filter=String::from(" FROM archive_library_entries e JOIN archive_library_sources s ON s.id=e.source_id WHERE s.indexed_at IS NOT NULL AND (e.search_path LIKE ? ESCAPE '\\') AND (?='' OR s.id=?)");
     filter.push_str(" AND (?=0 OR EXISTS(SELECT 1 FROM archive_library_organization o WHERE o.source_id=s.id AND o.favorite=1)) AND (?='' OR EXISTS(SELECT 1 FROM archive_library_organization o,json_each(o.tags) t WHERE o.source_id=s.id AND t.value=?))");
-    let extensions=category_extensions(&request.category);if !extensions.is_empty(){filter.push_str(" AND e.extension IN (");filter.push_str(&vec!["?";extensions.len()].join(","));filter.push(')');}
+    let extensions = category_extensions(&request.category);
+    if !extensions.is_empty() {
+        filter.push_str(" AND (e.extension IN (");
+        filter.push_str(&vec!["?"; extensions.len()].join(","));
+        filter.push(')');
+        // Existing indexes retain only the final extension. Classify numbered
+        // members using the full name without treating arbitrary .001 as ZIP.
+        if request.category == "archive" {
+            filter.push_str(" OR (length(e.extension) BETWEEN 3 AND 5
+                AND e.extension NOT GLOB '*[^0-9]*'
+                AND (substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.7z.'
+                     OR substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.zip.'
+                     OR substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.zipx.'
+                     OR substr(e.search_path,1,length(e.search_path)-length(e.extension)) GLOB '*.rar.'))
+                OR (e.extension GLOB 'z[0-9][0-9]*' AND length(e.extension)<=6 AND substr(e.extension,2) NOT GLOB '*[^0-9]*')
+                OR (e.extension GLOB 'zx[0-9][0-9]*' AND length(e.extension)<=7 AND substr(e.extension,3) NOT GLOB '*[^0-9]*')
+                OR e.extension GLOB 'r[0-9][0-9]'");
+        }
+        filter.push(')');
+    }
     let pattern=format!("%{escaped}%");
     let count_sql=format!("SELECT COUNT(*){filter}");
     let mut count=sqlx::query_as::<_,(i64,)>(&count_sql).bind(&pattern).bind(&request.source_id).bind(&request.source_id).bind(request.favorites_only).bind(&request.tag).bind(&request.tag);for value in extensions{count=count.bind(value)}let (total,)=count.fetch_one(pool).await?;
@@ -254,7 +320,78 @@ mod tests {
     async fn db()->SqlitePool {let pool=sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();sqlx::query("PRAGMA foreign_keys=ON").execute(&pool).await.unwrap();init_tables(&pool).await.unwrap();pool}
     fn zip(path:&Path,names:&[&str],password:bool){let mut writer=zip_aes::ZipWriter::new(File::create(path).unwrap());for name in names{let options=zip_aes::write::SimpleFileOptions::default().compression_method(zip_aes::CompressionMethod::Deflated);let options=if password{options.with_aes_encryption(zip_aes::AesMode::Aes256,"fixture")}else{options};writer.start_file(*name,options).unwrap();writer.write_all(b"library fixture contents").unwrap();}writer.finish().unwrap();}
     fn tar(path:&Path){let mut builder=tar::Builder::new(File::create(path).unwrap());let mut header=tar::Header::new_gnu();header.set_size(7);header.set_mode(0o644);header.set_mtime(1_700_000_000);header.set_cksum();builder.append_data(&mut header,"资料/说明.txt",&b"content"[..]).unwrap();builder.finish().unwrap();}
-    async fn add_one(pool:&SqlitePool,path:&Path)->Source{add(pool,vec![path.to_string_lossy().into()]).await.unwrap().into_iter().find(|row|Path::new(&row.path)==path).unwrap()}
+    async fn add_one(pool:&SqlitePool,path:&Path)->Source {
+        // The selected path can be an 8.3 alias. The library stores the
+        // canonical display path even when the file picker returned an alias.
+        let expected = canonical(path).unwrap();
+        add(pool,vec![path.to_string_lossy().into()]).await.unwrap()
+            .into_iter().find(|row|Path::new(&row.path)==expected)
+            .expect("selected archive missing under its canonical path")
+    }
+    #[tokio::test]
+    async fn archive_filter_finds_aliases_and_paginated_tagged_hits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("外包.zip");
+        let mut names: Vec<String> = (0..49).map(|i| format!("{i:02}.ZIP")).collect();
+        names.extend(["源码.TGZ", "目标.zipx", "拼包.tar.lz4", "资料.EGG", "资料.alz",
+            "预览.docx", "普通.exe", "说明.txt", "z.7z.001", "照片.001", "试卷.001.txt",
+            "z.zip.002", "s.z01", "笔记.tgz.txt", "普通.001", "稿件.tar.gz"].map(String::from));
+        zip(&path, &names.iter().map(String::as_str).collect::<Vec<_>>(), false);
+        let pool = db().await;
+        let id = add_one(&pool, &path).await.id;
+        index(&pool, &id).await.unwrap();
+        sqlx::query("INSERT INTO archive_library_organization(source_id,favorite,tags) VALUES(?,1,'[\"交付\"]')")
+            .bind(&id).execute(&pool).await.unwrap();
+        let request = |page| Search { category:"archive".into(), page, tag:"交付".into(), favorites_only:true, ..Search::default() };
+        let mut hits = search(&pool, request(1)).await.unwrap();
+        assert_eq!(hits.total, 58);
+        assert_eq!(hits.items.len(), 50);
+        hits.items.extend(search(&pool, request(2)).await.unwrap().items);
+        let mut actual: Vec<_> = hits.items.iter().map(|hit| hit.name.as_str()).collect();
+        actual.sort();
+        let mut expected: Vec<_> = names.iter().enumerate().filter(|(i,_)| *i < 54 || [57,60,61,64].contains(i)).map(|(_,name)| name.as_str()).collect();
+        expected.sort();
+        assert_eq!(actual, expected);
+    }
+
+    #[tokio::test]
+    async fn same_size_replacement_stales_index_even_when_mtime_was_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("原包.zip");
+        zip(&path, &["旧稿.txt"], false);
+        let pool = db().await;
+        let id = add_one(&pool, &path).await.id;
+        index(&pool, &id).await.unwrap();
+        let before = std::fs::metadata(&path).unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        zip(&path, &["新稿.txt"], false);
+        assert_eq!(before.len(), std::fs::metadata(&path).unwrap().len());
+        File::options().write(true).open(&path).unwrap().set_modified(before.modified().unwrap()).unwrap();
+        assert!(check_source(&pool, &id, Some("旧稿.txt")).await.is_err());
+        assert!(!index_with_credentials(&pool, &id, &Credentials::default(), false).await.unwrap().skipped);
+        check_source(&pool, &id, Some("新稿.txt")).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn old_zip_index_requires_one_refresh_before_retrieval() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("原包.zip");
+        zip(&path, &["保留.txt"], false);
+        let pool = db().await;
+        let id = add_one(&pool, &path).await.id;
+        index(&pool, &id).await.unwrap();
+        sqlx::query("INSERT INTO archive_library_organization(source_id,favorite,tags) VALUES(?,1,'[\"交付\"]')")
+            .bind(&id).execute(&pool).await.unwrap();
+        sqlx::query("UPDATE archive_library_sources SET revision=? WHERE id=?")
+            .bind(source_revision(&path).unwrap().0).bind(&id).execute(&pool).await.unwrap();
+        assert!(check_source(&pool, &id, None).await.is_err());
+        assert_eq!(search(&pool, Search::default()).await.unwrap().total, 1);
+        assert!(!index_with_credentials(&pool, &id, &Credentials::default(), false).await.unwrap().skipped);
+        check_source(&pool, &id, Some("保留.txt")).await.unwrap();
+        let tagged = Search { tag: "交付".into(), favorites_only: true, ..Search::default() };
+        assert_eq!(search(&pool, tagged).await.unwrap().total, 1);
+        assert!(index_with_credentials(&pool, &id, &Credentials::default(), false).await.unwrap().skipped);
+    }
     #[tokio::test]
     async fn library1547_zip_tar_literal_unicode_search_and_source_filter(){
         let dir=tempfile::tempdir().unwrap();let zip_path=dir.path().join("资料.zip");let tar_path=dir.path().join("资料.tar");zip(&zip_path,&["资料/ÉCOLE_100%.txt","素材/image.png","other.bin"],false);tar(&tar_path);let pool=db().await;
@@ -305,7 +442,7 @@ mod tests {
     async fn library1548_relocate_preserves_identity_and_old_cache_but_requires_refresh(){
         let dir=tempfile::tempdir().unwrap();let a=dir.path().join("old.zip");let b=dir.path().join("moved.zip");let other=dir.path().join("other.zip");zip(&a,&["old.txt"],false);zip(&other,&["other.txt"],false);let pool=db().await;let item=add_one(&pool,&a).await;index(&pool,&item.id).await.unwrap();add_one(&pool,&other).await;std::fs::rename(&a,&b).unwrap();
         assert_eq!(audit(&pool,&item.id).await.unwrap().availability,"missing");assert_eq!(search(&pool,Search::default()).await.unwrap().total,1);let moved=relocate(&pool,&item.id,&b).await.unwrap();assert_eq!(moved.id,item.id);assert_eq!(moved.availability,"changed");assert!(check_source(&pool,&item.id,None).await.is_err());assert!(relocate(&pool,&item.id,&other).await.is_err());
-        index(&pool,&item.id).await.unwrap();assert_eq!(check_source(&pool,&item.id,None).await.unwrap().path,b.to_string_lossy());assert!(b.exists()&&other.exists());
+        index(&pool,&item.id).await.unwrap();assert_eq!(check_source(&pool,&item.id,None).await.unwrap().path,canonical(&b).unwrap().to_string_lossy());assert!(b.exists()&&other.exists());
     }
     #[tokio::test]
     async fn library1548_existing_sevenz_and_compressed_tar_metadata_use_original_browse_engine(){

@@ -27,6 +27,21 @@ async fn snapshots(encrypted:bool){
 }
 #[tokio::test]async fn zpaq1564_plain_genuine_three_part_snapshot_preview_and_retrieval(){snapshots(false).await;}
 #[tokio::test]async fn zpaq1564_password_genuine_three_part_snapshot_preview_and_retrieval(){snapshots(true).await;}
+#[test]
+fn zpaq1564_returning_a_modified_volume_with_the_same_size_and_time_invalidates_reader() {
+    let t = tempfile::tempdir().unwrap();
+    let (_, parts) = originals(t.path(), false);
+    let source = reference(t.path(), &parts);
+    let version = super::image_reader::revision(&source).unwrap();
+    let time = fs::metadata(&parts[1]).unwrap().modified().unwrap();
+    let mut bytes = fs::read(&parts[1]).unwrap();
+    bytes[100] ^= 1;
+    fs::write(&parts[1], bytes).unwrap();
+    fs::File::options().write(true).open(&parts[1]).unwrap().set_modified(time).unwrap();
+    assert!(native::inspect(&source).unwrap().is_some());
+    assert!(super::image_reader::check_source(&source, &version).is_err());
+}
+
 #[tokio::test]async fn zpaq1564_missing_changed_reordered_and_bad_snapshot_never_fall_back(){
  let t=tempfile::tempdir().unwrap();let(c,parts)=originals(t.path(),true);let source=reference(t.path(),&parts);let version=super::image_reader::revision(&source).unwrap();let key=manifest()["password"].as_str().unwrap().to_string();
  let missing=parts[1].with_extension("held");fs::rename(&parts[1],&missing).unwrap();let e=engine::browse(&source,Some(&key),flag()).await.unwrap_err().to_string();assert!(e.contains("incomplete"),"{e}");let g=native::suggest(&parts[2]).unwrap().unwrap();assert_eq!(g.missing,vec!["journal-key02.zpaq"]);assert!(native::confirm(&t.path().join("profile"),g).is_err());fs::rename(missing,&parts[1]).unwrap();assert_eq!(super::image_reader::revision(&source).unwrap(),version);

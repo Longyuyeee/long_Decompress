@@ -76,15 +76,72 @@ mod streamed_tests {
         let m:serde_json::Value=serde_json::from_slice(&std::fs::read(base.join("manifest.json")).unwrap()).unwrap();
         let e=&m["cases"][0]["entries"][3];let start=e["data"].as_u64().unwrap();
         let source=base.join("xz32-signed.zipx");let mut reader=ZipInputReader::open(&source).unwrap();
-        assert_eq!(xz_boundary(&mut reader,start,&AtomicBool::new(false),u64::MAX).unwrap(),
+        assert_eq!(xz_boundary(&mut reader,start,&AtomicBool::new(false),u64::MAX,false).unwrap(),
             (e["compressed"].as_u64().unwrap(),e["size"].as_u64().unwrap(),e["crc"].as_u64().unwrap() as u32));
-        assert!(xz_boundary(&mut reader,start,&AtomicBool::new(false),1024).unwrap_err().to_string().contains("读取上限"));
-        assert!(xz_boundary(&mut reader,start,&AtomicBool::new(true),u64::MAX).unwrap_err().to_string().contains("cancelled"));
+        assert!(xz_boundary(&mut reader,start,&AtomicBool::new(false),1024,false).unwrap_err().to_string().contains("读取上限"));
+        assert!(xz_boundary(&mut reader,start,&AtomicBool::new(true),u64::MAX,false).unwrap_err().to_string().contains("cancelled"));
         let mut raw=std::fs::read(source).unwrap();let at=start as usize;assert_eq!(&raw[at+14..at+16],&[0x21,1]);raw[at+16]=40;
         let end=at+12+(raw[at+12] as usize+1)*4;let crc=crc32fast::hash(&raw[at+12..end-4]);raw[end-4..end].copy_from_slice(&crc.to_le_bytes());
         let dir=tempfile::tempdir().unwrap();let path=dir.path().join("huge-dictionary.zipx");std::fs::write(&path,raw).unwrap();
-        let mut reader=ZipInputReader::open(&path).unwrap();let error=xz_boundary(&mut reader,start,&AtomicBool::new(false),u64::MAX).unwrap_err();
+        let mut reader=ZipInputReader::open(&path).unwrap();let error=xz_boundary(&mut reader,start,&AtomicBool::new(false),u64::MAX,false).unwrap_err();
         assert!(error.chain().any(|e|e.to_string().contains("memory limit")),"{error:#}");
+    }
+
+    #[test]
+    fn xz1104_zero_crc_unsigned_descriptor_and_exact_budgets() {
+        let empty = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/archives/zip-xz-rescue-1738/empty.xz")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("empty.zipx");
+        for (count, pad, valid) in [(4096, 0, true), (1, 1024 * 1024, true),
+            (4097, 0, false), (1, 1024 * 1024 + 4, false)] {
+            let mut bytes = empty.repeat(count);
+            bytes.resize(bytes.len() + pad, 0);
+            let size = bytes.len() as u32;
+            bytes.extend(0u32.to_le_bytes());
+            bytes.extend(size.to_le_bytes());
+            bytes.extend(0u32.to_le_bytes());
+            std::fs::write(&path, bytes).unwrap();
+            let mut reader = ZipInputReader::open(&path).unwrap();
+            let result = xz_boundary(&mut reader, 0, &AtomicBool::new(false), 0, false);
+            if valid {
+                assert_eq!(result.unwrap(), (size as u64, 0, 0));
+            } else {
+                let error = result.unwrap_err().to_string();
+                assert!(error.contains(if count > 4096 { "4096" } else { "1 MiB" }), "{error}");
+            }
+        }
+    }
+
+    #[test]
+    fn zstd1105_exact_metadata_and_frame_limits_require_one_data_frame() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("budget.zip");
+        for (frames, payload, ordinary, valid) in [
+            (4095, 0, true, true), (4096, 0, true, false), (2, 524288, true, true),
+            (2, 524289, true, false), (1, 0, false, false),
+        ] {
+            let mut skip = 0x184d2a5fu32.to_le_bytes().to_vec();
+            skip.extend((payload as u32).to_le_bytes());
+            skip.resize(payload + 8, 0xff);
+            let mut raw = skip.repeat(frames);
+            if ordinary {
+                raw.extend(zstd::encode_all(&b""[..], 1).unwrap());
+            }
+            let size = raw.len();
+            raw.extend(0u32.to_le_bytes());
+            raw.extend((size as u64).to_le_bytes());
+            raw.extend(0u64.to_le_bytes());
+            std::fs::write(&file, &raw).unwrap();
+            let mut reader = ZipInputReader::open(&file).unwrap();
+            let result = zstd_boundary(&mut reader, 0, &AtomicBool::new(false), 0, true);
+            if valid {
+                assert_eq!(result.unwrap(), (size as u64, 0, 0, raw.len() as u64));
+            } else {
+                let why = result.unwrap_err().to_string();
+                assert!(why.contains(if !ordinary { "帧头" } else if payload == 0 { "4096" } else { "1 MiB" }), "{why}");
+            }
+        }
     }
 
     #[test]
@@ -254,37 +311,73 @@ fn bzip2_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBoo
     }
 }
 
-fn xz_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBool, limit: u64) -> Result<(u64, u64, u32)> {
+const MAX_XZ_RECOVERY_STREAMS: usize = 4096;
+const MAX_XZ_RECOVERY_PADDING: usize = 1024 * 1024;
+
+// The descriptor can start with zero bytes (even with a zero CRC). Test it
+// before taking any four-byte padding unit, and only at a real stream end.
+// Keep lookahead in the same buffer across streams, including volume cuts.
+fn xz_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBool, limit: u64, zip64: bool) -> Result<(u64, u64, u32)> {
     use xz2::stream::{Action, Status, Stream, TELL_UNSUPPORTED_CHECK};
     ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
-    // A single XZ stream only; no concatenation or ignored integrity checks.
-    let mut decoder = Stream::new_stream_decoder(256 * 1024 * 1024, TELL_UNSUPPORTED_CHECK)?;
+    reader.seek(SeekFrom::Start(start))?;
     let mut input = [0u8; 65536];
     let mut output = [0u8; 65536];
-    let (mut length, mut at) = (0usize, 0usize);
+    let (mut length, mut at) = (0, 0);
+    let (mut compressed, mut expanded, mut padding) = (0u64, 0u64, 0usize);
     let mut crc = crc32fast::Hasher::new();
-    loop {
-        ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
-        if at == length {
-            reader.seek(SeekFrom::Start(start.checked_add(decoder.total_in()).context("ZIP offset overflow")?))?;
-            length = reader.read(&mut input)?;
-            at = 0;
+    for _ in 0..MAX_XZ_RECOVERY_STREAMS {
+        let mut decoder = Stream::new_stream_decoder(256 * 1024 * 1024, TELL_UNSUPPORTED_CHECK)?;
+        loop {
+            ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
+            if at == length {
+                length = reader.read(&mut input)?;
+                at = 0;
+            }
+            let before_in = decoder.total_in();
+            let before_out = decoder.total_out();
+            let status = decoder.process(&input[at..length], &mut output, Action::Run)
+                .context("XZ 内容、块校验或索引/尾部无效，或解码内存超过 256 MiB")?;
+            let used = (decoder.total_in() - before_in) as usize;
+            let produced = (decoder.total_out() - before_out) as usize;
+            compressed = compressed.checked_add(used as u64).context("ZIP 压缩体积溢出")?;
+            expanded = expanded.checked_add(produced as u64).context("ZIP 展开体积溢出")?;
+            ensure!(expanded <= limit, "ZIP 条目展开体积超过读取上限");
+            crc.update(&output[..produced]);
+            at += used;
+            if status == Status::StreamEnd { break; }
+            ensure!(used > 0 || produced > 0, "XZ 数据无效或被截断");
         }
-        let before_in = decoder.total_in();
-        let before_out = decoder.total_out();
-        let status = decoder.process(&input[at..length], &mut output, Action::Run)
-            .context("XZ 内容、块校验或索引/尾部无效，或解码内存超过 256 MiB")?;
-        let used = (decoder.total_in() - before_in) as usize;
-        let produced = (decoder.total_out() - before_out) as usize;
-        ensure!(decoder.total_out() <= limit, "ZIP 条目展开体积超过读取上限");
-        crc.update(&output[..produced]);
-        at += used;
-        if status == Status::StreamEnd { return Ok((decoder.total_in(), decoder.total_out(), crc.finalize())); }
-        ensure!(used > 0 || produced > 0, "XZ 数据无效或被截断");
+        let checksum = crc.clone().finalize();
+        loop {
+            ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
+            if length - at < 24 {
+                input.copy_within(at..length, 0);
+                length -= at;
+                at = 0;
+                while length < 24 {
+                    let n = reader.read(&mut input[length..])?;
+                    if n == 0 { break; }
+                    length += n;
+                }
+            }
+            let next = &input[at..length];
+            if match_descriptor(next, compressed, Some(expanded), Some(checksum), zip64).is_some() {
+                return Ok((compressed, expanded, checksum));
+            }
+            if next.starts_with(b"\xfd7zXZ\0") { break; }
+            ensure!(next.starts_with(&[0; 4]), "XZ 流后填充不合法或数据描述符与内容不一致");
+            padding += 4;
+            ensure!(padding <= MAX_XZ_RECOVERY_PADDING, "XZ 条目累计填充超过 1 MiB");
+            compressed = compressed.checked_add(4).context("ZIP 压缩体积溢出")?;
+            at += 4;
+        }
     }
+    anyhow::bail!("XZ 条目流数超过 4096，未恢复此条目")
 }
 
 const MAX_ZSTD_RECOVERY_FRAMES: usize = 4096;
+const MAX_ZSTD_SKIP_BYTES: u64 = 1024 * 1024;
 
 // Return the validated descriptor end as well, so the caller does not match it
 // again. A frame is not a complete member until cumulative CRC/sizes agree.
@@ -295,25 +388,68 @@ fn zstd_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBool
     let mut output = [0u8; 65536];
     let mut decoder = Decoder::new()?;
     decoder.set_parameter(DParameter::WindowLogMax(28))?;
-    let (mut compressed, mut expanded) = (0u64, 0u64);
+    reader.seek(SeekFrom::Start(start))?;
+    let (mut compressed, mut expanded, mut skipped) = (0u64, 0u64, 0u64);
+    let (mut at, mut length) = (0, 0);
+    let mut has_data_frame = false;
     let mut crc = crc32fast::Hasher::new();
-    for _ in 0..MAX_ZSTD_RECOVERY_FRAMES {
+    for frame in 0..=MAX_ZSTD_RECOVERY_FRAMES {
         ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
-        reader.seek(SeekFrom::Start(start.checked_add(compressed).context("ZIP offset overflow")?))?;
-        let mut length = 0;
-        while length < 18 {
-            let read = reader.read(&mut input[length..])?;
-            if read == 0 { break; }
-            length += read;
+        // Preserve lookahead from the preceding frame. A ZIP64 descriptor
+        // with signature needs 24 bytes, a Zstandard frame header at most 18.
+        if length - at < 24 {
+            input.copy_within(at..length, 0);
+            length -= at;
+            at = 0;
+            while length < 24 {
+                let n = reader.read(&mut input[length..])?;
+                if n == 0 { break; }
+                length += n;
+            }
         }
-        ensure!(length >= 4 && input[..4] == [0x28, 0xb5, 0x2f, 0xfd], "Zstandard 帧头无效或不是普通帧");
-        ensure!(zstd::zstd_safe::get_dict_id_from_frame(&input[..length]).is_none(), "Zstandard 需要外部字典，未读取此条目");
+        let next = &input[at..length];
+        // An unsigned CRC can itself be either kind of frame magic.
+        if has_data_frame {
+            let checksum = crc.clone().finalize();
+            if let Some((used, _, _)) = match_descriptor(next, compressed, Some(expanded), Some(checksum), zip64) {
+                let end = start.checked_add(compressed).and_then(|v| v.checked_add(used as u64))
+                    .context("ZIP offset overflow")?;
+                return Ok((compressed, expanded, checksum, end));
+            }
+        }
+        if frame == MAX_ZSTD_RECOVERY_FRAMES { break; }
+        ensure!(next.len() >= 4, "Zstandard 帧头或数据描述符被截断");
+        match dword(next, 0) {
+            0x184d2a50..=0x184d2a5f => {
+                ensure!(next.len() >= 8, "Zstandard 可跳过帧头被截断");
+                let size = u64::from(dword(next, 4));
+                skipped += size;
+                ensure!(skipped <= MAX_ZSTD_SKIP_BYTES, "Zstandard 附加数据累计超过 1 MiB");
+                // Consume exactly the declared range, never search its contents.
+                let mut left = size as usize + 8;
+                compressed = compressed.checked_add(left as u64).context("ZIP 压缩体积溢出")?;
+                while left > 0 {
+                    ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
+                    if at == length {
+                        length = reader.read(&mut input)?;
+                        ensure!(length != 0, "Zstandard 可跳过帧内容被截断");
+                        at = 0;
+                    }
+                    let n = left.min(length - at);
+                    at += n;
+                    left -= n;
+                }
+                continue;
+            }
+            0xfd2fb528 => {
+                ensure!(zstd::zstd_safe::get_dict_id_from_frame(next).is_none(), "Zstandard 需要外部字典，未读取此条目");
+            }
+            _ => anyhow::bail!("Zstandard 数据描述符不吻合或帧头无效"),
+        }
         decoder.reinit()?; // Session-only reset retains the window limit.
-        let mut at = 0;
         loop {
             ensure!(!cancelled.load(Ordering::SeqCst), "ZIP recovery cancelled");
             if at == length {
-                reader.seek(SeekFrom::Start(start.checked_add(compressed).context("ZIP offset overflow")?))?;
                 length = reader.read(&mut input)?;
                 at = 0;
             }
@@ -327,25 +463,7 @@ fn zstd_boundary(reader: &mut ZipInputReader, start: u64, cancelled: &AtomicBool
             if status.remaining == 0 { break; }
             ensure!(status.bytes_read > 0 || status.bytes_written > 0, "Zstandard 数据无效或被截断");
         }
-        let end = start.checked_add(compressed).context("ZIP offset overflow")?;
-        let checksum = crc.clone().finalize();
-        // Descriptor first: an unsigned descriptor's CRC may itself equal the
-        // Zstandard magic. Only continue at this exact end if it is not valid.
-        match descriptor(reader, end, compressed, Some(expanded), Some(checksum), zip64) {
-            Ok((next, _, _)) => return Ok((compressed, expanded, checksum, next)),
-            Err(error) => {
-                if error.downcast_ref::<io::Error>().is_some() { return Err(error); }
-                reader.seek(SeekFrom::Start(end))?;
-                let mut magic = [0u8; 4];
-                match reader.read_exact(&mut magic) {
-                    Ok(()) if magic == [0x28, 0xb5, 0x2f, 0xfd] => {}
-                    Err(read_error) if read_error.kind() != io::ErrorKind::UnexpectedEof => return Err(read_error.into()),
-                    _ => {
-                        return Err(error.context("Zstandard 成员描述符不吻合，后续也不是可继续的普通帧"));
-                    }
-                }
-            }
-        }
+        has_data_frame = true;
     }
     anyhow::bail!("Zstandard 成员帧数超过 4096，未读取此条目")
 }
@@ -394,20 +512,27 @@ fn descriptor(reader: &mut ZipInputReader, at: u64, compressed: u64, expanded: O
         if read == 0 { break; }
         length += read;
     }
+    match_descriptor(&bytes[..length], compressed, expanded, crc, zip64)
+        .map(|(used, size, actual_crc)| (at + used as u64, size, actual_crc))
+        .context("数据描述符与文件内容或声明体积不一致，未恢复此条目")
+}
+
+fn match_descriptor(bytes: &[u8], compressed: u64, expanded: Option<u64>, crc: Option<u32>, zip64: bool) -> Option<(usize, u64, u32)> {
+    let length = bytes.len();
     for prefix in [4usize, 0] {
         if prefix == 4 && (length < 4 || &bytes[..4] != b"PK\x07\x08") { continue; }
         let width = if zip64 { 8 } else { 4 };
         let needed = prefix + 4 + width * 2;
         if needed > length { continue; }
-        let actual_crc = dword(&bytes, prefix);
-        let size = |offset| if width == 8 { u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) } else { dword(&bytes, offset) as u64 };
+        let actual_crc = dword(bytes, prefix);
+        let size = |offset| if width == 8 { u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) } else { dword(bytes, offset) as u64 };
         let actual_compressed = size(prefix + 4);
         let actual_expanded = size(prefix + 4 + width);
         if actual_compressed == compressed && expanded.is_none_or(|value| value == actual_expanded) && crc.is_none_or(|value| value == actual_crc) {
-            return Ok((at + needed as u64, actual_expanded, actual_crc));
+            return Some((needed, actual_expanded, actual_crc));
         }
     }
-    anyhow::bail!("数据描述符与文件内容或声明体积不一致，未恢复此条目")
+    None
 }
 
 // Keep AES/Unicode/time metadata, but rebuild ZIP64 fields for the central
@@ -616,7 +741,8 @@ impl RecoveryReader {
                 let method = word(&header, 8);
                 if flags & 1 == 0 && matches!(method, 8 | 12 | 14 | 93 | 95) {
                     let boundary = match method {
-                        95 => xz_boundary(&mut reader, header_end, cancelled, extraction_transaction::MAX_EXTRACTED_BYTES),
+                        95 => xz_boundary(&mut reader, header_end, cancelled, extraction_transaction::MAX_EXTRACTED_BYTES,
+                            dword(&header, 18) == u32::MAX || dword(&header, 22) == u32::MAX),
                         93 => zstd_boundary(&mut reader, header_end, cancelled, extraction_transaction::MAX_EXTRACTED_BYTES,
                             dword(&header, 18) == u32::MAX || dword(&header, 22) == u32::MAX)
                             .map(|(input, output, crc, end)| { confirmed_descriptor_end = Some(end); (input, output, crc) }),

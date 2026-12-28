@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Modal from '@/components/ui/Modal.vue'
 import { usePendingDraftStore } from '@/stores/pendingDrafts'
@@ -9,6 +9,14 @@ import { useUIStore } from '@/stores/ui'
 const visible = defineModel<boolean>('visible', { required: true })
 const store = usePendingDraftStore(), router = useRouter(), ui = useUIStore()
 const confirmingDiscard = ref(false)
+const keepButton = ref<HTMLButtonElement>()
+const discardButton = ref<HTMLButtonElement>()
+
+async function setDiscardStep(confirm: boolean) {
+  confirmingDiscard.value = confirm
+  await nextTick()
+  if (visible.value) (confirm ? keepButton : discardButton).value?.focus()
+}
 
 function close() {
   if (store.busy) return
@@ -61,9 +69,9 @@ async function restore() {
       </template>
     </div>
     <template v-if="store.count" #footer>
-      <button v-if="confirmingDiscard" type="button" class="recovery-secondary" @click="confirmingDiscard = false">继续保留</button>
+      <button v-if="confirmingDiscard" ref="keepButton" type="button" class="recovery-secondary" @click="setDiscardStep(false)">继续保留</button>
       <button v-if="confirmingDiscard" type="button" class="recovery-secondary text-red-500" data-testid="pending-draft-discard-confirm" @click="discard">确认丢弃</button>
-      <button v-if="!confirmingDiscard" type="button" class="recovery-secondary" :disabled="store.busy" data-testid="pending-draft-discard" @click="confirmingDiscard = true">丢弃上次草稿</button>
+      <button v-if="!confirmingDiscard" ref="discardButton" type="button" class="recovery-secondary" :disabled="store.busy" data-testid="pending-draft-discard" @click="setDiscardStep(true)">丢弃上次草稿</button>
       <button v-if="!confirmingDiscard" type="button" class="rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50" :disabled="store.busy" data-testid="pending-draft-restore" @click="restore">{{ store.busy ? '正在恢复…' : '恢复任务' }}</button>
     </template>
   </Modal>

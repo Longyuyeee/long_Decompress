@@ -11,6 +11,7 @@ use std::sync::{
 };
 use tauri::{command, AppHandle, State, Window};
 use tauri::Manager;
+use crate::system_integration::window_activity;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContextAction {
@@ -21,6 +22,7 @@ pub struct ContextAction {
 pub struct DesktopBehaviorState {
     pub close_to_tray: AtomicBool,
     pub has_active_tasks: AtomicBool,
+    pub(crate) background_activity: AtomicBool,
     pub pending_context_actions: Mutex<Vec<ContextAction>>,
 }
 
@@ -29,6 +31,7 @@ impl Default for DesktopBehaviorState {
         Self {
             close_to_tray: AtomicBool::new(true),
             has_active_tasks: AtomicBool::new(false),
+            background_activity: AtomicBool::new(false),
             pending_context_actions: Mutex::new(Vec::new()),
         }
     }
@@ -44,11 +47,9 @@ pub fn set_close_to_tray(state: State<'_, DesktopBehaviorState>, enabled: bool) 
 pub fn handle_window_close(window: &Window, state: &DesktopBehaviorState) -> Result<(), String> {
     crate::system_integration::window_memory::save_main(&window.app_handle());
     if state.close_to_tray.load(Ordering::SeqCst) {
-        window.hide().map_err(|error| error.to_string())
+        window_activity::hide(window).map_err(|error| error.to_string())
     } else if should_confirm_exit(state) {
-        window.show().map_err(|error| error.to_string())?;
-        window.unminimize().map_err(|error| error.to_string())?;
-        window.set_focus().map_err(|error| error.to_string())?;
+        window_activity::restore(window).map_err(|error| error.to_string())?;
         window.emit("exit-confirmation-requested", ()).map_err(|error| error.to_string())
     } else {
         window.emit("exit-drafts-requested", ()).map_err(|error| error.to_string())
@@ -58,6 +59,17 @@ pub fn handle_window_close(window: &Window, state: &DesktopBehaviorState) -> Res
 #[command]
 pub fn request_window_close(window: Window, state: State<'_, DesktopBehaviorState>) -> Result<(), String> {
     handle_window_close(&window, &state)
+}
+
+#[command]
+pub fn hide_to_tray(window: Window) -> Result<(), String> {
+    window_activity::hide(&window).map_err(|error| error.to_string())
+}
+
+#[command]
+pub fn set_background_activity(window: Window, state: State<'_, DesktopBehaviorState>, active: bool) {
+    state.background_activity.store(active, Ordering::Relaxed);
+    window_activity::sync(&window);
 }
 
 #[command]
@@ -130,7 +142,7 @@ pub fn desktop_e2e_hide_window(
 
     #[cfg(feature = "desktop-e2e")]
     {
-        window.hide().map_err(|error| error.to_string())?;
+        window_activity::hide(&window).map_err(|error| error.to_string())?;
         let visibility = if window.is_visible().map_err(|error| error.to_string())? {
             "visible"
         } else {
@@ -141,9 +153,11 @@ pub fn desktop_e2e_hide_window(
 }
 
 #[command]
-pub fn exit_app(app: AppHandle) {
+pub fn exit_app(app: AppHandle) -> Result<(), String> {
+    crate::services::compression_service::CompressionService::stop_all_pending_extractions()?;
     crate::system_integration::window_memory::save_main(&app);
     app.exit(0);
+    Ok(())
 }
 
 #[command]

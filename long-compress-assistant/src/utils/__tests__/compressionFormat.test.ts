@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { archiveSourceFormat, archiveSourceStem } from '../archiveSource'
 
 import {
   COMPRESSIBLE_FORMATS,
@@ -15,6 +16,21 @@ import {
 } from '../compressionFormat'
 
 describe('compression format helpers', () => {
+  it.each([
+    ['tar.gz.aes', 'tgz.aes'], ['tar.bz2.aes', 'tbz2.aes'], ['tar.xz.aes', 'txz.aes'],
+    ['tar.zst.aes', 'tzst.aes'], ['gz.aes', 'gzip.aes'], ['bz2.aes', 'bzip2.aes'], ['zst.aes', 'zstd.aes'],
+  ])('recognizes %s and %s without changing output format or basename', (format, alias) => {
+    const path = 'D:/下载/订单.12.' + alias.toUpperCase()
+    expect(isDecompressArchivePath(path)).toBe(true)
+    expect(DECOMPRESS_ARCHIVE_ACCEPT.split(',')).toContain('.' + alias)
+    for (const suffix of ['', '.001', '.003']) {
+      expect(archiveSourceFormat(path + suffix)).toBe(format)
+      expect(archiveSourceStem(path + suffix)).toBe('订单.12')
+    }
+    expect(extensionForFormat(format, 'example')).toBe(format)
+    expect(isDecompressArchivePath(path + '.txt')).toBe(false)
+    expect(isDecompressArchivePath('D:/无关.aes')).toBe(false)
+  })
   it('imports SWM parts and offers native split image creation', () => {
     for (const name of ['install.swm','install2.swm','镜像202612.SWM']) expect(isDecompressArchivePath('C:/下载/'+name)).toBe(true)
     expect(DECOMPRESS_ARCHIVE_ACCEPT).toContain('.swm')

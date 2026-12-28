@@ -279,8 +279,10 @@ fn read_folder(
 ) -> Result<Source> {
     let mut map = BTreeMap::new();
     let mut pending = vec![root.to_path_buf()];
+    super::extraction_transaction::check_selection(root)?;
     while let Some(current) = pending.pop() {
         check(flag)?;
+        super::extraction_transaction::check_directory(&current)?;
         for item in fs::read_dir(&current)
             .with_context(|| format!("无法完整读取目录：{}", current.display()))?
         {

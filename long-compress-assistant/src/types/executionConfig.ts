@@ -23,6 +23,7 @@ export interface ExtractionConfigV1 {
   selectedEntries?: string[]
   zpaqSnapshot?: ZpaqSnapshot
   zipPasswordEncoding?: ZipPasswordEncoding
+  zstdDictionaryRequired?: boolean
   schemaVersion: 1
   kind: 'archive-extraction'
   outputDirectory: string
@@ -157,6 +158,7 @@ export function copyExecutionConfig(config?: ExecutionConfigV1 | null): Executio
       ...(config.zpaqCatalogId ? { zpaqCatalogId: config.zpaqCatalogId, selectedEntries: [...(config.selectedEntries || [])] } : {}),
       ...(config.zpaqSnapshot ? { zpaqSnapshot: { ...config.zpaqSnapshot } } : {}),
       ...(config.zipPasswordEncoding ? { zipPasswordEncoding: config.zipPasswordEncoding } : {}),
+      ...(config.zstdDictionaryRequired === true ? { zstdDictionaryRequired: true } : {}),
       outputDirectory: config.outputDirectory, extractToSubfolder: config.extractToSubfolder }
     case 'archive-compression': {
       const s = config.settings

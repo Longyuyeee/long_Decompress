@@ -52,6 +52,8 @@ export interface DecompressOptions {
   sourceFormat?: string
   /** ZIP automatic compatibility; ALZ CP949 default for names and password. */
   zipPasswordEncoding?: ZipPasswordEncoding
+  zstdDictionaryPath?: string
+  zstdAdditionalDictionaries?: string[]
   outputPath: string
   password?: string
   keepStructure: boolean
@@ -380,15 +382,20 @@ export const useTauriCommands = () => {
         ...(options.zpaqSnapshot ? { zpaqSnapshot: { ...options.zpaqSnapshot } } : {}),
         extractToSubfolder: options.createSubdirectory ?? false,
         ...(options.zipPasswordEncoding ? { zipPasswordEncoding: options.zipPasswordEncoding } : {}),
+        ...(options.zstdDictionaryPath ? { zstdDictionaryRequired: true } : {}),
       }
     }
 
     try {
       taskStore.updateTaskStatus(taskId, 'preparing')
+      const queued = await taskStore.queuedInputs(taskId)
+      if (trackedTask && (!taskStore.tasks.includes(trackedTask) || ['cancelled', 'cancelling'].includes(trackedTask.status))) {
+        throw new Error('任务已取消')
+      }
       taskStore.updateTaskStatus(taskId, 'extracting')
 
       let comparisonResult: {path:string;outputBytes:number} | undefined
-      const nested = !!options.nestedDepth && !options.comparisonSelection && !options.readerSelection &&
+      const nested = !!options.nestedDepth && !options.zstdDictionaryPath && !options.comparisonSelection && !options.readerSelection &&
         !options.librarySourceId && !options.zpaqRetrieval && !options.zpaqSnapshot && !options.zpaqCatalogId &&
         !options.selectedEntries?.length && !options.fileFilter
       const response = options.comparisonSelection
@@ -400,6 +407,8 @@ export const useTauriCommands = () => {
         outputPath: options.outputPath,
         password: options.password || null,
         options: {
+          ...(queued.revision ? { queued_revision: queued.revision } : {}),
+          ...(queued.paths.length ? { queued_inputs: queued.paths } : {}),
           ...(options.readerSelection?{reader_selection:options.readerSelection}:{}),
           ...(options.librarySourceId ? {library_source_id:options.librarySourceId,library_revision:options.libraryRevision} : {}),
           ...(options.zpaqRetrieval?{zpaq_retrieval:options.zpaqRetrieval}:{}),
@@ -408,6 +417,11 @@ export const useTauriCommands = () => {
           ...(options.zipPasswordEncoding === undefined ? {} : { zip_password_encoding: options.zipPasswordEncoding }),
           preserve_paths: options.keepStructure,
           parallel_zip: appStore.settings.parallelZipExtraction === true,
+          ...(options.zstdDictionaryPath ? {
+            zstd_dictionary_path: options.zstdDictionaryPath,
+            ...(options.zstdAdditionalDictionaries?.length
+              ? { zstd_additional_dictionaries: options.zstdAdditionalDictionaries } : {}),
+          } : {}),
           overwrite_existing: options.overwrite,
           delete_after: options.deleteAfter,
           preserve_timestamps: options.preserveTimestamps ?? true,
@@ -485,6 +499,7 @@ export const useTauriCommands = () => {
     if (task?.error?.includes('[archive-output:Publishing:rollback-incomplete]')) {
       throw new Error(task.error)
     }
+    const previousConflicts = task?.conflicts
     try {
       taskStore.updateTaskStatus(taskId, 'finalizing')
       // Revalidation may emit a fresh conflict list. Do not append it to the
@@ -509,6 +524,7 @@ export const useTauriCommands = () => {
           taskStore.updateTaskStatus(taskId, 'pending')
           task.error = undefined
         } else {
+          if (!task.conflicts.length && previousConflicts) task.conflicts = previousConflicts
           taskStore.failTask(taskId, reason)
         }
       }

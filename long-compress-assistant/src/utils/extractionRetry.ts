@@ -1,5 +1,5 @@
 import {checkZpaqRetrieval} from './zpaqRetrieval'
-import {detectArchiveGroup} from '@/utils/archiveSource'
+import {detectArchiveGroup, uncertainVolumeTail} from '@/utils/archiveSource'
 import { snapshotArguments } from '@/types/zpaqSnapshot'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { Task } from '@/stores/task'
@@ -54,6 +54,7 @@ export async function validateExtractionRetry(
   const split = await detectArchiveGroup(path,true)
   check()
   if (split?.is_split) {
+    if (split.unconfirmed_tail) throw new Error(uncertainVolumeTail(split, false))
     if (!split.first_part || split.is_complete === false || split.missing_parts?.length) {
       throw new Error(`分卷仍不完整，请补齐后再检查：${split.missing_parts?.join('、') || '缺少必要分卷'}`)
     }

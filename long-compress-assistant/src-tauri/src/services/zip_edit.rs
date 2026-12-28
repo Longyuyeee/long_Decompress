@@ -78,7 +78,7 @@ pub(crate) fn declared_count(file: &mut File) -> Result<u64> {
 pub(crate) fn declared_count_reader<R: Read+Seek>(file: &mut R) -> Result<u64> {
     let length=file.seek(SeekFrom::End(0))?; let take=length.min(65557);file.seek(SeekFrom::End(-(take as i64)))?;
     let mut tail=vec![0;take as usize];file.read_exact(&mut tail)?;
-    let at=(0..tail.len().saturating_sub(21)).rev().find(|&at|tail[at..].starts_with(b"PK\x05\x06")&&at+22+u16::from_le_bytes(tail[at+20..at+22].try_into().unwrap()) as usize==tail.len()).context("ZIP 目录不完整，不能编辑")?;
+    let at=(0..tail.len().saturating_sub(21)).rev().find(|&at|tail[at..].starts_with(b"PK\x05\x06")&&at+22+u16::from_le_bytes(tail[at+20..at+22].try_into().unwrap()) as usize==tail.len()).context("无法确认 ZIP 末尾的完整目录")?;
     let u16at=|offset|u16::from_le_bytes(tail[at+offset..at+offset+2].try_into().unwrap());
     ensure!(u16at(4)==0&&u16at(6)==0&&u16at(8)==u16at(10),"分卷 ZIP 请继续使用浏览/提取；本阶段编辑支持独立 ZIP");
     let count=u16at(10);if count!=u16::MAX {return Ok(count as u64)}

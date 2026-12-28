@@ -5,7 +5,7 @@ import TaskScopeBar from '@/components/tasks/TaskScopeBar.vue'
 import { matchesTaskScope, type TaskScope } from '@/utils/taskScope'
 
 import { useDrawerTransition } from '@/composables/useDrawerTransition'
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAppStore } from '@/stores/app'
 import { useCompressionStore, type CompressionGroup, type FileObject } from '@/stores/compression'
@@ -14,7 +14,7 @@ import { useTaskStore } from '@/stores/task'
 import { extractErrorMessage, generateId } from '@/utils'
 import { appendResourcePreflightFallback, attachResourcePreflight } from '@/utils/resourcePreflight'
 import { runArchiveTasks } from '@/utils/taskConcurrency'
-import { splitSizeBytes } from '@/utils/archiveSizeUnits'
+import { splitSizeBytes, standardSizeError } from '@/utils/archiveSizeUnits'
 import { effectiveFormatForPassword, extensionForFormat, isPasswordSupportedFormat, isSingleFileStreamFormat, supportsFilenameEncryption, supportsSolidCompression } from '@/utils/compressionFormat'
 import {
   compressionStatusClass,
@@ -382,6 +382,22 @@ const runCompression = async (jobIds?: string[]) => {
   ]
 
   if (jobs.length === 0) return
+  for (const job of jobs) {
+    const error = standardSizeError(job.settings, appStore.language === 'en-US')
+    if (!error) continue
+    const draft = compressionStore.groups.find(group => group.id === job.id)
+      ?? compressionStore.selectedFiles.find(file => file.path === job.id)
+    if (draft) draft.expanded = true
+    await nextTick()
+    const panel = document.querySelector(`[data-draft-id="${CSS.escape(job.id)}"]`)
+    const field = panel?.querySelector<HTMLInputElement>('[data-testid="compression-split-size"]')
+    if (!field) appStore.setError(`${job.name} · ${error}`)
+    else {
+      field.focus({ preventScroll: true })
+      field.closest('[data-testid="compression-split-settings"]')?.scrollIntoView({ block: 'center' })
+    }
+    return
+  }
   const filenamePasswordError = '文件名加密仅支持 7Z/RAR，请先填写压缩密码。'
   if (jobs.some(job => job.settings.encryptFilenames && (!supportsFilenameEncryption(job.settings.format) || !job.settings.password))) {
     appStore.setError(filenamePasswordError)
@@ -556,6 +572,19 @@ const runCompression = async (jobIds?: string[]) => {
         failed++
         return
       }
+      let deleteAfter = job.settings.deleteAfter
+      if (deleteAfter) {
+        const { paths } = await taskStore.queuedInputs(taskId)
+        const others = paths.map(path => normalizeOutputPath(path).replace(/\\+$/, ''))
+        if (job.files.some(file => {
+          const source = normalizeOutputPath(file.path)
+          return others.some(path => source === path || source.startsWith(path + '\\') || path.startsWith(source + '\\'))
+        })) {
+          deleteAfter = false
+          queuedTask.logs.push({ task_id: taskId, message: '其他任务仍需使用这些来源，本次将保留全部源文件。', severity: 'warning', timestamp: new Date().toISOString() })
+        }
+      }
+      if (['cancelled', 'cancelling'].includes(queuedTask.status)) return
       taskStore.updateTaskStatus(taskId, 'compressing')
       const publishedOutput = await tauriCommands.compressFiles(
         taskId,
@@ -577,8 +606,8 @@ const runCompression = async (jobIds?: string[]) => {
         rar_recovery_percent: effectiveFormat === 'rar' ? (job.settings.rarRecoveryPercent ?? 0) : 0,
         rar_recovery_volumes: effectiveFormat === 'rar' && job.settings.splitArchive ? (job.settings.rarRecoveryVolumes ?? 0) : 0,
           preserve_paths: job.settings.keepStructure,
-          delete_after: job.settings.deleteAfter,
-          verify_after: job.settings.verifyAfter,
+          delete_after: deleteAfter,
+          verify_after: job.settings.verifyAfter || job.settings.deleteAfter,
           allow_insecure_password_cli: effectiveFormat === 'rar' && allowRarPasswordCli
         }
       )
@@ -770,9 +799,9 @@ const drawerTransition = useDrawerTransition()
           class="compression-table-header relative z-30 flex shrink-0 items-center px-4 py-2.5 border-b border-subtle bg-card/95 backdrop-blur-xl text-dim text-xs font-bold tracking-[0.1em] uppercase shadow-[0_8px_20px_-16px_rgba(0,0,0,0.75)]"
         >
           <button type="button" class="compression-leading-cell w-8 shrink-0 text-primary" aria-label="选择全部待压缩任务" :disabled="!selectableJobIds.length || !['all', 'pending'].includes(scope)" :aria-pressed="Boolean(selectableJobIds.length && selectedRows.size === selectableJobIds.length)" @click="selectAllDrafts"><i :class="selectableJobIds.length && selectedRows.size === selectableJobIds.length ? 'pi pi-check-square' : 'pi pi-stop'" aria-hidden="true"></i></button>
-          <div data-testid="compression-name-header" class="flex-[1.25] min-w-0">压缩包名称</div>
-          <div data-testid="compression-source-header" class="flex-1 min-w-0 px-4 hidden md:block">源文件路径</div>
-          <div data-testid="compression-status-header" class="flex-1 min-w-0">压缩状态与进度</div>
+          <div data-testid="compression-name-header" class="flex-[1.25] min-w-0">{{ appStore.language === 'en-US' ? 'Archive name' : '压缩包名称' }}</div>
+          <div data-testid="compression-source-header" class="flex-1 min-w-0 px-4 hidden md:block">{{ appStore.language === 'en-US' ? 'Source path' : '源文件路径' }}</div>
+          <div data-testid="compression-status-header" class="flex-1 min-w-0">{{ appStore.language === 'en-US' ? 'Progress' : '压缩状态与进度' }}</div>
           <div class="compression-row-actions actions-caption w-20 shrink-0">{{ appStore.language === 'zh-CN' ? '操作' : 'Actions' }}</div>
         </div>
 
@@ -900,7 +929,7 @@ const drawerTransition = useDrawerTransition()
             @enter-cancelled="drawerTransition.cancel" @leave-cancelled="drawerTransition.cancel"
           >
             <div v-if="group.expanded" class="details-drawer px-2 md:px-3 pb-4 pt-2">
-              <div data-testid="compression-draft-details" class="compression-detail-card compression-detail-grid">
+              <div :data-draft-id="group.id" data-testid="compression-draft-details" class="compression-detail-card compression-detail-grid">
                 <div
                   data-testid="compression-draft-config"
                   class="compression-config-panel custom-scrollbar min-w-0"
@@ -1097,7 +1126,7 @@ const drawerTransition = useDrawerTransition()
               @enter-cancelled="drawerTransition.cancel" @leave-cancelled="drawerTransition.cancel"
             >
               <div v-if="file.expanded" class="details-drawer w-full px-2 md:px-3 pb-4 pt-2" @click.stop>
-                <div data-testid="compression-draft-details" class="compression-detail-card compression-detail-grid">
+                <div :data-draft-id="file.path" data-testid="compression-draft-details" class="compression-detail-card compression-detail-grid">
                   <div
                     data-testid="compression-draft-config"
                     class="compression-config-panel custom-scrollbar min-w-0"

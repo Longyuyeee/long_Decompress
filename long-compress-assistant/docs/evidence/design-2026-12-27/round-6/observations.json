@@ -1,0 +1,4020 @@
+{
+  "date": "2026-12-27",
+  "timezone": "UTC+08:00",
+  "candidate": "8e1c10a60d64d5ae570c96fc0ffb4203d8bd3cb8",
+  "reviewBase": "5b2ee3a1d22811d9a4a889d37dc5d6daad5d6201",
+  "desktop": "Windows WebView2 desktop-e2e optimized, built frontend, synthetic archives, isolated profiles",
+  "sha256": "b6315f3fdf9777d3518acce914f9fc033af62bcf111e94cf529abd31c1a6b876",
+  "caseCount": 11,
+  "processCount": 13,
+  "cases": {
+    "orders": {
+      "obs": [
+        {
+          "stage": "init",
+          "result": {
+            "对照": {
+              "before": [],
+              "after": [
+                {
+                  "id": 0,
+                  "status": "completed",
+                  "folder": "对照\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "手选": {
+              "before": [
+                {
+                  "id": 1,
+                  "status": "pending",
+                  "folder": "手选\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 1,
+                  "status": "completed",
+                  "folder": "手选\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "取件": {
+              "before": [
+                {
+                  "id": 2,
+                  "status": "pending",
+                  "folder": "取件\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 2,
+                  "status": "completed",
+                  "folder": "取件\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ]
+            },
+            "原顺序": {
+              "before": [
+                {
+                  "id": 3,
+                  "status": "pending",
+                  "folder": "原顺序\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                },
+                {
+                  "id": 4,
+                  "status": "pending",
+                  "folder": "原顺序\\备用",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 3,
+                  "status": "completed",
+                  "folder": "原顺序\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                },
+                {
+                  "id": 4,
+                  "status": "pending",
+                  "folder": "原顺序\\备用",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ]
+            },
+            "反顺序": {
+              "before": [
+                {
+                  "id": 5,
+                  "status": "pending",
+                  "folder": "反顺序\\备用",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                },
+                {
+                  "id": 6,
+                  "status": "pending",
+                  "folder": "反顺序\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 5,
+                  "status": "completed",
+                  "folder": "反顺序\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                },
+                {
+                  "id": 6,
+                  "status": "pending",
+                  "folder": "反顺序\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ]
+            },
+            "同目录": {
+              "before": [
+                {
+                  "id": 7,
+                  "status": "pending",
+                  "folder": "同目录\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 7,
+                  "status": "completed",
+                  "folder": "同目录\\财务\\发货",
+                  "sub": true,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "两次": {
+              "before": [],
+              "after": [
+                {
+                  "id": 8,
+                  "status": "completed",
+                  "folder": "两次\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "卷待命": {
+              "before": [],
+              "waiting": [
+                {
+                  "auto": false,
+                  "target": "卷待命\\财务"
+                }
+              ],
+              "after": [
+                {
+                  "id": 9,
+                  "status": "completed",
+                  "folder": "卷待命\\寄送",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "卷对照": {
+              "before": [],
+              "waiting": [
+                {
+                  "auto": false,
+                  "target": "卷对照\\财务"
+                }
+              ],
+              "after": [
+                {
+                  "id": 10,
+                  "status": "pending",
+                  "folder": "卷对照\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip (2 个分卷)",
+              "status": "completed",
+              "out": "卷待命\\寄送",
+              "configOut": "卷待命\\寄送",
+              "source": "卷待命\\发货.zip.001",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "两次\\财务",
+              "configOut": "两次\\财务",
+              "source": "两次\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "同目录\\财务\\发货",
+              "configOut": "同目录\\财务",
+              "source": "同目录\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "反顺序\\寄送\\发货",
+              "configOut": "反顺序\\寄送\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "反顺序\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "原顺序\\寄送\\发货",
+              "configOut": "原顺序\\寄送\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "原顺序\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "取件\\寄送\\发货",
+              "configOut": "取件\\寄送\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "取件\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "手选\\寄送\\发货",
+              "configOut": "手选\\寄送",
+              "source": "手选\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "对照\\寄送\\发货",
+              "configOut": "对照\\寄送",
+              "source": "对照\\发货.zip",
+              "sub": true
+            }
+          ],
+          "end": {
+            "对照": [
+              {
+                "id": 0,
+                "status": "completed",
+                "folder": "对照\\寄送\\发货",
+                "sub": true,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            "手选": [
+              {
+                "id": 1,
+                "status": "completed",
+                "folder": "手选\\寄送\\发货",
+                "sub": true,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            "取件": [
+              {
+                "id": 2,
+                "status": "completed",
+                "folder": "取件\\寄送\\发货",
+                "sub": true,
+                "fromLibrary": true,
+                "selected": [
+                  "报价.txt"
+                ],
+                "retry": false
+              }
+            ],
+            "原顺序": [
+              {
+                "id": 3,
+                "status": "completed",
+                "folder": "原顺序\\寄送\\发货",
+                "sub": true,
+                "fromLibrary": true,
+                "selected": [
+                  "报价.txt"
+                ],
+                "retry": false
+              },
+              {
+                "id": 4,
+                "status": "pending",
+                "folder": "原顺序\\备用",
+                "sub": false,
+                "fromLibrary": true,
+                "selected": [
+                  "报价.txt"
+                ],
+                "retry": false
+              }
+            ],
+            "反顺序": [
+              {
+                "id": 5,
+                "status": "completed",
+                "folder": "反顺序\\寄送\\发货",
+                "sub": true,
+                "fromLibrary": true,
+                "selected": [
+                  "报价.txt"
+                ],
+                "retry": false
+              },
+              {
+                "id": 6,
+                "status": "pending",
+                "folder": "反顺序\\财务",
+                "sub": false,
+                "fromLibrary": true,
+                "selected": [
+                  "报价.txt"
+                ],
+                "retry": false
+              }
+            ],
+            "同目录": [
+              {
+                "id": 7,
+                "status": "completed",
+                "folder": "同目录\\财务\\发货",
+                "sub": true,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            "两次": [
+              {
+                "id": 8,
+                "status": "completed",
+                "folder": "两次\\财务",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            "卷待命": [
+              {
+                "id": 9,
+                "status": "completed",
+                "folder": "卷待命\\寄送",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            "卷对照": [
+              {
+                "id": 10,
+                "status": "pending",
+                "folder": "卷对照\\财务",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ]
+          }
+        }
+      ],
+      "disk": [
+        {
+          "id": "对照",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ],
+              [
+                "发货\\清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "手选",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ],
+              [
+                "发货\\清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "取件",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "原顺序",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "反顺序",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "同目录",
+          "outputs": {
+            "财务": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ],
+              [
+                "发货\\清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "两次",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "卷待命",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "图纸.bin",
+                "exact"
+              ],
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "卷对照",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "repeat": {
+      "obs": [
+        {
+          "stage": "init",
+          "before": [
+            {
+              "id": 0,
+              "status": "pending",
+              "folder": "实操\\财务",
+              "sub": false,
+              "fromLibrary": true,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": false
+            }
+          ],
+          "right": "实操\\寄送",
+          "button": "解压到另一栏",
+          "after": [
+            {
+              "id": 0,
+              "status": "completed",
+              "folder": "实操\\寄送\\发货",
+              "sub": true,
+              "fromLibrary": true,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": false
+            }
+          ],
+          "history": [
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "实操\\寄送\\发货",
+              "configOut": "实操\\寄送\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "实操\\发货.zip",
+              "sub": true
+            }
+          ],
+          "shownOutput": "实操\\寄送\\发货",
+          "shownSubfolder": true,
+          "shownRange": "保留资料库所选 1 个文件、目录方式和同名策略；来源变化时请返回资料库重新选择。返回资料库",
+          "view": "再次解压\n\n确认下方设置，再添加到队列。新任务不会自动开始。\n\n已带入上次的解压设置，可直接使用或修改。\n\n保留资料库所选 1 个文件、目录方式和同名策略；来源变化时请返回资料库重新选择。返回资料库\n\n来源文件 \n重新选择文件\n本次输出目录 \n选择输出目录\n解压到同名子目录\n本次密码（可留空） \nZIP 密码编码\n?\n自动兼容（默认）\n预计解压到\n?\n正在更新…\n创建待执行任务",
+          "beforeRepeat": "\n?\n正在更新…\n创建待执行任务",
+          "done": {
+            "status": "completed",
+            "passwordPrompt": false
+          },
+          "atEnd": [
+            {
+              "id": 0,
+              "status": "completed",
+              "folder": "实操\\寄送\\发货",
+              "sub": true,
+              "fromLibrary": true,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": false
+            },
+            {
+              "id": 1,
+              "status": "completed",
+              "folder": "实操\\寄送\\发货\\发货",
+              "sub": true,
+              "fromLibrary": true,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": true
+            }
+          ],
+          "recorded": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "实操\\寄送\\发货\\发货",
+              "configOut": "实操\\寄送\\发货\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "实操\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "实操\\寄送\\发货",
+              "configOut": "实操\\寄送\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "实操\\发货.zip",
+              "sub": true
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "实操",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ],
+              [
+                "发货\\发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "batch": {
+      "obs": [
+        {
+          "stage": "init",
+          "initial": {
+            "action": "解压所选 1 项",
+            "selected": 1
+          },
+          "afterAuto": {
+            "action": "全部解压 2 项",
+            "selected": 0
+          },
+          "tasks": [
+            [
+              {
+                "id": 0,
+                "status": "pending",
+                "folder": "勾选\\财务",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            [
+              {
+                "id": 1,
+                "status": "pending",
+                "folder": "保留\\财务",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            [
+              {
+                "id": 2,
+                "status": "completed",
+                "folder": "插队\\寄送",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ]
+          ],
+          "executed": [
+            [
+              {
+                "id": 0,
+                "status": "completed",
+                "folder": "勾选\\财务",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            [
+              {
+                "id": 1,
+                "status": "completed",
+                "folder": "保留\\财务",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ],
+            [
+              {
+                "id": 2,
+                "status": "completed",
+                "folder": "插队\\寄送",
+                "sub": false,
+                "fromLibrary": false,
+                "retry": false
+              }
+            ]
+          ],
+          "timing": {
+            "瞬间": {
+              "ms": 0,
+              "mid": [],
+              "end": [
+                {
+                  "id": 3,
+                  "status": "completed",
+                  "folder": "瞬间\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "稍后": {
+              "ms": 25,
+              "mid": [
+                {
+                  "id": 4,
+                  "status": "extracting",
+                  "folder": "稍后\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "end": [
+                {
+                  "id": 4,
+                  "status": "completed",
+                  "folder": "稍后\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "晚到": {
+              "ms": 1600,
+              "mid": [
+                {
+                  "id": 5,
+                  "status": "completed",
+                  "folder": "晚到\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "end": [
+                {
+                  "id": 5,
+                  "status": "completed",
+                  "folder": "晚到\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                },
+                {
+                  "id": 6,
+                  "status": "completed",
+                  "folder": "晚到\\寄送",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "重选": {
+              "ms": -1,
+              "mid": [
+                {
+                  "id": 7,
+                  "status": "completed",
+                  "folder": "重选\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "end": [
+                {
+                  "id": 7,
+                  "status": "completed",
+                  "folder": "重选\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                },
+                {
+                  "id": 8,
+                  "status": "pending",
+                  "folder": "重选\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            }
+          },
+          "navStart": {
+            "action": "解压所选 1 项",
+            "selected": 1
+          },
+          "navEnd": {
+            "action": "解压所选 1 项",
+            "selected": 1
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "重选\\财务",
+              "configOut": "重选\\财务",
+              "source": "重选\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "晚到\\寄送",
+              "configOut": "晚到\\寄送",
+              "source": "晚到\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "晚到\\财务",
+              "configOut": "晚到\\财务",
+              "source": "晚到\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "稍后\\财务",
+              "configOut": "稍后\\财务",
+              "source": "稍后\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "瞬间\\财务",
+              "configOut": "瞬间\\财务",
+              "source": "瞬间\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "勾选\\财务",
+              "configOut": "勾选\\财务",
+              "source": "勾选\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "保留\\财务",
+              "configOut": "保留\\财务",
+              "source": "保留\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "插队\\寄送",
+              "configOut": "插队\\寄送",
+              "source": "插队\\发货.zip",
+              "sub": false
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "勾选",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "保留",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "插队",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "独立",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "瞬间",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "稍后",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "晚到",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "重选",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "切页",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "切留",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "packctrl": {
+      "obs": [
+        {
+          "stage": "init",
+          "before": {
+            "action": "压缩所选 1 项",
+            "groups": [
+              {
+                "name": "留给甲",
+                "status": "draft",
+                "dest": "打包\\财务"
+              },
+              {
+                "name": "留给乙",
+                "status": "draft",
+                "dest": "打包\\备用"
+              }
+            ],
+            "checked": [
+              "选择 留给甲"
+            ]
+          },
+          "switch": {
+            "action": "全部压缩 2 项",
+            "groups": [
+              {
+                "name": "留给甲",
+                "status": "draft",
+                "dest": "打包\\财务"
+              },
+              {
+                "name": "留给乙",
+                "status": "draft",
+                "dest": "打包\\备用"
+              }
+            ],
+            "checked": []
+          },
+          "restore": {
+            "action": "压缩所选 1 项",
+            "groups": [
+              {
+                "name": "留给甲",
+                "status": "draft",
+                "dest": "打包\\财务"
+              },
+              {
+                "name": "留给乙",
+                "status": "draft",
+                "dest": "打包\\备用"
+              }
+            ],
+            "checked": [
+              "选择 留给甲"
+            ]
+          },
+          "right": "打包\\寄送",
+          "button": "压缩到另一栏",
+          "after": {
+            "action": "全部压缩 2 项",
+            "groups": [
+              {
+                "name": "留给甲",
+                "status": "draft",
+                "dest": "打包\\财务"
+              },
+              {
+                "name": "留给乙",
+                "status": "draft",
+                "dest": "打包\\备用"
+              },
+              {
+                "name": "清单",
+                "status": "completed",
+                "dest": "打包\\寄送\\清单.zip"
+              }
+            ],
+            "checked": []
+          },
+          "end": {
+            "groups": [
+              {
+                "name": "留给甲",
+                "status": "completed",
+                "dest": "打包\\财务\\留给甲.zip"
+              },
+              {
+                "name": "留给乙",
+                "status": "completed",
+                "dest": "打包\\备用\\留给乙.zip"
+              },
+              {
+                "name": "清单",
+                "status": "completed",
+                "dest": "打包\\寄送\\清单.zip"
+              }
+            ],
+            "checked": []
+          },
+          "history": [
+            {
+              "name": "留给乙",
+              "status": "completed",
+              "out": "打包\\备用\\留给乙.zip",
+              "configOut": "打包\\备用",
+              "source": "打包\\清单.txt"
+            },
+            {
+              "name": "留给甲",
+              "status": "completed",
+              "out": "打包\\财务\\留给甲.zip",
+              "configOut": "打包\\财务",
+              "source": "打包\\报价.txt"
+            },
+            {
+              "name": "清单",
+              "status": "completed",
+              "out": "打包\\寄送\\清单.zip",
+              "configOut": "打包\\寄送",
+              "source": "打包\\清单.txt"
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "打包",
+          "outputs": {
+            "财务": [
+              [
+                "留给甲.zip",
+                "0b9c3b0b3077589e63314824c9dadb35bc1635732b333e69b0ebe337d3f85df2"
+              ]
+            ],
+            "寄送": [
+              [
+                "清单.zip",
+                "ca9cddb85b1a10140d88144705cc8c2314399def4d8d00eafbaa3ba5b033890c"
+              ]
+            ],
+            "备用": [
+              [
+                "留给乙.zip",
+                "ca9cddb85b1a10140d88144705cc8c2314399def4d8d00eafbaa3ba5b033890c"
+              ]
+            ]
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ],
+      "check": [
+        [
+          "清单.zip",
+          "清单.txt",
+          3
+        ],
+        [
+          "留给甲.zip",
+          "报价.txt",
+          5
+        ],
+        [
+          "留给乙.zip",
+          "清单.txt",
+          3
+        ]
+      ]
+    },
+    "revision": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "范围原样": {
+              "before": [
+                {
+                  "id": 0,
+                  "status": "pending",
+                  "folder": "范围原样\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 0,
+                  "status": "completed",
+                  "folder": "范围原样\\财务\\发货",
+                  "sub": true,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "shown": "范围原样\\财务\\发货",
+              "checked": true
+            },
+            "普通原样": {
+              "before": [
+                {
+                  "id": 1,
+                  "status": "pending",
+                  "folder": "普通原样\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 1,
+                  "status": "completed",
+                  "folder": "普通原样\\财务\\发货",
+                  "sub": true,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "shown": "普通原样\\财务",
+              "checked": true
+            },
+            "同名换包": {
+              "before": [
+                {
+                  "id": 2,
+                  "status": "pending",
+                  "folder": "同名换包\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "replace": {
+                "bytes": 362,
+                "sameBytes": true,
+                "sameMtimeMs": true,
+                "differentHash": true
+              },
+              "after": [
+                {
+                  "id": 2,
+                  "status": "completed",
+                  "folder": "同名换包\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            },
+            "资料换包": {
+              "before": [
+                {
+                  "id": 3,
+                  "status": "pending",
+                  "folder": "资料换包\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "replace": {
+                "bytes": 362,
+                "sameBytes": true,
+                "sameMtimeMs": true,
+                "differentHash": true
+              },
+              "after": [
+                {
+                  "id": 3,
+                  "status": "failed",
+                  "folder": "资料换包\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "reason": "原包或分卷已变化，当前搜索显示上次索引；请刷新后使用",
+                  "retry": false
+                }
+              ]
+            },
+            "替换后双栏": {
+              "before": [
+                {
+                  "id": 4,
+                  "status": "pending",
+                  "folder": "替换后双栏\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "replace": {
+                "bytes": 362,
+                "sameBytes": true,
+                "sameMtimeMs": true,
+                "differentHash": true
+              },
+              "after": [
+                {
+                  "id": 4,
+                  "status": "failed",
+                  "folder": "替换后双栏\\寄送",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "reason": "原包或分卷已变化，当前搜索显示上次索引；请刷新后使用",
+                  "retry": false
+                }
+              ]
+            },
+            "旧包未换": {
+              "before": [
+                {
+                  "id": 5,
+                  "status": "pending",
+                  "folder": "旧包未换\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 5,
+                  "status": "completed",
+                  "folder": "旧包未换\\财务",
+                  "sub": false,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ]
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "旧包未换\\财务",
+              "configOut": "旧包未换\\财务",
+              "source": "旧包未换\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "failed",
+              "out": "替换后双栏\\寄送",
+              "configOut": "替换后双栏\\寄送",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "替换后双栏\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "failed",
+              "out": "资料换包\\财务",
+              "configOut": "资料换包\\财务",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "资料换包\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "同名换包\\财务",
+              "configOut": "同名换包\\财务",
+              "source": "同名换包\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "普通原样\\财务\\发货",
+              "configOut": "普通原样\\财务",
+              "source": "普通原样\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "范围原样\\财务\\发货",
+              "configOut": "范围原样\\财务\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "范围原样\\发货.zip",
+              "sub": true
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "范围原样",
+          "outputs": {
+            "财务": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "普通原样",
+          "outputs": {
+            "财务": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ],
+              [
+                "发货\\清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "同名换包",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "1d9283d848ea941ace1fe0d2378ef8b70056a0d4d1648b95a322d90163e78285"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "资料换包",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "替换后双栏",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "旧包未换",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "portion": {
+      "obs": [
+        {
+          "stage": "init",
+          "right": "实操\\寄送",
+          "originalDisk": [
+            {
+              "id": "实操",
+              "outputs": {
+                "财务": [
+                  [
+                    "报价.txt",
+                    "exact"
+                  ]
+                ],
+                "寄送": [],
+                "备用": []
+              }
+            }
+          ],
+          "after": [
+            {
+              "id": 0,
+              "status": "completed",
+              "folder": "实操\\财务",
+              "fromLibrary": false,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": false
+            }
+          ],
+          "history": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "实操\\财务",
+              "configOut": "实操\\财务",
+              "source": "实操\\发货.zip",
+              "sub": false
+            }
+          ],
+          "shownOutput": "实操\\财务",
+          "shownSubfolder": false,
+          "view": "再次解压\n\n确认下方设置，再添加到队列。新任务不会自动开始。\n\n已带入上次的解压设置，可直接使用或修改。\n\n本次解压整个归档并保留源文件，不恢复局部选择。密码可重新填写；留空时按当前密码设置尝试，同名文件按当前冲突设置处理。\n\n来源文件 \n重新选择文件\n本次输出目录 \n选择输出目录\n解压到同名子目录\n本次密码（可留空） \nZIP 密码编码\n?\n自动兼容（默认）\n预计解压到\n?\n正在更新…",
+          "beforeRepeat": "\n?\n正在更新…\n创建待执行任务",
+          "done": {
+            "status": "completed",
+            "passwordPrompt": false
+          },
+          "atEnd": [
+            {
+              "id": 0,
+              "status": "completed",
+              "folder": "实操\\财务",
+              "fromLibrary": false,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": false
+            },
+            {
+              "id": 1,
+              "status": "completed",
+              "folder": "实操\\寄送",
+              "sub": false,
+              "fromLibrary": false,
+              "retry": true
+            }
+          ],
+          "recorded": [
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "实操\\寄送",
+              "configOut": "实操\\寄送",
+              "source": "实操\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "实操\\财务",
+              "configOut": "实操\\财务",
+              "source": "实操\\发货.zip",
+              "sub": false
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "实操",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "reopen": {
+      "obs": [
+        {
+          "stage": "init",
+          "sets": {
+            "标准ZIP": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "分片7Z": {
+              "first": "资料.7z.001",
+              "mid": "资料.7z.002",
+              "list": [
+                "资料.7z.001",
+                "资料.7z.002",
+                "资料.7z.003"
+              ]
+            },
+            "跨重启": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            }
+          },
+          "标准ZIP": {
+            "before": [
+              {
+                "source": "标准ZIP\\资料.zip",
+                "target": "标准ZIP\\财务",
+                "auto": false,
+                "sub": false,
+                "recycle": false
+              }
+            ],
+            "action": [
+              {
+                "source": "标准ZIP\\资料.zip",
+                "target": "标准ZIP\\财务",
+                "auto": false,
+                "sub": false,
+                "recycle": false
+              }
+            ],
+            "after": [
+              {
+                "status": "pending",
+                "target": "标准ZIP\\财务",
+                "source": "标准ZIP\\资料.zip"
+              }
+            ],
+            "disk": [
+              {
+                "id": "标准ZIP",
+                "outputs": {
+                  "财务": [],
+                  "寄送": [],
+                  "备用": []
+                }
+              },
+              {
+                "id": "分片7Z",
+                "outputs": {
+                  "财务": [],
+                  "寄送": [],
+                  "备用": []
+                }
+              },
+              {
+                "id": "跨重启",
+                "outputs": {
+                  "财务": [],
+                  "寄送": [],
+                  "备用": []
+                }
+              }
+            ]
+          },
+          "分片7Z": {
+            "before": [
+              {
+                "source": "分片7Z\\资料.7z.001",
+                "target": "分片7Z\\财务",
+                "auto": false,
+                "sub": false,
+                "recycle": false
+              }
+            ],
+            "action": [
+              {
+                "source": "分片7Z\\资料.7z.001",
+                "target": "分片7Z\\财务",
+                "auto": true,
+                "sub": false,
+                "recycle": false
+              }
+            ],
+            "after": [
+              {
+                "status": "pending",
+                "target": "标准ZIP\\财务",
+                "source": "标准ZIP\\资料.zip"
+              },
+              {
+                "status": "completed",
+                "target": "分片7Z\\财务",
+                "source": "分片7Z\\资料.7z.001"
+              }
+            ],
+            "disk": [
+              {
+                "id": "标准ZIP",
+                "outputs": {
+                  "财务": [],
+                  "寄送": [],
+                  "备用": []
+                }
+              },
+              {
+                "id": "分片7Z",
+                "outputs": {
+                  "财务": [
+                    [
+                      "图纸.bin",
+                      "exact"
+                    ],
+                    [
+                      "报价.txt",
+                      "exact"
+                    ],
+                    [
+                      "清单.txt",
+                      "exact"
+                    ]
+                  ],
+                  "寄送": [],
+                  "备用": []
+                }
+              },
+              {
+                "id": "跨重启",
+                "outputs": {
+                  "财务": [],
+                  "寄送": [],
+                  "备用": []
+                }
+              }
+            ]
+          },
+          "跨重启": {
+            "before": [
+              {
+                "source": "跨重启\\资料.zip",
+                "target": "跨重启\\财务",
+                "auto": false,
+                "sub": false,
+                "recycle": false
+              }
+            ],
+            "action": [
+              {
+                "source": "跨重启\\资料.zip",
+                "target": "跨重启\\财务",
+                "auto": true,
+                "sub": false,
+                "recycle": false
+              }
+            ]
+          },
+          "serialized": [
+            "标准ZIP\\资料.zip"
+          ],
+          "history": [
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "分片7Z\\财务",
+              "configOut": "分片7Z\\财务",
+              "source": "分片7Z\\资料.7z.001",
+              "sub": false
+            }
+          ]
+        },
+        {
+          "stage": "reopen",
+          "sets": {
+            "标准ZIP": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "分片7Z": {
+              "first": "资料.7z.001",
+              "mid": "资料.7z.002",
+              "list": [
+                "资料.7z.001",
+                "资料.7z.002",
+                "资料.7z.003"
+              ]
+            },
+            "跨重启": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            }
+          },
+          "waiting": [],
+          "restoreCount": 1,
+          "afterRestore": [
+            {
+              "status": "pending",
+              "target": "标准ZIP\\财务",
+              "source": "标准ZIP\\资料.zip"
+            }
+          ],
+          "waitingAfter": [],
+          "afterFill": [
+            {
+              "status": "pending",
+              "target": "标准ZIP\\财务",
+              "source": "标准ZIP\\资料.zip"
+            }
+          ],
+          "history": [
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "分片7Z\\财务",
+              "configOut": "分片7Z\\财务",
+              "source": "分片7Z\\资料.7z.001",
+              "sub": false
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "标准ZIP",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "分片7Z",
+          "outputs": {
+            "财务": [
+              [
+                "图纸.bin",
+                "exact"
+              ],
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "跨重启",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "disks": {
+      "obs": [
+        {
+          "stage": "init",
+          "sets": {
+            "标准ZIP": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "标准ZIPX": {
+              "first": "资料.zipx",
+              "mid": "资料.zx02",
+              "list": [
+                "资料.zipx",
+                "资料.zx01",
+                "资料.zx02"
+              ]
+            },
+            "分片7Z": {
+              "first": "资料.7z.001",
+              "mid": "资料.7z.002",
+              "list": [
+                "资料.7z.001",
+                "资料.7z.002",
+                "资料.7z.003"
+              ]
+            },
+            "原生RAR": {
+              "first": "资料.part1.rar",
+              "mid": "资料.part2.rar",
+              "list": [
+                "资料.part1.rar",
+                "资料.part2.rar",
+                "资料.part3.rar"
+              ]
+            },
+            "普通复查": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "同目标": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "跨重启": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            }
+          },
+          "rows": {
+            "标准ZIP": {
+              "initial": {
+                "waiting": [
+                  {
+                    "target": "标准ZIP\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.z02"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "second": {
+                "waiting": [
+                  {
+                    "target": "标准ZIP\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.z02"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "after": {
+                "waiting": [],
+                "drafts": [
+                  {
+                    "status": "completed",
+                    "target": "标准ZIP\\寄送"
+                  }
+                ]
+              }
+            },
+            "标准ZIPX": {
+              "initial": {
+                "waiting": [
+                  {
+                    "target": "标准ZIPX\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.zx02"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "second": {
+                "waiting": [
+                  {
+                    "target": "标准ZIPX\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.zx02"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "after": {
+                "waiting": [],
+                "drafts": [
+                  {
+                    "status": "completed",
+                    "target": "标准ZIPX\\寄送"
+                  }
+                ]
+              }
+            },
+            "分片7Z": {
+              "initial": {
+                "waiting": [
+                  {
+                    "target": "分片7Z\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.7z.002"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "second": {
+                "waiting": [
+                  {
+                    "target": "分片7Z\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.7z.002"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "after": {
+                "waiting": [],
+                "drafts": [
+                  {
+                    "status": "completed",
+                    "target": "分片7Z\\寄送"
+                  }
+                ]
+              }
+            },
+            "原生RAR": {
+              "initial": {
+                "waiting": [
+                  {
+                    "target": "原生RAR\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.part2.rar"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "second": {
+                "waiting": [
+                  {
+                    "target": "原生RAR\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.part2.rar"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "after": {
+                "waiting": [],
+                "drafts": [
+                  {
+                    "status": "completed",
+                    "target": "原生RAR\\寄送"
+                  }
+                ]
+              }
+            },
+            "普通复查": {
+              "initial": {
+                "waiting": [
+                  {
+                    "target": "普通复查\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.z02"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "after": {
+                "waiting": [],
+                "drafts": [
+                  {
+                    "status": "pending",
+                    "target": "普通复查\\财务"
+                  }
+                ]
+              }
+            },
+            "同目标": {
+              "initial": {
+                "waiting": [
+                  {
+                    "target": "同目标\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.z02"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              },
+              "after": {
+                "waiting": [],
+                "drafts": [
+                  {
+                    "status": "completed",
+                    "target": "同目标\\财务"
+                  }
+                ]
+              }
+            },
+            "跨重启": {
+              "initial": {
+                "waiting": [
+                  {
+                    "target": "跨重启\\财务",
+                    "auto": false,
+                    "missing": [
+                      "资料.z02"
+                    ],
+                    "recycle": false,
+                    "busy": false
+                  }
+                ],
+                "drafts": []
+              }
+            }
+          },
+          "restartPending": 0,
+          "history": [
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "同目标\\财务",
+              "configOut": "同目标\\财务",
+              "source": "同目标\\资料.zip",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "原生RAR\\寄送",
+              "configOut": "原生RAR\\寄送",
+              "source": "原生RAR\\资料.part1.rar",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "分片7Z\\寄送",
+              "configOut": "分片7Z\\寄送",
+              "source": "分片7Z\\资料.7z.001",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "标准ZIPX\\寄送",
+              "configOut": "标准ZIPX\\寄送",
+              "source": "标准ZIPX\\资料.zipx",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "标准ZIP\\寄送",
+              "configOut": "标准ZIP\\寄送",
+              "source": "标准ZIP\\资料.zip",
+              "sub": false
+            }
+          ]
+        },
+        {
+          "stage": "reopen",
+          "sets": {
+            "标准ZIP": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "标准ZIPX": {
+              "first": "资料.zipx",
+              "mid": "资料.zx02",
+              "list": [
+                "资料.zipx",
+                "资料.zx01",
+                "资料.zx02"
+              ]
+            },
+            "分片7Z": {
+              "first": "资料.7z.001",
+              "mid": "资料.7z.002",
+              "list": [
+                "资料.7z.001",
+                "资料.7z.002",
+                "资料.7z.003"
+              ]
+            },
+            "原生RAR": {
+              "first": "资料.part1.rar",
+              "mid": "资料.part2.rar",
+              "list": [
+                "资料.part1.rar",
+                "资料.part2.rar",
+                "资料.part3.rar"
+              ]
+            },
+            "普通复查": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "同目标": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            },
+            "跨重启": {
+              "first": "资料.zip",
+              "mid": "资料.z02",
+              "list": [
+                "资料.z01",
+                "资料.z02",
+                "资料.zip"
+              ]
+            }
+          },
+          "rows": {
+            "waiting": 0,
+            "restoreOffers": 1
+          },
+          "history": [
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "同目标\\财务",
+              "configOut": "同目标\\财务",
+              "source": "同目标\\资料.zip",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "原生RAR\\寄送",
+              "configOut": "原生RAR\\寄送",
+              "source": "原生RAR\\资料.part1.rar",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "分片7Z\\寄送",
+              "configOut": "分片7Z\\寄送",
+              "source": "分片7Z\\资料.7z.001",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "标准ZIPX\\寄送",
+              "configOut": "标准ZIPX\\寄送",
+              "source": "标准ZIPX\\资料.zipx",
+              "sub": false
+            },
+            {
+              "name": "资料 (3 个分卷)",
+              "status": "completed",
+              "out": "标准ZIP\\寄送",
+              "configOut": "标准ZIP\\寄送",
+              "source": "标准ZIP\\资料.zip",
+              "sub": false
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "标准ZIP",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "图纸.bin",
+                "exact"
+              ],
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "标准ZIPX",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "图纸.bin",
+                "exact"
+              ],
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "分片7Z",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "图纸.bin",
+                "exact"
+              ],
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "原生RAR",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "图纸.bin",
+                "exact"
+              ],
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "普通复查",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "同目标",
+          "outputs": {
+            "财务": [
+              [
+                "图纸.bin",
+                "exact"
+              ],
+              [
+                "报价.txt",
+                "exact"
+              ],
+              [
+                "清单.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "跨重启",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        },
+        {
+          "optimized": true,
+          "stage": "reopen",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ]
+    },
+    "convert": {
+      "obs": [
+        {
+          "stage": "init",
+          "steps": [
+            {
+              "id": "转再改",
+              "requested": "convert",
+              "mode": "convert",
+              "button": "开始转换（1 项）",
+              "rows": [
+                {
+                  "src": "转再改\\发货.zip",
+                  "intent": "convert",
+                  "format": "7z",
+                  "output": "转再改/发货_转换.7z",
+                  "selected": true
+                }
+              ],
+              "selected": 1
+            },
+            {
+              "id": "转再改",
+              "requested": "reconfigure",
+              "mode": "reconfigure",
+              "button": "开始转换（1 项）",
+              "rows": [
+                {
+                  "src": "转再改\\发货.zip",
+                  "intent": "convert",
+                  "format": "7z",
+                  "output": "转再改/发货_转换.7z",
+                  "selected": true
+                }
+              ],
+              "selected": 1
+            },
+            {
+              "id": "改再转",
+              "requested": "reconfigure",
+              "mode": "reconfigure",
+              "button": "开始转换（2 项）",
+              "rows": [
+                {
+                  "src": "转再改\\发货.zip",
+                  "intent": "convert",
+                  "format": "7z",
+                  "output": "转再改/发货_转换.7z",
+                  "selected": true
+                },
+                {
+                  "src": "改再转\\发货.zip",
+                  "intent": "reconfigure",
+                  "format": "zip",
+                  "output": "改再转/发货_调整.zip",
+                  "selected": true
+                }
+              ],
+              "selected": 2
+            },
+            {
+              "id": "改再转",
+              "requested": "convert",
+              "mode": "convert",
+              "button": "开始转换（2 项）",
+              "rows": [
+                {
+                  "src": "转再改\\发货.zip",
+                  "intent": "convert",
+                  "format": "7z",
+                  "output": "转再改/发货_转换.7z",
+                  "selected": true
+                },
+                {
+                  "src": "改再转\\发货.zip",
+                  "intent": "reconfigure",
+                  "format": "zip",
+                  "output": "改再转/发货_调整.zip",
+                  "selected": true
+                }
+              ],
+              "selected": 2
+            },
+            {
+              "id": "单改",
+              "requested": "reconfigure",
+              "mode": "reconfigure",
+              "button": "开始转换（3 项）",
+              "rows": [
+                {
+                  "src": "转再改\\发货.zip",
+                  "intent": "convert",
+                  "format": "7z",
+                  "output": "转再改/发货_转换.7z",
+                  "selected": true
+                },
+                {
+                  "src": "改再转\\发货.zip",
+                  "intent": "reconfigure",
+                  "format": "zip",
+                  "output": "改再转/发货_调整.zip",
+                  "selected": true
+                },
+                {
+                  "src": "单改\\发货.zip",
+                  "intent": "reconfigure",
+                  "format": "zip",
+                  "output": "单改/发货_调整.zip",
+                  "selected": true
+                }
+              ],
+              "selected": 3
+            },
+            {
+              "id": "单转",
+              "requested": "convert",
+              "mode": "convert",
+              "button": "开始转换（4 项）",
+              "rows": [
+                {
+                  "src": "转再改\\发货.zip",
+                  "intent": "convert",
+                  "format": "7z",
+                  "output": "转再改/发货_转换.7z",
+                  "selected": true
+                },
+                {
+                  "src": "改再转\\发货.zip",
+                  "intent": "reconfigure",
+                  "format": "zip",
+                  "output": "改再转/发货_调整.zip",
+                  "selected": true
+                },
+                {
+                  "src": "单改\\发货.zip",
+                  "intent": "reconfigure",
+                  "format": "zip",
+                  "output": "单改/发货_调整.zip",
+                  "selected": true
+                },
+                {
+                  "src": "单转\\发货.zip",
+                  "intent": "convert",
+                  "format": "7z",
+                  "output": "单转/发货_转换.7z",
+                  "selected": true
+                }
+              ],
+              "selected": 4
+            }
+          ],
+          "pre": {
+            "mode": "reconfigure",
+            "button": "开始转换（4 项）",
+            "rows": [
+              {
+                "src": "转再改\\发货.zip",
+                "intent": "convert",
+                "format": "7z",
+                "output": "转再改/发货_转换.7z",
+                "selected": true
+              },
+              {
+                "src": "改再转\\发货.zip",
+                "intent": "reconfigure",
+                "format": "zip",
+                "output": "改再转/发货_调整.zip",
+                "selected": true
+              },
+              {
+                "src": "单改\\发货.zip",
+                "intent": "reconfigure",
+                "format": "zip",
+                "output": "单改/发货_调整.zip",
+                "selected": true
+              },
+              {
+                "src": "单转\\发货.zip",
+                "intent": "convert",
+                "format": "7z",
+                "output": "单转/发货_转换.7z",
+                "selected": true
+              }
+            ],
+            "selected": 4
+          },
+          "after": {
+            "mode": "reconfigure",
+            "button": "开始转换",
+            "rows": [
+              {
+                "src": "转再改\\发货.zip",
+                "intent": "convert",
+                "format": "7z",
+                "output": "转再改/发货_转换.7z",
+                "selected": true,
+                "status": "completed"
+              },
+              {
+                "src": "改再转\\发货.zip",
+                "intent": "reconfigure",
+                "format": "zip",
+                "output": "改再转/发货_调整.zip",
+                "selected": true,
+                "status": "completed"
+              },
+              {
+                "src": "单改\\发货.zip",
+                "intent": "reconfigure",
+                "format": "zip",
+                "output": "单改/发货_调整.zip",
+                "selected": true,
+                "status": "completed"
+              },
+              {
+                "src": "单转\\发货.zip",
+                "intent": "convert",
+                "format": "7z",
+                "output": "单转/发货_转换.7z",
+                "selected": true,
+                "status": "completed"
+              }
+            ],
+            "selected": 0
+          },
+          "history": [
+            {
+              "name": "归档转换 · 发货.zip",
+              "status": "completed",
+              "out": "单转/发货_转换.7z",
+              "source": "单转\\发货.zip"
+            },
+            {
+              "name": "归档转换 · 发货.zip",
+              "status": "completed",
+              "out": "单改/发货_调整.zip",
+              "source": "单改\\发货.zip"
+            },
+            {
+              "name": "归档转换 · 发货.zip",
+              "status": "completed",
+              "out": "改再转/发货_调整.zip",
+              "source": "改再转\\发货.zip"
+            },
+            {
+              "name": "归档转换 · 发货.zip",
+              "status": "completed",
+              "out": "转再改/发货_转换.7z",
+              "source": "转再改\\发货.zip"
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "转再改",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "改再转",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "单改",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "单转",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ],
+      "check": [
+        [
+          "转再改",
+          "发货_转换.7z",
+          [
+            "报价.txt",
+            "清单.txt"
+          ]
+        ],
+        [
+          "改再转",
+          "发货_调整.zip",
+          [
+            "报价.txt",
+            "清单.txt"
+          ]
+        ],
+        [
+          "单改",
+          "发货_调整.zip",
+          [
+            "报价.txt",
+            "清单.txt"
+          ]
+        ],
+        [
+          "单转",
+          "发货_转换.7z",
+          [
+            "报价.txt",
+            "清单.txt"
+          ]
+        ]
+      ]
+    },
+    "crc": {
+      "obs": [
+        {
+          "stage": "init",
+          "rows": {
+            "坏整包": {
+              "test": "Invalid checksum",
+              "before": [],
+              "after": [
+                {
+                  "id": 0,
+                  "status": "failed",
+                  "folder": "坏整包\\寄送",
+                  "sub": true,
+                  "fromLibrary": false,
+                  "reason": "Invalid checksum",
+                  "retry": false
+                }
+              ],
+              "password": false,
+              "summary": "查看本批失败项\n处理失败项"
+            },
+            "坏局部": {
+              "test": "Invalid checksum",
+              "before": [
+                {
+                  "id": 1,
+                  "status": "pending",
+                  "folder": "坏局部\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 1,
+                  "status": "completed",
+                  "folder": "坏局部\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "password": false
+            },
+            "坏叠加": {
+              "test": "Invalid checksum",
+              "before": [
+                {
+                  "id": 2,
+                  "status": "pending",
+                  "folder": "坏叠加\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 2,
+                  "status": "completed",
+                  "folder": "坏叠加\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "password": false
+            },
+            "好整包": {
+              "test": "Archive integrity verified",
+              "before": [],
+              "after": [
+                {
+                  "id": 3,
+                  "status": "completed",
+                  "folder": "好整包\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": false,
+                  "retry": false
+                }
+              ],
+              "password": false
+            },
+            "好局部": {
+              "test": "Archive integrity verified",
+              "before": [
+                {
+                  "id": 4,
+                  "status": "pending",
+                  "folder": "好局部\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 4,
+                  "status": "completed",
+                  "folder": "好局部\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "password": false
+            },
+            "好叠加": {
+              "test": "Archive integrity verified",
+              "before": [
+                {
+                  "id": 5,
+                  "status": "pending",
+                  "folder": "好叠加\\财务",
+                  "sub": false,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "after": [
+                {
+                  "id": 5,
+                  "status": "completed",
+                  "folder": "好叠加\\寄送\\发货",
+                  "sub": true,
+                  "fromLibrary": true,
+                  "selected": [
+                    "报价.txt"
+                  ],
+                  "retry": false
+                }
+              ],
+              "password": false
+            }
+          },
+          "history": [
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "好叠加\\寄送\\发货",
+              "configOut": "好叠加\\寄送\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "好叠加\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "好局部\\财务",
+              "configOut": "好局部\\财务",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "好局部\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "completed",
+              "out": "好整包\\寄送\\发货",
+              "configOut": "好整包\\寄送",
+              "source": "好整包\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "坏叠加\\寄送\\发货",
+              "configOut": "坏叠加\\寄送\\发货",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "坏叠加\\发货.zip",
+              "sub": true
+            },
+            {
+              "name": "发货.zip · 所选 1 个文件",
+              "status": "completed",
+              "out": "坏局部\\财务",
+              "configOut": "坏局部\\财务",
+              "selection": [
+                "报价.txt"
+              ],
+              "source": "坏局部\\发货.zip",
+              "sub": false
+            },
+            {
+              "name": "发货.zip",
+              "status": "failed",
+              "out": "坏整包\\寄送",
+              "configOut": "坏整包\\寄送",
+              "source": "坏整包\\发货.zip",
+              "sub": true
+            }
+          ]
+        }
+      ],
+      "disk": [
+        {
+          "id": "坏整包",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "坏局部",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "坏叠加",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "好整包",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ],
+              [
+                "发货\\清单.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "好局部",
+          "outputs": {
+            "财务": [
+              [
+                "报价.txt",
+                "exact"
+              ]
+            ],
+            "寄送": [],
+            "备用": []
+          }
+        },
+        {
+          "id": "好叠加",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ],
+      "check": [
+        {
+          "id": "坏整包",
+          "code": 2,
+          "crc": true,
+          "affected": true
+        },
+        {
+          "id": "坏局部",
+          "code": 2,
+          "crc": true,
+          "affected": true
+        },
+        {
+          "id": "坏叠加",
+          "code": 2,
+          "crc": true,
+          "affected": true
+        },
+        {
+          "id": "好整包",
+          "code": 0,
+          "crc": false,
+          "affected": false
+        },
+        {
+          "id": "好局部",
+          "code": 0,
+          "crc": false,
+          "affected": false
+        },
+        {
+          "id": "好叠加",
+          "code": 0,
+          "crc": false,
+          "affected": false
+        }
+      ]
+    },
+    "failed": {
+      "obs": [
+        {
+          "stage": "init",
+          "before": [
+            {
+              "id": 0,
+              "status": "pending",
+              "folder": "坏叠加\\财务",
+              "sub": false,
+              "fromLibrary": true,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": false
+            }
+          ],
+          "right": "坏叠加\\寄送",
+          "button": "解压到另一栏",
+          "after": [
+            {
+              "id": 0,
+              "status": "completed",
+              "folder": "坏叠加\\寄送\\发货",
+              "sub": true,
+              "fromLibrary": true,
+              "selected": [
+                "报价.txt"
+              ],
+              "retry": false
+            }
+          ],
+          "history": [
+            {
+              "status": "failed",
+              "source": "坏整包\\发货.zip",
+              "failure": {
+                "schemaVersion": 1,
+                "category": "unknown",
+                "stage": "unknown",
+                "evidence": "unknown"
+              },
+              "reason": "Invalid checksum",
+              "selected": null
+            },
+            {
+              "status": "completed",
+              "source": "坏叠加\\发货.zip",
+              "failure": null,
+              "reason": null,
+              "selected": [
+                "报价.txt"
+              ]
+            }
+          ],
+          "first": [
+            {
+              "id": "坏叠加",
+              "outputs": {
+                "财务": [],
+                "寄送": [
+                  [
+                    "发货\\报价.txt",
+                    "exact"
+                  ]
+                ],
+                "备用": []
+              }
+            },
+            {
+              "id": "坏整包",
+              "outputs": {
+                "财务": [],
+                "寄送": [],
+                "备用": []
+              }
+            }
+          ],
+          "control": [
+            {
+              "id": 1,
+              "status": "failed",
+              "folder": "坏整包\\寄送",
+              "sub": true,
+              "fromLibrary": false,
+              "reason": "Invalid checksum",
+              "retry": false
+            }
+          ],
+          "detail": "最终失败原因\n\n未分类 · 阶段未知\n\nInvalid checksum"
+        }
+      ],
+      "disk": [
+        {
+          "id": "坏叠加",
+          "outputs": {
+            "财务": [],
+            "寄送": [
+              [
+                "发货\\报价.txt",
+                "exact"
+              ]
+            ],
+            "备用": []
+          }
+        },
+        {
+          "id": "坏整包",
+          "outputs": {
+            "财务": [],
+            "寄送": [],
+            "备用": []
+          }
+        }
+      ],
+      "runs": [
+        {
+          "optimized": true,
+          "stage": "main",
+          "exitCode": 0,
+          "warning1412": false,
+          "remaining": 0
+        }
+      ],
+      "check": [
+        {
+          "id": "坏叠加",
+          "code": 2,
+          "crc": true,
+          "affected": true
+        },
+        {
+          "id": "坏整包",
+          "code": 2,
+          "crc": true,
+          "affected": true
+        }
+      ]
+    }
+  },
+  "chromium": {
+    "backend": "simulated IPC",
+    "screenshots": [
+      {
+        "file": "selected.png",
+        "sha256": "1c6742878896efb2b8e3170cc7ee3f484a1c10b8b09bb2261c57f520a8a95688"
+      },
+      {
+        "file": "returned.png",
+        "sha256": "ad50122932447c5006aa0445dc73654db587e2c70356ff424724c6a6f40a54f7"
+      },
+      {
+        "file": "twins.png",
+        "sha256": "d9edc915a47eeb1e87b5dbd12804335c704ccd94df9b2bd60e0b8f99dd4c7baf"
+      },
+      {
+        "file": "twins-small.png",
+        "sha256": "708b33c77f818bb3ab2c40babbd60bb5a95fe13f7211055fe377577454875383"
+      },
+      {
+        "file": "expanded.png",
+        "sha256": "949daafac6ae9bd3fad3a53ca0c0fa69afc436e30aafdd9bef68a3e8bc4ba1a4"
+      },
+      {
+        "file": "change.png",
+        "sha256": "0f6013fff9ee1faedcfd6dbf8496ffd194aefd2a8054f10b500e8d8e973911df"
+      },
+      {
+        "file": "second.png",
+        "sha256": "090b3c9b80a0c12741046c312719dd50c6586112930f41cc82e9a4e59ed7dcde"
+      }
+    ]
+  },
+  "github": {
+    "localSampleTimes": "21:24-21:25 (topics), 21:29-21:30 (additional repositories)",
+    "query": "search/repositories?q=topic:TOPIC archived:false fork:false&sort=stars&order=desc&per_page=12",
+    "fields": [
+      "repository",
+      "stargazers_count",
+      "html_url"
+    ],
+    "topics": {
+      "file-manager": {
+        "incomplete_results": false,
+        "items": [
+          [
+            "files-community/Files",
+            47563,
+            "https://github.com/files-community/Files"
+          ],
+          [
+            "sxyazi/yazi",
+            44338,
+            "https://github.com/sxyazi/yazi"
+          ],
+          [
+            "spacedriveapp/spacedrive",
+            39973,
+            "https://github.com/spacedriveapp/spacedrive"
+          ],
+          [
+            "cloudreve/cloudreve",
+            29110,
+            "https://github.com/cloudreve/cloudreve"
+          ],
+          [
+            "Koimsurai/Arke",
+            28407,
+            "https://github.com/Koimsurai/Arke"
+          ],
+          [
+            "yorukot/superfile",
+            24290,
+            "https://github.com/yorukot/superfile"
+          ],
+          [
+            "gelenmedya/rustyfiles",
+            23953,
+            "https://github.com/gelenmedya/rustyfiles"
+          ],
+          [
+            "jarun/nnn",
+            22219,
+            "https://github.com/jarun/nnn"
+          ],
+          [
+            "preservim/nerdtree",
+            20089,
+            "https://github.com/preservim/nerdtree"
+          ],
+          [
+            "ranger/ranger",
+            17486,
+            "https://github.com/ranger/ranger"
+          ],
+          [
+            "M2Team/NanaZip",
+            17160,
+            "https://github.com/M2Team/NanaZip"
+          ],
+          [
+            "zhanghai/MaterialFiles",
+            9898,
+            "https://github.com/zhanghai/MaterialFiles"
+          ]
+        ],
+        "total_count": 4663
+      },
+      "compression": {
+        "incomplete_results": false,
+        "items": [
+          [
+            "headroomlabs-ai/headroom",
+            82655,
+            "https://github.com/headroomlabs-ai/headroom"
+          ],
+          [
+            "deepspeedai/DeepSpeed",
+            43517,
+            "https://github.com/deepspeedai/DeepSpeed"
+          ],
+          [
+            "gchq/CyberChef",
+            36882,
+            "https://github.com/gchq/CyberChef"
+          ],
+          [
+            "leandromoreira/digital_video_introduction",
+            16457,
+            "https://github.com/leandromoreira/digital_video_introduction"
+          ],
+          [
+            "borgbackup/borg",
+            14157,
+            "https://github.com/borgbackup/borg"
+          ],
+          [
+            "PaddlePaddle/PaddleNLP",
+            13015,
+            "https://github.com/PaddlePaddle/PaddleNLP"
+          ],
+          [
+            "lz4/lz4",
+            13003,
+            "https://github.com/lz4/lz4"
+          ],
+          [
+            "IridiumIO/CompactGUI",
+            9777,
+            "https://github.com/IridiumIO/CompactGUI"
+          ],
+          [
+            "zeux/meshoptimizer",
+            9714,
+            "https://github.com/zeux/meshoptimizer"
+          ],
+          [
+            "peazip/PeaZip",
+            8349,
+            "https://github.com/peazip/PeaZip"
+          ],
+          [
+            "aonez/Keka",
+            7842,
+            "https://github.com/aonez/Keka"
+          ],
+          [
+            "google/draco",
+            7602,
+            "https://github.com/google/draco"
+          ]
+        ],
+        "total_count": 6488
+      },
+      "design-system": {
+        "incomplete_results": false,
+        "items": [
+          [
+            "donnemartin/system-design-primer",
+            381628,
+            "https://github.com/donnemartin/system-design-primer"
+          ],
+          [
+            "VoltAgent/awesome-design-md",
+            147055,
+            "https://github.com/VoltAgent/awesome-design-md"
+          ],
+          [
+            "Leonxlnx/taste-skill",
+            134074,
+            "https://github.com/Leonxlnx/taste-skill"
+          ],
+          [
+            "mui/material-ui",
+            99595,
+            "https://github.com/mui/material-ui"
+          ],
+          [
+            "saadeghi/daisyui",
+            43284,
+            "https://github.com/saadeghi/daisyui"
+          ],
+          [
+            "chakra-ui/chakra-ui",
+            40842,
+            "https://github.com/chakra-ui/chakra-ui"
+          ],
+          [
+            "onlook-dev/onlook",
+            28731,
+            "https://github.com/onlook-dev/onlook"
+          ],
+          [
+            "gztchan/awesome-design",
+            17943,
+            "https://github.com/gztchan/awesome-design"
+          ],
+          [
+            "stenciljs/core",
+            13166,
+            "https://github.com/stenciljs/core"
+          ],
+          [
+            "primer/css",
+            13075,
+            "https://github.com/primer/css"
+          ],
+          [
+            "markmead/hyperui",
+            12298,
+            "https://github.com/markmead/hyperui"
+          ],
+          [
+            "mui/base-ui",
+            11757,
+            "https://github.com/mui/base-ui"
+          ]
+        ],
+        "total_count": 11672
+      },
+      "job-queue": {
+        "incomplete_results": false,
+        "items": [
+          [
+            "OptimalBits/bull",
+            16262,
+            "https://github.com/OptimalBits/bull"
+          ],
+          [
+            "skypilot-org/skypilot",
+            11014,
+            "https://github.com/skypilot-org/skypilot"
+          ],
+          [
+            "rq/rq",
+            10718,
+            "https://github.com/rq/rq"
+          ],
+          [
+            "resque/resque",
+            9461,
+            "https://github.com/resque/resque"
+          ],
+          [
+            "Automattic/kue",
+            9410,
+            "https://github.com/Automattic/kue"
+          ],
+          [
+            "bee-queue/bee-queue",
+            4035,
+            "https://github.com/bee-queue/bee-queue"
+          ],
+          [
+            "graphile/worker",
+            2472,
+            "https://github.com/graphile/worker"
+          ],
+          [
+            "php-enqueue/enqueue-dev",
+            2222,
+            "https://github.com/php-enqueue/enqueue-dev"
+          ],
+          [
+            "reugn/go-quartz",
+            2018,
+            "https://github.com/reugn/go-quartz"
+          ],
+          [
+            "rq/django-rq",
+            1952,
+            "https://github.com/rq/django-rq"
+          ],
+          [
+            "NikolayS/PgQue",
+            1894,
+            "https://github.com/NikolayS/PgQue"
+          ],
+          [
+            "graphile/starter",
+            1833,
+            "https://github.com/graphile/starter"
+          ]
+        ],
+        "total_count": 1496
+      },
+      "archiver": {
+        "incomplete_results": false,
+        "items": [
+          [
+            "gildas-lormeau/SingleFile",
+            23281,
+            "https://github.com/gildas-lormeau/SingleFile"
+          ],
+          [
+            "Tyrrrz/DiscordChatExporter",
+            12597,
+            "https://github.com/Tyrrrz/DiscordChatExporter"
+          ],
+          [
+            "peazip/PeaZip",
+            8349,
+            "https://github.com/peazip/PeaZip"
+          ],
+          [
+            "aonez/Keka",
+            7842,
+            "https://github.com/aonez/Keka"
+          ],
+          [
+            "mcmilk/7-Zip-zstd",
+            7691,
+            "https://github.com/mcmilk/7-Zip-zstd"
+          ],
+          [
+            "UltimaHoarder/UltimaScraper",
+            4333,
+            "https://github.com/UltimaHoarder/UltimaScraper"
+          ],
+          [
+            "RipMeApp/ripme",
+            4164,
+            "https://github.com/RipMeApp/ripme"
+          ],
+          [
+            "DO-SAY-GO/tdf",
+            3907,
+            "https://github.com/DO-SAY-GO/tdf"
+          ],
+          [
+            "archiverjs/node-archiver",
+            2983,
+            "https://github.com/archiverjs/node-archiver"
+          ],
+          [
+            "prinsss/twitter-web-exporter",
+            2883,
+            "https://github.com/prinsss/twitter-web-exporter"
+          ],
+          [
+            "s1t5/mail-archiver",
+            2373,
+            "https://github.com/s1t5/mail-archiver"
+          ],
+          [
+            "MacPacker/MacPacker",
+            1796,
+            "https://github.com/MacPacker/MacPacker"
+          ]
+        ],
+        "total_count": 780
+      },
+      "accessibility": {
+        "incomplete_results": false,
+        "items": [
+          [
+            "gkd-kit/gkd",
+            46924,
+            "https://github.com/gkd-kit/gkd"
+          ],
+          [
+            "cjpais/Handy",
+            44039,
+            "https://github.com/cjpais/Handy"
+          ],
+          [
+            "AllThingsSmitty/css-protips",
+            30315,
+            "https://github.com/AllThingsSmitty/css-protips"
+          ],
+          [
+            "vercel-labs/agent-desktop",
+            29637,
+            "https://github.com/vercel-labs/agent-desktop"
+          ],
+          [
+            "tailwindlabs/headlessui",
+            28877,
+            "https://github.com/tailwindlabs/headlessui"
+          ],
+          [
+            "darkreader/darkreader",
+            22724,
+            "https://github.com/darkreader/darkreader"
+          ],
+          [
+            "radix-ui/primitives",
+            19880,
+            "https://github.com/radix-ui/primitives"
+          ],
+          [
+            "adobe/react-spectrum",
+            16180,
+            "https://github.com/adobe/react-spectrum"
+          ],
+          [
+            "bootstrap-vue/bootstrap-vue",
+            14395,
+            "https://github.com/bootstrap-vue/bootstrap-vue"
+          ],
+          [
+            "shipshapecode/shepherd",
+            13850,
+            "https://github.com/shipshapecode/shepherd"
+          ],
+          [
+            "mjmirza/app-store-compliance",
+            12352,
+            "https://github.com/mjmirza/app-store-compliance"
+          ],
+          [
+            "markmead/hyperui",
+            12298,
+            "https://github.com/markmead/hyperui"
+          ]
+        ],
+        "total_count": 30974
+      }
+    },
+    "supplement": [
+      [
+        "taskforcesh/bullmq",
+        9705,
+        "https://github.com/taskforcesh/bullmq"
+      ],
+      [
+        "carbon-design-system/carbon",
+        9722,
+        "https://github.com/carbon-design-system/carbon"
+      ],
+      [
+        "mui/mui-x",
+        5895,
+        "https://github.com/mui/mui-x"
+      ],
+      [
+        "rclone/rclone",
+        61992,
+        "https://github.com/rclone/rclone"
+      ],
+      [
+        "restic/restic",
+        38264,
+        "https://github.com/restic/restic"
+      ],
+      [
+        "temporalio/temporal",
+        25304,
+        "https://github.com/temporalio/temporal"
+      ],
+      [
+        "TanStack/table",
+        28908,
+        "https://github.com/TanStack/table"
+      ],
+      [
+        "ip7z/7zip",
+        4909,
+        "https://github.com/ip7z/7zip"
+      ],
+      [
+        "PowerShell/PowerShell",
+        56679,
+        "https://github.com/PowerShell/PowerShell"
+      ],
+      [
+        "microsoft/fluentui",
+        20493,
+        "https://github.com/microsoft/fluentui"
+      ],
+      [
+        "git-lfs/git-lfs",
+        14681,
+        "https://github.com/git-lfs/git-lfs"
+      ],
+      [
+        "microsoft/PowerToys",
+        143083,
+        "https://github.com/microsoft/PowerToys"
+      ],
+      [
+        "microsoft/playwright",
+        103582,
+        "https://github.com/microsoft/playwright"
+      ],
+      [
+        "rustdesk/rustdesk",
+        137857,
+        "https://github.com/rustdesk/rustdesk"
+      ],
+      [
+        "winscp/winscp",
+        4045,
+        "https://github.com/winscp/winscp"
+      ]
+    ]
+  }
+}

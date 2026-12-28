@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick, watch, onMounted, onUnmounted } from 'vue'
+import { ref, nextTick, watch, onMounted, onUnmounted, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -9,11 +9,13 @@ import GlobalProgressBar from '@/components/ui/GlobalProgressBar.vue'
 import { useAppStore } from '@/stores/app'
 import brandIcon from '@/assets/long-jieya-icon.png'
 import { APP_NAVIGATION } from '@/utils/navigation'
+import { progressMotionKey } from '@/utils/progress'
 
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
-const isFocused = ref(true)
+const isFocused = ref(document.hasFocus() && !document.hidden)
+provide(progressMotionKey, isFocused)
 const appVersion = ref('')
 const routeContent = ref<HTMLElement>()
 let routeAnimation: Animation | undefined
@@ -27,7 +29,17 @@ watch(()=>route.fullPath,async()=>{
 let unlistenFocus: any = null
 let isUnmounted = false
 
+function setFocused(focused: boolean) {
+  isFocused.value = focused && !document.hidden
+  if (!isFocused.value) routeAnimation?.cancel()
+}
+const syncFocus = () => setFocused(document.hasFocus())
+const blur = () => setFocused(false)
+
 onMounted(async () => {
+  window.addEventListener('focus', syncFocus)
+  window.addEventListener('blur', blur)
+  document.addEventListener('visibilitychange', syncFocus)
   try {
     appVersion.value = await getVersion()
   } catch {
@@ -35,8 +47,7 @@ onMounted(async () => {
   }
   try {
     const unlisten = await appWindow.onFocusChanged(({ payload: focused }) => {
-      isFocused.value = focused
-      if (!focused) routeAnimation?.cancel()
+      setFocused(focused)
     })
     if (isUnmounted) unlisten()
     else unlistenFocus = unlisten
@@ -46,6 +57,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('focus', syncFocus)
+  window.removeEventListener('blur', blur)
+  document.removeEventListener('visibilitychange', syncFocus)
   routeAnimation?.cancel()
   isUnmounted = true
   if (unlistenFocus) unlistenFocus()
@@ -84,7 +98,7 @@ const navigateTo = (name: string) => {
 
       <div class="main-layout flex flex-1 overflow-hidden relative">
         <!-- 侧边栏 - 华丽扁平版 -->
-        <aside class="app-sidebar h-full flex flex-col border-r border-subtle/60 bg-card/75 backdrop-blur-2xl z-50 shrink-0 relative">
+        <aside class="app-sidebar h-full flex flex-col border-r border-subtle/60 bg-card/75 z-50 shrink-0 relative">
           <div class="sidebar-brand flex items-center gap-3 px-4 h-20 border-b border-subtle/50 shrink-0">
             <div class="w-10 h-10 flex items-center justify-center shrink-0">
               <img :src="brandIcon" alt="" class="w-10 h-10 object-contain" aria-hidden="true">
@@ -147,6 +161,14 @@ const navigateTo = (name: string) => {
 </template>
 
 <style>
+/* Keep background job state live without interpolating between progress events. */
+[data-window-focused="false"] :is(.working-progress-fill, .progress-ring, .progress-bar-fill) {
+  transition: none !important;
+}
+[data-window-focused="false"] :is(.pi-spin, .animate-pulse) {
+  animation: none !important;
+}
+
 html, body, #app {
   background-color: transparent !important;
   margin: 0;

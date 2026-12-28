@@ -125,6 +125,8 @@ pub struct PasswordRequiredPayload {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileConflictPayload {
+    pub output_directory: String,
+    pub protected_input: bool,
     pub task_id: String,
     pub file_name: String,
     pub source_path: String,
@@ -196,6 +198,26 @@ struct SourceFileSnapshot {
     len: u64,
     modified: Option<SystemTime>,
     members: Vec<(PathBuf, u64, Option<SystemTime>, Option<SystemTime>)>,
+}
+
+/// Ephemeral, backend-owned evidence. A conflict confirmation must use the
+/// same source set and report as the original extraction, including later disks.
+#[derive(Debug)]
+pub(crate) struct ExtractionDelivery {
+    pub(super) journal: std::sync::OnceLock<Arc<super::extraction_recovery::Journal>>,
+    original: SourceFileSnapshot,
+    inputs: HashSet<PathBuf>,
+    report: std::sync::Mutex<extraction_transaction::DeliveryReport>,
+}
+
+impl ExtractionDelivery {
+    pub(super) fn protects(&self, path: &Path) -> Result<bool> {
+        Ok(self.inputs.contains(&path.canonicalize()?))
+    }
+
+    pub(super) fn record(&self, report: extraction_transaction::DeliveryReport) {
+        *self.report.lock().unwrap_or_else(|e| e.into_inner()) = report;
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -374,6 +396,10 @@ impl CompressionService {
             }
         }
     }
+    pub fn has_pending_extraction(task_id: &str) -> bool {
+        PENDING_EXTRACTIONS.contains_key(task_id)
+    }
+
     fn is_conflict_resolution_required(error: &anyhow::Error) -> bool {
         matches!(
             error.downcast_ref::<CompressionError>(),
@@ -396,9 +422,25 @@ impl CompressionService {
         for warning in crate::services::lzop::selected::apply_directory_times(final_output,directory_times) {
             self.emit_log(window,task_id,&warning,TaskLogSeverity::Warning);
         }
-        if options.delete_after {
+        let report = options.delivery.as_ref().map(|guard| {
+            std::mem::take(&mut *guard.report.lock().unwrap_or_else(|e| e.into_inner()))
+        }).unwrap_or_default();
+        for path in &report.protected_copies {
+            self.emit_log(window, task_id, &format!("已保留原包或分卷，新文件另存为 {}", path.display()), TaskLogSeverity::Warning);
+        }
+        if report.skipped > 0 {
+            self.emit_log(window, task_id, &format!("已跳过 {} 项，源压缩包已保留", report.skipped), TaskLogSeverity::Warning);
+        }
+        if options.delete_after && report.skipped == 0 && report.protected_copies.is_empty() {
             let source_path = source_archive.to_path_buf();
+            let delivery = options.delivery.clone();
             let recycle_result = tokio::task::spawn_blocking(move || {
+                if let Some(guard) = delivery {
+                    anyhow::ensure!(!Self::source_file_changed(&source_path, &guard.original, "Extracting")?,
+                        "源文件已变化，已保留原件");
+                    let files = guard.original.members.iter().map(|item| item.0.clone()).collect::<Vec<_>>();
+                    return crate::services::source_recycle::move_paths_to_system_recycle_bin(&files);
+                }
                 Self::move_source_archives_to_system_recycle_bin(&source_path)
             }).await;
             match recycle_result
@@ -441,8 +483,26 @@ impl CompressionService {
         Ok(final_output.to_string_lossy().to_string())
     }
 
-    pub fn discard_pending_extraction(task_id: &str) -> bool {
-        PENDING_EXTRACTIONS.remove(task_id).is_some()
+    pub fn stop_pending_extraction(task_id: &str) -> Result<bool, String> {
+        use dashmap::mapref::entry::Entry;
+        let Entry::Occupied(mut slot) = PENDING_EXTRACTIONS.entry(task_id.to_owned()) else { return Ok(false) };
+        let pending = slot.get_mut();
+        pending.staging.cleanup().map_err(|error| format!(
+            "解压临时目录未清理，请解除占用后重试停止。{}（{}）", pending.staging.path().display(), error
+        ))?;
+        slot.remove();
+        Ok(true)
+    }
+
+    pub fn stop_all_pending_extractions() -> Result<(), String> {
+        let ids = PENDING_EXTRACTIONS.iter().map(|item| item.key().clone()).collect::<Vec<_>>();
+        for id in ids { Self::stop_pending_extraction(&id)?; }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn discard_pending_extraction(task_id: &str) -> bool {
+        Self::stop_pending_extraction(task_id).unwrap()
     }
 
     fn retain_pending_after_commit_error(task_id: &str, mut pending: PendingExtraction, error: &anyhow::Error) -> Option<String> {
@@ -479,6 +539,12 @@ impl CompressionService {
             anyhow::bail!("Unsupported extraction conflict action");
         }
 
+        pending.staging.check_identity()?;
+        if let Some(guard) = &pending.options.delivery {
+            if Self::source_file_changed(&pending.source_archive, &guard.original, "Extracting")? {
+                return Err(CompressionError::SourceChangedDuringExtraction.into());
+            }
+        }
         let targets_changed = conflict_targets_changed(&pending.observed_conflicts);
         let resolution_map = resolutions.into_iter()
             .map(|item| (item.dest_path, item.action))
@@ -498,6 +564,8 @@ impl CompressionService {
                     refreshed_conflicts.insert(path.clone(), snapshot);
                 }
                 let _ = window.emit("file-conflict", FileConflictPayload {
+                    output_directory: pending.final_output.to_string_lossy().into_owned(),
+                    protected_input: conflict.protected_input,
                     task_id: task_id.to_string(),
                     file_name: conflict.file_name,
                     source_path: conflict.source_path,
@@ -977,6 +1045,7 @@ impl CompressionService {
         if output.exists() {
             return Err(CompressionError::OutputConflictBeforeProcessing(output.display().to_string()).into());
         }
+        output_publish_transaction::check_zip_family(output).map_err(Self::publication_error)?;
         let resolved_output = Self::canonicalize_with_missing_tail(output)?;
         let split_requested = options.split_size.is_some_and(|size| size > 0);
         let has_password = options.password.as_deref().is_some_and(|password| !password.is_empty());
@@ -989,6 +1058,7 @@ impl CompressionService {
 
         for source in source_files {
             let source_path = Path::new(source);
+            extraction_transaction::check_selection(source_path)?;
             if !source_path.exists() {
                 return Err(CompressionError::FileNotFound(source.clone()).into());
             }
@@ -1009,6 +1079,7 @@ impl CompressionService {
                             error
                         ))
                     })?;
+                    if entry.file_type().is_dir() { extraction_transaction::check_directory(entry.path())?; }
                     if entry.file_type().is_symlink() {
                         return Err(CompressionError::CompressionFailed(format!(
                             "Source tree contains a symbolic link or reparse point: {}",
@@ -1070,8 +1141,9 @@ impl CompressionService {
         split_requested: bool,
         cancelled: bool,
     ) -> Result<()> {
+        // Classify the error once after both writing and publication. Applying
+        // context before and after and_then repeats the same disk-full hint.
         let result = route_result
-            .map_err(Self::normalize_storage_full_error)
             .and_then(|_| {
                 if split_requested {
                     output_publish_transaction::publish_verified_volumes(
@@ -1104,7 +1176,7 @@ impl CompressionService {
             }.into(),
             PublishError::TargetAppeared(path) => CompressionError::PublicationFailed {
                 code: "output-conflict",
-                cause: anyhow::anyhow!("目标文件在处理期间出现，未覆盖已有文件：{}", path.display()),
+                cause: anyhow::anyhow!("目标文件或同名分卷已存在，请改名或更换目录。未覆盖已有文件：{}", path.display()),
             }.into(),
             other => CompressionError::PublicationFailed {
                 code: "publication-failed", cause: other.into(),
@@ -1265,13 +1337,14 @@ impl CompressionService {
         }
     }
 
-    pub async fn compress(&self, window: Window, task_id: String, source_files: Vec<String>, output_path: String, options: CompressionOptions) -> Result<()> {
+    pub async fn compress(&self, window: Window, task_id: String, source_files: Vec<String>, output_path: String, options: CompressionOptions) -> Result<crate::commands::compression::PublishedArchiveOutput> {
         let service = self.clone();
         tokio::task::spawn_blocking(move || {
             let requested_format = Self::validate_compression_request(&source_files, &output_path, &options)?;
             Self::validate_compression_io_paths(&source_files, &output_path, &options)?;
             service.begin_progress_telemetry(&task_id);
             let delete_after = options.delete_after;
+            let cleanup = delete_after.then(|| super::delivery_inputs::CleanupInputs::capture(&source_files));
             let requested_verify_after = options.verify_after;
             let verify_after = requested_verify_after || delete_after;
             let verification_password = options.password.clone();
@@ -1417,14 +1490,18 @@ impl CompressionService {
                 split_requested,
                 service.cancellation_flag.load(Ordering::Relaxed),
             ) };
-            if res.is_ok() {
-                if delete_after {
-                    let verified_output = if split_requested {
-                        crate::services::archive_volumes::first_volume_path(&final_output).to_string_lossy().into_owned()
+            let res = res.and_then(|()| {
+                crate::commands::compression::published_archive_output(&final_output, split_requested)
+                    .context("压缩产物已发布，但读取结果清单失败。已保留源文件，请检查输出")
+            });
+            if let Ok(receipt) = &res {
+                if let Some(before) = cleanup {
+                    let current = super::delivery_inputs::CleanupInputs::capture(&source_files);
+                    if matches!((before, current), (Ok(a), Ok(b)) if a == b) && !service.cancellation_flag.load(Ordering::Relaxed) {
+                        service.delete_sources_after_success(&window, &task_id, &source_files, &receipt.primary_path);
                     } else {
-                        output_path.clone()
-                    };
-                    service.delete_sources_after_success(&window, &task_id, &source_files, &verified_output);
+                        service.emit_log(&window, &task_id, "压缩包已生成。来源已变化或无法确认，未删除任何源文件。", TaskLogSeverity::Warning);
+                    }
                 }
                 service.emit_log(&window, &task_id, "压缩完成", TaskLogSeverity::Success);
                 service.register_compression_progress_output(
@@ -2232,15 +2309,26 @@ impl CompressionService {
         Ok(())
     }
 
-    fn resolve_extraction_source(selected: &Path) -> Result<String> {
-        Self::source_file_snapshot(selected, "Pre-checking")?;
+    pub(crate) fn observe_queued_archive(selected: &Path) -> Result<super::delivery_inputs::QueuedArchive> {
+        let source = Self::resolve_extraction_source(selected)?;
+        let snapshot = Self::source_file_snapshot(Path::new(&source), "Pre-checking")?;
+        super::delivery_inputs::observe(snapshot.members.into_iter().map(|member| member.0).collect())
+    }
+
+    pub(super) fn resolve_extraction_source(selected: &Path) -> Result<String> {
+        let metadata = std::fs::metadata(selected).map_err(|error| Self::source_access_error(error, "Pre-checking"))?;
+        if !metadata.is_file() {
+            return Err(CompressionError::SourceAccess {
+                stage: "Pre-checking", code: "source-invalid", detail: "源路径不是普通文件，请选择压缩包文件".into(),
+            }.into());
+        }
         if crate::services::egg_volumes::is_candidate(selected) {
             return Ok(crate::services::egg_volumes::complete(selected)?.first.to_string_lossy().into_owned());
         }
         if crate::services::alz_volumes::is_candidate(selected) {
             return Ok(crate::services::alz_volumes::complete(selected)?.first.to_string_lossy().into_owned());
         }
-        let path = if let Some(group) = SplitArchiveDetector::detect_split_archive(selected)? {
+        let path = if let Some(group) = SplitArchiveDetector::locate_extraction_group(selected)? {
             anyhow::ensure!(group.is_complete, "[archive-inspection:incomplete] 缺少分卷：{}", group.missing_part_names());
             group.first_part
         } else { selected.to_path_buf() };
@@ -2248,9 +2336,35 @@ impl CompressionService {
     }
 
     pub async fn extract(&self, window: Window, task_id: String, file_path: String, output_dir: Option<String>, password: Option<String>, mut options: DecompressOptions) -> Result<String> {
+        anyhow::ensure!(options.zstd_additional_dictionaries.is_empty() || options.zstd_dictionary_path.is_some(),
+            "[archive-inspection:zstd-dictionary] 请重新选择这次使用的字典。");
+        if options.zstd_dictionary_path.is_some() {
+            // A retry must not replace its dictionary or dispose of the original ZIP.
+            options.conflict_policy = "rename".into();
+            options.overwrite_existing = false;
+            options.delete_after = false;
+            options.skip_corrupted = false;
+        }
         anyhow::ensure!(!options.delete_after || crate::services::zpaq_multipart::details(Path::new(&file_path))?.is_none(),"解压分卷备份时需要保留原文件，请关闭解压后删除选项");
         let file_path = Self::resolve_extraction_source(Path::new(&file_path))?;
         let snapshot = Self::source_file_snapshot(Path::new(&file_path), "Pre-checking")?;
+        if let Some(expected) = options.queued_revision.take() {
+            let observed = super::delivery_inputs::observe(snapshot.members.iter().map(|m| m.0.clone()).collect())?;
+            anyhow::ensure!(expected == observed.revision, "源压缩包或分卷在排队后已更换，未解压。请核对后重新添加任务。");
+        }
+        let mut inputs = snapshot.members.iter().map(|member| member.0.canonicalize())
+            .collect::<std::io::Result<HashSet<_>>>()?;
+        let queued: HashSet<_> = std::mem::take(&mut options.queued_inputs).into_iter()
+            .filter_map(|path| path.canonicalize().ok()).collect();
+        if options.delete_after && !inputs.is_disjoint(&queued) {
+            options.delete_after = false;
+            self.emit_log(&window, &task_id, "其他任务仍需使用源压缩包，已保留全部原卷。", TaskLogSeverity::Warning);
+        }
+        inputs.extend(queued);
+        options.delivery = Some(Arc::new(ExtractionDelivery {
+            journal: Default::default(),
+            original: snapshot.clone(), inputs, report: Default::default(),
+        }));
         crate::services::image_reader::apply_selection(Path::new(&file_path), &mut options)?;
         let executing = AtomicBool::new(false);
         let result = self.extract_with_source_snapshot(window, task_id, file_path.clone(), output_dir, password, options, snapshot.clone(), &executing).await;
@@ -2380,6 +2494,8 @@ impl CompressionService {
         let mut final_password = password.clone();
         let mut password_verified = false;
         let scoped_zip = format == ArchiveFormat::Zip && crate::services::zip_selection::has_selection(&options);
+        anyhow::ensure!(options.zstd_dictionary_path.is_none() || format == ArchiveFormat::Zip,
+            "[archive-inspection:unsupported] 仅 ZIP 的 Zstandard 条目支持附加字典。");
         let password_required = if format == ArchiveFormat::Egg {
             Some(crate::services::egg_engine::requires_password(path, &options, service.cancellation_flag.clone()).await?)
         } else if format == ArchiveFormat::Alz {
@@ -2401,6 +2517,8 @@ impl CompressionService {
             None
         };
 
+        anyhow::ensure!(password_required != Some(true) || options.zstd_dictionary_path.is_none(),
+            "[archive-inspection:unsupported] 当前不支持同时需要解密和外部字典的条目。");
         if password_required == Some(false) {
             final_password = None;
         }
@@ -2538,7 +2656,11 @@ impl CompressionService {
         }
         self.check_cancellation()?;
         Self::ensure_no_link_ancestors(&final_out_dir)?;
+        extraction_transaction::check_selection(&final_out_dir)?;
         let mut staging = ExtractionStaging::create_for(&final_out_dir)?;
+        let guard = options.delivery.as_ref().ok_or_else(|| anyhow::anyhow!("缺少解压交付记录"))?;
+        guard.journal.set(staging.register(&task_id, &final_out_dir)?)
+            .map_err(|_| anyhow::anyhow!("解压交付记录重复"))?;
         let out_dir = staging.path().to_path_buf();
 
         let win_progress = window.clone();
@@ -2969,6 +3091,7 @@ impl CompressionService {
         let source_times = if effective_format == ArchiveFormat::SevenZip && options.conflict_policy == "ask" {
             Self::seven_zip_source_times(path, final_password.as_deref(), &final_out_dir, options.preserve_paths).unwrap_or_default()
         } else { HashMap::new() };
+        staging.check_identity()?;
         let commit_result = service.commit_staged_extraction_recording_with_times(
             Some(&window),
             &task_id,
@@ -4139,6 +4262,29 @@ mod tests {
     }
 
     #[test]
+    fn delivery_waiting_is_outside_order_and_stop_cleans_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let order = temp.path().join("交付材料");
+        let output = order.join("发票");
+        std::fs::create_dir_all(&output).unwrap();
+        let staging = ExtractionStaging::create_for(&output).unwrap();
+        let path = staging.path().to_owned();
+        let outside = !path.starts_with(&order);
+        let id = uuid::Uuid::new_v4().to_string();
+        std::fs::write(path.join("未确认.txt"), b"price").unwrap();
+        PENDING_EXTRACTIONS.insert(id.clone(), PendingExtraction {
+            directory_times: vec![], source_times: HashMap::new(), staging,
+            source_archive: temp.path().join("source.zip"), final_output: output,
+            options: DecompressOptions::default(), expected_expanded_bytes: None,
+            observed_conflicts: HashMap::new(),
+        });
+        tauri::async_runtime::block_on(crate::commands::compression::cancel_tasks_and_wait(vec![id.clone()])).unwrap();
+        let stopped = !path.exists() && !CompressionService::has_pending_extraction(&id);
+        CompressionService::discard_pending_extraction(&id);
+        assert!(outside && stopped, "outside={outside} stopped={stopped}");
+    }
+
+    #[test]
     fn pending_conflict_owns_staging_until_cancelled() {
         let temp = tempfile::tempdir().expect("temp dir");
         let output = temp.path().join("output");
@@ -4156,6 +4302,15 @@ mod tests {
             observed_conflicts: HashMap::new(),
         });
 
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let _lock = std::fs::OpenOptions::new().read(true).share_mode(0)
+                .open(staging_path.join("payload.txt")).unwrap();
+            let reason = CompressionService::stop_pending_extraction(&task_id).unwrap_err();
+            assert!(reason.contains("解除占用"));
+            assert!(PENDING_EXTRACTIONS.get(&task_id).unwrap().staging.check_identity().is_err());
+        }
         assert!(staging_path.exists());
         assert!(CompressionService::discard_pending_extraction(&task_id));
         assert!(!staging_path.exists());
@@ -4804,7 +4959,10 @@ mod tests {
         .expect_err("storage-full compression must fail");
 
         assert_eq!(crate::services::archive_io::kind(&error).unwrap().0, "disk-full");
-        assert!(format!("{error:#}").contains("simulated compression storage full"));
+        let message = crate::services::archive_io::message(&error);
+        assert_eq!(message.matches("[archive-io:disk-full]").count(), 1, "{message}");
+        assert_eq!(message.matches("磁盘空间不足").count(), 1, "{message}");
+        assert!(message.contains("simulated compression storage full"));
         assert!(!working_output.exists());
         assert!(!sidecar.exists());
         assert!(!final_output.exists());
@@ -5024,6 +5182,8 @@ impl CompressionService {
                     let _ = window.emit(
                         "file-conflict",
                         FileConflictPayload {
+                            output_directory: output.to_string_lossy().into_owned(),
+                            protected_input: conflict.protected_input,
                             task_id: task_id.to_string(),
                             file_name: conflict.file_name,
                             source_path: conflict.source_path,
@@ -5519,6 +5679,22 @@ mod tests_continued {
                 Arc::new(|_| {}), Arc::new(|_, _| {}), Arc::new(AtomicBool::new(false))).await.unwrap();
             assert_eq!(std::fs::read(destination.join("secret.txt")).unwrap(), b"top secret");
         }
+    }
+
+    #[test]
+    fn delivery_locating_first_disk_does_not_bypass_truncated_rar_rejection() {
+        let temp = tempfile::tempdir().unwrap();
+        let first = temp.path().join("订单.part01.rar");
+        let second = temp.path().join("订单.part02.rar");
+        std::fs::write(&first, b"Rar!\x1a\x07\x00first").unwrap();
+        std::fs::write(&second, b"Rar!\x1a\x07\x00second").unwrap();
+        for path in [&first, &second] {
+            let message = CompressionService::observe_queued_archive(path).err().unwrap().to_string();
+            assert!(message.contains("截断"), "{message}");
+        }
+        std::fs::remove_file(&first).unwrap();
+        let error = CompressionService::observe_queued_archive(&second).err().unwrap().to_string();
+        assert!(error.contains("缺少分卷：订单.part01.rar"), "{error}");
     }
 
     #[test]

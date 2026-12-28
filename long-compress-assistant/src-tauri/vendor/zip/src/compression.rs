@@ -315,7 +315,7 @@ pub(crate) enum Decompressor<R: io::BufRead> {
     #[cfg(feature = "_bzip2_any")]
     Bzip2(bzip2::bufread::BzDecoder<R>),
     #[cfg(feature = "zstd")]
-    Zstd(zstd::Decoder<'static, R>),
+    Zstd { decoder: zstd::Decoder<'static, R>, remaining: u64, finished: bool },
     #[cfg(feature = "lzma")]
     Lzma(Lzma<R>),
     #[cfg(feature = "legacy-zip")]
@@ -325,7 +325,7 @@ pub(crate) enum Decompressor<R: io::BufRead> {
     #[cfg(feature = "legacy-zip")]
     Implode(crate::legacy::implode::ImplodeDecoder<R>),
     #[cfg(feature = "xz")]
-    Xz { decoder: Box<lzma_rust2::XzReader<R>>, remaining: u64, finished: bool },
+    Xz { decoder: Box<xz2::bufread::XzDecoder<R>>, remaining: u64, finished: bool },
     #[cfg(feature = "ppmd")]
     Ppmd(Ppmd<R>),
 }
@@ -341,7 +341,7 @@ impl<R: io::BufRead> Debug for Decompressor<R> {
             #[cfg(feature = "_bzip2_any")]
             Self::Bzip2(_) => write!(f, "Bzip2Decompressor"),
             #[cfg(feature = "zstd")]
-            Self::Zstd(_) => write!(f, "ZstdDecompressor"),
+            Self::Zstd { .. } => write!(f, "ZstdDecompressor"),
             #[cfg(feature = "lzma")]
             Self::Lzma(_) => write!(f, "LzmaDecompressor"),
             #[cfg(feature = "legacy-zip")]
@@ -413,25 +413,22 @@ fn read_zip_ppmd<R: io::BufRead>(decoder: &mut ppmd_rust::Ppmd8Decoder<PpmdInput
     Ok(n)
 }
 
-// Keep method 95's existing single-XZ-stream decoder, but require exact
-// output size and payload exhaustion, as ZIP receivers do for this method.
-#[cfg(feature = "xz")]
-fn read_zip_xz<R: io::BufRead>(decoder: &mut lzma_rust2::XzReader<R>, remaining: &mut u64, finished: &mut bool, buf: &mut [u8]) -> io::Result<usize> {
+// The crypto reader is limited to the ZIP entry. Probe past the last output
+// byte so trailing empty streams, padding or metadata must also be complete.
+#[cfg(any(feature = "xz", feature = "zstd"))]
+fn read_zip_frames(mut read: impl FnMut(&mut [u8]) -> io::Result<usize>, remaining: &mut u64, finished: &mut bool, buf: &mut [u8], format: &str) -> io::Result<usize> {
     if buf.is_empty() || *finished { return Ok(0); }
     if *remaining == 0 {
-        if decoder.read(&mut [0; 1])? != 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "ZIPX（XZ）内容超出目录记录大小，条目未通过完整性检查"));
-        }
-        if decoder.inner_mut().read(&mut [0; 1])? != 0 {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "ZIPX（XZ）结束后存在额外数据、填充或后续流；请用原工具重新导出无附加数据的单个 XZ 流条目"));
+        if read(&mut [0; 1])? != 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{format}内容超出目录记录大小，条目未通过完整性检查")));
         }
         *finished = true;
         return Ok(0);
     }
     let limit = (buf.len() as u64).min(*remaining) as usize;
-    let n = decoder.read(&mut buf[..limit])?;
+    let n = read(&mut buf[..limit])?;
     if n == 0 {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "ZIPX（XZ）内容小于目录记录大小，条目未完整读取"));
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, format!("{format}内容小于目录记录大小，条目未完整读取")));
     }
     *remaining -= n as u64;
     Ok(n)
@@ -468,13 +465,14 @@ impl<R: io::BufRead> io::Read for Decompressor<R> {
             #[cfg(feature = "_bzip2_any")]
             Decompressor::Bzip2(r) => r.read(buf),
             #[cfg(feature = "zstd")]
-            Decompressor::Zstd(r) => {
-                if buf.is_empty() { return Ok(0); }
-                r.read(buf).map_err(|error| {
+            Decompressor::Zstd { decoder, remaining, finished } => {
+                read_zip_frames(|chunk| decoder.read(chunk).map_err(|error| {
                     let detail = error.to_string();
-                    let reason = if detail.contains("Dictionary") {
-                        "条目需要外部字典或字典不匹配，当前无法提供外部字典；请用原工具重新导出不依赖字典的 ZIP"
-                    } else if detail.contains("Window size too large") || detail.contains("Frame requires too much memory") {
+                    if detail == "Dictionary mismatch" {
+                        return io::Error::new(io::ErrorKind::Unsupported,
+                            "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。");
+                    }
+                    let reason = if detail.contains("Window size too large") || detail.contains("Frame requires too much memory") {
                         "条目窗口超过当前解码器支持范围；请用原工具减小窗口后重新导出"
                     } else if error.kind() == io::ErrorKind::UnexpectedEof {
                         "条目未完整结束；请补齐来源后重试"
@@ -482,7 +480,7 @@ impl<R: io::BufRead> io::Read for Decompressor<R> {
                         "内容无法完整解码；请检查来源完整性和密码"
                     };
                     io::Error::new(error.kind(), format!("ZIP Zstandard：{reason}（{detail}）"))
-                })
+                }), remaining, finished, buf, "ZIP Zstandard ")
             },
             #[cfg(feature = "lzma")]
             Decompressor::Lzma(r) => match r {
@@ -543,7 +541,7 @@ impl<R: io::BufRead> io::Read for Decompressor<R> {
                 Lzma::Initialized { decoder, remaining } => read_zip_lzma(decoder, remaining, buf),
             },
             #[cfg(feature = "xz")]
-            Decompressor::Xz { decoder, remaining, finished } => read_zip_xz(decoder, remaining, finished, buf),
+            Decompressor::Xz { decoder, remaining, finished } => read_zip_frames(|chunk| decoder.read(chunk), remaining, finished, buf, "ZIPX（XZ）"),
             #[cfg(feature = "ppmd")]
             Decompressor::Ppmd(r) => match r {
                 Ppmd::Uninitialized { reader, uncompressed_size } => {
@@ -608,6 +606,7 @@ impl<R: io::BufRead> Decompressor<R> {
         #[cfg_attr(not(any(feature = "lzma", feature = "ppmd", feature = "xz", feature = "legacy-zip")), allow(unused))]
         uncompressed_size: u64,
         #[cfg_attr(not(any(feature = "legacy-zip", feature = "lzma")), allow(unused))] flags: u16,
+        #[cfg(feature = "zstd")] dictionary: Option<&[u8]>,
     ) -> crate::result::ZipResult<Self> {
         Ok(match compression_method {
             CompressionMethod::Stored => Decompressor::Stored(reader),
@@ -622,7 +621,11 @@ impl<R: io::BufRead> Decompressor<R> {
             #[cfg(feature = "_bzip2_any")]
             CompressionMethod::Bzip2 => Decompressor::Bzip2(bzip2::bufread::BzDecoder::new(reader)),
             #[cfg(feature = "zstd")]
-            CompressionMethod::Zstd => Decompressor::Zstd(zstd::Decoder::with_buffer(reader)?),
+            CompressionMethod::Zstd => Decompressor::Zstd {
+                decoder: zstd::Decoder::with_dictionary(reader, dictionary.unwrap_or_default())?,
+                remaining: uncompressed_size,
+                finished: false,
+            },
             #[cfg(feature = "lzma")]
             CompressionMethod::Lzma => Decompressor::Lzma(Lzma::Uninitialized {
                 reader: Some(reader),
@@ -631,7 +634,15 @@ impl<R: io::BufRead> Decompressor<R> {
             }),
             #[cfg(feature = "xz")]
             CompressionMethod::Xz => {
-                Decompressor::Xz { decoder: Box::new(lzma_rust2::XzReader::new(reader, false)), remaining: uncompressed_size, finished: false }
+                const MEMORY_LIMIT: u64 = 256 * 1024 * 1024;
+                let stream = xz2::stream::Stream::new_stream_decoder(
+                    MEMORY_LIMIT, xz2::stream::CONCATENATED | xz2::stream::TELL_UNSUPPORTED_CHECK,
+                ).map_err(io::Error::from)?;
+                Decompressor::Xz {
+                    decoder: Box::new(xz2::bufread::XzDecoder::new_stream(reader, stream)),
+                    remaining: uncompressed_size,
+                    finished: false,
+                }
             }
             #[cfg(feature = "ppmd")]
             CompressionMethod::Ppmd => Decompressor::Ppmd(Ppmd::Uninitialized { reader: Some(reader), uncompressed_size }),
@@ -668,7 +679,7 @@ impl<R: io::BufRead> Decompressor<R> {
             #[cfg(feature = "_bzip2_any")]
             Decompressor::Bzip2(r) => r.into_inner(),
             #[cfg(feature = "zstd")]
-            Decompressor::Zstd(r) => r.finish(),
+            Decompressor::Zstd { decoder, .. } => decoder.finish(),
             #[cfg(feature = "lzma")]
             Decompressor::Lzma(r) => match r {
                 Lzma::Uninitialized { mut reader, .. } => reader

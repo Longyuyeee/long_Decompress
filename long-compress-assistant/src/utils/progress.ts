@@ -1,3 +1,7 @@
+import type { InjectionKey, Ref } from 'vue'
+
+export const progressMotionKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol('progressMotion')
+
 export const normalizeProgressPercent = (fraction: number) => {
   if (!Number.isFinite(fraction) || fraction <= 0) return 0
   if (fraction >= 1) return 100

@@ -43,6 +43,7 @@ pub struct TaskScheduler {
     queue: Arc<TaskQueue>,
     config: SchedulerConfig,
     status: Arc<tokio::sync::RwLock<SchedulerStatus>>,
+    slot_available: Arc<tokio::sync::Notify>,
 }
 
 impl TaskScheduler {
@@ -51,6 +52,7 @@ impl TaskScheduler {
         Self {
             queue,
             config,
+            slot_available: Arc::new(tokio::sync::Notify::new()),
             status: Arc::new(tokio::sync::RwLock::new(SchedulerStatus {
                 is_running: false,
                 concurrent_tasks: 0,
@@ -70,57 +72,51 @@ impl TaskScheduler {
         let queue = self.queue.clone();
         let config = self.config.clone();
         let status_clone = self.status.clone();
+        let slot_available = self.slot_available.clone();
 
         tokio::spawn(async move {
-            let mut system = System::new_all();
+            let mut system = System::new();
 
             loop {
-                sleep(Duration::from_millis(config.check_interval_ms)).await;
-
-                // 更新系统信息
-                system.refresh_all();
-
-                // 检查资源
-                let cpu_usage = system.global_cpu_info().cpu_usage();
-                let total_mem = system.total_memory() as f32;
-                let used_mem = system.used_memory() as f32;
-                let memory_usage_pct = if total_mem > 0.0 { (used_mem / total_mem) * 100.0 } else { 0.0 };
-
-                if config.resource_check_enabled &&
-                    (cpu_usage > config.cpu_usage_threshold || memory_usage_pct > config.memory_usage_threshold) {
-                    log::debug!("系统资源紧张，跳过本次调度: CPU={:.1}%, MEM={:.1}%", cpu_usage, memory_usage_pct);
-                    continue;
+                let task_ref = queue.wait_for_pending().await;
+                while status_clone.read().await.concurrent_tasks >= config.max_concurrent_tasks {
+                    slot_available.notified().await;
                 }
 
-                // 尝试调度任务
-                let mut status = status_clone.write().await;
-                if status.concurrent_tasks < config.max_concurrent_tasks {
-                    if let Some(task_ref) = queue.get_next_task().await {
-                        let task_id = {
-                            let task = task_ref.read().await;
-                            task.id.clone()
-                        };
-
-                        log::info!("调度任务: {}", task_id);
-
-                        // 更新任务状态
-                        if let Err(e) = queue.update_task_status(&task_id, QueueTaskStatus::Running).await {
-                            log::error!("更新任务状态失败: {}", e);
-                            continue;
-                        }
-
-                        status.concurrent_tasks += 1;
-                        status.total_scheduled += 1;
-                        status.last_check_time = chrono::Utc::now();
-
-                        // 派发任务到执行器
-                        let executor = executor.clone();
-                        let task_ref_clone = task_ref.clone();
-                        tokio::spawn(async move {
-                            executor.execute_task(task_ref_clone).await;
-                        });
+                // CPU usage needs two samples. Never enumerate processes, and
+                // start a fresh interval after an idle period.
+                if config.resource_check_enabled {
+                    system.refresh_cpu_usage();
+                }
+                sleep(Duration::from_millis(config.check_interval_ms)).await;
+                if config.resource_check_enabled {
+                    system.refresh_cpu_usage();
+                    system.refresh_memory();
+                    let cpu = system.global_cpu_info().cpu_usage();
+                    let memory = 100.0 * system.used_memory() as f32 / system.total_memory().max(1) as f32;
+                    if cpu > config.cpu_usage_threshold || memory > config.memory_usage_threshold {
+                        log::debug!("系统资源紧张，跳过本次调度: CPU={cpu:.1}%, MEM={memory:.1}%");
+                        continue;
                     }
                 }
+
+                {
+                    let mut task = task_ref.write().await;
+                    if task.status != QueueTaskStatus::Pending {
+                        continue; // Cancelled while waiting for resources.
+                    }
+                    task.status = QueueTaskStatus::Running;
+                    log::info!("调度任务: {}", task.id);
+                }
+                let mut status = status_clone.write().await;
+                status.concurrent_tasks += 1;
+                status.total_scheduled += 1;
+                status.last_check_time = chrono::Utc::now();
+                drop(status);
+                let executor = executor.clone();
+                tokio::spawn(async move {
+                    executor.execute_task(task_ref).await;
+                });
             }
         });
 
@@ -139,6 +135,7 @@ impl TaskScheduler {
         let mut status = self.status.write().await;
         if status.concurrent_tasks > 0 {
             status.concurrent_tasks -= 1;
+            self.slot_available.notify_one();
         }
     }
 }

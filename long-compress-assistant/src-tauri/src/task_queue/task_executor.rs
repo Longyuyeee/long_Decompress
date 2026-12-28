@@ -49,6 +49,12 @@ impl TaskExecutor {
             Some(w) => w,
             None => {
                 log::error!("任务 {} 执行失败: 主窗口不可用", task_id);
+                let mut task = task_ref.write().await;
+                task.status = QueueTaskStatus::Failed;
+                task.completed_at = Some(chrono::Utc::now());
+                task.error_message = Some("主窗口不可用".into());
+                drop(task);
+                self.scheduler.on_task_completed().await;
                 return;
             }
         };
@@ -63,7 +69,7 @@ impl TaskExecutor {
                     compression_task.source_files.clone(),
                     compression_task.output_path.clone(),
                     options,
-                ).await
+                ).await.map(|_| ())
             }
             TaskType::Extract => {
                 let service = CompressionService::new_with_defaults().await;

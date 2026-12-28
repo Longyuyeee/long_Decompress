@@ -1,5 +1,6 @@
 import type { CompressionOptions } from '@/stores/compression'
 import type { ConversionPatch } from '@/types/archiveConversion'
+import { standardSizeError } from './archiveSizeUnits'
 
 export type CompressionPurposeId = 'share' | 'smaller' | 'encrypted' | 'split'
 export const compressionPurposes = [
@@ -21,7 +22,8 @@ export function compressionPurposePatch(id: CompressionPurposeId, options: { pas
   const zip: PurposePatch = { format: 'zip', zipMethod: 'deflate', level: 6, encryptFilenames: false }
   if (id === 'split') {
     const size = options.splitMiB ?? 1024
-    if (!Number.isSafeInteger(size) || size < 1) throw new Error('分卷大小请输入大于等于 1 的整数 MiB。')
+    const error = standardSizeError({ format: 'zip', zipSplitMode: 'standard', splitArchive: true, splitSize: size })
+    if (error) throw new Error(error)
     return { ...zip, splitArchive: true, splitSize: String(size), zipSplitMode: 'standard' }
   }
   return zip

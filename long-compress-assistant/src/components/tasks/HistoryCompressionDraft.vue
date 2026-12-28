@@ -7,6 +7,7 @@ import type { TaskHistoryRecord } from '@/types/taskHistory'
 import { copyExecutionConfig } from '@/types/executionConfig'
 import CompressionSettingsPanel from '@/components/compression/CompressionSettingsPanel.vue'
 import { COMPRESSIBLE_FORMATS } from '@/utils/compressionFormat'
+import { standardSizeError } from '@/utils/archiveSizeUnits'
 
 const props = defineProps<{ record: TaskHistoryRecord }>()
 const store = useCompressionStore()
@@ -49,6 +50,8 @@ async function createDraft() {
   const paths = [...new Set(sources.value.split(/\r?\n/).map(path => path.trim()).filter(Boolean))]
   const destination = output.value.trim()
   const confirmed = { ...settings.value }
+  const splitError = standardSizeError(confirmed)
+  if (splitError) { error.value = splitError; return }
   const id = props.record.id
   const name = props.record.name
   const request = generation

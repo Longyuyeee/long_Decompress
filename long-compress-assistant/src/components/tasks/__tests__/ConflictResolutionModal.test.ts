@@ -11,6 +11,16 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => vi.fn()) }))
 describe('ConflictResolutionModal user choices', () => {
   beforeEach(() => { setActivePinia(createPinia()) })
 
+  it('keeps overwrite available only for ordinary targets', async () => {
+    const { wrapper, store } = setup()
+    store.tasks[0].conflicts[0].protectedInput = true
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="conflict-overwrite"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="conflict-skip"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="conflict-rename"]').trigger('click')
+    expect(wrapper.emitted('resolve')).toEqual([['rename', false]])
+  })
+
   const setup = () => {
     const store = useTaskStore()
     store.addTask({ id: 'one', name: '照片.zip', type: 'decompression', sourceFiles: ['C:/照片.zip'], outputPath: 'C:/out' })

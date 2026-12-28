@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ZstdDictionaryPicker from './ZstdDictionaryPicker.vue'
+import { describeTaskFailure } from '@/utils/taskFailure'
 import {checkZpaqRetrieval} from '@/utils/zpaqRetrieval'
 import {detectArchiveGroup} from '@/utils/archiveSource'
 import { computed, ref, watch, onUnmounted } from 'vue'
@@ -23,12 +25,22 @@ const password = ref('')
 const zipPasswordEncoding = ref<ZipPasswordEncoding>()
 const sourceFormat = computed(() => source.value === props.record.sourcePaths[0] ? props.record.format : undefined)
 const restoredConfig = computed(() => restoredExtractionConfig(props.record))
+const dictionary = ref<string>()
+const additional = ref<string[]>([])
+function resetDictionaries() {
+  dictionary.value = undefined
+  additional.value = []
+}
+const needsDictionary = computed(() => source.value.trim() === props.record.sourcePaths[0]
+  && (restoredConfig.value?.zstdDictionaryRequired === true || describeTaskFailure(props.record)?.category === 'zstd-dictionary'))
+watch(source, resetDictionaries, { flush: 'sync' })
 const busy = ref(false)
 const error = ref('')
 const created = ref(false)
 let disposed = false
 onUnmounted(() => { disposed = true; password.value = '' })
 watch(() => props.record.id, () => {
+  resetDictionaries()
   source.value = props.record.sourcePaths[0] || ''
   destination.value = restoredConfig.value?.outputDirectory || ''
   extractToSubfolder.value = restoredConfig.value?.extractToSubfolder ?? true
@@ -59,8 +71,11 @@ async function createDraft() {
   let path = source.value.trim()
   const outputPath = destination.value.trim()
   const confirmedSubfolder = extractToSubfolder.value
-  const confirmedPassword = password.value
-  const confirmedEncoding = zipPasswordEncoding.value
+  const confirmedDictionary = needsDictionary.value ? dictionary.value : undefined
+  const confirmedAdditional = confirmedDictionary && additional.value.length ? [...additional.value] : undefined
+  if (needsDictionary.value && !confirmedDictionary) { error.value = '请先选择这份 ZIP 对应的 Zstandard 字典。'; return }
+  const confirmedPassword = confirmedDictionary ? '' : password.value
+  const confirmedEncoding = confirmedDictionary ? undefined : zipPasswordEncoding.value
   const recordId = props.record.id
   if (!path || !outputPath) { error.value = '请确认来源文件并选择本次输出目录'; return }
   if (restoredConfig.value?.tarSelection && path !== props.record.sourcePaths[0]) { error.value = '请返回双栏浏览器重新选择来源和文件'; return }
@@ -69,7 +84,7 @@ async function createDraft() {
     if(path!==selection.source.path){error.value='对比来源位置不可在这里替换，请返回资料对比重新读取';return}
     busy.value=true
     try{await invoke('comparison_validate',{request:selection,output:outputPath,password:confirmedPassword||null});if(disposed||props.record.id!==recordId)return
-      store.addTask({id:generateId(),name:props.record.name,type:'decompression',sourceFiles:[path],outputPath,configurationMode:'individual',extractToSubfolder:false,recycleSourceAfterExtract:false,password:confirmedPassword||undefined,zipPasswordEncoding:confirmedEncoding,comparisonSelection:JSON.parse(JSON.stringify(selection)),selectedEntries:[...selection.paths],executionConfig:{...restoredConfig.value,outputDirectory:outputPath},retryOfTaskId:recordId,format:selection.source.kind==='zip'?'ZIP':'文件夹'});created.value=true
+      store.addTask({id:generateId(),name:props.record.name,type:'decompression',sourceFiles:[path],outputPath,configurationMode:'individual',extractToSubfolder:false,recycleSourceAfterExtract:false,password:confirmedPassword||undefined,zipPasswordEncoding:confirmedEncoding,comparisonSelection:JSON.parse(JSON.stringify(selection)),selectedEntries:[...selection.paths],executionConfig:{...restoredConfig.value,zstdDictionaryRequired:confirmedDictionary ? true : undefined,outputDirectory:outputPath},retryOfTaskId:recordId,format:selection.source.kind==='zip'?'ZIP':'文件夹'});created.value=true
     }catch(cause){error.value=extractErrorMessage(cause)}finally{busy.value=false}
     return
   }
@@ -109,9 +124,11 @@ async function createDraft() {
       retryOfTaskId: recordId, zpaqSnapshot: restoredConfig.value?.zpaqSnapshot, zpaqCatalogId: restoredConfig.value?.zpaqCatalogId, selectedEntries: restoredConfig.value?.tarSelection?.paths || restoredConfig.value?.zpaqRetrieval?.paths || restoredConfig.value?.readerSelection?.paths || restoredConfig.value?.selectedEntries,
       readerSelection:restoredConfig.value?.readerSelection,
       librarySourceId:restoredConfig.value?.librarySourceId,libraryRevision:restoredConfig.value?.libraryRevision,libraryKeepStructure:restoredConfig.value?.libraryKeepStructure,libraryConflictPolicy:restoredConfig.value?.libraryConflictPolicy,
-      executionConfig: restoredConfig.value ? {...restoredConfig.value,outputDirectory:outputPath,extractToSubfolder:confirmedSubfolder}:undefined,
+      executionConfig: restoredConfig.value ? {...restoredConfig.value,zstdDictionaryRequired:confirmedDictionary ? true : undefined,outputDirectory:outputPath,extractToSubfolder:confirmedSubfolder}:undefined,
       sourceFiles: [path], outputPath, configurationMode: 'individual',
       extractToSubfolder: confirmedSubfolder, recycleSourceAfterExtract: false,
+      zstdDictionaryPath: confirmedDictionary,
+      zstdAdditionalDictionaries: confirmedAdditional,
       password: confirmedPassword || undefined,
       zipPasswordEncoding: zipPasswordEncodingForSource(path, confirmedEncoding, split?.archive_format),
       format: split?.archive_format || (restoredConfig.value?.tarSelection ? 'TAR.LZO' : undefined),
@@ -141,7 +158,7 @@ async function createDraft() {
     <p v-if="restoredConfig?.librarySourceId" class="text-xs text-primary mb-3" data-testid="history-library-selection">保留资料库所选 {{ restoredConfig.selectedEntries?.length }} 个文件、目录方式和同名策略；来源变化时请返回资料库重新选择。<a href="#/library" class="underline">返回资料库</a></p>
     <p v-if="restoredConfig?.zpaqCatalogId" class="text-xs text-primary">保留所选 {{ restoredConfig.selectedEntries?.length }} 项与来源目录标识，不扩大为整包提取。来源变化后请重新比较。</p>
     <p v-if="restoredConfig?.zpaqSnapshot" class="text-xs text-primary mb-3" data-testid="history-zpaq-snapshot">沿用快照 {{ restoredConfig.zpaqSnapshot.version }}，不会改为最新内容；如需其他版本，请从归档浏览重新选择。</p>
-    <p v-if="!restoredConfig?.tarSelection && !restoredConfig?.zpaqRetrieval && !restoredConfig?.readerSelection && !restoredConfig?.comparisonSelection && !restoredConfig?.zpaqCatalogId && !restoredConfig?.librarySourceId" class="text-xs text-muted mb-3">本次解压整个归档并保留源文件，不恢复局部选择。密码可重新填写；留空时按当前密码设置尝试，同名文件按当前冲突设置处理。</p>
+    <p v-if="!needsDictionary && !restoredConfig?.tarSelection && !restoredConfig?.zpaqRetrieval && !restoredConfig?.readerSelection && !restoredConfig?.comparisonSelection && !restoredConfig?.zpaqCatalogId && !restoredConfig?.librarySourceId" class="text-xs text-muted mb-3">本次解压整个归档并保留源文件，不恢复局部选择。密码可重新填写；留空时按当前密码设置尝试，同名文件按当前冲突设置处理。</p>
     <p v-if="record.sourcePaths.length > 1" class="text-xs text-amber-500 mb-2">原记录包含多个来源，请确认此处为归档或首个分卷；本次只创建一个任务。</p>
     <fieldset :disabled="busy || created" class="space-y-2 min-w-0">
       <label class="block text-sm">来源文件
@@ -153,13 +170,14 @@ async function createDraft() {
       </label>
       <button data-testid="history-draft-select-output" class="history-control" @click="selectPath(true)">选择输出目录</button>
       <label v-if="!restoredConfig?.comparisonSelection && !restoredConfig?.zpaqRetrieval" class="flex items-center gap-2 text-sm"><input v-model="extractToSubfolder" data-testid="history-draft-subfolder" type="checkbox" />解压到同名子目录</label>
-      <label v-if="!restoredConfig?.comparisonSelection" class="block text-sm">本次密码（可留空）
+      <ZstdDictionaryPicker v-if="needsDictionary" :key="record.id + source" v-model="dictionary" v-model:additional="additional" />
+      <label v-else-if="!restoredConfig?.comparisonSelection" class="block text-sm">本次密码（可留空）
         <input v-model="password" data-testid="history-draft-password" type="password" autocomplete="off" class="history-control w-full mt-1" />
       </label>
-      <ZipPasswordEncodingField v-if="!restoredConfig?.comparisonSelection && supportsZipPasswordEncoding(source, sourceFormat)" v-model="zipPasswordEncoding" :source-path="source" :source-format="sourceFormat" :disabled="busy || created" test-id="history-draft-zip-password-encoding" />
+      <ZipPasswordEncodingField v-if="!needsDictionary && !restoredConfig?.comparisonSelection && supportsZipPasswordEncoding(source, sourceFormat)" v-model="zipPasswordEncoding" :source-path="source" :source-format="sourceFormat" :disabled="busy || created" test-id="history-draft-zip-password-encoding" />
       <ComparisonPasswordField v-if="restoredConfig?.comparisonSelection?.source.encrypted" v-model:password="password" v-model:encoding="zipPasswordEncoding" :disabled="busy||created" test-id="history-comparison-password"/>
-      <ExtractionOutputPreview v-if="!restoredConfig?.zpaqRetrieval" :source="source.trim()" :output="destination.trim()" :subfolder="extractToSubfolder" @change-output="selectPath(true)" />
-      <button data-testid="history-draft-create" class="history-control w-full" @click="createDraft">{{ busy ? '正在检查来源…' : '创建待执行任务' }}</button>
+      <ExtractionOutputPreview v-if="!restoredConfig?.zpaqRetrieval" :source="source.trim()" :output="destination.trim()" :subfolder="extractToSubfolder" :conflict-policy="needsDictionary ? 'rename' : undefined" @change-output="selectPath(true)" />
+      <button :disabled="needsDictionary && !dictionary" data-testid="history-draft-create" class="history-control w-full" @click="createDraft">{{ busy ? '正在检查来源…' : '创建待执行任务' }}</button>
     </fieldset>
     <p v-if="error" role="alert" class="text-sm text-red-500 mt-2 break-words">{{ error }}</p>
     <p v-if="created" role="status" class="text-sm mt-3">草稿已创建。<a href="#/decompress" class="text-primary underline">前往解压中心确认并启动</a></p>
@@ -168,6 +186,6 @@ async function createDraft() {
 
 <style scoped>
 .history-control { border: 1px solid var(--border-subtle); border-radius: .75rem; padding: .6rem .8rem; color: var(--text-base); background: var(--bg-card); min-width: 0; }
-fieldset:disabled { opacity: .65; }
+fieldset:disabled, button:disabled { opacity: .65; }
 button:not(:disabled):hover { border-color: var(--dynamic-accent); }
 </style>

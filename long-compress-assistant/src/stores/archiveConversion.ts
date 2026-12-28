@@ -1,4 +1,5 @@
 import { isZpaqSnapshot, snapshotArguments, snapshotKey, type ZpaqSnapshot } from '@/types/zpaqSnapshot'
+import { conversionSizeError } from '@/utils/archiveSizeUnits'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -13,7 +14,7 @@ import { conversionOutputPath, defaultConversionSettings, normalizeConversionSet
 import { describeTaskFailure } from '@/utils/taskFailure'
 import { isPasswordRelatedError } from '@/utils'
 import { parentDirectory } from '@/utils/resultLocation'
-import { archiveGroupKey, archiveSourceFormat, detectArchiveGroup } from '@/utils/archiveSource'
+import { archiveGroupKey, archiveSourceFormat, detectArchiveGroup, uncertainVolumeTail } from '@/utils/archiveSource'
 import { isPotentialSplitArchivePath, supportsNativePassword, supportsArchiveSplit, supportsFilenameEncryption } from '@/utils/compressionFormat'
 import { supportsZipPasswordEncoding, zipPasswordEncodingForSource } from '@/utils/zipPasswordSource'
 
@@ -177,7 +178,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
           return
         }
         const missing = group.missing_parts || []
-        item.sourceIssue = group.is_complete === false || missing.length
+        item.sourceIssue = group.unconfirmed_tail ? uncertainVolumeTail(group, false) : group.is_complete === false || missing.length
           ? '分卷不完整，请补齐：' + (missing.map(path => path.split(/[\\/]/).pop()).join('、') || '缺失分卷') : undefined
         if (item.sourceIssue) item.expanded = true
       } catch (failure) { if (items.value.includes(item) && item.sourcePath === original && !item.taskId) { item.sourceFormat = undefined; item.sourceIssue = String(failure); item.expanded = true } }
@@ -246,6 +247,17 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     if (patch.rarRecoveryVolumes && targets.some(item => (patch.format || effectiveSettings(item).format) !== 'rar')) return '恢复卷只适用于 RAR 分包，请调整所选任务的目标格式。'
     if (patch.encryptFilenames && targets.some(item => !supportsFilenameEncryption(patch.format || effectiveSettings(item).format))) {
       return '文件名加密只支持 7Z/RAR，请调整所选任务的目标格式。'
+    }
+    if (patch.format !== undefined || patch.splitMiB !== undefined || patch.zipSplitMode !== undefined) {
+      for (const item of targets) {
+        if (item.intent === 'zpaq-update') continue
+        const current = effectiveSettings(item)
+        const splitError = conversionSizeError({
+          format: patch.format ?? current.format, splitMiB: patch.splitMiB ?? current.splitMiB,
+          zipSplitMode: patch.zipSplitMode ?? current.zipSplitMode,
+        })
+        if (splitError) return splitError
+      }
     }
     let applied = 0, skippedSource = 0, skippedTarget = 0, skippedNative = 0
     for (const item of targets) {
@@ -349,7 +361,8 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     if (settings.password && !supportsNativePassword(settings.format)) return '此格式不支持原生密码，请选择 ZIP、7Z、RAR 或加密包装格式'
     if (settings.format === 'swm' && settings.splitMiB < 0.0625) return 'SWM 目标卷大小至少为 64 KiB'
     if (settings.splitMiB > 0 && !supportsArchiveSplit(settings.format)) return '此格式暂不支持分卷'
-    if (['zip', 'zipx'].includes(settings.format) && settings.zipSplitMode === 'standard' && settings.splitMiB > 0 && (settings.splitMiB < 0.0625 || settings.splitMiB >= 4096)) return '标准 ZIP 每卷大小需要在 64 KiB 至 4 GiB（不含）之间'
+    const splitError = conversionSizeError(settings)
+    if (splitError) return splitError
     if (!output.toLowerCase().endsWith('.' + settings.format)) return '新包名称必须以 .' + settings.format + ' 结尾'
     if (pathKey(output) === pathKey(item.sourcePath)) return '请为新包设置不同的名称或保存位置'
     if (/[<>:"|?*]/.test(output.split(/[\\/]/).pop() || '')) return '新包名称包含不可用字符，请修改名称'

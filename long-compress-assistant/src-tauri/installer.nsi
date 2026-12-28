@@ -560,7 +560,7 @@ Section Install
   ; obsolete shell DLL behind, and an unsigned build can accidentally reuse
   ; stale signed identity packages.
   IfFileExists "$INSTDIR\resources\long_compress_context_menu_registration.ps1" 0 context_menu_upgrade_identity_removed
-    ExecWait '$"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe$" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File $"$INSTDIR\resources\long_compress_context_menu_registration.ps1$" -Action Uninstall' $0
+    ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\long_compress_context_menu_registration.ps1" -Action Uninstall' $0
   context_menu_upgrade_identity_removed:
   Delete "$INSTDIR\resources\long_compress_shell_extension_*.dll"
   Delete "$INSTDIR\resources\long_compress_context_menu_extract.msix"
@@ -703,7 +703,7 @@ FunctionEnd
 !macro RemoveLongDecompressContextMenu
   ; Remove the sparse package before deleting its externally referenced DLL.
   IfFileExists "$INSTDIR\resources\long_compress_context_menu_registration.ps1" 0 context_menu_identity_removed
-    ExecWait '$"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe$" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File $"$INSTDIR\resources\long_compress_context_menu_registration.ps1$" -Action Uninstall' $0
+    ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\long_compress_context_menu_registration.ps1" -Action Uninstall' $0
   context_menu_identity_removed:
 
   ; Remove classic cascade roots and direct high-frequency actions.

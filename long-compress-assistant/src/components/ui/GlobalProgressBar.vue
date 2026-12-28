@@ -39,11 +39,13 @@ const taskStats = computed(() => {
   let failedCount = 0
   let cancelledCount = 0
   let progressTotal = 0
+  let waitingForChoice = false
   let runningTask: Task | undefined
   let pausedTask: Task | undefined
 
   for (const task of taskStore.tasks) {
     progressTotal += task.status === 'completed' ? 100 : task.progress
+    if (task.status === 'pending' && task.conflicts?.length) waitingForChoice = true
     switch (task.status) {
       case 'pending': pendingCount++; break
       case 'completed': completedCount++; break
@@ -65,7 +67,7 @@ const taskStats = computed(() => {
     completedCount,
     totalCount,
     overallProgress: totalCount === 0 ? 0 : Math.round(progressTotal / totalCount),
-    runningTask: runningTask ?? pausedTask
+    waitingForChoice, runningTask: runningTask ?? pausedTask
   }
 })
 
@@ -74,6 +76,7 @@ const hasPausedTasks = computed(() => taskStats.value.pausedCount > 0)
 const hasActiveTasks = computed(() => hasRunningTasks.value || hasPausedTasks.value || taskStats.value.pendingCount > 0)
 const failedCount = computed(() => taskStats.value.failedCount)
 const cancelledCount = computed(() => taskStats.value.cancelledCount)
+const hasFinalIssue = computed(() => !hasActiveTasks.value && (failedCount.value > 0 || cancelledCount.value > 0))
 const summaryLabel = computed(() => {
   const { runningCount, pausedCount, pendingCount } = taskStats.value
   if (runningCount) return runningCount + ' ' + appStore.t('tasks.active')
@@ -85,6 +88,7 @@ const summaryLabel = computed(() => {
 })
 const completedCount = computed(() => taskStats.value.completedCount)
 const totalCount = computed(() => taskStats.value.totalCount)
+const needsChoice = computed(() => taskStats.value.waitingForChoice && !hasRunningTasks.value)
 const overallProgress = computed(() => taskStats.value.overallProgress)
 const runningTask = computed(() => taskStats.value.runningTask)
 
@@ -220,6 +224,8 @@ const copyToClipboard = async (text: string) => {
            @click="isExpanded = !isExpanded"
            data-testid="global-progress-summary"
         tabindex="0" role="button" :aria-expanded="isExpanded"
+        :aria-label="summaryLabel"
+        :class="{ 'has-final-issue': hasFinalIssue }"
         @keydown.enter.self.prevent="isExpanded = !isExpanded"
         @keydown.space.self.prevent="isExpanded = !isExpanded"
            :title="summaryLabel"
@@ -234,7 +240,8 @@ const copyToClipboard = async (text: string) => {
                     data-testid="summary-progress-ring" class="text-primary transition-all duration-1000 progress-ring"/>
           </svg>
           <span class="absolute inset-0 flex items-center justify-center text-xs font-black font-mono text-content">
-            <SmoothProgressValue data-testid="summary-progress-value" :value="overallProgress" :decimals="0" :immediate="!hasActiveTasks" />
+            <i v-if="needsChoice" class="pi pi-clock text-primary" :aria-label="summaryLabel" />
+            <SmoothProgressValue v-else data-testid="summary-progress-value" :value="overallProgress" :decimals="0" :immediate="!hasActiveTasks" />
           </span>
         </div>
 
@@ -339,7 +346,7 @@ const copyToClipboard = async (text: string) => {
                     </span>
                     <!-- 密码/锁图标 -->
                     <i v-if="task.password" class="pi pi-lock text-xs text-amber-400 shrink-0" :title="appStore.t('progress.password_used')"></i>
-                    <i v-if="task.passwordRequired" class="pi pi-exclamation-triangle text-sm text-rose-400 shrink-0 animate-pulse" :title="appStore.t('progress.password_needed')"></i>
+                    <i v-if="task.passwordRequired" class="pi pi-exclamation-triangle text-sm text-rose-400 shrink-0" :title="appStore.t('progress.password_needed')"></i>
                   </div>
                   <!-- 状态 + 进度 -->
                   <div class="flex items-center gap-2 mt-1">
@@ -427,9 +434,9 @@ const copyToClipboard = async (text: string) => {
                 </button>
               </div>
               <div v-if="task.status === 'failed' && task.error"
-                   class="px-3.5 pb-2.5 text-sm text-red-400/80 font-mono break-all">
+                   class="px-3.5 pb-2.5 text-sm text-content break-words [overflow-wrap:anywhere]">
                 <div class="flex items-start gap-2">
-                  <span class="flex-1">{{ task.error }}</span>
+                  <span class="min-w-0 flex-1 select-text">{{ task.error }}</span>
                   <button
                     @click.stop="copyToClipboard(task.error || '')"
                     class="w-6 h-6 rounded flex items-center justify-center text-dim hover:text-content hover:bg-red-500/10 transition-colors shrink-0"
@@ -455,7 +462,7 @@ const copyToClipboard = async (text: string) => {
       v-if="isVisible && isMinimized"
       @click="isMinimized = false"
       class="relative z-[600] mx-auto block w-3 h-3 rounded-full bg-primary shadow-[0_0_12px_rgba(14,165,233,0.6)] hover:scale-125 hover:shadow-[0_0_20px_rgba(14,165,233,0.8)] transition-all duration-300 cursor-pointer"
-      :class="{ 'animate-pulse': hasActiveTasks }"
+      :class="{ 'animate-pulse': hasRunningTasks }"
       :title="appStore.t('tasks.show_progress')">
     </button>
   </transition>
@@ -502,6 +509,19 @@ const copyToClipboard = async (text: string) => {
   .progress-copy,
   .progress-summary-actions > span {
     display: none;
+  }
+  /* A partial percentage after the queue stops hides the reason it stopped. */
+  .has-final-issue .progress-ring-wrap { display: none; }
+  .has-final-issue .progress-copy { display: flex; }
+  .has-final-issue .summary-heading {
+    padding-right: 0;
+    justify-content: center;
+  }
+  .has-final-issue .summary-heading span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    text-align: center;
   }
   .progress-panel {
     width: min(30rem, calc(100vw - clamp(118px, 7.6rem, 164px) - 2rem));

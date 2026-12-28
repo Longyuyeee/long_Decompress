@@ -1,13 +1,14 @@
 // Run with node scripts/test-roadmap-desktop.mjs on Windows.
-// Uses only a hidden desktop-e2e instance, generated fixtures and local resources.
+// Uses an isolated desktop-e2e instance. Only --only=idle and --only=cpu show the window.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import zlib, { deflateSync } from 'node:zlib'
 import { build, preview } from 'vite'
+import { prepareVolumes } from './volume-interop.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 process.chdir(root)
@@ -42,6 +43,9 @@ const marker = path('visibility.txt')
 const dist = path('web')
 for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
 const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
+const idle = selected.some(name => ['idle', 'cpu', 'once-idle', 'password-idle','scheduled-wait'].includes(name))
+if (idle) assert.equal(selected.length,1)
+const desktopEnv = {...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token}
 const secret = 'sample-' + randomUUID()
 const data = randomBytes(220000)
 const digest = input => createHash('sha256').update(input).digest('hex')
@@ -59,6 +63,40 @@ for (const file of parts) {
 pack('资料.zip', ['资料.bin'], ['-p'+secret, '-mem=AES256'])
 pack('内层.zip', ['资料.zip'])
 pack('外层.zip', ['内层.zip'])
+if (selected.includes('watch-output')) {
+  mkdirSync(path('自动接收','已交付'),{recursive:true})
+  copyFileSync(path('内层.zip'),path('自动接收','第一份.zip'))
+}
+const drafts = selected.includes('draft-delivery')
+if (drafts) {
+  assert.equal(selected.length,1)
+  for (let i=0;i<8;i++) mkdirSync(path('组'+i))
+  for (const batch of ['甲','乙']) mkdirSync(path(batch))
+  for (let i=0;i<3;i++) {
+    writeFileSync(path(i+'.txt'),'draft-'+i)
+    pack(i+'.zip',[i+'.txt'])
+  }
+}
+if (selected.includes('queue-edit')) {
+  mkdirSync(path('复核结果'))
+  for (const version of ['A','B']) {
+    writeFileSync(path('核对.txt'),version)
+    pack('排队'+version+'.zip',['核对.txt'])
+  }
+  utimesSync(path('排队A.zip'),1600000000,1600000000)
+}
+if (selected.includes('delivery-time')) {
+  const files=Array.from({length:128},(_,i)=>'附件'+i+'.txt')
+  for (const name of files) writeFileSync(path(name),'delivery:'+name)
+  writeFileSync(path('大附件.bin'),Buffer.alloc(64*1024*1024,85))
+  pack('小件.zip',files)
+  pack('大件.zip',['大附件.bin'])
+}
+if (!selected.length || selected.includes('failed-summary')) {
+  // A complete inner ZIP remains after losing the outer directory's last 10 bytes.
+  writeFileSync(path('未下完.zip'), readFileSync(path('外层.zip')).subarray(0,-10))
+  mkdirSync(path('失败输出'))
+}
 const launchFiles = ['带 空格 外层.zip', '目标.zipx', '内层.zip', '带 空格 外层.zip']
 copyFileSync(path('外层.zip'), path(launchFiles[0]))
 writeFileSync(path('嵌套','内层.zip'), 'old')
@@ -185,7 +223,7 @@ function previewPattern(index) {
 const variedPreviews = process.argv.includes('--varied-previews')
 const previewStress = variedPreviews || process.argv.includes('--preview-stress')
 const previewRows = Array.from({length:18}, (_,i)=>i*112)
-if (!selected.length || selected.includes('browser')) {
+if (!selected.length || selected.includes('browser') || selected.includes('cpu')) {
   mkdirSync(path('目录'))
   for (let i=0; i<2048; i++) {
     const file=String(i).padStart(4,'0')
@@ -194,12 +232,59 @@ if (!selected.length || selected.includes('browser')) {
     else if (i===0) copyFileSync(path('透明.png'),path('目录','0000.png'))
     else writeFileSync(path('目录',file+'.txt'),'row-'+i)
   }
+  if (selected.includes('cpu')) {
+    for (let i=0; i<128; i++) writeFileSync(path('目录',i+'.md'),'existing-'+i)
+  }
 }
 const originals = ['单页.pdf','透明.png','字幕.mp4','签名栏.pdf','扫描页.pdf','已签署.pdf','双音轨.mp4',...imageNames]
   .filter(name=>existsSync(path(name))).map(name=>[name,digest(readFileSync(path(name)))])
 const sourceBefore = digest(readFileSync(path('资料.zip')))
 const targetBefore = digest(readFileSync(path('目标.zipx')))
-const config = { dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
+const volumes = prepareVolumes(dir,secret,selected)
+const xzStreams = selected.includes('xz-streams')
+const xzControl = action => execFileSync('python', ['scripts/zipx-stream-desktop.py',action,path('多流')],
+  {cwd:root, windowsHide:true, timeout:120000})
+if (xzStreams) xzControl('prepare')
+const zstdStreams = selected.includes('zstd-skips')
+const zstdControl = action => execFileSync('python', ['scripts/zip-zstd-skips-1105.py',action,path('附加帧')],
+  {cwd:root, windowsHide:true, timeout:120000})
+if (zstdStreams) zstdControl('prepare')
+const dictionary = selected.includes('zstd-dictionary')
+const dictionarySelection = selected.includes('zstd-selection')
+const dictSource = name => join(root,'tests/fixtures/archives/zip-zstd-dictionary-1106',name)
+const dictPath = (...parts) => path('字典',...parts)
+const dictionaryInputs = new Map()
+if (dictionarySelection) {
+  mkdirSync(path('字典选取'))
+  for (const name of ['entries.zip','frames.zip','orders.dict','other.dict']) {
+    copyFileSync(dictSource(name), path('字典选取', name))
+  }
+  for (const [name, source] of [['largeA.dict','orders.dict'], ['largeB.dict','other.dict']]) {
+    const original = readFileSync(dictSource(source))
+    // Keep the trained header and trailing dictionary content in place.
+    const large = Buffer.alloc(8 * 1024 * 1024)
+    original.copy(large)
+    original.copy(large, large.length - original.length)
+    writeFileSync(path('字典选取', name), large)
+  }
+  for (let i=0; i<13; i++) mkdirSync(path('字典选取', String(i)))
+}
+if (dictionary) {
+  mkdirSync(dictPath())
+  const zip = readFileSync(dictSource('orders.zip'))
+  for (const [name,data] of [
+    ['订单.zip',zip], ['下载.zip.001',zip.subarray(0,630)], ['下载.zip.002',zip.subarray(630)],
+    ['订单号码表.dict',readFileSync(dictSource('orders.dict'))], ['另一套号码表.dict',readFileSync(dictSource('other.dict'))],
+  ]) {
+    dictionaryInputs.set(name,digest(data))
+    writeFileSync(dictPath(name),data)
+  }
+  for (const name of ['正常','缺字典','选错','分片']) mkdirSync(dictPath(name))
+  mkdirSync(dictPath('已有','订单'),{recursive:true})
+  writeFileSync(dictPath('已有','订单','明细.txt'),'之前的订单')
+}
+const profileVolumes = (selected.includes('nested') || volumes.length > 0 || xzStreams || zstdStreams || dictionary) && process.argv.includes('--measure-volumes')
+const config = { profileVolumes, volumes:volumes.map(item=>item.config), dir, secret, token, selected, launchFiles, previewStress, previewRows:variedPreviews ? previewRows : null, hash:digest(data), sourceBefore, targetBefore }
 process.env.VITE_DESKTOP_E2E = '1'
 const testPlugin = {
   name:'roadmap-desktop',
@@ -216,7 +301,7 @@ let reopening = false
 let launchingArchives = !selected.length || selected.includes('explorer-open')
 let originalEntryFile
 const planned = selected.length ? selected : [
-  'vault','protection','identity','volumes','nested','retained','cancel','image','image-batch','pdf','pdf-guard','signed-pdf','video','multi-audio','transfer','browser','rotation',
+  'vault','protection','identity','volumes','nested','retained','cancel','failed-summary','image','image-batch','pdf','pdf-guard','signed-pdf','video','multi-audio','transfer','browser','rotation',
 ]
 const results = []
 let writing
@@ -230,7 +315,10 @@ function desktopFootprint(pid) {
     '$ids = @('+pid+') + @($rows | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($env:ROADMAP_PROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -ExpandProperty ProcessId)',
     'do { $count = $ids.Count; $ids += @($rows | Where-Object { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | Select-Object -ExpandProperty ProcessId) } while ($ids.Count -gt $count)',
     '$own = @($rows | Where-Object { $_.ProcessId -in $ids })',
+    '$time = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()',
+    '$working = if ($own.Count -gt 0 -and $env:ROADMAP_IDLE -eq "1") { (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.IDProcess -in $ids } | Measure-Object WorkingSetPrivate -Sum).Sum }',
     '$bytes = @{app=0L;browser=0L;renderer=0L;gpu=0L;utility=0L;other=0L}',
+    '$read = 0L; $written = 0L; $cpu = 0L; $appCpu = 0L; $handles = 0',
     'foreach ($row in $own) {',
     '  $role = if ($row.ProcessId -eq '+pid+') { "app" }',
     '    elseif ($row.CommandLine -match "--type=gpu-process") { "gpu" }',
@@ -239,13 +327,19 @@ function desktopFootprint(pid) {
     '    elseif (!$row.CommandLine -or $row.CommandLine -match "--type=") { "other" }',
     '    else { "browser" }',
     '  $bytes[$role] += [long]$row.PrivatePageCount',
+    '  $ticks = [long]$row.UserModeTime + [long]$row.KernelModeTime',
+    '  $cpu += $ticks',
+    '  $read += [long]$row.ReadTransferCount; $written += [long]$row.WriteTransferCount',
+    '  if ($role -eq "app") { $appCpu = $ticks; $handles = $row.HandleCount }',
     '}',
     '$groups = @{}',
     'foreach ($key in $bytes.Keys) { $groups[$key] = [math]::Round($bytes[$key]/1MB,1) }',
-    '[pscustomobject]@{processes=$own.Count; privateMiB=[math]::Round(($bytes.Values | Measure-Object -Sum).Sum/1MB,1); byRoleMiB=$groups} | ConvertTo-Json -Compress',
+    '$sample = @{processes=$own.Count; privateMiB=[math]::Round(($bytes.Values | Measure-Object -Sum).Sum/1MB,1); byRoleMiB=$groups}',
+    'if ($null -ne $working) { $sample += @{readBytes=$read; writtenBytes=$written; privateWorkingMiB=[math]::Round($working/1MB,1); appHandles=$handles; cpuMs=$cpu/10000; appCpuMs=$appCpu/10000; timeMs=$time; pids=@($own.ProcessId | Sort-Object)} }',
+    '$sample | ConvertTo-Json -Compress',
   ].join('\n')
   return JSON.parse(execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],
-    {windowsHide:true,encoding:'utf8',timeout:30000,env:{...process.env,ROADMAP_PROFILE:path('webview')}}))
+    {windowsHide:true,encoding:'utf8',timeout:30000,env:{...process.env,ROADMAP_PROFILE:path('webview'),ROADMAP_IDLE:idle||profileVolumes?'1':'0'}}))
 }
 const samples=[]
 const shutdowns=[]
@@ -265,14 +359,49 @@ const control = {
             assert.equal(readFileSync(marker,'utf8'), 'hidden')
             assert(existsSync(join(home, 'data.db')))
             response(launchingArchives ? 'explorer-open' : reopening ? 'reopen' : 'init')
+          } else if (idle && event.step === 'restore') {
+            execFileSync(exe,[],{cwd:root,env:desktopEnv,windowsHide:true,timeout:15000})
+            response('ok')
+          } else if (selected.includes('watch-output') && event.step === 'watch-next') {
+            copyFileSync(path('内层.zip'),path('自动接收','已交付','外部生成.zip'))
+            copyFileSync(path('内层.zip'),path('自动接收','第二份.zip'))
+            response('ok')
+          } else if (selected.includes('queue-edit') && event.step === 'rewrite-input') {
+            const file=path('排队A.zip')
+            const before=statSync(file,{bigint:true})
+            writeFileSync(file,readFileSync(path('排队B.zip')))
+            utimesSync(file,1600000000,1600000000)
+            const after=statSync(file,{bigint:true})
+            for(const key of ['ino','size','mtimeNs']) assert.equal(after[key],before[key])
+            response('ok')
           } else if (event.step === 'memory') {
             const sample={stage:event.stage,optimized,variedPreviews,...desktopFootprint(child.pid)}
+            if (idle || profileVolumes) {
+              sample.visibility=event.visibility
+              sample.animations=event.animations
+              if (event.stage.endsWith('-end')) {
+                const start=samples.at(-1)
+                assert.deepEqual(sample.pids,start.pids,'Process set changed during measurement, retry the sample')
+                sample.readDeltaBytes=sample.readBytes-start.readBytes
+                sample.writtenDeltaBytes=sample.writtenBytes-start.writtenBytes
+                sample.elapsedMs=sample.timeMs-start.timeMs
+                sample.cpuDeltaMs=sample.cpuMs-start.cpuMs
+                sample.appCpuDeltaMs=sample.appCpuMs-start.appCpuMs
+              }
+            }
             assert(sample.byRoleMiB.app>0 && sample.byRoleMiB.renderer>0,'Missing app or renderer in process snapshot')
+            if (Number.isInteger(event.polls)) sample.workflowPolls = event.polls
             if (event.timings) {
               for (const values of Object.values(event.timings)) assert(values.every(ms=>Number.isFinite(ms) && ms>=0))
               sample.timingsMs=event.timings
             }
             samples.push(sample)
+            if (profileVolumes && event.stage==='loaded') {
+              const start = samples.find(item=>item.stage==='before-browser')
+              assert.deepEqual(sample.pids,start.pids,'Process set changed during directory measurement')
+              console.log(JSON.stringify({directoryEntries:2048,ms:sample.timeMs-start.timeMs,
+                cpuMs:sample.cpuMs-start.cpuMs,readBytes:sample.readBytes-start.readBytes}))
+            }
             console.log(JSON.stringify(sample))
             response('ok')
           } else if (event.step === 'readonly-entry') {
@@ -283,6 +412,14 @@ const control = {
           } else if (event.step === 'unlock-entry') {
             chmodSync(originalEntryFile,0o600)
             originalEntryFile = undefined
+            response('ok')
+          } else if (selected.includes('cpu') && event.step === 'watch-parts') {
+            for (const file of parts) {
+              if ((file === parts[1]) === event.complete) copyFileSync(path(file), path('目录', file))
+            }
+            response('ok')
+          } else if (event.step === 'supply-volume') {
+            volumes.find(item=>item.config.id===event.id).restore()
             response('ok')
           } else if (event.step === 'complete-parts') {
             clearInterval(writing)
@@ -318,7 +455,7 @@ async function runDesktop() {
   if (launchingArchives) args.push('--browse-archive', ...launchFiles.map(name => path(name)))
   child = spawn(exe,args,{
     cwd:root, windowsHide:true, stdio:['ignore','ignore','pipe'],
-    env:{...env, WEBVIEW2_USER_DATA_FOLDER:path('webview'), LONG_DECOMPRESS_E2E_DATA_DIR:home, LONG_DECOMPRESS_E2E_INSTANCE_ID:token},
+    env:desktopEnv,
   })
   console.log('Testing isolated desktop in '+dir)
   let stderrTail = ''
@@ -355,18 +492,86 @@ try {
     writeFileSync(marker, 'waiting')
     success = await runDesktop()
   }
-  if (success && planned.includes('rotation')) {
+  if (success && (drafts || planned.includes('rotation'))) {
     reopening = true
     writeFileSync(marker, 'waiting')
     success = await runDesktop()
   }
   assert.equal(readFileSync(marker,'utf8'),'hidden')
+  if (success) for (const item of volumes) item.verify()
+  if (success && drafts) {
+    const read = archive => execFileSync(engine,['e','-so',archive],{cwd:dir,windowsHide:true,encoding:'utf8'})
+    for(let i=0;i<8;i++){
+      const name='报价.'+(i%2?'7z':'zip')
+      assert.deepEqual(readdirSync(path('组'+i)),[name])
+      assert.equal(read(path('组'+i,name)),'draft-0')
+    }
+    for (const batch of ['甲','乙']) {
+      assert.equal(readdirSync(path(batch)).length,3)
+      for(let i=0;i<3;i++) assert.equal(read(path(batch,i+'_转换.7z')),'draft-'+i)
+    }
+    assert.equal(readFileSync(path('0.txt'),'utf8'),'draft-0')
+  }
+  if (success && selected.includes('queue-edit')) {
+    assert.deepEqual(readdirSync(path('复核结果')),['核对.txt'])
+    assert.equal(readFileSync(path('复核结果','核对.txt'),'utf8'),'B')
+  }
+  if (success && selected.includes('delivery-time')) {
+    for (let i=0;i<3;i++) {
+      const names=readdirSync(path('小件'+i))
+      assert.equal(names.length,128)
+      for(const name of names) assert.equal(readFileSync(path('小件'+i,name),'utf8'),'delivery:'+name)
+      assert.equal(digest(readFileSync(path('大件'+i,'大附件.bin'))),digest(readFileSync(path('大附件.bin'))))
+    }
+  }
+  if (success && xzStreams) xzControl('verify')
+  if (success && zstdStreams) zstdControl('verify')
+  if (success && dictionarySelection) {
+    for (const name of ['entries.zip','frames.zip','orders.dict','other.dict']) {
+      assert.deepEqual(readFileSync(path('字典选取', name)), readFileSync(dictSource(name)))
+    }
+    for (let i=0; i<8; i++) {
+      const out = path('字典选取', String(i))
+      const expected = i === 2 ? ['A.txt'] : i === 7 ? ['B.txt'] : []
+      assert.deepEqual(readdirSync(out), expected)
+      for (const name of expected) assert.deepEqual(readFileSync(join(out,name)), readFileSync(dictSource('order.bin')))
+    }
+    const order = readFileSync(dictSource('order.bin'))
+    for (const i of [8, 9, 10, 11, 12]) {
+      const out = path('字典选取', String(i))
+      const expected = i === 9 ? ['AB.txt'] : [8,12].includes(i) ? ['A.txt','B.txt'] : []
+      assert.deepEqual(readdirSync(out).sort(), expected)
+      for (const name of expected) assert.deepEqual(readFileSync(join(out,name)), i === 9 ? Buffer.concat([order,order]) : order)
+    }
+  }
+  if (success && dictionary) {
+    for (const [name,sha] of dictionaryInputs) assert.equal(digest(readFileSync(dictPath(name))),sha)
+    for (const folder of ['缺字典','选错']) assert.deepEqual(readdirSync(dictPath(folder)),[])
+    const order = readFileSync(dictSource('order.bin'))
+    assert.deepEqual(readdirSync(dictPath('已有')).sort(),['end.txt','订单','说明.txt'].sort())
+    assert.deepEqual(readdirSync(dictPath('已有','订单')).sort(),['明细.txt','明细 (1).txt'].sort())
+    assert.equal(readFileSync(dictPath('已有','订单','明细.txt'),'utf8'),'之前的订单')
+    assert.deepEqual(readFileSync(dictPath('已有','订单','明细 (1).txt')),Buffer.concat([order,order]))
+    assert.equal(readFileSync(dictPath('已有','说明.txt'),'utf8'),'start')
+    assert.equal(readFileSync(dictPath('已有','end.txt'),'utf8'),'end')
+    for (const folder of ['正常','分片']) {
+      assert.deepEqual(readdirSync(dictPath(folder)).sort(),['end.txt','订单','说明.txt'].sort())
+      assert.deepEqual(readdirSync(dictPath(folder,'订单')),['明细.txt'])
+      assert.deepEqual(readFileSync(dictPath(folder,'订单','明细.txt')),Buffer.concat([order,order]))
+      assert.equal(readFileSync(dictPath(folder,'说明.txt'),'utf8'),'start')
+      assert.equal(readFileSync(dictPath(folder,'end.txt'),'utf8'),'end')
+    }
+  }
   for (const [name, original] of originals) assert.equal(digest(readFileSync(path(name))),original)
   assert.equal(digest(readFileSync(path(launchFiles[0]))),digest(readFileSync(path('外层.zip'))))
   assert.equal(digest(readFileSync(path('资料.zip'))),sourceBefore)
   assert.equal(digest(readFileSync(path('目标.zipx'))),targetBefore)
   assert.equal(readFileSync(path('嵌套','内层.zip'),'utf8'),'old')
   assert.equal(readFileSync(path('未展开','保留.zip'),'utf8'),'old')
+  if (results.some(row=>row.name==='failed-summary' && row.ok)) {
+    assert.deepEqual(readdirSync(path('失败输出')),[])
+    assert.deepEqual(readFileSync(path('未下完.zip')),readFileSync(path('外层.zip')).subarray(0,-10))
+  }
   if (results.some(row=>row.name==='image-batch' && row.ok)) {
     assert.equal(readdirSync(path('批量输出')).length,1,'Unpublished images or staging files remain')
   }

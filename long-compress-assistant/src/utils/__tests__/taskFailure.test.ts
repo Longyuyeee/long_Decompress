@@ -136,3 +136,11 @@ describe('task failure evidence', () => {
     expect(describeTaskFailure({ status: 'completed', errorMessage: '[archive-inspection:damaged]' })).toBeNull()
   })
 })
+
+it('keeps dictionary requirements separate from password and repair actions', () => {
+  const record = { status: 'failed' as const, errorMessage: '[archive-inspection:zstd-dictionary] ZIP 需要外部字典。' }
+  expect(describeTaskFailure(record)?.category).toBe('zstd-dictionary')
+  expect(getTaskRecoveryGuidance(record)?.steps[0]).toContain('原字典')
+  expect(archiveInspectionMessageForDisplay(record.errorMessage)).toBe('ZIP 需要外部字典。')
+  expect(describeTaskFailure({ ...record, errorMessage: '[archive-inspection:damaged] 订单字典.zip 已损坏' })?.category).toBe('damaged')
+})

@@ -59,6 +59,9 @@ pub(super) fn sanitize(value: Value, task_type: &str, workload: &str) -> Option<
         _ => &[],
     };
     output.extend(project(&value, fields)?);
+    if kind == "archive-extraction" && value.get("zstdDictionaryRequired").and_then(Value::as_bool) == Some(true) {
+        output.insert("zstdDictionaryRequired".into(), Value::Bool(true));
+    }
     if kind == "archive-extraction" { if let Some(selection) = value.get("tarSelection") {
         if ["readerSelection","comparisonSelection","zpaqRetrieval","librarySourceId","zpaqCatalogId"].iter().any(|key| value.get(key).is_some()) { return None; }
         let paths = selection.get("paths")?.as_array()?;

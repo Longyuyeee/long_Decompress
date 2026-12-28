@@ -1,0 +1,1097 @@
+{
+  "date": "2026-12-27",
+  "timeZone": "UTC+08:00",
+  "commit": "8e1c10a60d64d5ae570c96fc0ffb4203d8bd3cb8",
+  "platform": "Windows, optimized desktop-e2e, isolated data and WebView2, local Vite",
+  "desktopSha256": "b6315f3fdf9777d3518acce914f9fc033af62bcf111e94cf529abd31c1a6b876",
+  "scope": "Research observations, not release acceptance. No installed version, native file dialog, shell registration or personal history used.",
+  "zip": "25e81b9a120267976dab1ce20e51c30ebedb832432cc5b6ec94f9d291980cf4e",
+  "restart": {
+    "runs": [
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      },
+      {
+        "optimized": true,
+        "stage": "reopen",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ],
+    "observations": [
+      {
+        "stage": "init",
+        "browse": {
+          "entries": [
+            "说明.txt",
+            "订单/明细.txt",
+            "end.txt"
+          ],
+          "format": "ZIP"
+        },
+        "previewStored": "start",
+        "previewOrder": "Unable to read the selected text entry: [archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+        "test": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+        "diagnose": {
+          "status": "unsupported_feature",
+          "canRepair": false,
+          "issues": [
+            {
+              "code": "unsupported_feature",
+              "severity": "error",
+              "title": "需要 Zstandard 字典",
+              "detail": "ZIP 内的数据依赖外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+            }
+          ]
+        },
+        "editMetadata": {
+          "entries": 4,
+          "keys": [
+            "revision",
+            "entries",
+            "methods",
+            "encrypted",
+            "defaultEncryption",
+            "encryptions"
+          ]
+        },
+        "first": {
+          "status": "failed",
+          "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+          "passwordPrompt": false
+        },
+        "beforeExit": {
+          "status": "pending",
+          "dictionaryAttached": true,
+          "draftCount": 1,
+          "savedKeys": [
+            "id",
+            "name",
+            "sourceFiles",
+            "outputPath",
+            "extractToSubfolder",
+            "recycleSourceAfterExtract",
+            "configurationMode",
+            "format",
+            "retryOfTaskId",
+            "draftPasswordRequired"
+          ],
+          "savedDictionaryPath": false
+        }
+      },
+      {
+        "stage": "reopen",
+        "recoveryOffer": 1,
+        "restored": {
+          "status": "pending",
+          "hasDictionary": false,
+          "asksForDictionary": false,
+          "sourceOk": true,
+          "outputOk": true,
+          "startDisabled": false
+        },
+        "afterStart": {
+          "status": "failed",
+          "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+          "passwordPrompt": false
+        },
+        "filters": {
+          "zstd-dictionary": {
+            "actualFilter": "zstd-dictionary",
+            "visibleRows": 0,
+            "emptyPanel": true,
+            "err": null,
+            "categoryFromUI": [],
+            "display": 0,
+            "db": 0
+          },
+          "unknown": {
+            "actualFilter": "unknown",
+            "visibleRows": 2,
+            "emptyPanel": false,
+            "err": null,
+            "categoryFromUI": [
+              "zstd-dictionary",
+              "zstd-dictionary"
+            ],
+            "display": 2,
+            "db": 2
+          },
+          "all": {
+            "actualFilter": "all",
+            "visibleRows": 2,
+            "emptyPanel": false,
+            "err": null,
+            "categoryFromUI": [
+              "zstd-dictionary",
+              "zstd-dictionary"
+            ],
+            "display": 2,
+            "db": 2
+          }
+        },
+        "historyRetry": {
+          "hasPasswordInput": true,
+          "hasDictionaryChoice": false,
+          "canCreate": true
+        },
+        "fromHistory": {
+          "status": "pending",
+          "hasDictionary": false,
+          "outputOk": true
+        },
+        "historyStart": {
+          "status": "failed",
+          "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+          "passwordPrompt": false
+        },
+        "history": [
+          {
+            "status": "failed",
+            "category": "unknown",
+            "stage": "inspection",
+            "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "status": "failed",
+            "category": "unknown",
+            "stage": "inspection",
+            "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "status": "failed",
+            "category": "unknown",
+            "stage": "inspection",
+            "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          }
+        ]
+      }
+    ],
+    "disk": []
+  },
+  "completed": {
+    "runs": [
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      },
+      {
+        "optimized": true,
+        "stage": "reopen",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ],
+    "observations": [
+      {
+        "stage": "init",
+        "browse": {
+          "entries": [
+            "说明.txt",
+            "订单/明细.txt",
+            "end.txt"
+          ],
+          "format": "ZIP"
+        },
+        "previewStored": "start",
+        "previewOrder": "Unable to read the selected text entry: [archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+        "test": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+        "diagnose": {
+          "status": "unsupported_feature",
+          "canRepair": false,
+          "issues": [
+            {
+              "code": "unsupported_feature",
+              "severity": "error",
+              "title": "需要 Zstandard 字典",
+              "detail": "ZIP 内的数据依赖外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+            }
+          ]
+        },
+        "editMetadata": {
+          "entries": 4,
+          "keys": [
+            "revision",
+            "entries",
+            "methods",
+            "encrypted",
+            "defaultEncryption",
+            "encryptions"
+          ]
+        },
+        "first": {
+          "status": "failed",
+          "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+          "passwordPrompt": false
+        },
+        "corrected": {
+          "status": "completed",
+          "passwordPrompt": false
+        },
+        "successfulRecord": {
+          "found": true,
+          "status": "completed",
+          "configKeys": [
+            "schemaVersion",
+            "kind",
+            "outputDirectory",
+            "extractToSubfolder"
+          ],
+          "containsDictionaryName": false
+        }
+      },
+      {
+        "stage": "reopen",
+        "previousCompleted": true,
+        "historyRetry": {
+          "hasPasswordInput": true,
+          "hasDictionaryChoice": false,
+          "canCreate": true
+        },
+        "fromHistory": {
+          "status": "pending",
+          "hasDictionary": false,
+          "outputOk": true,
+          "subfolder": true
+        },
+        "historyStart": {
+          "status": "failed",
+          "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。",
+          "passwordPrompt": false
+        },
+        "history": [
+          {
+            "status": "failed",
+            "category": "unknown",
+            "stage": "inspection",
+            "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "status": "completed",
+            "reason": null
+          },
+          {
+            "status": "failed",
+            "category": "unknown",
+            "stage": "inspection",
+            "reason": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          }
+        ]
+      }
+    ],
+    "disk": [
+      [
+        "end.txt",
+        "end"
+      ],
+      [
+        "订单",
+        "dir"
+      ],
+      [
+        "说明.txt",
+        "start"
+      ],
+      [
+        "订单\\明细.txt",
+        "exact 192 bytes"
+      ]
+    ]
+  },
+  "capabilities": {
+    "vue": 44,
+    "rust": 44,
+    "vueExtractOnly": 7,
+    "attributes": [
+      "extensions",
+      "canCompress",
+      "canExtract",
+      "supportsPasswordCompress",
+      "supportsPasswordExtract",
+      "singleFileOnly",
+      "supportsSplit",
+      "requires7za",
+      "requiresWinRar"
+    ],
+    "diff": [
+      {
+        "format": "tar.bz2",
+        "field": "extensions",
+        "vue": [
+          "tar.bz2",
+          "tbz",
+          "tbz2"
+        ],
+        "rust": [
+          "tar.bz2",
+          "tbz2",
+          "tbz"
+        ]
+      },
+      {
+        "format": "tar.gz.aes",
+        "field": "extensions",
+        "vue": [
+          "tar.gz.aes"
+        ],
+        "rust": [
+          "tar.gz.aes",
+          "tgz.aes"
+        ]
+      },
+      {
+        "format": "tar.bz2.aes",
+        "field": "extensions",
+        "vue": [
+          "tar.bz2.aes"
+        ],
+        "rust": [
+          "tar.bz2.aes",
+          "tbz2.aes"
+        ]
+      },
+      {
+        "format": "tar.xz.aes",
+        "field": "extensions",
+        "vue": [
+          "tar.xz.aes"
+        ],
+        "rust": [
+          "tar.xz.aes",
+          "txz.aes"
+        ]
+      },
+      {
+        "format": "tar.zst.aes",
+        "field": "extensions",
+        "vue": [
+          "tar.zst.aes"
+        ],
+        "rust": [
+          "tar.zst.aes",
+          "tzst.aes"
+        ]
+      },
+      {
+        "format": "gz.aes",
+        "field": "extensions",
+        "vue": [
+          "gz.aes"
+        ],
+        "rust": [
+          "gz.aes",
+          "gzip.aes"
+        ]
+      },
+      {
+        "format": "bz2.aes",
+        "field": "extensions",
+        "vue": [
+          "bz2.aes"
+        ],
+        "rust": [
+          "bz2.aes",
+          "bzip2.aes"
+        ]
+      },
+      {
+        "format": "zst.aes",
+        "field": "extensions",
+        "vue": [
+          "zst.aes"
+        ],
+        "rust": [
+          "zst.aes",
+          "zstd.aes"
+        ]
+      }
+    ],
+    "formats": [
+      "tar.lzo",
+      "lzo",
+      "zpaq",
+      "zip",
+      "zipx",
+      "7z",
+      "rar",
+      "esd",
+      "swm",
+      "wim",
+      "tar",
+      "tar.gz",
+      "tar.bz2",
+      "tar.xz",
+      "tar.zst",
+      "tar.lz4.aes",
+      "tar.br.aes",
+      "tar.lz.aes",
+      "lz4.aes",
+      "br.aes",
+      "lz.aes",
+      "tar.aes",
+      "tar.gz.aes",
+      "tar.bz2.aes",
+      "tar.xz.aes",
+      "tar.zst.aes",
+      "gz",
+      "bz2",
+      "xz",
+      "zst",
+      "gz.aes",
+      "bz2.aes",
+      "xz.aes",
+      "zst.aes",
+      "lzma",
+      "tar.lzma",
+      "lzma.aes",
+      "tar.lzma.aes",
+      "tar.lz4",
+      "tar.br",
+      "lz4",
+      "br",
+      "tar.lz",
+      "lz"
+    ]
+  },
+  "pairs": {
+    "runs": [
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ],
+    "observations": [
+      {
+        "stage": "init",
+        "enqueued": 7,
+        "results": [
+          {
+            "alias": "tgz.aes",
+            "control": {
+              "filter": true,
+              "admitted": true,
+              "direct": "success"
+            },
+            "short": {
+              "filter": false,
+              "admitted": false,
+              "direct": "success"
+            },
+            "fixture": "v2-资料.tar.gz.aes",
+            "sha256": "a77d7044c866a33094a60052e9fe61cba4ec62d4d735704eb9a71dd3a17a72e6"
+          },
+          {
+            "alias": "tbz2.aes",
+            "control": {
+              "filter": true,
+              "admitted": true,
+              "direct": "success"
+            },
+            "short": {
+              "filter": false,
+              "admitted": false,
+              "direct": "success"
+            },
+            "fixture": "v2-资料.tar.bz2.aes",
+            "sha256": "1e72b93be10b2de37583569513a29573c33bf235838ac1c64426893d4a8a75e2"
+          },
+          {
+            "alias": "txz.aes",
+            "control": {
+              "filter": true,
+              "admitted": true,
+              "direct": "success"
+            },
+            "short": {
+              "filter": false,
+              "admitted": false,
+              "direct": "success"
+            },
+            "fixture": "v2-资料.tar.xz.aes",
+            "sha256": "7558c4a7349bb217dfa1abbd23cdb5d3bbe569c80d6733bcf432a6e03a9d881f"
+          },
+          {
+            "alias": "tzst.aes",
+            "control": {
+              "filter": true,
+              "admitted": true,
+              "direct": "success"
+            },
+            "short": {
+              "filter": false,
+              "admitted": false,
+              "direct": "success"
+            },
+            "fixture": "v2-资料.tar.zst.aes",
+            "sha256": "9eecfe85b15223ed673a290f31ac51378e124e0969822045f0b7d1b8e783cd0a"
+          },
+          {
+            "alias": "gzip.aes",
+            "control": {
+              "filter": true,
+              "admitted": true,
+              "direct": "success"
+            },
+            "short": {
+              "filter": false,
+              "admitted": false,
+              "direct": "success"
+            },
+            "fixture": "v2-说明.txt.gz.aes",
+            "sha256": "4b5e3b48595fe5a2004eca06833f27f6380e3e19d4968b1842e0f17468a4c092"
+          },
+          {
+            "alias": "bzip2.aes",
+            "control": {
+              "filter": true,
+              "admitted": true,
+              "direct": "success"
+            },
+            "short": {
+              "filter": false,
+              "admitted": false,
+              "direct": "success"
+            },
+            "fixture": "v2-说明.txt.bz2.aes",
+            "sha256": "757e888a551d8c47c5ee7cce7fcb137da07fffcb3d23cd3f5837006372da0ee7"
+          },
+          {
+            "alias": "zstd.aes",
+            "control": {
+              "filter": true,
+              "admitted": true,
+              "direct": "success"
+            },
+            "short": {
+              "filter": false,
+              "admitted": false,
+              "direct": "success"
+            },
+            "fixture": "v2-说明.txt.zst.aes",
+            "sha256": "e7688849390206fad467defc704cc6b79f218a5489611c657bfeff1385e85bec"
+          }
+        ],
+        "enqueuedAtEnd": 7
+      }
+    ],
+    "disk": [
+      {
+        "alias": "tgz.aes",
+        "controlCount": 4,
+        "shortCount": 4,
+        "sameNamesBytes": true,
+        "sameBytes": true
+      },
+      {
+        "alias": "tbz2.aes",
+        "controlCount": 4,
+        "shortCount": 4,
+        "sameNamesBytes": true,
+        "sameBytes": true
+      },
+      {
+        "alias": "txz.aes",
+        "controlCount": 4,
+        "shortCount": 4,
+        "sameNamesBytes": true,
+        "sameBytes": true
+      },
+      {
+        "alias": "tzst.aes",
+        "controlCount": 4,
+        "shortCount": 4,
+        "sameNamesBytes": true,
+        "sameBytes": true
+      },
+      {
+        "alias": "gzip.aes",
+        "controlCount": 1,
+        "shortCount": 1,
+        "sameNamesBytes": true,
+        "sameBytes": true
+      },
+      {
+        "alias": "bzip2.aes",
+        "controlCount": 1,
+        "shortCount": 1,
+        "sameNamesBytes": true,
+        "sameBytes": true
+      },
+      {
+        "alias": "zstd.aes",
+        "controlCount": 1,
+        "shortCount": 1,
+        "sameNamesBytes": true,
+        "sameBytes": true
+      }
+    ]
+  },
+  "multi": {
+    "runs": [
+      {
+        "optimized": true,
+        "stage": "main",
+        "exitCode": 0,
+        "warning1412": false,
+        "remaining": 0
+      }
+    ],
+    "observations": [
+      {
+        "stage": "init",
+        "tests": [
+          {
+            "index": 0,
+            "name": "frames.zip",
+            "choice": "A",
+            "outcome": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "index": 1,
+            "name": "entries.zip",
+            "choice": "A",
+            "outcome": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "index": 2,
+            "name": "entries.zip",
+            "choice": "A",
+            "selection": [
+              "A.txt"
+            ],
+            "outcome": "success"
+          },
+          {
+            "index": 3,
+            "name": "entries.zip",
+            "choice": "A",
+            "selection": [
+              "B.txt"
+            ],
+            "outcome": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "index": 4,
+            "name": "frames.zip",
+            "choice": "B",
+            "outcome": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "index": 5,
+            "name": "entries.zip",
+            "choice": "B",
+            "outcome": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "index": 6,
+            "name": "entries.zip",
+            "choice": "B",
+            "selection": [
+              "A.txt"
+            ],
+            "outcome": "[archive-inspection:zstd-dictionary] ZIP 中的 Zstandard 数据需要匹配的外部字典。请向提供者索取原字典或不依赖字典的 ZIP。"
+          },
+          {
+            "index": 7,
+            "name": "entries.zip",
+            "choice": "B",
+            "selection": [
+              "B.txt"
+            ],
+            "outcome": "success"
+          }
+        ]
+      }
+    ],
+    "disk": [
+      {
+        "index": 0,
+        "files": []
+      },
+      {
+        "index": 1,
+        "files": []
+      },
+      {
+        "index": 2,
+        "files": [
+          {
+            "name": "A.txt",
+            "exact": true
+          }
+        ]
+      },
+      {
+        "index": 3,
+        "files": []
+      },
+      {
+        "index": 4,
+        "files": []
+      },
+      {
+        "index": 5,
+        "files": []
+      },
+      {
+        "index": 6,
+        "files": []
+      },
+      {
+        "index": 7,
+        "files": [
+          {
+            "name": "B.txt",
+            "exact": true
+          }
+        ]
+      }
+    ],
+    "dictionaries": {
+      "A": 460805810,
+      "B": 568023613
+    },
+    "sha256": {
+      "orders.dict": "64735db0c03a37457193121c7740c6430e1b60da39299c9e8cdba513664eda0f",
+      "other.dict": "b71b1399400d592b19d5298c6d8557dc1ccd0d9f8c1189bb25c30d5a49478d5d",
+      "order.bin": "1c05b82f5baccf87bdebf707409daed006f20bf10994e1a5670895cfff0e952a",
+      "order.zst": "97fbed4340caa90812df2cdf15a6cc2e5aed1036c9f234dc7111f05f2af3c813",
+      "second.zst": "c4c8334b725878157ee628afa1abdad12c5765e66b8212366ae161733daaded9",
+      "entries.zip": "55c096a1f97412b9f0023b0194164c0a36e442a91e208bc48ad4b423a570cacb",
+      "frames.zip": "279c62ffa5acd812dcf092e56eaf98d0c81972ff5b9e823ceedd36342f9410d3",
+      "mixed.bin": "aa7e50404e7267cabadc41e3f0b428d266e62dc4a2fa8d195ff0fd3052dd4d60"
+    },
+    "independent": {
+      "libzstd": "1.5.7 C API, individual frame round trips, 96 bytes each",
+      "ruzstd": "0.8.3, mixed.bin, raw frames with skippable prefixes",
+      "missingId": {
+        "neither": 460805810,
+        "A": 568023613,
+        "B": 460805810
+      },
+      "bothExactBytes": 192
+    }
+  },
+  "vitest": {
+    "filters": [
+      "taskFailure.test",
+      "compressionFormat.test",
+      "extractionRetry.test",
+      "failureRecovery1542.test",
+      "pendingDrafts.test",
+      "HistoryExtractionDraft.test",
+      "history.test"
+    ],
+    "suites": 9,
+    "passed": 154
+  },
+  "screenshots": {
+    "driver": "Chromium, real HistoryView with simulated IPC returning one redacted row modelled after the desktop failure. Visual inspection only. Folder and times are examples.",
+    "focus": [
+      {
+        "how": "stats",
+        "onOpen": {
+          "control": "DIV",
+          "inDialog": true
+        },
+        "stillOpen": false,
+        "onClose": {
+          "control": "history-open-statistics",
+          "inDialog": false
+        }
+      },
+      {
+        "how": "mouse",
+        "onOpen": {
+          "control": "history-record-row",
+          "inDialog": false
+        },
+        "stillOpen": true,
+        "tab": {
+          "control": "history-retry",
+          "inDialog": false
+        },
+        "afterFocusEsc": false,
+        "onClose": {
+          "control": "BODY",
+          "inDialog": false
+        }
+      },
+      {
+        "how": "keyboard",
+        "onOpen": {
+          "control": "history-record-row",
+          "inDialog": false
+        },
+        "stillOpen": true,
+        "tab": {
+          "control": "history-retry",
+          "inDialog": false
+        },
+        "afterFocusEsc": false,
+        "onClose": {
+          "control": "BODY",
+          "inDialog": false
+        }
+      },
+      {
+        "how": "retry",
+        "onOpen": {
+          "control": "history-retry",
+          "inDialog": false
+        },
+        "layout": {
+          "headerBottom": 82,
+          "textTop": 75,
+          "textBottom": 91
+        },
+        "stillOpen": true,
+        "tab": {
+          "control": "关闭",
+          "inDialog": true
+        },
+        "afterFocusEsc": false,
+        "onClose": {
+          "control": "BODY",
+          "inDialog": false
+        }
+      }
+    ],
+    "files": [
+      "history.png",
+      "final-cause.png",
+      "repeat-start.png",
+      "small.png",
+      "stats.png"
+    ]
+  },
+  "github": {
+    "observed": "2026-12-27 20:58 UTC+08:00",
+    "query": "GET https://api.github.com/repos/{owner}/{repo}",
+    "scope": "Selected relevant repositories by total stars, not a global or trending chart.",
+    "repositories": [
+      {
+        "name": "microsoft/PowerToys",
+        "stargazers_count": 143080,
+        "archived": false,
+        "url": "https://github.com/microsoft/PowerToys",
+        "pushed_at": "2026-12-26T16:57:08Z"
+      },
+      {
+        "name": "rustdesk/rustdesk",
+        "stargazers_count": 137851,
+        "archived": false,
+        "url": "https://github.com/rustdesk/rustdesk",
+        "pushed_at": "2026-12-27T12:21:00Z"
+      },
+      {
+        "name": "shadcn-ui/ui",
+        "stargazers_count": 131742,
+        "archived": false,
+        "url": "https://github.com/shadcn-ui/ui",
+        "pushed_at": "2026-12-27T09:43:57Z"
+      },
+      {
+        "name": "tauri-apps/tauri",
+        "stargazers_count": 114289,
+        "archived": false,
+        "url": "https://github.com/tauri-apps/tauri",
+        "pushed_at": "2026-12-27T08:01:38Z"
+      },
+      {
+        "name": "microsoft/playwright",
+        "stargazers_count": 103579,
+        "archived": false,
+        "url": "https://github.com/microsoft/playwright",
+        "pushed_at": "2026-12-26T21:11:25Z"
+      },
+      {
+        "name": "ant-design/ant-design",
+        "stargazers_count": 100796,
+        "archived": false,
+        "url": "https://github.com/ant-design/ant-design",
+        "pushed_at": "2026-12-27T10:55:38Z"
+      },
+      {
+        "name": "syncthing/syncthing",
+        "stargazers_count": 92221,
+        "archived": false,
+        "url": "https://github.com/syncthing/syncthing",
+        "pushed_at": "2026-12-27T09:08:16Z"
+      },
+      {
+        "name": "rclone/rclone",
+        "stargazers_count": 61992,
+        "archived": false,
+        "url": "https://github.com/rclone/rclone",
+        "pushed_at": "2026-12-26T19:40:31Z"
+      },
+      {
+        "name": "TanStack/query",
+        "stargazers_count": 50890,
+        "archived": false,
+        "url": "https://github.com/TanStack/query",
+        "pushed_at": "2026-12-27T11:32:25Z"
+      },
+      {
+        "name": "files-community/Files",
+        "stargazers_count": 47563,
+        "archived": false,
+        "url": "https://github.com/files-community/Files",
+        "pushed_at": "2026-12-24T22:53:36Z"
+      },
+      {
+        "name": "sxyazi/yazi",
+        "stargazers_count": 44338,
+        "archived": false,
+        "url": "https://github.com/sxyazi/yazi",
+        "pushed_at": "2026-12-27T06:29:51Z"
+      },
+      {
+        "name": "restic/restic",
+        "stargazers_count": 38264,
+        "archived": false,
+        "url": "https://github.com/restic/restic",
+        "pushed_at": "2026-12-27T09:22:03Z"
+      },
+      {
+        "name": "statelyai/xstate",
+        "stargazers_count": 30704,
+        "archived": false,
+        "url": "https://github.com/statelyai/xstate",
+        "pushed_at": "2026-12-27T05:35:07Z"
+      },
+      {
+        "name": "meta/zstd",
+        "stargazers_count": 28581,
+        "archived": false,
+        "url": "https://github.com/meta/zstd",
+        "pushed_at": "2026-12-23T19:25:30Z"
+      },
+      {
+        "name": "element-plus/element-plus",
+        "stargazers_count": 27912,
+        "archived": false,
+        "url": "https://github.com/element-plus/element-plus",
+        "pushed_at": "2026-12-24T14:10:28Z"
+      },
+      {
+        "name": "temporalio/temporal",
+        "stargazers_count": 25304,
+        "archived": false,
+        "url": "https://github.com/temporalio/temporal",
+        "pushed_at": "2026-12-26T17:09:50Z"
+      },
+      {
+        "name": "microsoft/fluentui",
+        "stargazers_count": 20493,
+        "archived": false,
+        "url": "https://github.com/microsoft/fluentui",
+        "pushed_at": "2026-12-23T18:26:08Z"
+      },
+      {
+        "name": "vitest-dev/vitest",
+        "stargazers_count": 17696,
+        "archived": false,
+        "url": "https://github.com/vitest-dev/vitest",
+        "pushed_at": "2026-12-26T19:51:56Z"
+      },
+      {
+        "name": "M2Team/NanaZip",
+        "stargazers_count": 17160,
+        "archived": false,
+        "url": "https://github.com/M2Team/NanaZip",
+        "pushed_at": "2026-12-19T12:13:46Z"
+      },
+      {
+        "name": "kopia/kopia",
+        "stargazers_count": 15199,
+        "archived": false,
+        "url": "https://github.com/kopia/kopia",
+        "pushed_at": "2026-12-27T12:22:53Z"
+      },
+      {
+        "name": "gitkraken/vscode-gitlens",
+        "stargazers_count": 9999,
+        "archived": false,
+        "url": "https://github.com/gitkraken/vscode-gitlens",
+        "pushed_at": "2026-12-27T03:03:05Z"
+      },
+      {
+        "name": "peazip/PeaZip",
+        "stargazers_count": 8349,
+        "archived": false,
+        "url": "https://github.com/peazip/PeaZip",
+        "pushed_at": "2026-12-23T17:03:02Z"
+      },
+      {
+        "name": "aonez/Keka",
+        "stargazers_count": 7842,
+        "archived": false,
+        "url": "https://github.com/aonez/Keka",
+        "pushed_at": "2026-11-09T20:02:31Z"
+      },
+      {
+        "name": "mcmilk/7-Zip-zstd",
+        "stargazers_count": 7691,
+        "archived": false,
+        "url": "https://github.com/mcmilk/7-Zip-zstd",
+        "pushed_at": "2026-12-19T15:26:44Z"
+      },
+      {
+        "name": "unovue/reka-ui",
+        "stargazers_count": 7024,
+        "archived": false,
+        "url": "https://github.com/unovue/reka-ui",
+        "pushed_at": "2026-12-27T01:55:45Z"
+      },
+      {
+        "name": "ip7z/7zip",
+        "stargazers_count": 4908,
+        "archived": false,
+        "url": "https://github.com/ip7z/7zip",
+        "pushed_at": "2026-11-07T11:22:53Z"
+      },
+      {
+        "name": "ouch-org/ouch",
+        "stargazers_count": 3955,
+        "archived": false,
+        "url": "https://github.com/ouch-org/ouch",
+        "pushed_at": "2026-12-26T21:42:40Z"
+      },
+      {
+        "name": "gildas-lormeau/zip.js",
+        "stargazers_count": 3924,
+        "archived": false,
+        "url": "https://github.com/gildas-lormeau/zip.js",
+        "pushed_at": "2026-12-26T17:09:34Z"
+      },
+      {
+        "name": "libarchive/libarchive",
+        "stargazers_count": 3698,
+        "archived": false,
+        "url": "https://github.com/libarchive/libarchive",
+        "pushed_at": "2026-12-22T14:32:11Z"
+      },
+      {
+        "name": "mucommander/mucommander",
+        "stargazers_count": 1301,
+        "archived": false,
+        "url": "https://github.com/mucommander/mucommander",
+        "pushed_at": "2026-12-27T10:45:46Z"
+      }
+    ]
+  }
+}

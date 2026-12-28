@@ -164,6 +164,18 @@ impl Drop for CompressionOutputGuard {
 }
 
 #[command]
+pub async fn recover_extraction_workspaces() -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(crate::services::extraction_recovery::recover)
+        .await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+}
+
+#[command]
+pub async fn observe_queued_archive(file_path: String) -> Result<crate::services::delivery_inputs::QueuedArchive, String> {
+    tokio::task::spawn_blocking(move || CompressionService::observe_queued_archive(Path::new(&file_path)))
+        .await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+}
+
+#[command]
 pub async fn extract_file(
     _app: AppHandle,
     window: Window,
@@ -193,7 +205,7 @@ pub async fn extract_file(
         .await
         .map_err(|e| crate::services::archive_io::message(&e));
 
-    if let Err(error) = result.as_ref() {
+    if let Some(error) = result.as_ref().err().filter(|_| !CompressionService::has_pending_extraction(&task_id)) {
         service.emit_log(
             &window,
             &task_id,
@@ -445,16 +457,10 @@ pub async fn compress_files(
     let service = service_for_task(&task_id).await?;
     let _task_guard = TaskCancellationGuard::new(&task_id);
     let opts = options.unwrap_or_default();
-    let split = opts.split_size.is_some_and(|size| size > 0);
-
-    let result = match service
+    let result = service
         .compress(window, task_id.clone(), files, output_path.clone(), opts)
         .await
-    {
-        Ok(_) => published_archive_output(Path::new(&output_path), split)
-            .map_err(|error| format!("压缩产物已发布，但读取结果清单失败；请保留输出并检查：{error}")),
-        Err(e) => Err(compression_command_error(&e)),
-    };
+        .map_err(|e| compression_command_error(&e));
 
     cleanup_task(&task_id);
     result
@@ -465,7 +471,7 @@ pub async fn compress_files(
 pub struct PublishedArchiveOutput {
     #[serde(default, skip_serializing_if="Option::is_none")]
     update_summary: Option<crate::services::zpaq_update::UpdateSummary>,
-    primary_path: String,
+    pub(crate) primary_path: String,
     files: Vec<PublishedArchiveFile>,
     total_bytes: u64,
     split: bool,
@@ -589,10 +595,8 @@ pub async fn convert_archive(
     crate::services::extraction_transaction::validate_staging_disk_reserve(staging.path())
         .map_err(|error| format!("转换写入新包前空间检查失败：{}", crate::services::archive_io::message(&error)))?;
     let _ = window.emit("archive-conversion-phase", serde_json::json!({"taskId": task_id, "phase": "writing"}));
-    let split = options.split_size.is_some_and(|size| size > 0);
     service.compress(window, task_id, files, output_path.clone(), options)
-        .await.map_err(|error| format!("转换写入新包失败：{}", compression_command_error(&error)))?;
-    published_archive_output(Path::new(&output_path), split).map_err(|error| error.to_string())
+        .await.map_err(|error| format!("转换写入新包失败：{}", compression_command_error(&error)))
 }
 
 #[command]
@@ -1233,7 +1237,7 @@ where
 #[command]
 pub async fn cancel_compression(task_id: String) -> Result<(), String> {
     let Some(flag) = CANCELLATION_FLAGS.get(&task_id) else {
-        if CompressionService::discard_pending_extraction(&task_id) {
+        if CompressionService::stop_pending_extraction(&task_id)? {
             return Ok(());
         }
         return Err(format!("Task is not active: {task_id}"));
@@ -1244,6 +1248,7 @@ pub async fn cancel_compression(task_id: String) -> Result<(), String> {
 
     for _ in 0..200 {
         if !CANCELLATION_FLAGS.contains_key(&task_id) {
+            CompressionService::stop_pending_extraction(&task_id)?;
             return Ok(());
         }
         tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
@@ -1353,6 +1358,9 @@ pub async fn cancel_tasks_and_wait(task_ids: Vec<String>) -> Result<(), String> 
             .iter()
             .all(|task_id| !CANCELLATION_FLAGS.contains_key(task_id))
         {
+            for task_id in &task_ids {
+                CompressionService::stop_pending_extraction(task_id)?;
+            }
             return Ok(());
         }
         tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
@@ -1999,6 +2007,8 @@ pub async fn open_archive_entry(
         zpaq_snapshot,
         zip_password_encoding,
         parallel_zip: false,
+        zstd_dictionary_path: None,
+        zstd_additional_dictionaries: Vec::new(),
         preserve_paths: true,
         overwrite_existing: false,
         delete_after: false,
@@ -2014,6 +2024,9 @@ pub async fn open_archive_entry(
         enable_bruteforce: false,
         bruteforce_wordlists: Vec::new(),
         nested_receipt: None,
+        queued_revision: None,
+        queued_inputs: Vec::new(),
+        delivery: None,
     };
     let task_id = format!("archive-open-{}", uuid::Uuid::new_v4());
     if let Err(error) = service

@@ -62,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+import { cycleDialogFocus, topDialog } from '@/utils/dialogFocus'
 import HelpHint from './HelpHint.vue'
 import { computed, nextTick, onBeforeUnmount, onActivated, onDeactivated, ref, useId, watch } from 'vue'
 
@@ -135,19 +136,6 @@ const handleCancel = () => { emit('cancel'); handleClose(); }
 const handleConfirm = () => { emit('confirm'); }
 const handleBackdropClick = () => { if (props.closeOnBackdrop) handleClose(); }
 
-function topDialog() {
-  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]:not(.fade-leave-active)')
-  // Avoid forcing a style/layout pass when the first sheet is still mounting.
-  if (dialogs.length <= 1) return dialogs[0]
-  let top: HTMLElement | undefined
-  let highest = -Infinity
-  for (const dialog of Array.from(dialogs)) {
-    if (dialog.checkVisibility?.() === false) continue
-    const z = Number.parseInt(getComputedStyle(dialog).zIndex) || 0
-    if (z >= highest) { top = dialog; highest = z }
-  }
-  return top
-}
 function handleKeydown(e: KeyboardEvent) {
   if ((e.key !== 'Escape' && e.key !== 'Tab') || e.defaultPrevented || e.isComposing ||
       !props.visible || !active.value || !modalContent.value) return
@@ -158,25 +146,7 @@ function handleKeydown(e: KeyboardEvent) {
     if (props.closeOnEscape) handleClose()
     return
   }
-  const focusable = Array.from(modalContent.value.querySelectorAll<HTMLElement>(
-    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [href], [tabindex]:not([tabindex="-1"])'
-  )).filter(element => !element.closest('[inert], [aria-hidden="true"]') &&
-    element.checkVisibility?.() !== false && getComputedStyle(element).visibility !== 'hidden')
-  if (focusable.length === 0) {
-    e.preventDefault()
-    modalContent.value.focus()
-    return
-  }
-
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
-  if (e.shiftKey && (document.activeElement === first || document.activeElement === modalContent.value)) {
-    e.preventDefault()
-    last.focus()
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault()
-    first.focus()
-  }
+  cycleDialogFocus(modalContent.value, e)
 }
 
 watch(() => props.visible && active.value, visible => {

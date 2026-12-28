@@ -1,3 +1,6 @@
+mod file_change;
+mod published_file;
+pub mod delivery_inputs;
 pub mod zip_edit;
 pub mod archive_engine;
 pub mod archive_browser;
@@ -32,6 +35,7 @@ pub mod alz_volumes;
 pub mod compression_format;
 pub(crate) mod compression_entries;
 pub mod extraction_transaction;
+pub(crate) mod extraction_recovery;
 pub mod nested_extraction;
 pub(crate) mod mark_of_web;
 pub(crate) mod native_compression;
@@ -66,6 +70,8 @@ pub(crate) mod numeric_volume_reader;
 pub mod zip_password;
 pub mod zip_method;
 pub(crate) mod zip_selection;
+#[cfg(test)]
+mod zip_outer_tests;
 pub(crate) mod sfx_archive;
 pub(crate) mod sfx_volumes;
 pub mod split_archive_detector;
@@ -400,6 +406,8 @@ mod zip_zstd_rescue_1736_tests;
 
 #[cfg(test)]
 mod zip_zstd_multiframe_1737_tests;
+#[cfg(test)]
+mod zip_zstd_dictionary_tests;
 
 #[cfg(test)]
 mod zip_xz_rescue_1738_tests;

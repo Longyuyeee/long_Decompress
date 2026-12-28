@@ -7,6 +7,7 @@ import ArchiveOutputSummary from '@/components/compression/ArchiveOutputSummary.
 import ResultActions from '@/components/tasks/ResultActions.vue'
 import { resultLocation } from '@/utils/resultLocation'
 import Modal from '@/components/ui/Modal.vue'
+import { cycleDialogFocus, topDialog } from '@/utils/dialogFocus'
 import HelpHint from '@/components/ui/HelpHint.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { usePasswordStore } from '@/stores/password'
@@ -45,6 +46,34 @@ const typeFilter = ref<TypeFilter>('all')
 const statusFilter = ref<StatusFilter>('all')
 const rangeFilter = ref<RangeFilter>('all')
 const selectedRecord = ref<TaskHistoryRecord | null>(null)
+const drawer = ref<HTMLElement | null>(null)
+// Hidden WebViews can suspend animation frames before a transition finishes.
+function canAnimateDrawer() {
+  return !document.hidden && document.hasFocus() && !appStore.settings.accessibility?.reduceMotion
+    && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
+let trigger: HTMLElement | null = null
+function handleDrawerKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || !drawer.value || !selectedRecord.value ||
+    !['Escape', 'Tab'].includes(event.key) || topDialog() !== drawer.value) return
+  if (event.key === 'Tab') return cycleDialogFocus(drawer.value, event)
+  event.preventDefault()
+  selectedRecord.value = null
+}
+watch(() => !!selectedRecord.value, visible => {
+  if (visible) window.addEventListener('keydown', handleDrawerKey)
+  else window.removeEventListener('keydown', handleDrawerKey)
+})
+function restoreDrawerTrigger() {
+  if (selectedRecord.value) return
+  const target = trigger
+  trigger = null
+  if (!target || topDialog()) return
+  const focus = target.isConnected ? target : document.querySelector<HTMLElement>('[data-testid="history-record-row"]')
+    ?? document.querySelector<HTMLElement>('[data-testid="history-open-statistics"]')
+  focus?.focus({ preventScroll: true })
+}
+onUnmounted(() => window.removeEventListener('keydown', handleDrawerKey))
 const detailLoading = ref(false)
 const detailError = ref('')
 let detailGeneration = 0
@@ -75,11 +104,22 @@ const failureFilter = ref<'all' | FailureCategory>('all')
 const advancedFilterCount = computed(() => [typeFilter.value, rangeFilter.value, failureFilter.value].filter(value => value !== 'all').length)
 const exporting = ref(false)
 const hasFilters = computed(() => !!query.value.trim() || typeFilter.value !== 'all' || statusFilter.value !== 'all' || failureFilter.value !== 'all' || rangeFilter.value !== 'all')
-const openRetry = async (record: TaskHistoryRecord) => {
+const openDetail = async (record: TaskHistoryRecord, event: Event, retry = false) => {
+  trigger = event.currentTarget as HTMLElement
   selectedRecord.value = record
   await nextTick()
-  const draft = document.querySelector<HTMLElement>('[data-testid="history-extraction-draft"], [data-testid="history-compression-draft"], [data-testid="history-media-draft"]')
-  draft?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const panel = drawer.value
+  if (!panel || selectedRecord.value?.id !== record.id) return
+  const heading = panel.querySelector<HTMLElement>('header')!
+  const offset = heading.offsetHeight + 12
+  panel.style.scrollPaddingTop = offset + 'px'
+  heading.querySelector('button')?.focus({ preventScroll: true })
+  if (!retry) return
+  const draft = panel.querySelector<HTMLElement>('[data-testid="history-extraction-draft"], [data-testid="history-compression-draft"], [data-testid="history-media-draft"]')
+  if (!draft) return
+  draft.tabIndex = -1
+  draft.focus({ preventScroll: true })
+  panel.scrollTop += draft.getBoundingClientRect().top - panel.getBoundingClientRect().top - offset
 }
 const selectedFailure = computed(() => selectedRecord.value ? describeTaskFailure(selectedRecord.value) : null)
 const resetFilters = () => {
@@ -369,7 +409,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
         <div v-for="group in groupedRecords" :key="group.label">
           <div class="history-day flex items-center gap-3"><h2 class="text-xs font-black uppercase tracking-[0.16em] text-muted">{{ group.label }}</h2><span class="h-px bg-subtle flex-1"></span><span class="text-xs text-muted">{{ group.records.length }}</span></div>
           <div class="history-panel divide-y divide-subtle/60 overflow-hidden">
-            <article v-for="record in group.records" :key="record.id" class="history-row grid gap-3 p-4 cursor-pointer hover:bg-primary/5 transition-colors" tabindex="0" data-testid="history-record-row" @click="selectedRecord = record" @keydown.enter="selectedRecord = record">
+            <article v-for="record in group.records" :key="record.id" class="history-row grid gap-3 p-4 cursor-pointer hover:bg-primary/5 transition-colors" tabindex="0" data-testid="history-record-row" @click="openDetail(record, $event)" @keydown.enter.self.prevent="openDetail(record, $event)">
               <div class="flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><i :class="record.taskType === 'compression' ? 'pi pi-box' : 'pi pi-folder-open'"></i></div>
                 <div class="min-w-0"><h3 class="font-black text-content truncate">{{ record.name }}</h3><p class="text-xs text-muted truncate mt-0.5">{{ record.outputPath || record.sourcePaths[0] }}</p>
@@ -385,11 +425,11 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
               <ResultActions compact class="history-record-actions" :available="!!resultLocation(record)" :path="record.archiveOutput?.primaryPath || record.outputPath" :directory="record.taskType === 'decompression'" :split="record.archiveOutput?.split" :retrieval="record.executionConfig?.kind==='archive-extraction'?record.executionConfig.zpaqRetrieval:undefined" :output="record.archiveOutput" @keydown.enter.stop>
                 <template #primary>
                   <button v-if="isRecovery(record)" class="history-repeat-action" data-testid="history-recovery-inspect" @click.stop="inspectRecovery(record)">重新检查原包</button>
-                  <button v-if="!isRecovery(record) && record.taskType === 'decompression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-retry" @click.stop="openRetry(record)">再次解压</button>
+                  <button v-if="!isRecovery(record) && record.taskType === 'decompression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-retry" @click.stop="openDetail(record, $event, true)">再次解压</button>
                   <button v-if="isEdit(record)" class="history-repeat-action" data-testid="history-edit-source" @click.stop="openEditSource(record)">打开原包编辑</button>
                   <button v-else-if="isConversion(record)" :disabled="conversion.busy" class="history-repeat-action" data-testid="history-conversion-retry" @click.stop="retryConversion(record)">{{ record.executionConfig?.kind === 'archive-conversion' && record.executionConfig.operation === 'zpaq-update' ? '再次更新' : '再次转换' }}</button>
-                  <button v-else-if="record.taskType === 'compression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-compression-retry" @click.stop="openRetry(record)">再次压缩</button>
-                  <button v-if="record.taskType === 'compression' && ['image', 'video', 'pdf'].includes(record.workloadKind)" class="history-repeat-action" data-testid="history-media-retry" @click.stop="openRetry(record)">再次处理</button>
+                  <button v-else-if="record.taskType === 'compression' && (!record.workloadKind || record.workloadKind === 'archive')" class="history-repeat-action" data-testid="history-compression-retry" @click.stop="openDetail(record, $event, true)">再次压缩</button>
+                  <button v-if="record.taskType === 'compression' && ['image', 'video', 'pdf'].includes(record.workloadKind)" class="history-repeat-action" data-testid="history-media-retry" @click.stop="openDetail(record, $event, true)">再次处理</button>
                 </template>
               </ResultActions>
             </article>
@@ -409,9 +449,9 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
     </div>
 
     <Teleport to="body">
-      <transition name="history-drawer">
+      <transition name="history-drawer" :css="canAnimateDrawer()" @after-leave="restoreDrawerTrigger">
         <div v-if="selectedRecord" class="fixed inset-0 z-[360] bg-slate-950/35 backdrop-blur-sm flex justify-end" @click.self="selectedRecord = null">
-          <aside role="dialog" aria-modal="true" :aria-label="selectedRecord.name" @keydown.esc.stop="selectedRecord = null" class="history-detail history-detail-solid h-full w-full max-w-[520px] overflow-y-auto overflow-x-hidden custom-scrollbar p-5 sm:p-7" data-testid="history-detail">
+          <aside ref="drawer" role="dialog" aria-modal="true" :aria-label="selectedRecord.name" class="history-detail history-detail-solid h-full w-full max-w-[520px] overflow-y-auto overflow-x-hidden custom-scrollbar p-5 sm:p-7" data-testid="history-detail">
             <header class="history-detail-heading flex items-start justify-between gap-4 mb-6"><div class="min-w-0"><h2 class="text-2xl font-black text-content truncate mt-2">{{ selectedRecord.name }}</h2><p class="text-sm text-muted mt-1">{{ typeLabel(selectedRecord) }} · {{ selectedRecord.format?.toUpperCase() || '—' }}</p></div><button class="history-icon-button" :aria-label="appStore.t('common.close')" @click="selectedRecord = null"><i class="pi pi-times"></i></button></header>
             <section v-if="selectedFailure" class="detail-section border-red-500/20 bg-red-500/5 mb-5" data-testid="history-final-failure" aria-label="最终失败原因">
               <h3 class="text-red-500">最终失败原因</h3>
@@ -479,7 +519,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 .history-icon-button{width:2.6rem;height:2.6rem;flex:none;border-radius:.9rem;border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-muted)}.detail-metric,.detail-section{border:1px solid var(--border-subtle);background:var(--bg-input);border-radius:1.1rem;padding:1rem;min-width:0}.detail-metric span{display:block;color:var(--text-muted);font-size:.68rem;font-weight:900;text-transform:uppercase;letter-spacing:.08em}.detail-metric strong{display:block;margin-top:.45rem;font-size:.9rem;overflow:hidden;text-overflow:ellipsis}.detail-section{margin-top:.75rem}.detail-section h3{font-size:.75rem;font-weight:900;display:flex;align-items:center;gap:.55rem}.detail-path{display:block;width:100%;font-size:.72rem;color:var(--text-muted);white-space:pre-wrap;overflow-wrap:anywhere;background:color-mix(in srgb,var(--bg-card) 70%,transparent);border-radius:.65rem;padding:.65rem}.detail-log{display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:.7rem;font-size:.7rem}.detail-log time{color:var(--text-dim)}.detail-log span{overflow-wrap:anywhere}
 .history-drawer-enter-active,.history-drawer-leave-active{transition:opacity .22s}.history-drawer-enter-active .history-detail,.history-drawer-leave-active .history-detail{transition:transform .3s cubic-bezier(.2,.8,.2,1)}.history-drawer-enter-from,.history-drawer-leave-to{opacity:0}.history-drawer-enter-from .history-detail,.history-drawer-leave-to .history-detail{transform:translateX(100%)}
 @media(max-width:700px){.history-kpi{padding:.85rem}.history-kpi strong{font-size:1.45rem}.history-kpi small{display:none}}
-@media(prefers-reduced-motion:reduce){.history-chart *,.history-drawer-enter-active .history-detail,.history-drawer-leave-active .history-detail{transition:none!important}}
+@media(prefers-reduced-motion:reduce){.history-drawer-enter-active,.history-drawer-leave-active,.history-chart *,.history-drawer-enter-active .history-detail,.history-drawer-leave-active .history-detail{transition:none!important}}
 
 [data-testid="history-list"] { container: history-list / inline-size; }
 .history-row {

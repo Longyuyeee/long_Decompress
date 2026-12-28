@@ -1,0 +1,4 @@
+*.bin binary
+*.zst binary
+*.dict binary
+*.zip binary

@@ -1259,7 +1259,15 @@ mod tests {
         assert!(INSTALLER_TEMPLATE.contains(
             r#"Delete "$INSTDIR\resources\long_compress_shell_extension_*.dll""#
         ));
-        assert!(INSTALLER_TEMPLATE.contains(r#"-Action Uninstall' $0"#));
+        // In a single-quoted NSIS argument, double quotes are literal.
+        // A dollar immediately before a quote generates a compiler warning
+        // and can break cleanup when either path contains spaces.
+        let cleanup = r#"ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\resources\long_compress_context_menu_registration.ps1" -Action Uninstall' $0"#;
+        let (install, uninstall) = INSTALLER_TEMPLATE
+            .split_once("!macro RemoveLongDecompressContextMenu")
+            .unwrap();
+        assert!(install.contains(cleanup), "missing overlay menu cleanup");
+        assert!(uninstall.contains(cleanup), "missing uninstall menu cleanup");
         for package in [
             "long_compress_context_menu_extract.msix",
             "long_compress_context_menu_pack.msix",
@@ -1453,16 +1461,20 @@ mod explorer_menu_audit_tests {
     use super::*;
 
     #[test]
-    fn windows_shell_materializes_every_classic_profile_and_detects_stale_children() {
+    fn windows_shell_checks_classic_provider_and_desktop_menus_and_detects_stale_children() {
         let temp = tempfile::Builder::new().prefix("Long 菜单-").tempdir().unwrap();
+        // The Shell expands short path components when constructing PIDLs.
+        // Give it a long input so the exact path assertion is meaningful.
+        let resolved = temp.path().canonicalize().unwrap();
+        let directory = std::path::PathBuf::from(resolved.to_string_lossy().trim_start_matches(r"\\?\"));
         let root = format!(r"Software\LongDecompressTests\MenuAudit.{}", uuid::Uuid::new_v4());
         struct Cleanup(String);
         impl Drop for Cleanup { fn drop(&mut self) { let _ = RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(&self.0); } }
         let _cleanup = Cleanup(root.clone());
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let all = verbs();
-        let probe = temp.path().join("receiver.rs");
-        let exe = temp.path().join("菜单 接收.exe");
+        let probe = directory.join("receiver.rs");
+        let exe = directory.join("菜单 接收.exe");
         std::fs::write(&probe, r#"fn main(){std::fs::write(std::env::current_exe().unwrap().with_extension("args"),std::env::args().skip(1).collect::<Vec<_>>().join("\n")).unwrap();}"#).unwrap();
         assert!(Command::new("rustc").args(["--crate-name","menu_probe"]).arg(&probe).arg("-o").arg(&exe).creation_flags(CREATE_NO_WINDOW).status().unwrap().success());
         for (profile, selected) in [
@@ -1503,16 +1515,68 @@ mod explorer_menu_audit_tests {
         target.set_value("ApplicationPath", &r"C:\stale-version.exe").unwrap();
         assert!(!context_menu_is_current(&fixture, &exe.to_string_lossy()));
         target.set_value("ApplicationPath", &exe.to_string_lossy().as_ref()).unwrap();
-        for sample in ["ordinary.txt", "archive.zip", "image.png", "manifest.sha256"] { std::fs::write(temp.path().join(sample), b"menu selection").unwrap(); }
-        std::fs::create_dir(temp.path().join("folder.zip")).unwrap();
-        let report = temp.path().join("menu.json");
+        for sample in ["ordinary.txt", "archive.zip", "image.png", "manifest.sha256"] { std::fs::write(directory.join(sample), b"menu selection").unwrap(); }
+        std::fs::create_dir(directory.join("folder.zip")).unwrap();
+        let report = directory.join("menu.json");
         let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/test-explorer-menu-catalog.ps1");
-        let output = Command::new("powershell.exe").args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
-            .arg(script).arg("-RegistryRoot").arg(&root).arg("-SampleDirectory").arg(temp.path())
-            .arg("-ReportPath").arg(&report).arg("-ProbeExecutable").arg(&exe).arg("-IsolatedCom")
-            .creation_flags(CREATE_NO_WINDOW).output().unwrap();
-        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-        let text = std::fs::read_to_string(&report).unwrap();
+        // A clean runner has no prior installation. Shell may consult the
+        // actual per-user association cache even when handed a test hive.
+        // Exercise the same registration routine as an installed application
+        // on a disposable hosted runner, never on a developer's desktop.
+        let hosted = std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
+            && std::env::var("RUNNER_ENVIRONMENT").as_deref() == Ok("github-hosted")
+            && std::env::var("LONG_TEST_MENU_REGISTRATION").as_deref() == Ok("1");
+        // Desktop Windows must pass both the production provider and the
+        // system HMENU. Hosted Server has no supported Explorer desktop.
+        // Decide before invoking either probe; never retry a failed HMENU
+        // as a passing provider test.
+        let hosted_server = hosted && RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE)
+            .open_subkey(r"SYSTEM\CurrentControlSet\Control\ProductOptions").unwrap()
+            .get_value::<String, _>("ProductType").unwrap() == "ServerNT";
+        if hosted {
+            for clsid in [NATIVE_COMMAND_CLSID, CLASSIC_COMMAND_CLSID, QUICK_EXTRACT_COMMAND_CLSID, QUICK_PACK_COMMAND_CLSID] {
+                assert_eq!(
+                    hkcu.open_subkey(format!(r"Software\Classes\CLSID\{}", clsid)).err().unwrap().kind(),
+                    std::io::ErrorKind::NotFound,
+                    "test account already has a shell extension"
+                );
+            }
+            register_classic_command_menu(&hkcu, &exe.to_string_lossy()).unwrap();
+            notify_shell_associations_changed();
+            assert!(context_menu_is_current(&hkcu, &exe.to_string_lossy()));
+            println!("Classic menu registered for the disposable Windows test user");
+        }
+        let probe_menu = |provider: bool| {
+            let mut shell = Command::new("powershell.exe");
+            shell.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
+                .arg(&script).arg("-RegistryRoot").arg(&root).arg("-SampleDirectory").arg(&directory)
+                .arg("-ReportPath").arg(&report).arg("-ProbeExecutable").arg(&exe).arg("-IsolatedCom");
+            if provider { shell.arg("-ProviderOnly"); }
+            if report.exists() { std::fs::remove_file(&report).unwrap(); }
+            shell.creation_flags(CREATE_NO_WINDOW).output()
+        };
+        let read_report = |name: &str, output: std::io::Result<std::process::Output>| {
+            let output = output.unwrap();
+            assert!(output.status.success(), "{name}\n{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            check_menu_report(name, &std::fs::read_to_string(&report).unwrap())
+        };
+        let provider = probe_menu(true);
+        if hosted {
+            unregister_native_menu(&hkcu).unwrap();
+            delete_tree_if_present(&hkcu, r"Software\Classes\Directory\Background\shell\LongDecompress").unwrap();
+            notify_shell_associations_changed();
+        }
+        let expected: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../scripts/fixtures/classic-windows-shell.json"
+        )).unwrap();
+        assert_eq!(read_report("classic-command-provider", provider), expected, "provider differs from Windows 11 menu");
+        if !hosted_server {
+            let desktop = read_report("classic-windows-shell", probe_menu(false));
+            assert_eq!(desktop, expected, "desktop and provider menus differ");
+        }
+    }
+
+    fn check_menu_report(name: &str, text: &str) -> serde_json::Value {
         let menu: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap();
         fn leaves(node: &serde_json::Value, labels: &mut Vec<String>) {
             for entry in node.as_array().unwrap() {
@@ -1524,6 +1588,7 @@ mod explorer_menu_audit_tests {
         for (profile, count) in [("ordinary",6), ("archive",14), ("image",9), ("manifest",7), ("directory",5)] {
             let mut labels = Vec::new(); leaves(&menu[profile], &mut labels);
             assert_eq!(labels.len(), count, "Windows dropped {profile} menu items: {labels:?}");
+            assert_eq!(labels.iter().collect::<std::collections::HashSet<_>>().len(), count, "duplicate action in {profile}");
             let root_children = menu[profile][0]["Children"].as_array().unwrap();
             if ["archive", "image", "manifest"].contains(&profile) { assert!(root_children.iter().any(|item|item["Label"]=="压缩打包")); }
             if profile == "archive" { assert!(root_children.iter().any(|item|item["Label"]=="更多操作")); }
@@ -1533,7 +1598,8 @@ mod explorer_menu_audit_tests {
         }
         let output_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test-results/explorer-menu-audit");
         std::fs::create_dir_all(&output_dir).unwrap();
-        std::fs::write(output_dir.join("classic-windows-shell.json"), serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
-        std::fs::write(output_dir.join("classic-windows-shell-tree.json"), text).unwrap();
+        std::fs::write(output_dir.join(format!("{name}.json")), serde_json::to_vec_pretty(&summary).unwrap()).unwrap();
+        std::fs::write(output_dir.join(format!("{name}-tree.json")), text).unwrap();
+        summary.into()
     }
 }

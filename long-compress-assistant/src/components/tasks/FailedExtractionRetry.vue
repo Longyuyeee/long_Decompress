@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { open } from '@tauri-apps/api/dialog'
 import { invoke } from '@tauri-apps/api/tauri'
 import ExtractionRecoveryPanel from './ExtractionRecoveryPanel.vue'
+import ZstdDictionaryPicker from './ZstdDictionaryPicker.vue'
 import ExtractionOutputPreview from './ExtractionOutputPreview.vue'
 import { useTaskStore } from '@/stores/task'
 import { extractionRetryPolicy, validateExtractionRetry } from '@/utils/extractionRetry'
@@ -11,7 +12,7 @@ import { useAppStore } from '@/stores/app'
 import { parentDirectory } from '@/utils/resultLocation'
 import ZipPasswordEncodingField from '@/components/ui/ZipPasswordEncodingField.vue'
 import { supportsZipPasswordEncoding } from '@/utils/zipPasswordSource'
-import { archiveSourceFormat } from '@/utils/archiveSource'
+import { archiveSourceFormat, uncertainVolumeTail, detectArchiveGroup } from '@/utils/archiveSource'
 
 const props = defineProps<{ taskIds: string[]; suppliedPassword?: string; inline?: boolean }>()
 const emit = defineEmits<{ close: []; created: [ids: string[]] }>()
@@ -30,7 +31,9 @@ const rows = ref(props.taskIds.flatMap(id => {
     source: draft?.sourceFiles[0] || task.sourceFiles[0] || '', output: draft?.outputPath || task.outputPath,
     // Batch corrections do not silently reuse the credential that just failed.
     // The single-row password action can explicitly hand off the user's input.
-    password: props.taskIds.length === 1 ? props.suppliedPassword || '' : '',
+    password: policy.category !== 'zstd-dictionary' && props.taskIds.length === 1 ? props.suppliedPassword || '' : '',
+    dictionary: '',
+    additional: [] as string[],
     extractToSubfolder: task.extractToSubfolder ?? true,
     zipPasswordEncoding: draft ? draft.zipPasswordEncoding : task.zipPasswordEncoding,
     zpaqRetrieval:draft?.zpaqRetrieval||task.zpaqRetrieval,
@@ -55,13 +58,16 @@ async function toggleSharedPassword() {
   else passwordToggle.value?.focus()
 }
 const reasons = computed(() => [...new Set(rows.value.map(row => row.summary))])
+const needsDictionary = (row: typeof rows.value[number]) =>
+  row.policy.category === 'zstd-dictionary' && row.source.trim() === row.originalSource
+const showSharedPassword = computed(() => rows.value.some(row => !needsDictionary(row) && !row.createdId && !row.policy.blocked))
 function selectReason(reason: string) {
   for (const row of rows.value) row.selected = !row.createdId && !row.policy.blocked && (!reason || row.summary === reason)
 }
 function applyPassword() {
   if (!sharedPassword.value) return
   for (const row of rows.value) {
-    if (row.selected && !row.createdId && !row.policy.blocked) row.password = sharedPassword.value
+    if (row.selected && !row.createdId && !row.policy.blocked && !needsDictionary(row)) row.password = sharedPassword.value
   }
   sharedPassword.value = ''
   if (passwordOpen.value) void toggleSharedPassword()
@@ -85,14 +91,17 @@ onMounted(async () => {
     if (!['missing-volume', 'incomplete'].includes(row.policy.category || '')) continue
     const source = row.source
     try {
-      const split = await invoke<{ missing_parts?: string[] } | null>('detect_split_archive', { path: source })
-      if (!disposed && row.source === source) row.missing = split?.missing_parts?.map(path => path.split(/[\\/]/).pop() || path) || []
+      const split = await detectArchiveGroup(source)
+      if (!disposed && row.source === source) {
+        row.missing = split?.missing_parts?.map(path => path.split(/[\\/]/).pop() || path) || []
+        if (split?.unconfirmed_tail) row.nextStep = uncertainVolumeTail(split, appStore.language === 'en-US')
+      }
     } catch { /* The user can reselect a moved or unreadable source below. */ }
   }
 })
 
 async function openSourceFolder(row: typeof rows.value[number]) {
-  try { await invoke('open_folder_in_explorer', { path: parentDirectory(row.source) }) }
+  try { await invoke('open_in_explorer', { path: parentDirectory(row.source) }) }
   catch (error) { row.error = extractErrorMessage(error) }
 }
 function rescueSource(row: typeof rows.value[number]) {
@@ -108,7 +117,7 @@ async function choosePath(directory: boolean, row?: typeof rows.value[number]) {
   try {
     const selected = await open({ directory, multiple: false, title: directory ? '选择本次输出目录' : '选择归档或首个分卷' })
     if (disposed || typeof selected !== 'string') return
-    if (row) { if (directory) row.output = selected; else { row.source = selected; row.missing = [] } }
+    if (row) { if (directory) row.output = selected; else { row.source = selected; row.missing = []; row.dictionary = ''; row.additional = []; row.error = '' } }
     else sharedOutput.value = selected
   } catch (error) { pickerError.value = extractErrorMessage(error) }
   finally { pickerBusy.value = false }
@@ -134,6 +143,8 @@ async function createDrafts() {
         if (parent.retryDraftId) { row.createdId = parent.retryDraftId; continue }
         const policy = extractionRetryPolicy(parent)
         if (policy.blocked) throw new Error(policy.blocked)
+        const dictionary = needsDictionary(row) ? row.dictionary : undefined
+        if (needsDictionary(row) && !dictionary) throw new Error('请先选择这份 ZIP 对应的 Zstandard 字典。')
         const saved = parent.historySaveError
           ? await store.retryHistoryPersistence(parent.id) : await store.waitForHistoryPersistence(parent.id)
         if (!saved) throw new Error('原失败记录尚未保存成功，请先重试保存历史；本项未创建。')
@@ -149,7 +160,9 @@ async function createDrafts() {
           id: generateId(), name: row.zpaqRetrieval?parent.name:result.name, type: 'decompression', workloadKind: 'archive',
           retryOfTaskId: parent.id, sourceFiles: [result.path], outputPath: result.outputPath,
           configurationMode: 'individual', extractToSubfolder: row.extractToSubfolder,
-          recycleSourceAfterExtract: false, password: row.password || undefined,
+          recycleSourceAfterExtract: false, password: dictionary ? undefined : row.password || undefined,
+          zstdDictionaryPath: dictionary,
+          zstdAdditionalDictionaries: dictionary && row.additional.length ? [...row.additional] : undefined,
           zipPasswordEncoding: result.zipPasswordEncoding, format: result.format, zpaqSnapshot: row.zpaqSnapshot, zpaqCatalogId: row.zpaqCatalogId, selectedEntries: row.selectedEntries,
           zpaqRetrieval:row.zpaqRetrieval,
           readerSelection:row.readerSelection,librarySourceId:row.librarySourceId,libraryRevision:row.libraryRevision,libraryKeepStructure:row.libraryKeepStructure,libraryConflictPolicy:row.libraryConflictPolicy,
@@ -159,6 +172,8 @@ async function createDrafts() {
         row.source = result.path
         row.output = result.outputPath
         row.createdId = id
+        row.dictionary = ''
+        row.additional = []
         row.password = ''
         newIds.value.push(id)
       } catch (error) {
@@ -186,11 +201,11 @@ function close() {
           <option value="">勾选全部可重试项</option>
           <option v-for="reason in reasons" :key="reason" :value="reason">{{ reason }}</option>
         </select>
-        <button ref="passwordToggle" type="button" class="retry-button" :aria-expanded="passwordOpen" @click="toggleSharedPassword">
+        <button v-if="showSharedPassword" ref="passwordToggle" type="button" class="retry-button" :aria-expanded="passwordOpen" @click="toggleSharedPassword">
           <i class="pi pi-key mr-1" aria-hidden="true"></i>共用密码
         </button>
         <button type="button" class="retry-button" @click="choosePath(true)"><i class="pi pi-folder mr-1" aria-hidden="true"></i>选择共用输出目录</button>
-        <div v-show="passwordOpen" class="flex w-full flex-wrap items-center gap-2">
+        <div v-show="passwordOpen && showSharedPassword" class="flex w-full flex-wrap items-center gap-2">
           <input ref="passwordInput" type="password" autocomplete="off" class="min-w-0 flex-1 rounded-lg bg-input px-3 py-2" v-model="sharedPassword" aria-label="本次共用密码" placeholder="本次共用密码">
           <button type="button" class="retry-button" :disabled="!sharedPassword || !selectedCount" @click="applyPassword">应用密码到勾选项</button>
         </div>
@@ -213,17 +228,21 @@ function close() {
         <p v-if="row.policy.blocked" class="text-sm text-amber-500">{{ row.policy.blocked }}</p>
         <template v-else-if="!row.createdId">
           <div v-if="['missing-volume', 'incomplete'].includes(row.policy.category || '')" class="rounded-lg bg-amber-500/5 border border-amber-500/20 p-3 space-y-2">
-            <p class="text-xs text-muted">把缺失分卷补到原目录，保持文件名，再点击下方检查。</p>
+            <p class="text-xs text-muted">{{ appStore.language === 'en-US' ? 'Check the original volumes, keep their names and recheck below.' : '请核对原目录中的分卷，保留原文件名，再点击下方检查。' }}</p>
             <p v-if="row.missing.length" data-testid="retry-missing-volumes" class="text-xs font-mono text-amber-500 break-words">缺少：{{ row.missing.join('、') }}</p>
-            <button class="retry-button" :disabled="busy || pickerBusy" @click="openSourceFolder(row)"><i class="pi pi-folder-open mr-1"></i>打开分卷目录</button>
+            <button class="retry-button" :disabled="busy || pickerBusy" @click="openSourceFolder(row)"><i class="pi pi-folder-open mr-1"></i>{{ appStore.language === 'en-US' ? 'Open volume folder' : '打开分卷目录' }}</button>
           </div>
           <button v-if="['damaged', 'ambiguous-data', 'unknown', 'missing-volume', 'incomplete'].includes(row.policy.category || '')" data-testid="retry-rescue" class="retry-button text-primary" :disabled="busy || pickerBusy" @click="rescueSource(row)"><i class="pi pi-wrench mr-1"></i>检查并尝试救援</button>
           <p v-if="row.policy.requireIntegrity" data-testid="retry-guidance" class="text-xs text-muted">{{ row.zpaqRetrieval?'重新检查原快照和所选文件，其他受影响内容不会混入。':'请重新选择下载完整的文件。' }}添加前会检查完整性，大文件可能需要一些时间。</p>
+          <p v-else-if="row.policy.category === 'zstd-dictionary' && !needsDictionary(row)" class="text-xs text-muted">已更换来源，不会沿用原字典。</p>
           <p v-else-if="recoveryStep(row)" data-testid="retry-guidance" class="text-xs text-muted">{{ recoveryStep(row) }}</p>
           <fieldset :disabled="busy || pickerBusy || !row.selected" class="retry-fields grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+            <ZstdDictionaryPicker v-if="needsDictionary(row)" class="sm:col-span-2"
+              v-model="row.dictionary" v-model:additional="row.additional" test-id="retry-dictionary"
+              @choosing="pickerBusy = $event" @update:model-value="row.error = ''" />
             <div class="min-w-0 space-y-2">
               <label class="block text-xs">来源文件
-                <input v-model="row.source" data-testid="retry-source" class="retry-input" />
+                <input v-model="row.source" data-testid="retry-source" class="retry-input" @input="row.dictionary = ''; row.additional = []; row.error = ''" />
               </label>
               <button class="retry-button" @click="choosePath(false, row)">重新选择来源</button>
             </div>
@@ -233,13 +252,13 @@ function close() {
               </label>
               <button class="retry-button" @click="choosePath(true, row)">选择输出目录</button>
             </div>
-            <label class="block text-xs">本次密码（留空时按当前密码设置尝试）
+            <label v-if="!needsDictionary(row)" class="block text-xs">本次密码（留空时按当前密码设置尝试）
               <input v-model="row.password" type="password" autocomplete="off" data-testid="retry-password" class="retry-input" />
             </label>
-            <ZipPasswordEncodingField v-if="supportsZipPasswordEncoding(row.source, row.source === row.originalSource ? row.sourceFormat : undefined)" v-model="row.zipPasswordEncoding" :source-path="row.source" :source-format="row.source === row.originalSource ? row.sourceFormat : undefined" :disabled="busy || pickerBusy || !row.selected" test-id="retry-zip-password-encoding" />
+            <ZipPasswordEncodingField v-if="!needsDictionary(row) && supportsZipPasswordEncoding(row.source, row.source === row.originalSource ? row.sourceFormat : undefined)" v-model="row.zipPasswordEncoding" :source-path="row.source" :source-format="row.source === row.originalSource ? row.sourceFormat : undefined" :disabled="busy || pickerBusy || !row.selected" test-id="retry-zip-password-encoding" />
             <label v-if="!row.zpaqRetrieval" class="flex items-center gap-2 text-xs"><input v-model="row.extractToSubfolder" data-testid="retry-subfolder" type="checkbox" />解压到同名子目录</label>
             <p v-if="row.zpaqRetrieval" class="text-xs text-primary sm:col-span-2">保留所选文件与快照，另存独立结果目录，原包与已有结果保留。</p>
-            <ExtractionOutputPreview v-else class="sm:col-span-2" :source="row.source.trim()" :output="row.output.trim()" :subfolder="row.extractToSubfolder" @change-output="choosePath(true, row)" />
+            <ExtractionOutputPreview v-else :conflict-policy="needsDictionary(row) ? 'rename' : undefined" class="sm:col-span-2" :source="row.source.trim()" :output="row.output.trim()" :subfolder="row.extractToSubfolder" @change-output="choosePath(true, row)" />
           </fieldset>
         </template>
         <p v-if="row.checking" role="status" class="text-sm text-primary">正在检查来源和目录…</p>

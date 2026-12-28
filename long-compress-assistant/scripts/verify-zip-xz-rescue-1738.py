@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 import zipfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / 'test-results/zip-xz-rescue-1738'
@@ -80,7 +81,23 @@ for variant in producer['cases']:
                 decoder=lzma.LZMADecompressor(lzma.FORMAT_XZ);content=decoder.decompress(stream+b'lookahead')
                 assert decoder.eof and decoder.unused_data==b'lookahead' and sha(content)==entry['sha256']
     external(path,variant['entries'],'control-'+variant['name'],source_control=True)
+multi = '--multistream-1104' in sys.argv
 cases = load(BASE / 'native.json') + load(BASE / 'numeric.json') + load(BASE / 'stops.json') + [load(BASE / 'retry.json')]
+if multi:
+    complete = load(BASE / 'multistream-1104.json')
+    stopped = load(BASE / 'stops-1104.json')
+    assert len(complete) == 8 and len(stopped) == 10
+    assert all(len(c['expected']) == 6 for c in complete)
+    assert all(len(c['expected']) == 3 for c in stopped)
+    # Independently construct the expected content from the pinned 7-Zip stream.
+    source = producer['cases'][0]
+    blob = source['entries'][3]
+    stream = (FIXTURES / source['name']).read_bytes()[blob['data']:blob['descriptor']]
+    data = lzma.decompress(stream) * 2
+    for case in complete:
+        assert case['expected'][3]['sha256'] == sha(data)
+        assert case['expected'][3]['size'] == len(data)
+    cases += complete + stopped
 checked = []
 for index, case in enumerate(cases):
     result = case['result']
@@ -127,9 +144,9 @@ for index, case in enumerate(cases):
 failures = load(BASE / 'failures.json')
 assert all(c['noNewOutput'] and c['originalUnchanged'] and c['stagingCleaned'] for c in failures)
 assert all(c['missingMiddleRejected'] for c in load(BASE / 'numeric.json'))
-receipt = {'version': '1.7.38', 'passed': True, 'frozenSources': len(producer['sources']), 'structuralControls': len(producer['cases']),
+receipt = {'version': '1.10.4' if multi else '1.7.38', 'passed': True, 'frozenSources': len(producer['sources']), 'structuralControls': len(producer['cases']),
            'recoveredArchives': len(cases), 'recoveredEntries': sum(c['entries'] for c in checked),
-           'externalReadbacks': len(cases), 'knownSourceWarnings': source_warnings, 'controlledStops': len(load(BASE / 'stops.json')),
+           'externalReadbacks': len(cases), 'knownSourceWarnings': source_warnings, 'controlledStops': len(load(BASE / 'stops.json')) + (len(stopped) if multi else 0),
            'noPublicationCases': len(failures), 'checks': checked}
-(BASE / 'verified.json').write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+(BASE / ('verified-1104.json' if multi else 'verified.json')).write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 print(json.dumps({k: v for k, v in receipt.items() if k != 'checks'}))

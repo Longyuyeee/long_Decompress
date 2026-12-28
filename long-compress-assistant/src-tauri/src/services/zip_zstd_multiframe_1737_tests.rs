@@ -41,6 +41,117 @@ fn lost(spec: &Value) -> Vec<u8> {
     bytes
 }
 
+const SKIPS: &[u8] = include_bytes!("../../../tests/fixtures/archives/zip-zstd-skips-1105/frames.bin");
+
+fn with_skips(spec: &Value, mode: &str) -> (Vec<u8>, usize, usize) {
+    let mut bytes = lost(spec);
+    let blob = &spec["entries"][3];
+    let start = blob["data"].as_u64().unwrap() as usize;
+    let middle = blob["frames"][2]["data"].as_u64().unwrap() as usize;
+    let desc = blob["descriptor"].as_u64().unwrap() as usize;
+    let size = (desc - start + SKIPS.len()) as u64;
+    let at = desc + if spec["signed"] == true { 8 } else { 4 };
+    let width = if spec["zip64"] == true { 8 } else { 4 };
+    bytes[at..at + width].copy_from_slice(&size.to_le_bytes()[..width]);
+    let (head, tail) = match mode {
+        "first" => (SKIPS.len(), 0),
+        "between" => (0, 0),
+        "last" => (0, SKIPS.len()),
+        "mixed" => (8, 30),
+        _ => unreachable!(),
+    };
+    let split = SKIPS.len() - tail;
+    bytes.splice(desc..desc, SKIPS[split..].iter().copied());
+    bytes.splice(middle..middle, SKIPS[head..split].iter().copied());
+    bytes.splice(start..start, SKIPS[..head].iter().copied());
+    (bytes, middle + head, desc + SKIPS.len())
+}
+
+#[tokio::test]
+async fn zstd1105_confirm_whole_members_from_disk_and_last_numeric_part() {
+    let controls: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../docs/evidence/zip-zstd-1105/controls.json"
+    )).unwrap();
+    let mut results = Vec::new();
+    for spec in cases().iter().take(4) {
+        for mode in ["first", "between", "last", "mixed"] {
+            let (bytes, middle, desc) = with_skips(spec, mode);
+            let name = format!("{mode}-{}", spec["name"].as_str().unwrap());
+            let control = controls.iter().find(|c| c["name"] == name).unwrap();
+            assert_eq!(control["lostSha256"], format!("{:x}", Sha256::digest(&bytes)));
+            for split in [false, true] {
+                if split && mode != "mixed" { continue; }
+                let parent = work();
+                let spans = if split {
+                    vec![0, middle+2, middle+6, middle+15, desc-9, desc+2, bytes.len()]
+                } else {
+                    vec![0, bytes.len()]
+                };
+                let parts: Vec<_> = spans.windows(2).enumerate().map(|(i, span)| {
+                    let p = if split { parent.join(format!("交付.zip.{:03}", i+1)) }
+                        else { parent.join("交付.zip") };
+                    fs::write(&p, &bytes[span[0]..span[1]]).unwrap();
+                    p
+                }).collect();
+                let selected = parts.last().unwrap();
+                if split {
+                    let hold = parent.join("hold");
+                    fs::rename(&parts[2], &hold).unwrap();
+                    let out = parent.join("missing.zip");
+                    assert!(repair_zip_to_new(selected, &out, &AtomicBool::new(false)).is_err());
+                    assert!(!out.exists());
+                    fs::rename(hold, &parts[2]).unwrap();
+                    clean(&parent);
+                }
+                let report = diagnose_archive(selected, None, Arc::new(AtomicBool::new(false))).await.unwrap();
+                assert_eq!(report.status, "directory_lost");
+                assert_eq!(report.split_archive, split);
+                assert!(report.can_repair && !report.integrity_tested && !report.total_uncompressed_size_known);
+                let mut result = recovered(selected, &parent, spec["entries"].as_array().unwrap(), &parts);
+                result["variant"] = json!(if split { format!("numeric-{name}") } else { name.clone() });
+                result["diagnosis"] = json!(report);
+                results.push(result);
+            }
+        }
+    }
+    assert_eq!(results.len(), 20);
+    save("valid-1105.json", json!(results));
+}
+
+#[test]
+fn zstd1105_stop_at_invalid_skips_even_with_embedded_signatures() {
+    let mut results = Vec::new();
+    for spec in cases().iter().take(4) {
+        let entries = spec["entries"].as_array().unwrap();
+        let (raw, middle, desc) = with_skips(spec, "mixed");
+        for kind in ["short-header", "short-body", "wrong-length", "excess", "last-length",
+                     "bad-later-frame", "bad-descriptor", "garbage"] {
+            let mut bytes = raw.clone();
+            match kind {
+                "short-header" => bytes.truncate(middle + 6),
+                "short-body" => bytes.truncate(middle + 20),
+                "wrong-length" => bytes[middle+4] -= 1,
+                "excess" => bytes[middle+4..middle+8].fill(255),
+                "last-length" => bytes[desc-26] += 1,
+                "bad-later-frame" => bytes[middle + SKIPS.len() - 38] ^= 1,
+                "bad-descriptor" => bytes[desc+8] ^= 1,
+                "garbage" => bytes[middle] = 0x60,
+                _ => unreachable!(),
+            }
+            let parent = work();
+            let source = parent.join("损坏.zip");
+            fs::write(&source, bytes).unwrap();
+            let mut result = recovered(&source, &parent, &entries[..3], &[source.clone()]);
+            assert!(result["result"]["entryResults"].as_array().unwrap().iter()
+                .any(|r| r["name"] == entries[3]["name"] && r["status"] == "unknown"));
+            result["variant"] = json!(format!("{kind}-{}", spec["name"].as_str().unwrap()));
+            results.push(result);
+        }
+    }
+    assert_eq!(results.len(), 32);
+    save("stops-1105.json", json!(results));
+}
+
 #[tokio::test]
 async fn zstdmulti1737_full_members_zip64_unsigned_empty_frames_and_crc_magic() {
     let mut results = Vec::new();

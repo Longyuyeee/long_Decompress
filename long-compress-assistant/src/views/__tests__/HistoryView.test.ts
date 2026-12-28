@@ -144,6 +144,27 @@ describe('HistoryView', () => {
 
   afterEach(() => { vi.restoreAllMocks() })
 
+  it('keeps Enter from activating the new close button and contains keyboard focus in details', async () => {
+    const wrapper = mount(HistoryView, { attachTo: document.body, global: { plugins: [createPinia()] } })
+    try {
+      await flushPromises()
+      const row = wrapper.get('[data-testid="history-record-row"]').element as HTMLElement
+      row.focus()
+      const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true })
+      row.dispatchEvent(event)
+      await flushPromises()
+      expect(event.defaultPrevented).toBe(true)
+      const drawer = document.querySelector<HTMLElement>('[data-testid="history-detail"]')!
+      expect(drawer.contains(document.activeElement)).toBe(true)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true }))
+      expect(document.activeElement).toBe(drawer.lastElementChild)
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      await vi.waitFor(() => expect(drawer.isConnected).toBe(false))
+      expect(document.activeElement).toBe(row)
+    } finally { wrapper.unmount() }
+  })
+
   it('默认展示全部时间，清除条件后重新查找全部历史', async () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse('2026-09-22T00:00:00Z'))
     const wrapper = mountView()

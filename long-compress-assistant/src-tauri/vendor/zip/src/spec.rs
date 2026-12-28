@@ -802,7 +802,13 @@ pub(crate) fn find_central_directory<R: Read + Seek + ?Sized>(
         Magic::CENTRAL_DIRECTORY_HEADER_SIGNATURE.to_le_bytes();
 
     // Instantiate the mandatory finder
-    let mut eocd_finder = MagicFinder::<Backwards<'static>>::new(&EOCD_SIG_BYTES, 0, end_exclusive);
+    // A retry can only look for an enclosing ZIP footer within the maximum
+    // comment range, never search the entire payload for another child ZIP.
+    let start = if end_exclusive < file_len { file_len.saturating_sub(65_557) } else { 0 };
+    if end_exclusive <= start {
+        return Err(invalid!("Could not find EOCD"));
+    }
+    let mut eocd_finder = MagicFinder::<Backwards<'static>>::new(&EOCD_SIG_BYTES, start, end_exclusive);
     let mut subfinder: Option<OptimisticMagicFinder<Forward<'static>>> = None;
 
     // Keep the last errors for cases of improper EOCD instances.

@@ -19,6 +19,38 @@ fn check_payload(bytes: &[u8]) {
 }
 
 #[tokio::test]
+async fn import_standard_disks_requires_real_terminal_record() {
+    use crate::commands::archive_helpers::detect_split_archive;
+    use std::fs;
+    for (extension, marker) in [("zipx", "zx"), ("zip", "z")] {
+        let temp = tempfile::tempdir().unwrap();
+        let path = |suffix: &str| temp.path().join(format!("资料.{suffix}"));
+        let main = path(extension);
+        let middle = path(&format!("{marker}02"));
+        let original = fixture("password");
+        for i in 1..=2 {
+            fs::copy(original.join(format!("真实原包.zx{i:02}")), path(&format!("{marker}{i:02}"))).unwrap();
+        }
+        let bytes = fs::read(original.join("真实原包.zipx")).unwrap();
+        fs::write(&main, &bytes[..bytes.len() - 10]).unwrap();
+        for selected in [&middle, &main] {
+            let group = detect_split_archive(selected.to_string_lossy().into_owned()).await.unwrap();
+            assert!(!group.is_complete && group.unconfirmed_tail && group.missing_parts.is_empty(), "{group:?}");
+        }
+        fs::write(&main, []).unwrap();
+        assert!(detect_split_archive(middle.to_string_lossy().into_owned()).await.unwrap().unconfirmed_tail);
+        fs::write(&main, &bytes).unwrap();
+        let group = detect_split_archive(middle.to_string_lossy().into_owned()).await.unwrap();
+        assert!(group.is_complete && !group.unconfirmed_tail);
+        fs::remove_file(&main).unwrap();
+        fs::create_dir(&main).unwrap();
+        let group = detect_split_archive(middle.to_string_lossy().into_owned()).await.unwrap();
+        assert_eq!(group.missing_parts, [main.to_string_lossy()]);
+        assert!(!group.unconfirmed_tail);
+    }
+}
+
+#[tokio::test]
 async fn original_bandizip_zipx_disks_browse_preview_password_and_extract() {
     use super::{archive_browser::browse_archive, archive_preview::preview_archive_text,
         universal_engine::UniversalCliEngine, archive_engine::ArchiveEngine};

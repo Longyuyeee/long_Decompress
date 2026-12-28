@@ -167,6 +167,12 @@ pub struct CompressionOptions {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DecompressOptions {
+    #[serde(default, skip_serializing)]
+    pub queued_revision: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub queued_inputs: Vec<std::path::PathBuf>,
+    #[serde(skip)]
+    pub(crate) delivery: Option<std::sync::Arc<crate::services::compression_service::ExtractionDelivery>>,
     #[serde(skip)]
     pub nested_receipt: Option<std::sync::Arc<crate::services::nested_extraction::Receipt>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -188,6 +194,11 @@ pub struct DecompressOptions {
     pub zip_password_encoding: Option<crate::services::zip_password::ZipPasswordEncoding>,
     #[serde(default)]
     pub parallel_zip: bool,
+    /// Explicit, ephemeral input for one ZIP retry. Never persist it in a task receipt.
+    #[serde(default, skip_serializing)]
+    pub zstd_dictionary_path: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub zstd_additional_dictionaries: Vec<String>,
     pub preserve_paths: bool,
     pub overwrite_existing: bool,
     pub delete_after: bool,
@@ -253,6 +264,9 @@ fn default_true() -> bool {
 impl Default for DecompressOptions {
     fn default() -> Self {
         Self {
+            queued_revision: None,
+            queued_inputs: Vec::new(),
+            delivery: None,
             nested_receipt: None,
             zpaq_retrieval: None,
             reader_selection: None,
@@ -262,6 +276,8 @@ impl Default for DecompressOptions {
             zpaq_catalog_id: None,
             zip_password_encoding: None,
             parallel_zip: false,
+            zstd_dictionary_path: None,
+            zstd_additional_dictionaries: Vec::new(),
             preserve_paths: false,
             overwrite_existing: false,
             delete_after: false,

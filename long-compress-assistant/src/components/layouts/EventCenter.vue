@@ -36,6 +36,21 @@ const tab = ref<'pending' | 'messages'>('pending')
 const pendingVisible = ref(false)
 const archiveVisible = ref(false)
 const archiveDiscard = ref(false)
+const workspaceIssues = ref<string[]>([])
+const workspaceVisible = ref(false)
+const checkingWorkspaces = ref(false)
+async function checkWorkspaces() {
+  if (checkingWorkspaces.value || !('__TAURI_IPC__' in window)) return
+  checkingWorkspaces.value = true
+  try {
+    const warnings = await invoke<string[]>('recover_extraction_workspaces')
+    if (Array.isArray(warnings)) workspaceIssues.value = warnings
+  } catch (error) {
+    workspaceIssues.value = [String(error)]
+  } finally {
+    checkingWorkspaces.value = false
+  }
+}
 const selectedId = ref('')
 
 async function openFailures() {
@@ -70,10 +85,17 @@ async function recheck(key: string) {
   }
 }
 async function openVolumeFolder(source: string) {
-  try { await invoke('open_folder_in_explorer', { path: parentDirectory(source) }) }
+  try { await invoke('open_in_explorer', { path: parentDirectory(source) }) }
   catch { ui.recordEvent('warning', tr('等待补卷','Missing volumes'), tr('无法打开来源目录。','Unable to open the volume folder.')) }
 }
 const recoveryEntries = computed(() => [
+  {
+    id: 'event-extraction-workspaces',
+    title: tr('解压暂存待核对', 'Review extraction files'),
+    description: workspaceIssues.value.length ? workspaceIssues.value.length + tr(' 项 · 查看位置', ' items · Show location') : '',
+    icon: 'pi-exclamation-triangle',
+    open: () => { workspaceVisible.value = true }
+  },
   {
     id: 'event-waiting-volumes',
     title: tr('等待补卷','Missing volumes'),
@@ -176,6 +198,7 @@ function onEscape(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  void checkWorkspaces()
   document.addEventListener('pointerdown', onOutside, true)
   document.addEventListener('focusin', onOutside)
   document.addEventListener('keydown', onEscape)
@@ -327,8 +350,21 @@ function discardArchive() {
   </Transition>
 
   <PendingDraftRecovery v-model:visible="pendingVisible" />
+  <Modal v-model:visible="workspaceVisible" :title="tr('解压暂存待核对', 'Review extraction files')" icon="pi pi-folder-open">
+    <div class="space-y-3 text-sm leading-relaxed" data-testid="workspace-review">
+      <p v-if="!workspaceIssues.length">{{ tr('没有待核对的暂存。', 'No workspaces need review.') }}</p>
+      <template v-else>
+        <p>{{ tr('重新检查只清理未开始写入目标的临时副本。可能含有原件的目录会保留。', 'Rechecking removes only unpublished copies. Folders that may contain originals are kept.') }}</p>
+        <p v-for="(issue, index) in workspaceIssues" :key="index" class="break-all rounded-xl bg-input p-3 text-xs text-muted select-text">{{ issue }}</p>
+      </template>
+    </div>
+    <template #footer>
+      <button type="button" class="rounded-xl border border-subtle px-4 py-2 text-sm" @click="workspaceVisible = false">{{ tr('关闭','Close') }}</button>
+      <button v-if="workspaceIssues.length" type="button" class="rounded-xl bg-primary px-4 py-2 text-sm text-white" :disabled="checkingWorkspaces" @click="checkWorkspaces">{{ tr('重新检查','Recheck') }}</button>
+    </template>
+  </Modal>
   <Modal v-if="waitingVisible" v-model:visible="waitingVisible" :title="tr('等待补卷','Missing volumes')" icon="pi pi-folder-open" size="md" :show-footer="false">
-    <div class="grid gap-3 text-sm text-content">
+    <div class="waiting-volume-review grid gap-3 text-sm text-content">
       <article v-for="row in waiting.groups" :key="row.key" class="grid min-w-0 gap-2 rounded-xl border border-subtle p-3">
         <strong class="break-all">{{ row.name }}</strong>
         <button type="button" data-testid="volume-output" :disabled="row.busy" @click="changeOutput(row)"
@@ -511,6 +547,7 @@ function discardArchive() {
 .event-drop-enter-from,
 .event-drop-leave-to { opacity: 0; transform: translateY(-5px); }
 :global(body:has(.event-trigger[aria-expanded='true']) .toast-stack) { visibility: hidden; }
+:global(body:has(.waiting-volume-review) .toast-stack) { z-index: 250; }
 @media (prefers-reduced-motion: reduce) {
   .event-drop-enter-active, .event-drop-leave-active { transition: none; }
 }

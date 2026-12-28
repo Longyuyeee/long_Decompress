@@ -234,6 +234,25 @@ describe('task progress state machine', () => {
     warning.mockRestore()
   })
 
+  it('keeps a blocked extraction available for cleanup retry before removing its row', async () => {
+    const store = useTaskStore()
+    store.addTask({ id: 'waiting', name: 'order.zip', type: 'decompression', sourceFiles: ['order.zip'], outputPath: '订单' })
+    const task = store.tasks[0]
+    task.conflicts.push({ destPath: '订单/报价' } as typeof task.conflicts[number])
+    store.removeTask(task.id)
+    expect(store.tasks).toHaveLength(1)
+    mocks.invoke.mockRejectedValueOnce(new Error('解压临时目录未清理'))
+    expect(await store.cancelTask(task.id)).toBe(false)
+    expect(task.status).toBe('pending')
+    expect(task.error).toContain('未清理')
+    expect(await store.cancelTask(task.id)).toBe(true)
+    expect(mocks.invoke).toHaveBeenCalledWith('cancel_tasks_and_wait', { taskIds: ['waiting'] })
+    expect(await store.waitForHistoryPersistence(task.id)).toBe(true)
+    expect(task.conflicts).toHaveLength(0)
+    store.removeTask(task.id)
+    expect(store.tasks).toHaveLength(0)
+  })
+
   it('cancels a queued task locally without calling a backend process', async () => {
     const store = useTaskStore()
     store.addTask({

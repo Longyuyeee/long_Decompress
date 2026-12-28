@@ -35,3 +35,18 @@ it('password dialog always offers a stop control during long password reads',asy
 it('an unreadable password source keeps its prior cached index in source filters',async()=>{rows[0]={...rows[0],status:'locked',encrypted:true,note:'密码需要重新填写'};const library=useArchiveLibraryStore();await library.initialize();expect(library.ready.map(row=>row.id)).toContain('a');expect(library.pending.map(row=>row.id)).toContain('a')})
 
 it.each([['ALZ','ALZ 文件名与密码编码','CP949'],['EGG','EGG 密码编码','UTF-8']])('password dialog shows the existing %s encoding defaults',async(format,label,option)=>{const view=mount(LibraryCredentialsDialog,{props:{source:{...source(),path:`C:/source.${format.toLowerCase()}`,format} as any,busy:false},global:{stubs:{Teleport:true}}});expect(view.text()).toContain(label);expect(view.text()).toContain(option);view.unmount()})
+
+it('explicit source refresh reads the archive even if incremental metadata would match',async()=>{
+ const view=mount(ArchiveLibraryView)
+ await flushPromises()
+ await view.get('[data-testid="library-sources-tab"]').trigger('click')
+ await view.findAll('.source-summary')[0].trigger('click')
+ await view.get('[data-testid="library-index-source"]').trigger('click')
+ await flushPromises()
+ expect(mocks.invoke).toHaveBeenCalledWith('library_index',expect.objectContaining({sourceId:'a',force:true}))
+ await view.get('.source-tools input').setValue('b.zip')
+ await view.get('[data-testid="library-rebuild-filtered"]').trigger('click')
+ await flushPromises()
+ expect(mocks.invoke.mock.calls.filter(([name])=>name==='library_index').map(([,args])=>[args.sourceId,args.force])).toEqual([['a',true],['b',true]])
+ view.unmount()
+})

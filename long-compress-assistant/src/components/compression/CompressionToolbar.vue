@@ -33,7 +33,7 @@ const appStore = useAppStore()
     data-testid="compression-top-actions"
     class="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 md:gap-3"
   >
-    <button type="button" data-testid="open-archive-conversion" class="h-8 md:h-9 px-3 rounded-lg bg-input border border-subtle text-content text-xs font-bold" @click="conversion.show"><i class="pi pi-arrow-right-arrow-left text-xs" aria-hidden="true" />转换压缩包</button>
+    <button type="button" data-testid="open-archive-conversion" class="h-8 md:h-9 px-3 rounded-lg bg-input border border-subtle text-content text-xs font-bold" @click="conversion.show"><i class="pi pi-arrow-right-arrow-left text-xs" aria-hidden="true" /> {{ appStore.language === 'en-US' ? 'Convert archive' : '转换压缩包' }}</button>
     <OptionsDisclosure class="compression-options" :label="appStore.language === 'zh-CN' ? '更多' : 'More'"
       icon="pi pi-ellipsis-h" close-on-select>
       <button

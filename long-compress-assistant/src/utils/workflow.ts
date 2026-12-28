@@ -1,4 +1,5 @@
 import { normalizeSevenZipMethod } from '@/utils/sevenZipMethod'
+import { standardSizeError } from './archiveSizeUnits'
 import type { WorkflowKind, WorkflowPlan, WorkflowStep } from '@/types/workflow';
 import type { CompressionOptions } from '@/stores/compression';
 import type { CompressOptions } from '@/composables/useTauriCommands';
@@ -19,6 +20,8 @@ export function workflowFilename(pattern: string, source: string, step: number, 
 }
 export function workflowCompressionOptions(settings: CompressionOptions, password: string): CompressOptions {
     const format = effectiveFormatForPassword(settings.format, password);
+    const splitError = standardSizeError({ ...settings, format });
+    if (splitError) throw Error(splitError);
     if (!Number.isFinite(settings.level) || settings.level < 0 || settings.level > 9)
         throw Error('压缩强度需要在 0～9 之间');
     const size = settings.splitArchive ? Number(settings.splitSize) * 1048576 : 0;

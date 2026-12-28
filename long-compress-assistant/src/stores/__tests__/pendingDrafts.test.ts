@@ -14,6 +14,101 @@ afterEach(() => { session?.dispose(); session = undefined })
 function file(path: string) { return { path, name: path.split('/').pop()!, size: 20, type: 'file', isDirectory: false } }
 function reopen() { session?.dispose(); setActivePinia(createPinia()); session = usePendingDraftStore(); session.initialize(); return session }
 describe('pending archive draft recovery', () => {
+  it('retains a ZIP dictionary requirement across two restarts without persisting its path', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    useTaskStore().addTask({ id: 'dict', name: '订单.zip', type: 'decompression',
+      sourceFiles: ['C:/订单.zip'], outputPath: 'D:/结果', zstdDictionaryPath: 'C:/货运.dict',
+      zstdAdditionalDictionaries: ['C:/补充.dict'] })
+    for (let i = 0; i < 2; i++) {
+      session.prepareExit()
+      expect(localStorage.getItem(PENDING_DRAFTS_KEY)).not.toContain('货运.dict')
+      expect(localStorage.getItem(PENDING_DRAFTS_KEY)).not.toContain('补充.dict')
+      await reopen().restore()
+      const [task] = useTaskStore().tasks
+      expect(task.zstdDictionaryRequired).toBe(true)
+      expect(task.zstdDictionaryPath).toBeUndefined()
+      expect(task.zstdAdditionalDictionaries).toBeUndefined()
+    }
+    const store = useTaskStore()
+    const [task] = store.tasks
+    task.zstdDictionaryPath = 'C:/货运.dict'
+    task.zstdAdditionalDictionaries = ['C:/补充.dict']
+    store.replaceExtractionSource(task, 0, 'C:/替换.zip')
+    expect(task.zstdDictionaryRequired).toBeUndefined()
+    expect(task.zstdDictionaryPath).toBeUndefined()
+    expect(task.zstdAdditionalDictionaries).toBeUndefined()
+  })
+  it('keeps the cancelled run and gives its restored draft a separate history identity', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const store = useTaskStore()
+    store.addTask({ id: 'cancelled-order', name: 'order.zip', type: 'decompression',
+      sourceFiles: ['C:/order.zip'], outputPath: 'D:/交付材料' })
+    store.updateTaskStatus('cancelled-order', 'extracting')
+    store.updateTaskStatus('cancelled-order', 'pending')
+    session.prepareExit()
+    store.updateTaskStatus('cancelled-order', 'cancelled')
+    await store.waitForHistoryPersistence('cancelled-order')
+    await reopen().restore()
+    const [task] = useTaskStore().tasks
+    expect(task.id).not.toBe('cancelled-order')
+    expect(task.retryOfTaskId).toBe('cancelled-order')
+    session.flush()
+    const saved = JSON.parse(localStorage.getItem(PENDING_DRAFTS_KEY)!)
+    expect(saved.extraction.items[0].id).toBe('cancelled-order')
+    useTaskStore().updateTaskStatus(task.id, 'completed')
+    await useTaskStore().waitForHistoryPersistence(task.id)
+    const records = mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'save_task_history').map(([, args]) => args.record)
+    expect(records.map(row => [row.id, row.status])).toEqual([['cancelled-order', 'cancelled'], [task.id, 'completed']])
+  })
+
+  it('keeps separate conversion orders from two sessions for the same archive', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const old = useArchiveConversionStore()
+    old.addSources(['C:/order.zip'])
+    old.updateItem(old.pending[0].id, { format: '7z', outputDirectory: 'D:/财务' })
+    const restored = reopen()
+    const current = useArchiveConversionStore()
+    current.addSources(['C:/order.zip'])
+    current.updateItem(current.pending[0].id, { format: 'zip', outputDirectory: 'E:/寄送' })
+    await restored.restore()
+    expect(current.pending.map(item => [item.settings?.format, item.settings?.outputDirectory]))
+      .toEqual([['zip', 'E:/寄送'], ['7z', 'D:/财务']])
+    restored.flush()
+    expect(JSON.parse(localStorage.getItem(PENDING_DRAFTS_KEY)!).conversion.items).toHaveLength(2)
+  })
+
+  it('keeps two formats and destinations even with identical group names and input paths', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const compression = useCompressionStore()
+    for (const format of ['7z', 'zip'] as const) {
+      compression.addExplorerDraft([file('C:/报价.txt') as FileObject], '发货', 'D:/' + format, 'custom')
+      compression.groups.at(-1)!.settings!.format = format
+    }
+    const original = compression.groups.map(group => [group.id, group.outputPath, group.settings?.format])
+    expect(original).toHaveLength(2)
+    await reopen().restore()
+    expect(useCompressionStore().groups.map(group => [group.id, group.outputPath, group.settings?.format])).toEqual(original)
+  })
+
+  it.each([['D:/交付','E:/交付'], ['E:/交付','D:/交付']])('restores both destinations in order %s then %s', async (first, second) => {
+    session = usePendingDraftStore()
+    session.initialize()
+    for (const outputPath of [first, second]) useTaskStore().addTask({
+      id: crypto.randomUUID(), name:'展览.zip', type:'decompression',sourceFiles:['C:/展览.zip'],outputPath,
+      selectedEntries:['资料.txt'],librarySourceId:'source',libraryRevision:'rev',libraryKeepStructure:true,
+      libraryConflictPolicy:'rename',configurationMode:'individual'
+    })
+    session.flush()
+    const recovery = reopen()
+    expect(recovery.count).toBe(2)
+    await recovery.restore()
+    expect(useTaskStore().tasks.map(t => t.outputPath)).toEqual([first,second])
+    expect(recovery.feedback).toContain('已恢复 2')
+  })
   it('selected1720 keeps exact TAR paths and output policy across draft restart without starting', async () => {
     session=usePendingDraftStore();session.initialize()
     const tarSelection={paths:['alias.txt'],keepStructure:false,conflictPolicy:'skip' as const}

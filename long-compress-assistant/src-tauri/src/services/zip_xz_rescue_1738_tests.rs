@@ -257,3 +257,106 @@ async fn xzrescue1738_incomplete_first_member_is_not_repairable_then_fixed_sourc
     }
     save("failures.json", json!(failures));
 }
+
+fn xz1104_control(spec: &Value, kind: &str) -> (Vec<u8>, Vec<Value>, usize, usize) {
+    let mut raw = lost(spec);
+    let mut entries = spec["entries"].as_array().unwrap().clone();
+    let member = &mut entries[3];
+    let data = member["data"].as_u64().unwrap() as usize;
+    let desc = member["descriptor"].as_u64().unwrap() as usize;
+    let end = member["end"].as_u64().unwrap() as usize;
+    let stream = &raw[data..desc];
+    let mut single = xz2::read::XzDecoder::new(stream);
+    let mut content = Vec::new();
+    std::io::Read::read_to_end(&mut single, &mut content).unwrap();
+    assert_eq!(format!("{:x}", Sha256::digest(&content)), member["sha256"]);
+    let empty = fs::read(fixtures().join("empty.xz")).unwrap();
+    let mut payload = stream.to_vec();
+    payload.extend([0; 4]);
+    payload.extend(&empty);
+    payload.extend([0; 8]);
+    let second = data + payload.len();
+    payload.extend(stream);
+    content.extend_from_within(..);
+    let tail = data + payload.len();
+    match kind {
+        "footer" => payload[tail - data - 1] ^= 1,
+        "index" => payload[tail - data - 16] ^= 1,
+        "check" => {
+            let backward = u32::from_le_bytes(payload[payload.len()-8..payload.len()-4].try_into().unwrap());
+            payload[tail - data - 12 - (backward as usize + 1) * 4 - 1] ^= 1;
+        }
+        "short" => payload.truncate(payload.len() - 1),
+        "garbage" => payload.extend(b"PK\x03\x04"),
+        "unaligned" => payload.push(0),
+        "too-many" => payload.extend(empty.repeat(4094)),
+        "padding-limit" => payload.extend(vec![0; 1024 * 1024]),
+        "valid" | "crc" | "size" => {},
+        _ => unreachable!(),
+    }
+    payload.extend([0; 4]);
+    let original = &raw[desc..end];
+    let signed = original.starts_with(b"PK\x07\x08");
+    let wide = original.len() - usize::from(signed) * 4 == 20;
+    let mut descriptor = Vec::new();
+    if signed { descriptor.extend(b"PK\x07\x08"); }
+    descriptor.extend((crc32fast::hash(&content) ^ u32::from(kind == "crc")).to_le_bytes());
+    for n in [payload.len() + usize::from(kind == "size"), content.len()] {
+        descriptor.extend(&(n as u64).to_le_bytes()[..if wide { 8 } else { 4 }]);
+    }
+    assert_eq!(descriptor.len(), original.len());
+    member["size"] = json!(content.len());
+    member["sha256"] = json!(format!("{:x}", Sha256::digest(&content)));
+    member["crc"] = json!(crc32fast::hash(&content));
+    member["compressed"] = json!(payload.len());
+    let boundary = data + payload.len();
+    raw.splice(data..end, payload.into_iter().chain(descriptor));
+    (raw, entries, second, boundary)
+}
+
+#[tokio::test]
+async fn xz1104_directory_loss_recovers_whole_members_across_real_volume_cuts() {
+    let mut cases_out = Vec::new();
+    for spec in cases() {
+        let (raw, entries, second, desc) = xz1104_control(&spec, "valid");
+        for numeric in [false, true] {
+            let parent = work();
+            let mut cuts = vec![0, raw.len()];
+            if numeric { cuts = vec![0, second - 3, second + 2, desc - 2, desc + 3, raw.len()]; }
+            let parts = cuts.windows(2).enumerate().map(|(i, w)| {
+                let name = if numeric { format!("资料.zipx.{:03}", i+1) } else { "资料.zipx".into() };
+                let path = parent.join(name);
+                fs::write(&path, &raw[w[0]..w[1]]).unwrap();
+                path
+            }).collect::<Vec<_>>();
+            let selected = parts.last().unwrap();
+            let report = diagnose_archive(selected, None, Arc::new(AtomicBool::new(false))).await.unwrap();
+            assert_eq!(report.status, "directory_lost", "{report:?}");
+            assert!(report.can_repair && !report.integrity_tested && !report.total_uncompressed_size_known);
+            assert_eq!(report.total_files, 4, "{report:?}");
+            assert_eq!(report.split_archive, numeric);
+            let mut result = recovered(selected, &parent, &entries, &parts);
+            result["variant"] = json!(format!("{}-numeric-{numeric}",spec["name"]));
+            cases_out.push(result);
+        }
+    }
+    save("multistream-1104.json", json!(cases_out));
+}
+
+#[test]
+fn xz1104_no_partial_later_member_or_scan_past_damage() {
+    let spec = cases().remove(0);
+    let mut results = Vec::new();
+    for kind in ["footer","index","check","short","garbage","unaligned","crc","size","too-many","padding-limit"] {
+        let (raw, entries, _, _) = xz1104_control(&spec, kind);
+        let parent = work();
+        let path = parent.join("资料.zipx");
+        fs::write(&path, raw).unwrap();
+        let mut result = recovered(&path, &parent, &entries[..3], &[path.clone()]);
+        assert!(result["result"]["entryResults"].as_array().unwrap().iter()
+            .any(|r| r["name"] == entries[3]["name"] && r["status"] == "unknown"), "{kind}");
+        result["variant"] = json!(kind);
+        results.push(result);
+    }
+    save("stops-1104.json", json!(results));
+}
