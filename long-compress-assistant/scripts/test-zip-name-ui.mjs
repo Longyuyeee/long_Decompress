@@ -152,5 +152,9 @@ if (!process.argv.includes('--browser')) {
     assert.equal(readFileSync(join(work,'東京.txt'),'utf8'),'check 東京.txt')
     assert.deepEqual(readFileSync(path),bytes)
     console.log('Task stayed pending until Start, then extracted both correct files, original ZIP unchanged')
-  })
+  }, compact ? async page => {
+    // This check deliberately leaves a task pending. Confirm exit only in
+    // the disposable instance, the same way a user closes an unfinished queue.
+    await page.getByRole('button',{name:'停止任务并退出',exact:true}).click()
+  } : undefined)
 }

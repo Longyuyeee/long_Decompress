@@ -15,7 +15,7 @@ $installer = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis' -File -Filte
 if ($installer.Count -ne 1) { throw 'Missing or ambiguous candidate installer' }
 $baseline = Join-Path $env:RUNNER_TEMP 'previous.exe'
 Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.11/Long-Decompress_1.10.11_x64-setup.exe' -OutFile $baseline
-if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'C6CEBD38A51DFA9609494C0BA4FBA22EA540B363677F065B4626EF6A4CDC5128') {
+if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'A1E7550033A5A79683F310017656734C21246CD55688849024D578493D32E802') {
     throw 'Unexpected baseline installer'
 }
 function Invoke-TestInstaller([string]$file) {

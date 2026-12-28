@@ -16,7 +16,7 @@ execFileSync('src-tauri/resources/archive-engine/7z.exe',['x', bundle, '-o'+work
 export const seven=join(dir,'resources/archive-engine/7z.exe')
 const exe=join(dir,'Long解压.exe')
 
-export const launch=async(args,action)=>{
+export const launch=async(args,action,afterCloseRequest)=>{
   const child=spawn(exe,args,{cwd:work,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0'},stdio:'ignore'})
   let browser
   try{
@@ -37,6 +37,7 @@ export const launch=async(args,action)=>{
       throw e
     }
     await page.evaluate(()=>new Promise((res,rej)=>{window._837181=res;window._837182=rej;window.__TAURI_IPC__({cmd:'request_window_close',callback:837181,error:837182})})).catch(()=>{})
+    if(afterCloseRequest) await afterCloseRequest(page)
     for(let count=0;count<50&&child.exitCode==null;count++)await delay(200)
     assert.equal(child.exitCode,0)
     await delay(1200)
