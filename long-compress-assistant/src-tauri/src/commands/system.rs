@@ -132,6 +132,9 @@ fn read_auto_start_value() -> Result<Option<String>, String> {
 /// 仅响应设置页中的显式用户操作。应用启动、设置加载和更新流程都不会调用此命令。
 #[command]
 pub async fn set_auto_start(enable: bool) -> Result<bool, String> {
+    if cfg!(feature = "portable-preview") {
+        return Err("便携版不修改系统启动项".into());
+    }
     #[cfg(target_os = "windows")]
     {
         let expected = expected_auto_start_command()?;
@@ -178,6 +181,7 @@ pub async fn set_auto_start(enable: bool) -> Result<bool, String> {
 /// 只读检查，不修复、不迁移，也不写入任何持久化位置。
 #[command]
 pub async fn check_auto_start() -> Result<bool, String> {
+    if cfg!(feature = "portable-preview") { return Ok(false); }
     #[cfg(target_os = "windows")]
     {
         let expected = expected_auto_start_command()?;
@@ -271,6 +275,9 @@ fn app_settings_directory(app: &AppHandle) -> Result<std::path::PathBuf, String>
     if let Some(path) = std::env::var_os("LONG_DECOMPRESS_E2E_DATA_DIR") {
         return Ok(std::path::PathBuf::from(path).join("app-settings"));
     }
+    if cfg!(feature = "portable-preview") {
+        return Ok(crate::utils::app_paths::app_data_dir().join("app-settings"));
+    }
     app.path_resolver().app_data_dir().ok_or_else(|| "无法获取数据目录".to_string())
 }
 
@@ -298,7 +305,7 @@ fn take_archive_opening_reminder_in(data_dir: &std::path::Path) -> Result<bool, 
 
 #[command]
 pub fn take_archive_opening_reminder(app: AppHandle) -> Result<bool, String> {
-    if !cfg!(target_os = "windows") { return Ok(false); }
+    if cfg!(feature = "portable-preview") || !cfg!(target_os = "windows") { return Ok(false); }
     take_archive_opening_reminder_in(&app_settings_directory(&app)?)
 }
 

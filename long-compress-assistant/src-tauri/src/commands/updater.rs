@@ -44,6 +44,9 @@ pub async fn check_app_update(
     app: AppHandle,
     state: State<'_, UpdaterState>,
 ) -> Result<CheckResult, String> {
+    if cfg!(feature = "portable-preview") {
+        return Ok(CheckResult { should_update: false, manifest: None });
+    }
     let _operation = state.acquire()?;
     *state.pending.lock().map_err(|e| e.to_string())? = None;
     let builder = tauri::updater::builder(app).skip_events();
@@ -86,6 +89,9 @@ pub async fn install_app_update(
     state: State<'_, UpdaterState>,
     expected_version: String,
 ) -> Result<(), String> {
+    if cfg!(feature = "portable-preview") {
+        return Err("便携版不使用安装版更新包".into());
+    }
     let _operation = state.acquire()?;
     let response = {
         let mut pending = state.pending.lock().map_err(|e| e.to_string())?;

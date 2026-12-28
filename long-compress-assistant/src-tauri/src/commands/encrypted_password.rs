@@ -50,7 +50,13 @@ pub async fn ensure_encrypted_password_service(app: AppHandle) -> Result<bool, S
 
     let master_key = EncryptedPasswordService::get_or_create_master_key(&state.data_dir)
         .await
-        .map_err(|error| format!("读取本机密码保护密钥失败: {}", error))?;
+        .map_err(|error| {
+            if cfg!(feature = "portable-preview") {
+                "无法打开这份保险箱，原资料已保留。如果换了电脑或 Windows 账户，请在原账户导出加密备份，再用一份全新解压的便携版导入。".to_owned()
+            } else {
+                format!("读取本机密码保护密钥失败: {}", error)
+            }
+        })?;
     let mut service = EncryptedPasswordService::new(&state.data_dir);
     let unlocked = service
         .unlock(&master_key)

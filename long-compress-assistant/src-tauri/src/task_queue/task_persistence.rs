@@ -147,6 +147,10 @@ impl TaskPersistenceManager {
 
     /// 获取默认存储目录
     pub fn default_storage_dir() -> Result<PathBuf> {
+        #[cfg(feature = "portable-preview")]
+        if !cfg!(feature = "desktop-e2e") {
+            return Ok(crate::utils::app_paths::app_data_dir().join("tasks"));
+        }
         let mut dir = dirs::data_dir()
             .ok_or_else(|| anyhow!("无法获取数据目录"))?;
 

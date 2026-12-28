@@ -8,6 +8,10 @@ pub fn app_data_dir() -> PathBuf {
         return PathBuf::from(path);
     }
 
+    #[cfg(feature = "portable-preview")]
+    if !cfg!(feature = "desktop-e2e") {
+        return super::portable::layout().data.clone();
+    }
     if cfg!(debug_assertions) {
         let mut path = std::env::current_dir().unwrap_or_default();
         if path.ends_with("src-tauri") {
@@ -28,6 +32,10 @@ pub fn preview_cache_dir() -> PathBuf {
         return PathBuf::from(path).join("preview-cache");
     }
 
+    #[cfg(feature = "portable-preview")]
+    if !cfg!(feature = "desktop-e2e") {
+        return super::portable::layout().data.join("preview-cache");
+    }
     dirs::data_local_dir()
         .or_else(dirs::data_dir)
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())

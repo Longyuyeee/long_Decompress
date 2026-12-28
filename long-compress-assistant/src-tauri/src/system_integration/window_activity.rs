@@ -3,7 +3,13 @@
 use tauri::Window;
 
 pub fn hide(window: &Window) -> tauri::Result<()> {
-    window.hide()?;
+    // Portable builds have no tray icon. "Continue in background" must
+    // leave a taskbar entry so the user can return to the running task.
+    if cfg!(feature = "portable-preview") {
+        window.minimize()?;
+    } else {
+        window.hide()?;
+    }
     sync(window);
     Ok(())
 }

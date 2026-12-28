@@ -1,7 +1,7 @@
 {
   "name": "long-compress-assistant",
   "private": true,
-  "version": "1.10.8",
+  "version": "1.10.9",
   "author": "Longyuyeee",
   "license": "MIT",
   "type": "module",
@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite --port 1420 --strictPort",
     "build": "vue-tsc && vite build",
+    "build:portable": "node scripts/build-portable.mjs",
     "build:shell-extension": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-shell-extension.ps1",
     "build:context-menu-package": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-context-menu-package.ps1",
     "test:context-menu-package": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/test-context-menu-package.ps1",

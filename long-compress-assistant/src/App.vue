@@ -2,11 +2,11 @@
   <div id="app">
     <MainLayout />
     <ToastContainer />
-    <UpdateDialog />
+    <UpdateDialog v-if="!isPortable" />
     <ArchiveConversionModal />
     <ZpaqMultipartDialog />
     <ArchiveOpenDialog />
-    <ArchiveOpeningReminder />
+    <ArchiveOpeningReminder v-if="!isPortable" />
     <Modal
       :visible="showExitConfirmation"
       :title="appStore.t('exit.confirm.title')"
@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+import { isPortable } from '@/utils/edition'
 import ArchiveOpeningReminder from '@/components/settings/ArchiveOpeningReminder.vue'
 import ArchiveOpenDialog from '@/components/archive/ArchiveOpenDialog.vue'
 import { open } from '@tauri-apps/api/dialog'
@@ -231,7 +232,7 @@ watch(() => {
 }, idle => { void invoke('set_tray_idle', { idle }).catch(() => {}) })
 
 watch(() => appStore.settings.autoCheckUpdates, enabled => {
-  updateStore.scheduleAutoCheck(enabled)
+  if (!isPortable) updateStore.scheduleAutoCheck(enabled)
 })
 
 const keepAppListener = (unlisten: () => void) => {
@@ -458,8 +459,10 @@ onMounted(async () => {
     appStore.enqueueContextAction({ ...request, files })
     void router.push('/decompress')
   }
-  await updateStore.initialize()
-  updateStore.scheduleAutoCheck(appStore.settings.autoCheckUpdates)
+  if (!isPortable) {
+    await updateStore.initialize()
+    updateStore.scheduleAutoCheck(appStore.settings.autoCheckUpdates)
+  }
 
   try {
     const unlisten = await listen('exit-confirmation-requested', () => {

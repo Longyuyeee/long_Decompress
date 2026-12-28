@@ -29,7 +29,7 @@ pub struct DesktopBehaviorState {
 impl Default for DesktopBehaviorState {
     fn default() -> Self {
         Self {
-            close_to_tray: AtomicBool::new(true),
+            close_to_tray: AtomicBool::new(!cfg!(feature = "portable-preview")),
             has_active_tasks: AtomicBool::new(false),
             background_activity: AtomicBool::new(false),
             pending_context_actions: Mutex::new(Vec::new()),
@@ -39,7 +39,7 @@ impl Default for DesktopBehaviorState {
 
 #[command]
 pub fn set_close_to_tray(state: State<'_, DesktopBehaviorState>, enabled: bool) {
-    state.close_to_tray.store(enabled, Ordering::SeqCst);
+    state.close_to_tray.store(enabled && !cfg!(feature = "portable-preview"), Ordering::SeqCst);
 }
 
 // Tauri v1 Window::close destroys the window without CloseRequested. Both the
@@ -359,6 +359,7 @@ pub fn archive_file_associations() -> Result<Vec<crate::system_integration::file
 
 #[tauri::command]
 pub fn configure_archive_file_associations(extensions: Vec<String>) -> Result<(), String> {
+    if cfg!(feature = "portable-preview") { return Err("便携版不修改文件关联".into()); }
     #[cfg(feature = "desktop-e2e")]
     { let _ = extensions; Err("隔离测试程序不修改默认打开方式".into()) }
     #[cfg(not(feature = "desktop-e2e"))]
@@ -367,6 +368,7 @@ pub fn configure_archive_file_associations(extensions: Vec<String>) -> Result<()
 
 #[tauri::command]
 pub fn open_default_archive_apps() -> Result<(), String> {
+    if cfg!(feature = "portable-preview") { return Err("便携版不修改文件关联".into()); }
     #[cfg(all(target_os = "windows", not(feature = "desktop-e2e")))]
     { crate::system_integration::file_association::open_default_apps_settings() }
     #[cfg(any(not(target_os = "windows"), feature = "desktop-e2e"))]
@@ -376,6 +378,7 @@ pub fn open_default_archive_apps() -> Result<(), String> {
 #[tauri::command]
 #[cfg(not(feature = "desktop-e2e"))]
 pub async fn register_context_menu() -> Result<bool, String> {
+    if cfg!(feature = "portable-preview") { return Err("便携版不修改右键菜单".into()); }
     let exe_path = std::env::current_exe().map_err(|e| format!("无法获取应用路径: {}", e))?;
     let app_path = exe_path.to_string_lossy().to_string();
     crate::system_integration::context_menu::register_context_menu(&app_path)
@@ -387,6 +390,7 @@ pub async fn register_context_menu() -> Result<bool, String> {
 #[tauri::command]
 #[cfg(not(feature = "desktop-e2e"))]
 pub async fn unregister_context_menu() -> Result<bool, String> {
+    if cfg!(feature = "portable-preview") { return Err("便携版不修改右键菜单".into()); }
     crate::system_integration::context_menu::unregister_context_menu()
         .map_err(|e| format!("移除右键菜单失败: {}", e))?;
     Ok(true)
@@ -396,11 +400,13 @@ pub async fn unregister_context_menu() -> Result<bool, String> {
 #[tauri::command]
 #[cfg(not(feature = "desktop-e2e"))]
 pub async fn is_context_menu_registered() -> Result<bool, String> {
+    if cfg!(feature = "portable-preview") { return Ok(false); }
     Ok(crate::system_integration::context_menu::is_context_menu_registered())
 }
 
 #[command]
 pub async fn context_menu_location() -> Result<String, String> {
+    if cfg!(feature = "portable-preview") { return Ok("none".into()); }
     Ok(crate::system_integration::context_menu::context_menu_location().into())
 }
 

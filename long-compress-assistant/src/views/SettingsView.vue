@@ -3,6 +3,8 @@ import Modal from '@/components/ui/Modal.vue'
 
 import { computed, ref, onMounted, inject, watch, nextTick } from 'vue'
 import { routeLocationKey } from 'vue-router'
+import { isPortable } from '@/utils/edition'
+import PortableInfo from '@/components/settings/PortableInfo.vue'
 import { getVersion } from '@tauri-apps/api/app'
 import { useAppStore } from '@/stores/app'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -112,10 +114,10 @@ const selectedAccentName = computed(() => {
 const contextMenuBusy = ref(false)
 const contextMenuLocation = ref('')
 const autoStartBusy = ref(false)
-const autoStartSupported = ref(navigator.platform.toLowerCase().includes('win'))
+const autoStartSupported = ref(!isPortable && navigator.platform.toLowerCase().includes('win'))
 const toggleBruteForce = () => appStore.updateSettings({ enableBruteForce: !appStore.settings.enableBruteForce })
 
-const contextMenuSupported = ref(navigator.platform.toLowerCase().includes('win'))
+const contextMenuSupported = ref(!isPortable && navigator.platform.toLowerCase().includes('win'))
 
 // 验证并更新线程数
 const validateAndUpdateThreads = (value: number) => {
@@ -252,7 +254,7 @@ const removeWordlist = (index: number) => {
 </script>
 
 <template>
-  <div class="settings-view flex flex-col transition-colors duration-700 overflow-hidden">
+  <div :class="{ 'is-portable': isPortable }" class="settings-view flex flex-col transition-colors duration-700 overflow-hidden">
     <WorkspaceHeader :title="appStore.t('settings.title')" icon="pi pi-cog" :description="appStore.t('settings.appearance.desc')">
       <button class="settings-reset-action" @click="showResetConfirm=true"><i class="pi pi-replay"/>恢复默认</button>
       </WorkspaceHeader>
@@ -363,7 +365,7 @@ const removeWordlist = (index: number) => {
           <section v-show="settingsSection==='processing'" data-settings-panel="processing" class="aero-card">
             <h2 class="text-sm font-black text-primary uppercase tracking-[0.3em] mb-8">{{ appStore.t('settings.performance') }}</h2>
             <div class="space-y-6">
-              <div class="settings-switch-row"><button
+              <div v-if="!isPortable" class="settings-switch-row"><button
                 type="button"
                 role="switch"
                 data-testid="auto-start-switch"
@@ -384,9 +386,10 @@ const removeWordlist = (index: number) => {
 
               <!-- 并行线程设置 -->
               <div class="space-y-4 pt-6 border-t border-subtle">
-                <div class="flex justify-between items-center">
+                <div class="flex items-center gap-2">
                   <div class="text-xs font-bold text-content">{{ appStore.t('settings.performance.threads') }}</div>
-                  <span class="px-2 py-0.5 rounded-lg bg-primary/10 border border-primary/20 text-primary text-sm font-black font-mono">
+                  <HelpHint label="并行任务数量说明">{{ appStore.t('settings.performance.threads.desc') }}</HelpHint>
+                  <span class="ml-auto px-2 py-0.5 rounded-lg bg-primary/10 border border-primary/20 text-primary text-sm font-black font-mono">
                     {{ appStore.settings.maxConcurrentTasks }}
                   </span>
                 </div>
@@ -398,11 +401,10 @@ const removeWordlist = (index: number) => {
                   @change="validateAndUpdateThreads(appStore.settings.maxConcurrentTasks)"
                   class="w-full h-1.5 bg-input border border-subtle rounded-full appearance-none cursor-pointer accent-primary"
                 />
-                <HelpHint label="归档默认设置说明">{{ appStore.t('settings.performance.threads.desc') }}</HelpHint>
               </div>
 
               <div class="space-y-4 pt-6 border-t border-subtle" data-testid="archive-default-settings">
-                <div>
+                <div class="flex items-center gap-2">
                   <div class="text-xs font-bold text-content">{{ appStore.t('settings.archive_defaults') }}</div>
                   <HelpHint label="归档默认设置说明">{{ appStore.t('settings.archive_defaults.desc') }}</HelpHint>
                 </div>
@@ -448,6 +450,7 @@ const removeWordlist = (index: number) => {
             </div>
           </section>
 
+          <div v-show="settingsSection==='processing'" class="processing-extra">
           <section v-show="settingsSection==='processing'" data-settings-panel="processing" class="aero-card">
             <div class="settings-switch-row"><button type="button" role="switch" data-testid="smart-directory-switch"
               :aria-checked="appStore.settings.smartExtractionDirectory"
@@ -510,11 +513,13 @@ const removeWordlist = (index: number) => {
               </div>
             </div>
           </section>
+          </div>
           <!-- 行为设置 -->
           <section v-show="settingsSection==='behavior'" data-settings-panel="behavior" class="aero-card settings-behavior">
+            <PortableInfo v-if="isPortable" />
             <h2 class="text-sm font-black text-primary uppercase tracking-[0.3em] mb-6">{{ appStore.t('settings.behavior') }}</h2>
             <div class="settings-behavior-options">
-              <div class="settings-switch-row"><button type="button" role="switch" data-testid="close-to-tray-switch" :aria-checked="appStore.settings.closeToTray" class="w-full flex items-center justify-between group cursor-pointer text-left" @click="appStore.updateSettings({ closeToTray: !appStore.settings.closeToTray })">
+              <div v-if="!isPortable" class="settings-switch-row"><button type="button" role="switch" data-testid="close-to-tray-switch" :aria-checked="appStore.settings.closeToTray" class="w-full flex items-center justify-between group cursor-pointer text-left" @click="appStore.updateSettings({ closeToTray: !appStore.settings.closeToTray })">
                 <div>
                   <div class="text-xs font-bold text-content">{{ appStore.t('settings.behavior.close_to_tray') }}</div>
 
@@ -523,15 +528,15 @@ const removeWordlist = (index: number) => {
                   <span class="settings-toggle-knob"></span>
                 </div>
               </button><HelpHint :label="appStore.t('settings.behavior.close_to_tray')+'说明'">{{ appStore.t('settings.behavior.close_to_tray.desc') }}</HelpHint></div>
-              <button type="button" role="switch" :aria-checked="appStore.settings.autoDeleteSource" class="w-full flex items-center justify-between group cursor-pointer text-left" @click="appStore.updateSettings({ autoDeleteSource: !appStore.settings.autoDeleteSource })">
+              <div class="settings-switch-row"><button type="button" role="switch" :aria-checked="appStore.settings.autoDeleteSource" class="w-full flex items-center justify-between group cursor-pointer text-left" @click="appStore.updateSettings({ autoDeleteSource: !appStore.settings.autoDeleteSource })">
                 <div>
                   <div class="text-xs font-bold text-content">{{ appStore.t('settings.behavior.auto_delete') }}</div>
-                  <div class="text-xs text-muted mt-1 uppercase tracking-tighter">{{ appStore.t('settings.behavior.auto_delete.desc') }}</div>
+
                 </div>
                 <div class="settings-toggle-track" :class="{ 'is-on': appStore.settings.autoDeleteSource }">
                   <span class="settings-toggle-knob"></span>
                 </div>
-              </button>
+              </button><HelpHint :label="appStore.t('settings.behavior.auto_delete')+'说明'">{{ appStore.t('settings.behavior.auto_delete.desc') }}</HelpHint></div>
               <div class="settings-switch-row"><button type="button" role="switch" data-testid="preserve-mark-of-web-switch" :aria-checked="appStore.settings.preserveMarkOfWeb" class="w-full flex items-center justify-between group cursor-pointer text-left" @click="appStore.updateSettings({ preserveMarkOfWeb: !appStore.settings.preserveMarkOfWeb })">
                 <div class="min-w-0 pr-4">
                   <div class="text-xs font-bold text-content">{{ appStore.t('settings.behavior.preserve_motw') }}</div>
@@ -550,7 +555,7 @@ const removeWordlist = (index: number) => {
                   <span class="settings-toggle-knob"></span>
                 </div>
               </button><HelpHint :label="appStore.t('settings.behavior.save_passwords')+'说明'">{{ appStore.t('settings.behavior.save_passwords.desc') }}</HelpHint></div>
-              <div class="settings-switch-row"><button v-if="contextMenuSupported" type="button" role="switch" :aria-checked="appStore.settings.contextMenuEnabled" :disabled="contextMenuBusy" class="w-full flex items-center justify-between group cursor-pointer text-left disabled:opacity-60" @click="toggleContextMenu">
+              <div v-if="contextMenuSupported" class="settings-switch-row"><button type="button" role="switch" :aria-checked="appStore.settings.contextMenuEnabled" :disabled="contextMenuBusy" class="w-full flex items-center justify-between group cursor-pointer text-left disabled:opacity-60" @click="toggleContextMenu">
                 <div>
                   <div class="text-xs font-bold text-content">{{ appStore.t('settings.behavior.context_menu') }}</div>
 
@@ -572,9 +577,10 @@ const removeWordlist = (index: number) => {
         <section v-show="settingsSection==='updates'" data-settings-panel="updates" class="aero-card">
           <div class="settings-group">
             <div class="settings-group-heading">
-              <div class="flex items-center gap-2"><h2 class="text-sm font-black text-content uppercase tracking-widest">{{ appStore.t('settings.update.title') }}</h2><HelpHint :label="appStore.t('settings.update.title')">{{ appStore.t('settings.update.desc') }}</HelpHint></div>
+              <div class="flex items-center gap-2"><h2 class="text-sm font-black text-content uppercase tracking-widest">{{ appStore.t('settings.update.title') }}</h2><HelpHint :label="appStore.t('settings.update.title')">{{ isPortable ? '在发布页下载文件名含 portable 的 ZIP。换电脑前，请在原电脑的密码保险箱导出加密备份，再用全新解压的便携版导入。' : appStore.t('settings.update.desc') }}</HelpHint></div>
             </div>
-            <div class="settings-group-body">
+            <PortableInfo v-if="isPortable" :version="currentVersion" />
+            <div v-else class="settings-group-body">
               <div class="flex flex-col gap-4 rounded-2xl border border-subtle bg-input/30 p-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div class="text-xs font-black uppercase tracking-widest text-muted">{{ appStore.t('settings.update.current') }}</div>

@@ -28,7 +28,18 @@
 
 ## 操作指南
 
-下载并运行发布页中的 `setup.exe`，支持 **Windows 10 / 11 x64**。[下载最新安装包](https://github.com/Longyuyeee/long_Decompress/releases/latest)
+### 选择适合你的版本
+
+两个版本都支持 **Windows 10 / 11 x64**，需要 WebView2 运行时。
+
+| 下载 | 适用场景 | 使用方法 |
+| --- | --- | --- |
+| [安装版 EXE](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.9/Long-Decompress_1.10.9_x64-setup.exe) | 从资源管理器右键解压、关联文件、收进托盘并自动更新 | 运行安装程序 |
+| [便携版 ZIP](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.9/Long-Decompress_1.10.9_portable_x64.zip) | 免安装，独立保存设置、历史记录和保险箱 | 完整解压到可写目录，打开 `Long解压.exe` |
+
+便携版的「设置中心 → 行为 → 打开资料文件夹」可直达程序旁的 `Data`。**升级时先退出，保留 Data，只替换程序和 resources 文件夹。** 请勿下载 `.nsis.zip` 作为便携版，它供安装版自动更新使用。
+
+> **换电脑或 Windows 账户之前**，先在原账户打开「密码保险箱 → 管理 → 备份保险箱」，勾选「加密备份」。在新电脑全新解压一份便携版，通过「恢复备份」导入并核对密码，再处理旧资料。直接复制 Data 无法保证在其他账户打开保险箱。
 
 ### 第一次使用密码保险箱
 
@@ -196,10 +207,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.9](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.9) | 新增 Windows 便携版，资料随程序保存，提供独立设置与手动更新入口 |
 | [v1.10.8](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.8) | 解压与压缩中心空闲时可在托盘休眠，双击和右键自动唤醒，后台任务继续运行 |
 | [v1.10.7](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.7) | 工作流按目录变化唤醒，减少后台重复读取历史记录，未启用目录监控时停止定期检查压缩草稿 |
 | [v1.10.6](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6) | 保护同名文件和分卷，恢复不同输出目录的任务，支持 ZIP Zstandard 多字典解压，降低定时等待时的后台占用 |
 | [v1.10.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.1) | 补卷前核对输出与回收、双栏保留标签、密码合并重试修复、小窗口与英文界面改进 |
-| [v1.10.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.0) | 归档密码关联与备份、补卷重试、嵌套解压、双栏多标签、九种主题与动效更新 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

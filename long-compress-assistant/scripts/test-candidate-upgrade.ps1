@@ -14,8 +14,8 @@ if ((Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $data)) { throw 'E
 $installer = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis' -File -Filter "*_$($version)_x64-setup.exe")
 if ($installer.Count -ne 1) { throw 'Missing or ambiguous candidate installer' }
 $baseline = Join-Path $env:RUNNER_TEMP 'previous.exe'
-Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.7/Long-Decompress_1.10.7_x64-setup.exe' -OutFile $baseline
-if ((Get-FileHash -LiteralPath $baseline).Hash -ne '2949786D34FC9959B9883A59D1C14814A7FF0233A6CA67F8BC0807AA88A61EF8') {
+Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.8/Long-Decompress_1.10.8_x64-setup.exe' -OutFile $baseline
+if ((Get-FileHash -LiteralPath $baseline).Hash -ne '9DC61AAFB1BF7425F94C4C1D40CDC7227774687699F6BFD62C93CB927B965DC2') {
     throw 'Unexpected baseline installer'
 }
 function Invoke-TestInstaller([string]$file) {
@@ -30,7 +30,7 @@ function Get-TestExecutable([string]$expected) {
     return $exe
 }
 Invoke-TestInstaller $baseline
-$old = Get-TestExecutable '1.10.7'
+$old = Get-TestExecutable '1.10.8'
 $database = Join-Path $data 'data.db'
 $process = Start-Process -FilePath $old -ArgumentList '--autostart' -PassThru -WindowStyle Hidden
 try {
@@ -47,8 +47,14 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("INSERT INTO archive_library_entries(source_id,path,name,search_path,extension,size) VALUES('previous','archive.tgz','archive.tgz','archive.tgz','tgz',123)")
 '@ | python - $database
 if ($LASTEXITCODE) { throw 'Could not seed the old archive library' }
-& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion '1.10.7' -CandidateVersion $version -AllowExistingInstall
+& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion '1.10.8' -CandidateVersion $version -AllowExistingInstall
 # The existing gate restores the previous installation, including its original user data.
+# Compile the independent edition after the installed artifact was packaged.
+# A running installed copy must not consume a portable activation.
+node scripts/build-portable.mjs
+if ($LASTEXITCODE) { throw 'Portable packaging failed' }
+$portable = @(Get-ChildItem -Path "test-results/portable-*/Long-Decompress_$($version)_portable_x64.zip" -File)
+if ($portable.Count -ne 1) { throw 'Expected one matching portable package' }
 # A second overlay opens that same data for an independent lookup.
 Invoke-TestInstaller $installer[0].FullName
 $exe = Get-TestExecutable $version
@@ -56,6 +62,8 @@ $process = Start-Process -FilePath $exe -ArgumentList '--autostart' -PassThru -W
 try {
     Start-Sleep -Seconds 8
     if ($process.HasExited) { throw 'Candidate did not stay running' }
+    python -B -X utf8 scripts/test-portable-lifecycle.py $portable[0].FullName --coexist
+    if ($LASTEXITCODE -or $process.HasExited) { throw 'Installed/portable isolation failed' }
     @'
 import sqlite3,sys
 with sqlite3.connect(sys.argv[1]) as db:

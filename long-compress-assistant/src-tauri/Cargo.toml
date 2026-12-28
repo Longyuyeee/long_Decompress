@@ -1,6 +1,6 @@
 [package]
 name = "long-compress-assistant"
-version = "1.10.8"
+version = "1.10.9"
 description = "智能压缩解压助手"
 authors = ["Longyuyeee"]
 license = "MIT"
@@ -131,6 +131,8 @@ proptest = "1.4"
 default = []
 custom-protocol = ["tauri/custom-protocol"]
 desktop-e2e = []
+# Developer-only edition, not included in installer or updater builds.
+portable-preview = []
 
 [patch.crates-io]
 zip = { path = "vendor/zip" }

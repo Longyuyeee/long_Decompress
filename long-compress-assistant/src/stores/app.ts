@@ -5,6 +5,7 @@ import { APP_THEMES, parseAppTheme, accentForeground, type AppTheme } from '@/ut
 import { translations } from '../i18n'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { ZipPasswordEncoding } from '@/types/zipPassword'
+import { isPortable } from '@/utils/edition'
 import { isArchiveOpenBehavior, type ArchiveOpenBehavior } from '@/utils/archiveOpening'
 
 import { loadHeaderArt, storeHeaderArt, type HeaderMode } from '@/utils/headerArt'
@@ -134,7 +135,7 @@ export const useAppStore = defineStore('app', () => {
     savePasswords: false, encryptPasswords: true, autoClearPasswords: true, collectUsageData: false,
     sendCrashReports: true, cacheSize: 200, logLevel: 'info', enableBruteForce: false,
     bruteForceCharset: '0123456789abcdefghijklmnopqrstuvwxyz', bruteForceMaxLen: 6,
-    bruteForceWordlists: [], autoStart: false, contextMenuEnabled: true, closeToTray: true, autoCheckUpdates: true, conflictPolicy: 'ask', autoDeleteSource: false, preserveMarkOfWeb: true,
+    bruteForceWordlists: [], autoStart: false, contextMenuEnabled: !isPortable, closeToTray: !isPortable, autoCheckUpdates: !isPortable, conflictPolicy: 'ask', autoDeleteSource: false, preserveMarkOfWeb: true,
     uiScale: 100, archiveOpenBehavior: 'ask', archiveAfterExtract: 'show-results',
     accessibility: {
       fontSize: 'normal',
@@ -169,6 +170,7 @@ export const useAppStore = defineStore('app', () => {
   // inspection is only used to repair drift and never changes that preference.
   let contextMenuSyncQueue: Promise<void> = Promise.resolve()
   const synchronizeContextMenu = (enabled = settings.value.contextMenuEnabled) => {
+    if (isPortable) return Promise.resolve()
     const operation = contextMenuSyncQueue.then(async () => {
       const registered = await invoke<boolean>('is_context_menu_registered')
       if (registered !== enabled) {
@@ -270,7 +272,7 @@ export const useAppStore = defineStore('app', () => {
       savePasswords: false, encryptPasswords: true, autoClearPasswords: true, collectUsageData: false,
       sendCrashReports: true, cacheSize: 200, logLevel: 'info', enableBruteForce: false,
       bruteForceCharset: '0123456789abcdefghijklmnopqrstuvwxyz', bruteForceMaxLen: 6,
-      bruteForceWordlists: [], autoStart, contextMenuEnabled: true, closeToTray: true, autoCheckUpdates: true, conflictPolicy: 'ask', autoDeleteSource: false, preserveMarkOfWeb: true,
+      bruteForceWordlists: [], autoStart, contextMenuEnabled: !isPortable, closeToTray: !isPortable, autoCheckUpdates: !isPortable, conflictPolicy: 'ask', autoDeleteSource: false, preserveMarkOfWeb: true,
       uiScale: 100, archiveOpenBehavior: 'ask', archiveAfterExtract: 'show-results',
       accessibility: {
         fontSize: 'normal',
@@ -303,6 +305,9 @@ export const useAppStore = defineStore('app', () => {
 
   const mergeStoredSettings = (parsed: Partial<AppSettings>) => {
     const merged = { ...settings.value, ...parsed }
+    if (isPortable) {
+      merged.autoStart = merged.contextMenuEnabled = merged.closeToTray = merged.autoCheckUpdates = false
+    }
     merged.archiveOpenBehavior = isArchiveOpenBehavior(parsed.archiveOpenBehavior) ? parsed.archiveOpenBehavior : 'ask'
     merged.archiveAfterExtract = parsed.archiveAfterExtract === 'open-folder' ? 'open-folder' : 'show-results'
     merged.smartExtractionDirectory = parsed.smartExtractionDirectory === true

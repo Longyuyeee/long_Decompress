@@ -75,6 +75,9 @@ impl ConfigFileLoader {
 
     /// 从环境变量创建配置文件加载器
     pub fn from_env() -> Result<Self> {
+        #[cfg(feature = "portable-preview")]
+        let config_dir = crate::utils::app_paths::app_data_dir().join("config");
+        #[cfg(not(feature = "portable-preview"))]
         let config_dir = std::env::var("CONFIG_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| {

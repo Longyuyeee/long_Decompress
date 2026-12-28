@@ -200,6 +200,10 @@ impl TaskEventLogger {
 
     /// 获取默认日志目录
     pub fn default_log_dir() -> Result<PathBuf> {
+        #[cfg(feature = "portable-preview")]
+        if !cfg!(feature = "desktop-e2e") {
+            return Ok(crate::utils::app_paths::app_data_dir().join("task-events"));
+        }
         let mut dir = dirs::data_dir()
             .ok_or_else(|| anyhow!("无法获取数据目录"))?;
 
