@@ -61,6 +61,48 @@ fn retains_actual_storage_full(error: &anyhow::Error) -> bool {
             && io.raw_os_error() == Some(112))
     })
 }
+// DiskPart mounted the bounded VHD at an NTFS reparse point. Extraction
+// intentionally rejects such ancestors. Resolve an owned file on the VHD,
+// then verify the alias before using it for staging. Keep the original
+// RUNNER_TEMP and capacity checks and the original mount for pressure().
+fn direct_parent(sentinel: &Path) -> Result<PathBuf> {
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{GetFinalPathNameByHandleW, VOLUME_NAME_GUID};
+    let file = std::fs::File::open(sentinel)?;
+    let mut buf = vec![0u16; 32768];
+    // SAFETY: the handle stays open and the supplied capacity counts UTF-16 units.
+    let n = unsafe {
+        GetFinalPathNameByHandleW(file.as_raw_handle(), buf.as_mut_ptr(), buf.len() as u32, VOLUME_NAME_GUID)
+    };
+    if n == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    anyhow::ensure!((n as usize) < buf.len());
+    let alias = PathBuf::from(std::ffi::OsString::from_wide(&buf[..n as usize]));
+    let parent = alias.parent().ok_or_else(|| anyhow::anyhow!("No test volume parent"))?;
+    anyhow::ensure!(parent.is_absolute() && alias.file_name() == sentinel.file_name());
+    let check = std::fs::File::open(&alias)?;
+    anyhow::ensure!(super::delivery_inputs::identity(&file)? == super::delivery_inputs::identity(&check)?);
+    Ok(parent.to_path_buf())
+}
+
+#[test]
+fn io1516_direct_alias_supports_protected_staging() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let base = temp.path().join("test");
+    std::fs::create_dir(&base)?;
+    let sentinel = base.join("existing.txt");
+    std::fs::write(&sentinel, b"old")?;
+    let output = direct_parent(&sentinel)?.join("out");
+    let staged = ExtractionStaging::create_for(&output)?;
+    let workspace = staged.path().to_path_buf();
+    std::fs::write(workspace.join("sample"), b"new")?;
+    drop(staged);
+    assert!(!workspace.exists() && !output.exists());
+    assert_eq!(std::fs::read(sentinel)?, b"old");
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires CI-owned 256 MiB NTFS VHD and IO1516_TEST_VOLUME"]
 fn io1516_real_disk_full_native_routes_clean_up_and_recover() -> Result<()> {
@@ -103,7 +145,7 @@ fn io1516_real_disk_full_native_routes_clean_up_and_recover() -> Result<()> {
     }
     let original_zip = temp.path().join("source.zip");
     std::fs::copy(volume.join("recovered.zip"), &original_zip)?;
-    let output = volume.join("extract-output");
+    let output = direct_parent(&sentinel)?.join("extract-output");
     let staged;
     let filler = pressure(&volume)?;
     {
@@ -119,7 +161,8 @@ fn io1516_real_disk_full_native_routes_clean_up_and_recover() -> Result<()> {
     std::fs::create_dir(&output)?;
     extract::zip::extract_with_optional_window(&runtime, None, "io1516-recovered", original_zip.to_str().unwrap(),
         output.to_str().unwrap(), None, &DecompressOptions::default())?;
-    assert_eq!(std::fs::read(output.join("payload.bin"))?, payload);
+    assert_eq!(std::fs::read(volume.join("extract-output/payload.bin"))?, payload);
+    assert_eq!(std::fs::read(&sentinel)?, b"original result");
     records.push(serde_json::json!({"route":"zip-extraction","actualOsStorageFull":true,"stagingRemoved":true,"recoveredFullContent":true}));
     let receipt = PathBuf::from(std::env::var("IO1516_RECEIPT")?);
     std::fs::write(receipt, serde_json::to_vec_pretty(&records)?)?;
