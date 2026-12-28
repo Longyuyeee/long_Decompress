@@ -500,6 +500,129 @@ describe('DecompressView', () => {
     })
   })
 
+  it('uses the smart destination even when I immediately start a new task', async () => {
+    let finish!: (files: string[]) => void
+    mocks.listArchiveContents.mockImplementationOnce(() => new Promise<string[]>(resolve => { finish = resolve }))
+    const wrapper = mountView()
+    useAppStore().updateSettings({ smartExtractionDirectory: true })
+    wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [{ path: 'C:/slow.zip' }])
+    await flushPromises()
+    await wrapper.get('[data-testid="start-decompression-queue"]').trigger('click')
+    await flushPromises()
+    const sentBeforeListing = mocks.decompressFile.mock.calls.length
+    finish(['a/a.txt', 'b/b.txt'])
+    await flushPromises()
+    expect(sentBeforeListing).toBe(0)
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/slow.zip',
+      expect.objectContaining({ outputPath: 'C:/', createSubdirectory: true }), expect.any(String))
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['context-extract-here', undefined, false],
+    ['context-extract-to', undefined, true],
+    ['context-extract-to', 'D:/我选择的目录', false],
+  ] as const)('skips listing for an explicit Windows destination %s %s', async (action, outputPath, extractToSubfolder) => {
+    const wrapper = mountView()
+    const app = useAppStore()
+    app.updateSettings({ smartExtractionDirectory: true })
+    app.enqueueContextAction({ action, files: ['C:/explicit.zip'], outputPath, extractToSubfolder })
+    await flushPromises()
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/explicit.zip',
+      expect.objectContaining({ outputPath: outputPath || 'C:/', createSubdirectory: extractToSubfolder }), expect.any(String))
+    expect(mocks.listArchiveContents).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('leaves a hand-configured pending destination alone when Explorer extracts the same file', async () => {
+    const wrapper = mountView()
+    const store = useTaskStore()
+    store.addTask({ id: 'hand-chosen', name: 'folder.zip', type: 'decompression', sourceFiles: ['C:/folder.zip'],
+      configurationMode: 'individual', outputPath: 'D:/later', extractToSubfolder: true, recycleSourceAfterExtract: true })
+    useAppStore().enqueueContextAction({ action: 'context-extract-here', files: ['C:/folder.zip'] })
+    await flushPromises()
+    expect(store.tasks.find(t => t.id === 'hand-chosen')).toMatchObject({
+      status: 'pending', outputPath: 'D:/later', extractToSubfolder: true, recycleSourceAfterExtract: true,
+    })
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/folder.zip',
+      expect.objectContaining({ outputPath: 'C:/', createSubdirectory: false, deleteAfter: false }), expect.not.stringMatching(/^hand-chosen$/))
+    wrapper.unmount()
+  })
+
+  it('keeps my explicit subfolder setting for the rest of the pending batch only', async () => {
+    const wrapper = mountView()
+    const app = useAppStore()
+    const store = useTaskStore()
+    app.updateSettings({ smartExtractionDirectory: true })
+    mocks.listArchiveContents.mockResolvedValue(['already-in-one-folder/file.txt'])
+    const drop = async (path: string) => {
+      wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [{ path }])
+      await flushPromises()
+    }
+    await drop('C:/first.zip')
+    await wrapper.get('[data-testid="global-subfolder"]').trigger('click')
+    await drop('C:/another.zip')
+    expect(store.tasks.map(task => task.extractToSubfolder)).toEqual([true, true])
+    expect(mocks.listArchiveContents).toHaveBeenCalledTimes(1)
+    for (const task of store.tasks) task.status = 'completed'
+    await nextTick()
+    await drop('C:/new-batch.zip')
+    expect(store.tasks.find(task => task.sourceFiles[0] === 'C:/new-batch.zip')?.extractToSubfolder).toBe(false)
+    expect(mocks.listArchiveContents).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('keeps a task pending if its original multipart source directory cannot be resolved', async () => {
+    const wrapper = mountView()
+    mocks.invoke.mockImplementation(async command => command === 'zpaq_multipart_details' ? null : [])
+    useTaskStore().addTask({ id: 'missing-zpaq', name: 'old.zpaq', type: 'decompression',
+      sourceFiles: ['C:/zpaq-sources/old.zpaq'], outputPath: 'D:/stale', configurationMode: 'global' })
+    await nextTick()
+    await wrapper.get('[data-testid="start-decompression-queue"]').trigger('click')
+    await flushPromises()
+    expect(mocks.decompressFile).not.toHaveBeenCalled()
+    expect(useTaskStore().tasks[0].status).toBe('pending')
+    expect(useAppStore().error).toContain('来源组记录')
+    wrapper.unmount()
+  })
+
+  it('falls back once for a slow batch and ignores results after dispatch', async () => {
+    const wrapper = mountView()
+    const finish: Array<(files: string[]) => void> = []
+    useAppStore().updateSettings({ smartExtractionDirectory: true })
+    mocks.listArchiveContents.mockImplementation(() => new Promise<string[]>(resolve => { finish.push(resolve) }))
+    wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [{ path: 'C:/a.zip' }, { path: 'C:/b.zip' }])
+    await flushPromises()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      await wrapper.get('[data-testid="start-decompression-queue"]').trigger('click')
+      await vi.advanceTimersByTimeAsync(1250)
+      expect(mocks.decompressFile).toHaveBeenCalledTimes(2)
+      finish.forEach(resolve => resolve(['a.txt','b.txt']))
+      await flushPromises()
+      expect(useTaskStore().tasks.map(task => task.extractToSubfolder)).toEqual([false, false])
+    } finally {
+      vi.useRealTimers()
+      wrapper.unmount()
+    }
+  })
+
+  it('respects cancellation while smart extraction is waiting for the listing', async () => {
+    let finish!: (files: string[]) => void
+    mocks.listArchiveContents.mockImplementationOnce(() => new Promise<string[]>(resolve => { finish = resolve }))
+    const wrapper = mountView()
+    useAppStore().updateSettings({ smartExtractionDirectory: true })
+    wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [{ path: 'C:/cancel.zip' }])
+    await flushPromises()
+    await wrapper.get('[data-testid="start-decompression-queue"]').trigger('click')
+    await flushPromises()
+    useTaskStore().tasks[0].status = 'cancelled'
+    finish(['one', 'two'])
+    await flushPromises()
+    expect(mocks.decompressFile).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('adds an archive task and enables smart subfolder extraction for multiple roots', async () => {
     const wrapper = mountView()
     useAppStore().updateSettings({ smartExtractionDirectory: true })

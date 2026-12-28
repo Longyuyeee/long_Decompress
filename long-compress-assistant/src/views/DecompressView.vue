@@ -90,6 +90,8 @@ const selectedPendingTasks = computed(() => decompressionTasks.value.filter(task
 watch(() => decompressionTasks.value.filter(task => canConfigureTask(task)).map(task => task.id), (ids, previous) => {
   if (scope.value !== 'all' && ids.some(id => !previous.includes(id))) { scope.value = 'pending'; batchStore.showingFailures = false }
   const valid = new Set(ids)
+  if (!valid.size) keepBatchSubfolder = false
+  for (const id of smartListings.keys()) if (!valid.has(id)) smartListings.delete(id)
   selectedTaskIds.value = new Set([...selectedTaskIds.value].filter(id => valid.has(id)))
 })
 async function applySelectedConfiguration(patch: BatchConfigPatch, complete?: (error?: string) => void) {
@@ -141,8 +143,14 @@ const outputLabel = computed(() => {
   return path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) || appStore.t('decompress.config.output_select')
 })
 const outputTitle = computed(() => appStore.t('decompress.config.output_select') + ' · ' + (globalOutputPath.value || outputLabel.value))
-let subfolderChoiceRevision = 0
-watch(() => appStore.settings.smartExtractionDirectory, () => { subfolderChoiceRevision++ }, { flush: 'sync' })
+// Keep listing work out of persisted tasks. Only the current request can
+// change its task, and an entire batch shares one grace period on start.
+const smartListings = new Map<string, Promise<void>>()
+let keepBatchSubfolder = false
+watch(() => appStore.settings.smartExtractionDirectory, () => {
+  keepBatchSubfolder = false
+  smartListings.clear()
+}, { flush: 'sync' })
 
 watch(
   () => appStore.settings.autoDeleteSource,
@@ -206,6 +214,8 @@ const drainPendingContextActions = () => {
             task.outputPath = directory
           }
           catch(cause){appStore.setError(String(cause));continue}
+          smartListings.delete(task.id)
+          task.recycleSourceAfterExtract = appStore.settings.autoDeleteSource
           task.extractToSubfolder = extractToSubfolder
           task.configurationMode = 'individual'
           automaticTaskIds.add(task.id)
@@ -236,6 +246,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   disposed = true
+  smartListings.clear()
   unsubConflict()
 })
 
@@ -266,12 +277,17 @@ const onFilesSelected = async (files: any[], reusePending = false, requested?: {
   }
 
   const handledPaths = new Set<string>()
+  // A quick command has its own destination. Never borrow a configured
+  // pending row or its explicit permission to recycle the source archive.
+  const eligibleForRequest = (task: Task) => !requested || (!hasSpecificScope(task) && (
+    !canConfigureTask(task) || (task.configurationMode === 'global' && !task.password && !task.recycleSourceAfterExtract)
+  ))
   const existingSources = new Set(
     decompressionTasks.value.filter(task => !['completed','failed','cancelled'].includes(task.status)
-      && (!requested || !hasSpecificScope(task))).flatMap(task => task.sourceFiles.map(normalizePath))
+      && eligibleForRequest(task)).flatMap(task => task.sourceFiles.map(normalizePath))
   )
   const reuseExisting = (path:string) => {
-    const task = decompressionTasks.value.find(task => canConfigureTask(task) && !hasSpecificScope(task)
+    const task = decompressionTasks.value.find(task => canConfigureTask(task) && !hasSpecificScope(task) && eligibleForRequest(task)
       && task.sourceFiles.some(source => normalizePath(source) === path))
     if(reusePending&&task&&!createdTaskIds.includes(task.id))createdTaskIds.push(task.id)
   }
@@ -284,23 +300,25 @@ const onFilesSelected = async (files: any[], reusePending = false, requested?: {
       name: splitCount ? `${name} (${splitCount} 个分卷)` : name,
       type: 'decompression',
       sourceFiles: [sourcePath],
-      outputPath: isGlobalSameDir.value ? parentDir : globalOutputPath.value,
-      extractToSubfolder: globalExtractToSubfolder.value,
-      recycleSourceAfterExtract: globalRecycleSourceAfterExtract.value,
-      configurationMode: 'global',
+      outputPath: requested ? requested.output || parentDir : isGlobalSameDir.value ? parentDir : globalOutputPath.value,
+      extractToSubfolder: requested?.extractToSubfolder ?? globalExtractToSubfolder.value,
+      recycleSourceAfterExtract: requested ? appStore.settings.autoDeleteSource : globalRecycleSourceAfterExtract.value,
+      configurationMode: requested ? 'individual' : 'global',
       format: actualFormat || undefined,
     })
     createdTaskIds.push(taskId)
     appStore.addRecentFile(sourcePath)
-    if (appStore.settings.smartExtractionDirectory !== true) return
-    const requestedRevision = subfolderChoiceRevision
-    tauriCommands.listArchiveContents(sourcePath).then((contents: string[]) => {
+    if (requested || keepBatchSubfolder || appStore.settings.smartExtractionDirectory !== true) return
+    const listing = tauriCommands.listArchiveContents(sourcePath).then((contents: string[]) => {
+      if (smartListings.get(taskId) !== listing) return
       const task = taskStore.tasks.find(task => task.id === taskId)
       if (appStore.settings.smartExtractionDirectory !== true || !task || !canConfigureTask(task) || task.configurationMode !== 'global'
-        || task.sourceFiles[0] !== sourcePath || requestedRevision !== subfolderChoiceRevision) return
+        || task.sourceFiles[0] !== sourcePath) return
       const subfolder = inferExtractionSubfolder(contents)
       if (subfolder !== undefined) task.extractToSubfolder = subfolder
     }).catch(error => console.debug('Smart extract skipped (unable to list contents):', sourcePath, error))
+      .finally(() => { if (smartListings.get(taskId) === listing) smartListings.delete(taskId) })
+    smartListings.set(taskId, listing)
   }
 
   for (const file of uniqueFiles.values()) {
@@ -325,7 +343,7 @@ const onFilesSelected = async (files: any[], reusePending = false, requested?: {
           waitingVolumes.remember(sourcePath, splitInfo, {
             outputPath: requested ? requested.output || parentDirectory(sourcePath) : isGlobalSameDir.value ? parentDirectory(sourcePath) : globalOutputPath.value,
             extractToSubfolder: requested?.extractToSubfolder ?? globalExtractToSubfolder.value,
-            recycleSourceAfterExtract: globalRecycleSourceAfterExtract.value,
+            recycleSourceAfterExtract: requested ? appStore.settings.autoDeleteSource : globalRecycleSourceAfterExtract.value,
           })
         }
         if (!firstPart) {
@@ -429,7 +447,8 @@ const handleGlobalSetSameDir = async () => {
 }
 
 const toggleGlobalSubfolder = () => {
-  subfolderChoiceRevision++
+  keepBatchSubfolder = true
+  smartListings.clear()
   globalExtractToSubfolder.value = !globalExtractToSubfolder.value
   decompressionTasks.value.forEach(t => {
     if (canConfigureTask(t) && t.configurationMode === 'global') t.extractToSubfolder = globalExtractToSubfolder.value
@@ -445,11 +464,19 @@ const toggleGlobalRecycleSource = () => {
 }
 
 const applyGlobalConfiguration = async (task: Task) => {
-  const source=task.sourceFiles[0]||''
-  try{const directory=isGlobalSameDir.value?await archiveSourceDirectory(source):globalOutputPath.value
-    if(disposed||!canConfigureTask(task)||task.sourceFiles[0]!==source)return
-    task.outputPath=directory;task.recycleSourceAfterExtract=globalRecycleSourceAfterExtract.value
-  }catch(error){appStore.setError(String(error))}
+  const source = task.sourceFiles[0]
+  try {
+    const directory = isGlobalSameDir.value ? await archiveSourceDirectory(source) : globalOutputPath.value
+    if (!canConfigureTask(task) || task.sourceFiles[0] !== source || !taskStore.tasks.includes(task)) return false
+    // The chooser can finish while the source of a multipart archive is resolving.
+    if (task.configurationMode !== 'global') return true
+    task.outputPath = isGlobalSameDir.value ? directory : globalOutputPath.value
+    task.recycleSourceAfterExtract = globalRecycleSourceAfterExtract.value
+    return true
+  } catch (error) {
+    appStore.setError(String(error))
+    return false
+  }
 }
 
 const toggleTaskSelection = (taskId: string) => {
@@ -549,6 +576,7 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
   if (!onlyTaskIds) nestedDepth.value = 0
   isProcessing.value = true
   batchStore.begin(pendingTasks.map(task => task.id))
+  const listingDeadline = Date.now() + 1200
 
   // 启动后清除选择
   selectedTaskIds.value = new Set()
@@ -565,7 +593,23 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
       appStore.setError(task.sourceIssue || '此任务的密码未保存在草稿中，请展开条目重新填写。')
       return
     }
-    if (task.configurationMode === 'global') await applyGlobalConfiguration(task)
+    const listing = smartListings.get(task.id)
+    if (listing) {
+      const remaining = listingDeadline - Date.now()
+      if (remaining > 0 && appStore.settings.smartExtractionDirectory && task.configurationMode === 'global') {
+        let timeout: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([listing, new Promise<void>(resolve => { timeout = setTimeout(resolve, remaining) })])
+        } finally {
+          clearTimeout(timeout)
+        }
+      }
+      // Any later result must not change the destination shown for this run.
+      smartListings.delete(task.id)
+      if (!canConfigureTask(task) || !taskStore.tasks.includes(task)) return
+    }
+    if (task.configurationMode === 'global' && !await applyGlobalConfiguration(task)) return
+    if (!canConfigureTask(task)) return
     // 不预先添加密码，先尝试解压，只有明确要求密码时才使用保险箱
     const options = {
       ...nested,
