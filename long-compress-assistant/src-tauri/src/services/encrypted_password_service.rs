@@ -71,7 +71,7 @@ impl EncryptedPasswordService {
     /// Windows 使用当前用户 DPAPI 保护磁盘密钥；旧版明文密钥在成功读取后原地迁移。
     pub async fn get_or_create_master_key(data_dir: &Path) -> Result<String> {
         let key_path = data_dir.join("installation.key");
-        if key_path.exists() {
+        if key_path.try_exists()? {
             let stored = fs::read_to_string(&key_path).await?;
             let stored = stored.trim();
             if stored.is_empty() {
@@ -98,6 +98,12 @@ impl EncryptedPasswordService {
             return Ok(stored.to_string());
         }
 
+        // A partial copy may contain a vault without its account-bound key.
+        // Generating an unrelated key would make restoring the original harder.
+        #[cfg(feature = "portable-preview")]
+        if data_dir.join("master_password.hash").try_exists()? {
+            anyhow::bail!("已有保险箱缺少安装密钥，请从原账户恢复加密备份");
+        }
         let random_key = Self::generate_installation_key();
         fs::create_dir_all(data_dir).await?;
         Self::store_master_key(&key_path, &random_key).await?;
@@ -986,6 +992,50 @@ mod tests {
 
         assert!(service.get_password(&saved.id).await.is_err());
         assert_eq!(fs::read(&path).await.unwrap(), damaged);
+    }
+
+    #[cfg(all(windows, feature = "portable-preview"))]
+    #[tokio::test]
+    async fn portable_vault_migrates_only_from_an_explicit_backup() {
+        let old = tempfile::tempdir().unwrap();
+        let new = tempfile::tempdir().unwrap();
+        let key = EncryptedPasswordService::get_or_create_master_key(old.path()).await.unwrap();
+        let mut source = EncryptedPasswordService::new(old.path());
+        source.initialize(&key).await.unwrap();
+        let entry = PasswordEntry::new("随身资料".into(), "only-for-test".into(), PasswordCategory::Other);
+        source.add_password(entry.clone()).await.unwrap();
+        let options = PasswordImportExportOptions {
+            format: ImportExportFormat::Json, encrypt: true, include_passwords: true, include_metadata: true,
+        };
+        let backup = source.export_passwords(&options, "sample-backup-passphrase").await.unwrap();
+        let path = old.path().join("installation.key");
+        let original = fs::read(&path).await.unwrap();
+        let hash = fs::read(old.path().join("master_password.hash")).await.unwrap();
+        // Simulate copying a vault without its key or with unreadable key data.
+        let copy = tempfile::tempdir().unwrap();
+        let unusable = copy.path().join("installation.key");
+        let copied_hash = copy.path().join("master_password.hash");
+        fs::write(&copied_hash, &hash).await.unwrap();
+        assert!(EncryptedPasswordService::get_or_create_master_key(copy.path()).await.is_err());
+        assert!(!unusable.exists());
+        let invalid = format!("{DPAPI_KEY_PREFIX}ZXhhbXBsZQ==");
+        fs::write(&unusable, &invalid).await.unwrap();
+        assert!(EncryptedPasswordService::get_or_create_master_key(copy.path()).await.is_err());
+        assert_eq!(fs::read_to_string(&unusable).await.unwrap(), invalid);
+        assert_eq!(fs::read(copied_hash).await.unwrap(), hash);
+
+        let other_key = EncryptedPasswordService::get_or_create_master_key(new.path()).await.unwrap();
+        assert!(other_key != key);
+        let mut target = EncryptedPasswordService::new(new.path());
+        target.initialize(&other_key).await.unwrap();
+        assert_eq!(target.import_passwords(&backup, &options, Some("sample-backup-passphrase")).await.unwrap(), 1);
+        drop(target);
+        let mut reopened = EncryptedPasswordService::new(new.path());
+        assert!(reopened.unlock(&other_key).await.unwrap());
+        let entries = reopened.list_passwords().await.unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].password, entry.password);
+        assert_eq!(fs::read(path).await.unwrap(), original);
     }
 
     #[cfg(windows)]

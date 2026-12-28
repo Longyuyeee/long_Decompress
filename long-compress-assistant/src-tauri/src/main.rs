@@ -280,7 +280,11 @@ fn main() {
             rfd::MessageDialog::new()
                 .set_title("Long解压")
                 .set_description(
-                    "软件已经在运行，但无法将本次操作发送到现有窗口。请从托盘打开软件后重试。",
+                    if cfg!(feature = "portable-preview") {
+                        "便携版已在运行，未能发送本次操作。请回到原窗口重试。"
+                    } else {
+                        "软件已经在运行，但无法将本次操作发送到现有窗口。请从托盘打开软件后重试。"
+                    },
                 )
                 .set_level(rfd::MessageLevel::Error)
                 .show();
@@ -387,8 +391,13 @@ fn main() {
         .setup(move |app| {
             #[cfg(all(feature = "portable-preview", not(feature = "desktop-e2e")))]
             for config in portable_windows {
+                let layout = long_compress_assistant::utils::portable::layout();
+                // Set the edition before Vue loads preferences or schedules any
+                // Windows integration. Only the portable binary supplies it.
+                let data = serde_json::to_string(&layout.data.to_string_lossy())?;
                 tauri::WindowBuilder::from_config(app, config)
-                    .data_directory(long_compress_assistant::utils::portable::layout().webview.clone())
+                    .initialization_script(&format!("window.__LONG_PORTABLE_DATA__ = {data};"))
+                    .data_directory(layout.webview.clone())
                     .build()?;
             }
             let window = match app.get_window("main") {

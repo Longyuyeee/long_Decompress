@@ -1,4 +1,4 @@
-// Local developer preview. Never reuse or redistribute the installed edition.
+// Build a separate executable. Never repackage the installed edition as portable.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
@@ -27,7 +27,7 @@ const exe = readFileSync(artifact.executable)
 assert(exe.includes('便携版不使用安装版更新包') && !exe.includes('LONG_DECOMPRESS_E2E_INSTANCE_ID'))
 mkdirSync('test-results', {recursive:true})
 const work = mkdtempSync(join(root, 'test-results', 'portable-'))
-const stage = join(work, 'Long-Decompress-Preview')
+const stage = join(work, 'Long-Decompress-Portable')
 mkdirSync(stage)
 copyFileSync(artifact.executable, join(stage, 'Long解压.exe'))
 copyFileSync('../LICENSE', join(stage, 'LICENSE'))
@@ -44,11 +44,11 @@ for (const file of files) {
 }
 assert.deepEqual([...engines].sort(), ['alz','archive','egg','pdf','video','wim','zpaq'].map(name => name + '-engine'))
 const sevenZip = resolve('src-tauri/resources/archive-engine/7z.exe')
-const zip = join(work, 'Long-Decompress_' + config.package.version + '_portable-preview_x64.zip')
-run(sevenZip, ['a', '-tzip', '-mx=3', zip, 'Long-Decompress-Preview'], work)
+const zip = join(work, 'Long-Decompress_' + config.package.version + '_portable_x64.zip')
+run(sevenZip, ['a', '-tzip', '-mx=3', zip, 'Long-Decompress-Portable'], work)
 const unpack = join(work, '解压 测试')
 run(sevenZip, ['x', zip, '-o' + unpack], work)
-const extracted = join(unpack, 'Long-Decompress-Preview')
+const extracted = join(unpack, 'Long-Decompress-Portable')
 const app = join(extracted, 'Long解压.exe')
 for (const engine of ['pdf','video']) {
   const report = join(work, engine + '.json')
@@ -56,6 +56,7 @@ for (const engine of ['pdf','video']) {
   assert.equal(JSON.parse(readFileSync(report, 'utf8')).passed, true)
 }
 assert(!existsSync(join(extracted, 'Data')))
+assert.deepEqual(readFileSync(app),exe)
 const packed = join(work, '资料.zip')
 const bundled = join(extracted, 'resources', 'archive-engine', '7z.exe')
 run(bundled, ['a', '-tzip', packed, 'LICENSE'], extracted)

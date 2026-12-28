@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPortable } from '@/utils/edition'
 import { usePageEvent } from '@/composables/usePageEvent'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -10,7 +11,7 @@ import { archiveOpenOptions, type ArchiveOpenBehavior } from '@/utils/archiveOpe
 
 interface Association { extension: string; registered: boolean; isDefault: boolean }
 const app = useAppStore()
-const windows = navigator.platform.toLowerCase().includes('win')
+const windows = !isPortable && navigator.platform.toLowerCase().includes('win')
 const associations = ref<Association[]>([])
 const formatsOpen = ref(false)
 const busy = ref(false)
@@ -84,22 +85,23 @@ async function refreshOnFocus() {
     ? `还有 ${pending.value.length} 种格式待确认；勾选的选 Long解压，取消的改选其他应用。`
     : '所选格式已全部生效，可以关闭此窗口。'
 }
-onMounted(() => { void refresh(); window.addEventListener('focus', refreshOnFocus) })
+onMounted(() => { if (!windows) return; void refresh(); window.addEventListener('focus', refreshOnFocus) })
 onUnmounted(() => { refreshGeneration++; window.removeEventListener('focus', refreshOnFocus) })
 </script>
 
 <template>
   <section class="archive-opening-settings" data-testid="archive-opening-settings" tabindex="-1">
     <div class="opening-heading">
-      <h3>默认打开压缩包</h3>
-      <HelpHint label="系统打开压缩包说明">设置 Windows 双击压缩包时使用的应用，以及由 Long解压打开后的操作。右键指定的操作直接执行；软件内双击保持当前栏浏览。</HelpHint>
+      <h3>{{ isPortable ? '打开压缩包' : '默认打开压缩包' }}</h3>
+      <HelpHint v-if="isPortable" label="打开压缩包说明">用便携版打开文件时执行所选操作。双栏浏览器内双击仍在当前栏浏览。</HelpHint>
+      <HelpHint v-else label="系统打开压缩包说明">设置 Windows 双击压缩包时使用的应用，以及由 Long解压打开后的操作。右键指定的操作直接执行；软件内双击保持当前栏浏览。</HelpHint>
     </div>
     <div v-if="windows" class="association-row">
       <div><strong>{{ status }}</strong></div>
       <button type="button" data-testid="archive-association-configure" :disabled="busy" @click="editFormats">设置默认打开方式…</button>
     </div>
     <div class="opening-fields">
-      <label><span>打开后</span><ThemedSelect :model-value="app.settings.archiveOpenBehavior" :options="options" aria-label="打开压缩包后的操作" test-id="archive-open-behavior" floating @update:model-value="app.updateSettings({ archiveOpenBehavior: $event as ArchiveOpenBehavior })"/></label>
+      <label><span>{{ isPortable ? '用 Long解压打开时' : '打开后' }}</span><ThemedSelect :model-value="app.settings.archiveOpenBehavior" :options="options" aria-label="打开压缩包后的操作" test-id="archive-open-behavior" floating @update:model-value="app.updateSettings({ archiveOpenBehavior: $event as ArchiveOpenBehavior })"/></label>
       <label><span>解压完成后</span><ThemedSelect :model-value="app.settings.archiveAfterExtract" :options="[{value:'show-results',label:'在解压中心查看结果'},{value:'open-folder',label:'打开结果文件夹'}]" aria-label="系统解压完成后的操作" test-id="archive-after-extract" floating @update:model-value="app.updateSettings({ archiveAfterExtract: $event as 'show-results' | 'open-folder' })"/></label>
     </div>
     <Modal :visible="formatsOpen" title="设置默认打开方式" description="勾选希望默认用 Long解压打开的格式，取消勾选可更换为其他应用。Windows 要求的默认应用确认会在系统设置中完成；返回后这里只显示实际生效的状态。" description-as-help icon="pi pi-box" size="md" :close-on-backdrop="!busy" :close-on-escape="!busy" @close="!busy && (formatsOpen=false)">

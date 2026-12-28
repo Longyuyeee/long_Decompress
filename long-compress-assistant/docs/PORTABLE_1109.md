@@ -1,6 +1,6 @@
-# 便携版预研 · v1.10.9
+# Windows 便携版 · v1.10.9
 
-跟踪 [#376](https://github.com/Longyuyeee/long_Decompress/issues/376)。本分支已接入 v1.10.8，便携版只使用独立构建开关 `portable-preview`。开发包沿用基线版本号，尚未提供给用户下载。
+[需求 #376](https://github.com/Longyuyeee/long_Decompress/issues/376) · [用户说明](RELEASE_NOTES_1.10.9.md)。单独构建 Windows x64 ZIP。内部 Cargo 特性沿用预研时的名称 `portable-preview`，默认构建仍生成安装版。
 
 ## 使用边界
 
@@ -34,7 +34,7 @@
 
 ## 设置页设计稿
 
-沿用现有主题、标签与控件，按便携版实际能力收纳入口。以下为独立静态设计稿，版本号仅作示意。
+沿用现有主题、标签与控件，按便携版实际能力收纳入口。以下为批准的设计稿，成品使用运行中的实际版本号。
 
 - [行为](../design/v1.10.9/portable/behavior.png)展示资料文件夹，保留压缩包打开后和解压完成后的选择。
 - [压缩与解压](../design/v1.10.9/portable/processing.png)去掉开机启动入口，右栏按内容顺序排列。
@@ -47,15 +47,19 @@
 ```powershell
 cargo test --locked --manifest-path src-tauri/Cargo.toml --features portable-preview --lib -- utils::portable::
 cargo test --locked --manifest-path src-tauri/Cargo.toml --features portable-preview --bin long-compress-assistant
-node scripts/build-portable-preview.mjs
+npm run build:portable
+node scripts/test-portable-settings.mjs
 # 仅使用上一步刚生成的内部包路径
 python -B scripts/test-portable-lifecycle.py "<本地便携版 ZIP 路径>"
+python -B scripts/test-portable-lifecycle.py "<本地便携版 ZIP 路径>" --read-only
 # 使用不同构建在 test-results 下生成且已关闭的测试副本。临时目录位于另一盘时附加跨盘复制。
 python -B scripts/test-portable-lifecycle.py "<新便携版 ZIP 路径>" --upgrade-from "<旧测试目录>/Long-Decompress-Preview"
 ```
 
-## 正式发布前
+## 验证范围与分发
 
-1. 设置页设计待确认。便携版收起不适用的右键、关联、驻留和安装更新入口，显示资料位置和跨电脑备份方法，保留安装版原有行为。
-2. 继续核对安装版与便携版同时运行、整盘只读、实际移动盘更换盘符时的表现。
-3. 依据实际登录账户切换结果完善保险箱迁移提示。确认自动更新清单始终指向安装包，不把预研包加入正式渠道。
+- 以 150% 显示比例在 1020 × 646、760 × 480、620 × 400 的浏览器视口检查三页，覆盖安装版入口、便携版按钮和缩窄后的单列布局。测试替换了系统调用，不会打开开发者的文件夹或外部浏览器。
+- 加密备份测试在两个独立资料目录使用不同安装密钥，导入后重新打开并核对测试条目。另测缺失与不可用的密钥文件，确认没有覆盖原资料。此测试没有登录第二个真实账户。
+- `--read-only` 只在脚本刚解出的空白 Data 目录禁止创建文件和目录，确认出现启动提示，再恢复写入并重新启动。实测跨盘复制与权限测试不能代表 U 盘被意外拔出。
+- 安装版共存测试仅在 GitHub 托管的临时 Windows 系统运行。升级安装版并保留旧资料库索引，再同时启动独立便携版，核对两个数据库、同一副本二次激活、退出与注册状态。
+- 便携版使用 `npm run build:portable` 输出的 `Long-Decompress_1.10.9_portable_x64.zip`。归档只含程序、许可和已纳入仓库的七组引擎资源。发布时把 ZIP 单独上传到同一个 Release，确认下载摘要一致，安装版自动更新仍指向签名的 NSIS 包。

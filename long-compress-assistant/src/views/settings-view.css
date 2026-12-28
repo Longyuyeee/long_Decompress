@@ -156,3 +156,37 @@
   box-shadow: -3px 3px #bbdaff;
 }
 .settings-theme-card[data-theme="auto"] .settings-theme-preview > span:last-child b:last-child { background: #7da7c2; }
+
+.processing-extra { display: contents; }
+.is-portable .processing-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .875rem;
+  min-width: 0;
+}
+.is-portable .settings-behavior-options { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.is-portable .settings-behavior-options > * { min-height: 3.0625rem; padding: .4rem 0; }
+.is-portable .settings-behavior-options > * + * { border-top: 1px solid var(--border-subtle); }
+.is-portable .settings-behavior > h2 { margin-bottom: .3125rem; }
+.is-portable .archive-opening-settings { margin-top: .75rem; }
+@container (min-width: 44rem) {
+  .is-portable .settings-performance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .875rem; }
+}
+
+/* Keep the focus ring inside the tab strip at high scale. */
+.settings-view .settings-tabs > button {
+  padding: .5rem clamp(.375rem, 1.2vw, .75rem) !important;
+  border-radius: .5rem;
+}
+.settings-view .settings-tabs > button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--dynamic-accent) 9%, transparent);
+}
+.settings-view .settings-tabs > button:focus {
+  outline-offset: -3px !important;
+}
+.settings-view .settings-tabs > button:focus:not(:focus-visible) {
+  outline: none !important;
+}
+@media (max-width: 760px) {
+  .settings-view .settings-tabs > button { padding-inline: .3125rem !important; }
+}

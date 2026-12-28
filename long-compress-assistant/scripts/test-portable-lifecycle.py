@@ -1,4 +1,4 @@
-"""Smoke test a locally built preview on a private Windows desktop."""
+"""Smoke test a locally built portable package on a private Windows desktop."""
 import argparse
 import ctypes as c
 from ctypes import wintypes as w
@@ -86,6 +86,42 @@ def assert_released(work):
         creationflags=subprocess.CREATE_NO_WINDOW, env={**os.environ, "LONG_TEST_HOME":str(work)}, check=True)
 
 
+def expect_error_dialog(start, visible, folder):
+    child = start(folder)
+    until = time.monotonic() + 10
+    handles = []
+    while time.monotonic() < until and child.poll() is None:
+        handles = visible(child)
+        if handles:
+            break
+        time.sleep(0.1)
+    assert len(handles) == 1, "Missing startup error"
+    kind = c.create_unicode_buffer(128)
+    user.GetClassNameW(w.HWND(handles[0]), kind, len(kind))
+    assert kind.value == "#32770", "Expected a native error dialog"
+    assert user.PostMessageW(handles[0], 0x0010, 0, 0)
+    assert child.wait(timeout=8) == 0
+
+
+def read_only_test(folder, start, visible):
+    # The caller just extracted this disposable copy. Never change inherited
+    # permissions or touch an existing Data directory.
+    data = folder / "Data"
+    data.mkdir()
+    command = ["icacls.exe", str(data)]
+    def acl(*args):
+        subprocess.run([*command, *args], check=True, stdout=subprocess.DEVNULL,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    # Deny create-file and create-directory only on this empty directory.
+    acl("/deny", "*S-1-1-0:(WD,AD)")
+    try:
+        expect_error_dialog(start, visible, folder)
+        assert not any(data.iterdir()), "Files created in the read-only data directory"
+    finally:
+        acl("/remove:d", "*S-1-1-0")
+    print("Blocked writes before startup, restored permissions on test copy", flush=True)
+
+
 def upgrade_test(previous, folder, package, seven, start, visible, launch, close):
     # Only use test fixtures. The old executable and profile are never
     # launched or edited, even if a previous preview had an exit failure.
@@ -116,20 +152,7 @@ def upgrade_test(previous, folder, package, seven, start, visible, launch, close
     # A copied database may still be read-only even though Data is writable.
     db.chmod(stat.S_IREAD)
     try:
-        child = start(folder)
-        until = time.monotonic() + 10
-        handles = []
-        while time.monotonic() < until and child.poll() is None:
-            handles = visible(child)
-            if handles:
-                break
-            time.sleep(0.1)
-        assert len(handles) == 1, "Missing startup error"
-        kind = c.create_unicode_buffer(128)
-        user.GetClassNameW(w.HWND(handles[0]), kind, len(kind))
-        assert kind.value == "#32770", "Expected a native error dialog"
-        assert user.PostMessageW(handles[0], 0x0010, 0, 0)
-        assert child.wait(timeout=8) == 0
+        expect_error_dialog(start, visible, folder)
         assert not (data / "WebView2").exists()
         assert db.read_bytes() == before
         print("Read-only database blocked before opening WebView2, bytes unchanged", flush=True)
@@ -169,8 +192,10 @@ def upgrade_test(previous, folder, package, seven, start, visible, launch, close
         print("Skipped drive-letter test: TEMP is on the same drive as the test package")
 
 
-def smoke_test(package, previous):
+def smoke_test(package, previous, coexist, read_only):
     visible = private_windows()
+    if coexist and (os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or not os.environ.get("GITHUB_ACTIONS")):
+        raise RuntimeError("Use the disposable Windows upgrade job for the coexistence test")
     before = installed_snapshot()
     children = []
     seven = Path.cwd() / "src-tauri/resources/archive-engine/7z.exe"
@@ -204,11 +229,23 @@ def smoke_test(package, previous):
         print("Normal close:", child.pid, flush=True)
 
     try:
-        if previous:
-            upgrade_test(previous, work / "升级 副本" / "Long-Decompress-Preview",
+        if coexist or read_only:
+            folder = work / "Long-Decompress-Portable"
+            subprocess.run([seven, "x", package, "-o" + str(work)], check=True, stdout=subprocess.DEVNULL)
+            if read_only:
+                read_only_test(folder, start, visible)
+            child = launch(folder)
+            assert start(folder).wait(timeout=8) == 0
+            close(child, folder)
+            # The upgrade job seeded this row only in the installed library.
+            with sqlite3.connect((folder / "Data/data.db").as_uri() + "?mode=ro", uri=True) as con:
+                assert con.execute("SELECT COUNT(*) FROM archive_library_entries WHERE source_id='previous'").fetchone() == (0,)
+            con.close()
+        elif previous:
+            upgrade_test(previous, work / "升级 副本" / "Long-Decompress-Portable",
                          package, seven, start, visible, launch, close)
         else:
-            first, second = [work / name / "Long-Decompress-Preview" for name in ["副本 一", "副本 二"]]
+            first, second = [work / name / "Long-Decompress-Portable" for name in ["副本 一", "副本 二"]]
             for folder in [first, second]:
                 subprocess.run([seven, "x", package, "-o" + str(folder.parent)], check=True, stdout=subprocess.DEVNULL)
                 assert not (folder / "Data").exists()
@@ -234,8 +271,14 @@ def smoke_test(package, previous):
             print(f"Directory released after {time.monotonic() - closed:.2f}s", flush=True)
             close(launch(moved), moved)
         assert_released(work)
-        assert before == installed_snapshot(), "Installed data or associations changed during the test"
-        print("No leftover WebView2, installation snapshot unchanged")
+        after = installed_snapshot()
+        # A live installed app can update its own cache timestamps. Check its
+        # actual database row in the parent upgrade test instead.
+        if coexist:
+            assert before[:5] == after[:5], "Installed registry changed"
+        else:
+            assert before == after, "Installed data or associations changed during the test"
+        print("No leftover WebView2, installation checks passed")
     finally:
         for child in children:
             if child.poll() is None:
@@ -247,20 +290,26 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
     parser.add_argument("--upgrade-from", type=Path, help="Closed previous test directory under test-results")
+    parser.add_argument("--read-only", action="store_true", help="Test a new copy with a non-writable Data directory on NTFS")
+    parser.add_argument("--coexist", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     package = args.package.resolve(strict=True)
     root = Path(__file__).resolve().parents[1] / "test-results"
-    if not package.is_relative_to(root) or not package.name.endswith("_portable-preview_x64.zip"):
-        raise ValueError("Expected a local portable preview from scripts/build-portable-preview.mjs")
+    if not package.is_relative_to(root) or not package.name.endswith("_portable_x64.zip"):
+        raise ValueError("Expected a local portable package from scripts/build-portable.mjs")
     previous = args.upgrade_from.resolve(strict=True) if args.upgrade_from else None
-    if previous and (not previous.is_relative_to(root) or previous.name != "Long-Decompress-Preview"
+    if previous and (not previous.is_relative_to(root) or previous.name not in ("Long-Decompress-Portable", "Long-Decompress-Preview")
                      or not (previous / "Data/data.db").resolve(strict=True).is_relative_to(root)):
-        raise ValueError("Expected a local preview test directory")
+        raise ValueError("Expected a local portable test directory")
     if args.child:
-        smoke_test(package, previous)
+        smoke_test(package, previous, args.coexist, args.read_only)
     else:
         command = [sys.executable, "-B", "-X", "utf8", str(Path(__file__).resolve()), str(package), "--child"]
+        if args.coexist:
+            command.append("--coexist")
+        if args.read_only:
+            command.append("--read-only")
         if previous:
             command.extend(["--upgrade-from", str(previous)])
         sys.exit(run_isolated(command))

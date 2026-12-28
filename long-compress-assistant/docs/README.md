@@ -1,5 +1,6 @@
 # 文档导航与维护规则
 
+- **[v1.10.9](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.9)**　[便携版使用与迁移](RELEASE_NOTES_1.10.9.md) · [构建与验证](PORTABLE_1109.md)。
 - **[v1.10.8](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.8)**　[托盘休眠](RELEASE_NOTES_1.10.8.md) · [唤醒测试](IDLE_RESOURCE_USAGE.md) · [后续版本](PRODUCT_ENHANCEMENT_ROADMAP.md)。
 - **[v1.10.7](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.7)**　[后台监控改进](RELEASE_NOTES_1.10.7.md) · [待机实测](IDLE_RESOURCE_USAGE.md) · [后续版本](PRODUCT_ENHANCEMENT_ROADMAP.md)。
 - **[v1.10.6 正式版](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6)**　[从 v1.10.1 升级的变化](RELEASE_NOTES_1.10.6.md) · [文件保护与桌面验收](DELIVERY_PROTECTION_1106.md) · [Zstandard 字典](ZIP_ZSTD_1106.md) · [资源对照](IDLE_RESOURCE_USAGE.md) · [交接](DEVELOPMENT_HANDOFF.md)。
