@@ -185,3 +185,49 @@ it('keeps fast checks for watch folders, overdue schedules and invalid timestamp
  }
  expect(polls()).toBe(7)
 })
+
+it('wakes a quiet watcher on change, coalesces bursts and reconciles missed events', async()=>{
+ vi.useFakeTimers()
+ state.items=[]; state.schedules=[]; state.rules=[{id:'inbox',enabled:true}]
+ state.directoryRecheckMs=30000
+ const polls=()=>mocks.invoke.mock.calls.filter(([cmd])=>cmd==='workflow_trigger_poll').length
+ store.begin(true)
+ await vi.advanceTimersByTimeAsync(29000)
+ expect(polls()).toBe(1)
+ await vi.advanceTimersByTimeAsync(1000)
+ expect(polls()).toBe(2)
+ store.directoryChanged()
+ await vi.advanceTimersByTimeAsync(1500)
+ store.directoryChanged()
+ await vi.advanceTimersByTimeAsync(500)
+ expect(polls()).toBe(3)
+ await vi.advanceTimersByTimeAsync(5000)
+ expect(polls()).toBe(3)
+ await store.enable('inbox',false)
+ expect(store.needsPolling).toBe(false)
+})
+it('keeps the short fallback without a listener or after changes during a scan', async()=>{
+ vi.useFakeTimers()
+ state.items=[]; state.schedules=[]; state.rules=[{id:'inbox',enabled:true}]
+ state.directoryRecheckMs=30000
+ const polls=()=>mocks.invoke.mock.calls.filter(([cmd])=>cmd==='workflow_trigger_poll').length
+ store.begin(false)
+ await vi.advanceTimersByTimeAsync(4000)
+ expect(polls()).toBe(3)
+ store.dispose()
+ await flushPromises()
+ const original=mocks.invoke.getMockImplementation()!
+ mocks.invoke.mockImplementationOnce(async(...args)=>{store.directoryChanged();return original(...args)})
+ store.begin(true)
+ await vi.advanceTimersByTimeAsync(5000)
+ expect(polls()).toBe(5)
+})
+it('honours a nearer schedule while the directory is quiet', async()=>{
+ vi.useFakeTimers()
+ state.items=[];state.rules=[{id:'inbox',enabled:true}]
+ state.schedules[0].nextAt=new Date(Date.now()+3000).toISOString()
+ state.directoryRecheckMs=30000
+ store.begin(true)
+ await vi.advanceTimersByTimeAsync(3000)
+ expect(mocks.invoke.mock.calls.filter(([cmd])=>cmd==='workflow_trigger_poll')).toHaveLength(2)
+})

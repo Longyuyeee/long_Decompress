@@ -1,5 +1,6 @@
 # 文档导航与维护规则
 
+- **[v1.10.7](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.7)**　[后台监控改进](RELEASE_NOTES_1.10.7.md) · [待机实测](IDLE_RESOURCE_USAGE.md) · [后续版本](PRODUCT_ENHANCEMENT_ROADMAP.md)。
 - **[v1.10.6 正式版](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6)**　[从 v1.10.1 升级的变化](RELEASE_NOTES_1.10.6.md) · [文件保护与桌面验收](DELIVERY_PROTECTION_1106.md) · [Zstandard 字典](ZIP_ZSTD_1106.md) · [资源对照](IDLE_RESOURCE_USAGE.md) · [交接](DEVELOPMENT_HANDOFF.md)。
 - **v1.10.2 阶段记录**　[更新说明](RELEASE_NOTES_1.10.2.md) · [验收、局限和接续](DEVELOPMENT_HANDOFF.md) · [ZIP 外层目录和分卷](ZIP_OUTER_AUDIT.md) · [空闲占用](IDLE_RESOURCE_USAGE.md) · [PR #377 与 Windows 检查](https://github.com/Longyuyeee/long_Decompress/pull/377/checks)。公开版本以 [GitHub Release](https://github.com/Longyuyeee/long_Decompress/releases/latest) 为准。
 - **设计依据**　[第四轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_4.md)、[第三轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_3.md)、[第二轮](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_2.md)、[第一轮](DESIGN_INTEGRATION_REVIEW_2026-12-27.md)保留修改前的复现与建议。

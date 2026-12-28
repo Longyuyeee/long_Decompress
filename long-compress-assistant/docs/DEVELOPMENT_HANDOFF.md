@@ -1,5 +1,9 @@
 # 开发交接
 
+## v1.10.7 · 后台监控
+
+[发布说明](RELEASE_NOTES_1.10.7.md) · [对照数据与复现](IDLE_RESOURCE_USAGE.md) · [后续计划](PRODUCT_ENHANCEMENT_ROADMAP.md)。本版保留 WebView2 正常执行脚本，修改仅涉及后台唤醒和草稿查询。升级和回退的安装基线更新到 v1.10.6。下一步只在隔离构建比较休眠与普通隐藏，并核对原生唤醒入口。
+
 ## [v1.10.6 正式版](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6)
 
 [PR #382](https://github.com/Longyuyeee/long_Decompress/pull/382) 已合并至 master（合并提交 6d553a63），包含 #377–381 的累积改动。v1.10.2 至 v1.10.5 为开发阶段记录，从 v1.10.1 升级请看[更新说明](RELEASE_NOTES_1.10.6.md)。

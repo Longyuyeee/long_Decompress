@@ -60,7 +60,7 @@ import { useUIStore } from '@/stores/ui'
 import { useUpdateStore } from '@/stores/update'
 import { useAccessibility } from '@/composables/useAccessibility'
 import { usePageEvent } from '@/composables/usePageEvent'
-import { useCompressionProfiles } from '@/composables/useCompressionProfiles'
+import { useCompressionProfiles, watchFolderRevision } from '@/composables/useCompressionProfiles'
 import { installDesktopE2EBridge } from '@/testing/desktopE2EBridge'
 import { appWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
@@ -107,7 +107,31 @@ let cleanupDesktopE2EBridge: (() => void) | null = null
 let contextDrainTimer: ReturnType<typeof setTimeout> | null = null
 let contextDrainPromise: Promise<void> | null = null
 let contextDrainAgain = false
-let watchBatchTimer: ReturnType<typeof setInterval> | null = null
+let watchBatchTimer: ReturnType<typeof setTimeout> | null = null
+let watchBatchInterval = 60_000
+let draftListenerReady = false
+let watchReadGeneration = 0
+
+// Always drain persisted drafts at startup. Reconcile periodically only when
+// a producer is active, or when the current registration state is unknown.
+async function reconcileWatchFolders() {
+  const generation = ++watchReadGeneration
+  if (watchBatchTimer) clearTimeout(watchBatchTimer)
+  watchBatchTimer = null
+  let reconcile = true
+  try {
+    const folders = await taskTemplates.listTaskTemplateWatchFolders()
+    reconcile = !Array.isArray(folders) || folders.some(folder => folder.status === 'active')
+  } catch {
+    // A transient startup/database error must not disable future checks.
+  }
+  if (isUnmounted || generation !== watchReadGeneration) return
+  if (reconcile) watchBatchTimer = setTimeout(reconcileWatchFolders, watchBatchInterval)
+  void drainWatchFolderBatches()
+}
+watch(watchFolderRevision, () => {
+  if (draftListenerReady) void reconcileWatchFolders()
+})
 let watchBatchRetryTimer: ReturnType<typeof setTimeout> | null = null
 let watchBatchDrainPromise: Promise<void> | null = null
 let watchBatchDrainAgain = false
@@ -484,8 +508,15 @@ onMounted(async () => {
     console.warn('Window resize listener is unavailable:', error)
   }
 
-  workflowAutomation.begin()
-  let watchBatchInterval = 60_000
+  let listening = false
+  try {
+    keepAppListener(await listen('workflow-directory-changed', () => workflowAutomation.directoryChanged()))
+    listening = true
+  } catch (error) {
+    console.warn('Workflow directory listener is unavailable:', error)
+  }
+  if (isUnmounted) return
+  workflowAutomation.begin(listening)
   try {
     keepAppListener(await listen('watch-folder-batches-ready', () => {
       void drainWatchFolderBatches()
@@ -494,11 +525,9 @@ onMounted(async () => {
     console.warn('Watch-folder draft listener is unavailable:', error)
     watchBatchInterval = 1_500
   }
-  // Read persisted batches on startup and reconcile occasionally if a notification was missed.
-  if (!isUnmounted) {
-    watchBatchTimer = setInterval(() => void drainWatchFolderBatches(), watchBatchInterval)
-  }
-  void drainWatchFolderBatches()
+  if (isUnmounted) return
+  draftListenerReady = true
+  void reconcileWatchFolders()
 
   // Expose the desktop test bridge only after native event listeners are ready.
   // This is the application-readiness boundary for desktop lifecycle assertions.
@@ -515,7 +544,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
   if (saveWindowTimer) clearTimeout(saveWindowTimer)
   if (contextDrainTimer) clearTimeout(contextDrainTimer)
-  if (watchBatchTimer) clearInterval(watchBatchTimer)
+  if (watchBatchTimer) clearTimeout(watchBatchTimer)
   if (watchBatchRetryTimer) clearTimeout(watchBatchRetryTimer)
   if (unlistenResize) unlistenResize()
   if (cleanupSystemWatcher) cleanupSystemWatcher()

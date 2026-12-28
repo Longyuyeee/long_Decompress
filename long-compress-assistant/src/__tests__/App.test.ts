@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import App from '../App.vue'
+import { useCompressionProfiles } from '@/composables/useCompressionProfiles'
 import { useWorkflowStore } from '@/stores/workflows'
 import { useWorkflowAutomationStore } from '@/stores/workflowAutomation'
 import { useAppStore } from '@/stores/app'
@@ -372,7 +373,48 @@ describe('App orchestration', () => {
     wrapper.unmount()
   })
 
-  it('reconciles watch drafts once per minute while idle', async () => {
+  it('reads drafts once without watches, reconciles active folders and stops after pause or removal', async () => {
+    vi.useFakeTimers()
+    mocks.contextActions = []
+    const original = mocks.invoke.getMockImplementation()!
+    let status = ''
+    mocks.invoke.mockImplementation(async (command, ...args) => {
+      if (command === 'list_task_template_watch_folders') return status ? [{ status }] : []
+      if (command === 'create_task_template_watch_folder') status = 'active'
+      if (command === 'set_task_template_watch_folder_status') status = args[0].status
+      if (command === 'delete_task_template_watch_folder') status = ''
+      return original(command, ...args)
+    })
+    const wrapper = mount(App, {
+      global: { plugins: [createPinia()], stubs: { MainLayout: true, ToastContainer: true, UpdateDialog: true, Modal: true } },
+    })
+    try {
+      const api = useCompressionProfiles()
+      const reads = () => mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'list_pending_task_template_watch_batches').length
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(reads()).toBe(1)
+      await api.createTaskTemplateWatchFolder('profile', 'C:/test')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(reads()).toBe(3)
+      await api.setTaskTemplateWatchFolderStatus('folder','paused')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(reads()).toBe(4)
+      await api.setTaskTemplateWatchFolderStatus('folder','active')
+      await flushPromises()
+      await api.deleteTaskTemplateWatchFolder('folder')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(reads()).toBe(6)
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps reconciling drafts when registration status is unavailable', async () => {
     vi.useFakeTimers()
     mocks.contextActions = []
     const wrapper = mount(App, {
