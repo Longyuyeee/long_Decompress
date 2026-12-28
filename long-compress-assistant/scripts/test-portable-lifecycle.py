@@ -17,16 +17,19 @@ import winreg
 from private_desktop import run_isolated, user
 
 
-def private_windows():
-    # Only enumerate the test desktop. Never address existing app windows.
+def test_windows(coexist):
+    # Local runs always use an isolated desktop. On the disposable CI runner
+    # both editions must share the same interactive desktop, like a normal
+    # user session. Only address windows belonging to the test child PID.
     user.GetThreadDesktop.restype = w.HANDLE
     desktop = user.GetThreadDesktop(c.windll.kernel32.GetCurrentThreadId())
     name = c.create_unicode_buffer(150)
     size = w.DWORD()
     if not user.GetUserObjectInformationW(w.HANDLE(desktop), 2, name, c.sizeof(name), c.byref(size)):
         raise c.WinError(c.get_last_error())
-    if not name.value.startswith("LongTest-") or name.value != os.environ["LONG_PRIVATE_DESKTOP"]:
+    if not coexist and (not name.value.startswith("LongTest-") or name.value != os.environ["LONG_PRIVATE_DESKTOP"]):
         raise RuntimeError("Test desktop was not isolated")
+    print("Test desktop:", name.value, flush=True)
     callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     user.EnumDesktopWindows.argtypes = [w.HANDLE, callback, w.LPARAM]
     user.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
@@ -193,9 +196,9 @@ def upgrade_test(previous, folder, package, seven, start, visible, launch, close
 
 
 def smoke_test(package, previous, coexist, read_only):
-    visible = private_windows()
     if coexist and (os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted" or not os.environ.get("GITHUB_ACTIONS")):
         raise RuntimeError("Use the disposable Windows upgrade job for the coexistence test")
+    visible = test_windows(coexist)
     before = installed_snapshot()
     children = []
     seven = Path.cwd() / "src-tauri/resources/archive-engine/7z.exe"
@@ -204,7 +207,8 @@ def smoke_test(package, previous, coexist, read_only):
 
     def start(folder):
         with (folder / "stderr.log").open("ab") as log:
-            child = subprocess.Popen([str(folder / "Long解压.exe")], cwd=work, stdout=subprocess.DEVNULL, stderr=log)
+            child = subprocess.Popen([str(folder / "Long解压.exe")], cwd=work, stdout=subprocess.DEVNULL,
+                                     stderr=log, env={**os.environ, "RUST_BACKTRACE":"1"})
         children.append(child)
         return child
 
@@ -216,7 +220,12 @@ def smoke_test(package, previous, coexist, read_only):
                     and any((folder / "Data/WebView2").glob("*"))):
                 return child
             time.sleep(0.25)
-        raise RuntimeError(f"Startup failed, inspect {folder / 'stderr.log'}")
+        data = folder / "Data"
+        print("Created data entries:", [entry.name for entry in data.glob("*")], flush=True)
+        if coexist:
+            print((folder / "stderr.log").read_text(encoding="utf8", errors="replace")[-1200:], flush=True)
+        code = f"{child.returncode & 0xffffffff:#x}" if child.returncode is not None else "timeout"
+        raise RuntimeError(f"Startup failed ({code}), inspect {folder / 'stderr.log'}")
 
     def close(child, folder):
         handles = visible(child)
@@ -302,12 +311,10 @@ if __name__ == "__main__":
     if previous and (not previous.is_relative_to(root) or previous.name not in ("Long-Decompress-Portable", "Long-Decompress-Preview")
                      or not (previous / "Data/data.db").resolve(strict=True).is_relative_to(root)):
         raise ValueError("Expected a local portable test directory")
-    if args.child:
+    if args.child or args.coexist:
         smoke_test(package, previous, args.coexist, args.read_only)
     else:
         command = [sys.executable, "-B", "-X", "utf8", str(Path(__file__).resolve()), str(package), "--child"]
-        if args.coexist:
-            command.append("--coexist")
         if args.read_only:
             command.append("--read-only")
         if previous:
