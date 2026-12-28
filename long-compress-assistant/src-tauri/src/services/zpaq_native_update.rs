@@ -29,13 +29,12 @@ fn publish_parts(staged:&[PathBuf],output:&Path,flag:&Arc<AtomicBool>)->Result<(
     let result=(||->Result<()> {
         for (source,target) in staged.iter().zip(&targets) {
             check(flag)?;
-            publish::transfer_no_replace(source,target)?;
-            published.push(target);
+            published.push(publish::publish_part(source,target)?);
         }
         check(flag)?;Ok(())
     })();
     // Roll back only files moved by this invocation. Pre-existing results stay intact.
-    if result.is_err() {for path in published {let _=fs::remove_file(path);}}
+    if result.is_err() { crate::services::published_file::undo_files(&published)?; }
     result
 }
 pub(super) async fn update(source:&Path,group:&Group,entries:&[CompressionEntry],output:&Path,password:Option<&str>,level:u32,

@@ -38,14 +38,35 @@ pub struct QueuedArchive {
     pub parts: Vec<PathBuf>,
 }
 
+// Small archives can be compared byte-for-byte after a round-trip rename.
+// Large inputs use the filesystem's independent change stamp. Fail closed on
+// ambiguous changes instead of reading a multi-GiB volume on every enqueue.
+const CONTENT_BUDGET: u64 = 8 * 1024 * 1024;
+
 pub(super) fn observe(parts: Vec<PathBuf>) -> Result<QueuedArchive> {
     let mut digest = Sha256::new();
+    let mut remaining = CONTENT_BUDGET;
     for path in &parts {
-        let file = File::open(path)?;
+        let mut file = File::open(path)?;
         let meta = file.metadata()?;
         ensure!(meta.is_file(), "请选择普通归档文件");
-        // A round trip rename changes ChangeTime, even for an unchanged file.
-        // Keep stable file identity, size and write time across such a move.
+        let stamp = super::file_change::stamp(&file);
+        if meta.len() <= remaining || stamp.is_none() {
+            use std::io::Read;
+            let mut content = blake3::Hasher::new();
+            let bytes = std::io::copy(&mut (&mut file).take(meta.len()), &mut content)?;
+            ensure!(
+                bytes == meta.len()
+                    && file.metadata()?.len() == bytes
+                    && file.metadata()?.modified()? == meta.modified()?
+                    && super::file_change::stamp(&file) == stamp,
+                "压缩包仍在写入，请等待写入完成后重新添加"
+            );
+            digest.update(content.finalize().as_bytes());
+            remaining = remaining.saturating_sub(bytes);
+        } else if let Some(change) = stamp {
+            digest.update(change.to_le_bytes());
+        }
         digest.update(format!(
             "{:?}:{:?}:{}:{:?}\n",
             path.canonicalize()?,
@@ -89,6 +110,30 @@ impl CleanupInputs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delivery_queue_detects_same_file_rewrites_with_preserved_write_time() {
+        use std::io::{Seek, Write};
+        let root = tempfile::tempdir().unwrap();
+        for size in [128, CONTENT_BUDGET + 1] {
+            let first = root.path().join("order.zip.001");
+            let last = root.path().join("order.zip.002");
+            std::fs::write(&first, "first").unwrap();
+            File::create(&last).unwrap().set_len(size).unwrap();
+            let read = || observe(vec![first.clone(), last.clone()]).unwrap().revision;
+            let before = read();
+            assert_eq!(before, read());
+            let time = last.metadata().unwrap().modified().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            let mut writer = File::options().write(true).open(&last).unwrap();
+            writer.seek(std::io::SeekFrom::Start(size / 2)).unwrap();
+            writer.write_all(b"new").unwrap();
+            writer.set_modified(time).unwrap();
+            drop(writer);
+            assert_eq!(time, last.metadata().unwrap().modified().unwrap());
+            assert_ne!(before, read(), "{size}");
+        }
+    }
 
     #[test]
     fn delivery_queue_and_cleanup_distinguish_same_length_replacement() {

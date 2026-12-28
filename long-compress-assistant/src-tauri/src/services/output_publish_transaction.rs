@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use thiserror::Error;
+use super::published_file::{undo_files, Published};
 
 #[derive(Debug, Error)]
 pub(crate) enum PublishError {
@@ -143,6 +144,23 @@ pub(crate) fn publish_verified_file(
     result
 }
 
+pub(super) fn publish_part(source: &Path, target: &Path) -> Result<Published, PublishError> {
+    Published::move_from(source, target).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            PublishError::TargetAppeared(target.to_path_buf())
+        } else {
+            PublishError::Io(error)
+        }
+    })
+}
+
+fn finish_parts(staged: &Path, published: &[Published], result: Result<(), PublishError>) -> Result<(), PublishError> {
+    let rollback = if result.is_err() { undo_files(published) } else { Ok(()) };
+    cleanup_staged_output_family(staged);
+    rollback?;
+    result
+}
+
 /// Publish a numeric volume set without overwriting any destination. This is
 /// rollback-capable, not an atomic multi-file filesystem transaction.
 pub(crate) fn publish_verified_volumes(
@@ -160,15 +178,12 @@ pub(crate) fn publish_verified_volumes(
             for (i, source) in parts.iter().enumerate() {
                 if is_cancelled() { return Err(PublishError::Cancelled); }
                 let target = if i == 0 { destination.to_path_buf() } else { destination.with_file_name(format!("{}{}.{}", destination.file_stem().unwrap().to_string_lossy(), i+1, destination.extension().unwrap().to_string_lossy())) };
-                transfer_no_replace(source, &target)?;
-                published.push(target);
+                published.push(publish_part(source, &target)?);
             }
             if is_cancelled() { return Err(PublishError::Cancelled); }
             Ok(())
         })();
-        if result.is_err() { for path in published { let _ = std::fs::remove_file(path); } }
-        cleanup_staged_output_family(staged);
-        return result;
+        return finish_parts(staged, &published, result);
     }
     if staged.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip") || ext.eq_ignore_ascii_case("zipx"))
         && (staged.is_file() || crate::services::archive_volumes::volume_paths(staged).is_ok_and(|paths|
@@ -233,17 +248,12 @@ pub(crate) fn publish_verified_volumes(
             if is_cancelled() { return Err(PublishError::Cancelled); }
             // Explicitly omit REPLACE_EXISTING (std::fs::rename replaces files).
             // Moving also supports FAT/exFAT without requiring hard links.
-            transfer_no_replace(source, target)?;
-            published.push(target.clone());
+            published.push(publish_part(source, target)?);
         }
         if is_cancelled() { return Err(PublishError::Cancelled); }
         Ok(())
     })();
-    if result.is_err() {
-        for path in published { let _ = std::fs::remove_file(path); }
-    }
-    cleanup_staged_output_family(staged);
-    result
+    finish_parts(staged, &published, result)
 }
 
 pub(crate) fn transfer_no_replace(source: &Path, target: &Path) -> Result<(), PublishError> {
@@ -286,18 +296,72 @@ fn publish_standard_zip(staged: &Path, destination: &Path, mut cancelled: impl F
             if !metadata.file_type().is_file() { return Err(PublishError::InvalidStagedOutput(source)); }
             let target = if source == staged { destination.to_path_buf() }
                 else { destination.with_extension(source.extension().unwrap()) };
-            transfer_no_replace(&source, &target)?; published.push(target);
+            published.push(publish_part(&source, &target)?);
         }
         if cancelled() { return Err(PublishError::Cancelled); }
         Ok(())
     })();
-    if result.is_err() { for path in published { let _ = std::fs::remove_file(path); } }
-    cleanup_staged_output_family(staged); result
+    finish_parts(staged, &published, result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delivery_volumes_preserve_external_changes_on_cancel_and_late_conflict() {
+        let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/archives");
+        for ext in ["7z", "zip", "swm", "rar"] {
+            for mode in ["cancel", "conflict", "edited", "ordinary-cancel"] {
+                let temp = tempfile::tempdir().unwrap();
+                let target = temp.path().join(format!("交付.{ext}"));
+                let staged = staged_output_path(&target, "pack").unwrap();
+                let (first, second) = match ext {
+                    "zip" => {
+                        for suffix in ["z01", "z02", "z03", "zip"] {
+                            std::fs::copy(samples.join(format!("partial-zip-1413/AES256/完整卷组.{suffix}")),
+                                staged.with_extension(suffix)).unwrap();
+                        }
+                        (target.with_extension("z01"), target.with_extension("z02"))
+                    }
+                    "swm" => {
+                        for suffix in ["", "2", "3"] {
+                            std::fs::copy(samples.join(format!("native-swm-1529/xpress/install{suffix}.swm")),
+                                staged.with_file_name(format!("{}{suffix}.swm", staged.file_stem().unwrap().to_string_lossy()))).unwrap();
+                        }
+                        (target.clone(), target.with_file_name("交付2.swm"))
+                    }
+                    _ => {
+                        let member = |base: &Path, i: usize| if ext == "rar" {
+                            base.with_extension(format!("part{i:02}.rar"))
+                        } else { base.with_extension(format!("7z.{i:03}")) };
+                        for i in 1..=2 { std::fs::write(member(&staged, i), b"original").unwrap(); }
+                        (member(&target, 1), member(&target, 2))
+                    }
+                };
+                let mut reached = false;
+                let result = publish_verified_volumes(&staged, &target, || {
+                    if reached || !first.exists() { return false; }
+                    reached = true;
+                    if mode == "ordinary-cancel" { return true; }
+                    if mode != "edited" { std::fs::rename(&first, temp.path().join("held")).unwrap(); }
+                    std::fs::write(&first, b"external").unwrap();
+                    if mode == "conflict" { std::fs::write(&second, b"other").unwrap(); }
+                    mode != "conflict"
+                });
+                assert!(reached, "{ext} {mode}: {result:?}");
+                if mode == "ordinary-cancel" {
+                    assert!(matches!(result, Err(PublishError::Cancelled)));
+                    assert!(!first.exists());
+                } else {
+                    assert!(result.unwrap_err().to_string().contains("未删除"));
+                    assert_eq!(std::fs::read(&first).unwrap(), b"external");
+                }
+                if mode == "conflict" { assert_eq!(std::fs::read(&second).unwrap(), b"other"); }
+                else { assert!(!second.exists()); }
+            }
+        }
+    }
 
     #[test]
     fn rar_volumes_publish_together_and_preserve_existing_parts_on_failure() {

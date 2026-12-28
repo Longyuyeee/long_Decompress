@@ -1,4 +1,5 @@
 mod file_change;
+mod published_file;
 pub mod delivery_inputs;
 pub mod zip_edit;
 pub mod archive_engine;

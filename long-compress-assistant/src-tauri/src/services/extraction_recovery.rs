@@ -230,6 +230,64 @@ mod tests {
         assert!(!dir.exists() && !record.exists());
     }
 
+    // End a real child process without running destructors. No production
+    // fault switch and no access to the user's registry or extraction paths.
+    #[test]
+    fn delivery_restart_after_abrupt_process_exit() {
+        use crate::services::published_file::Published;
+        const CASE: &str = "LONG_TEST_PUBLICATION_CHECKPOINT";
+        if let Ok(phase) = std::env::var(CASE) {
+            let root = std::env::current_dir().unwrap().join("sample");
+            fs::create_dir(&root).unwrap();
+            let dir = root.join(format!(".long-extract-{}", Uuid::new_v4()));
+            fs::create_dir(&dir).unwrap();
+            fs::write(root.join("name"), dir.file_name().unwrap().to_str().unwrap()).unwrap();
+            let target = root.join("quote.txt");
+            let draft = dir.join("quote.txt");
+            let backup = dir.join("previous.bak");
+            fs::write(&target, b"accepted").unwrap();
+            let journal = Journal::create(&root.join("records"), "task", &dir, &root).unwrap();
+            let stop = |at: &str| if at == phase { std::process::exit(73) };
+            stop("registered");
+            fs::write(&draft, b"new").unwrap();
+            stop("written");
+            journal.mark_publication().unwrap();
+            journal.before_backup(&target, &backup).unwrap();
+            let _original = Published::move_from(&target, &backup).unwrap();
+            stop("backup");
+            let placed = Published::move_from(&draft, &target).unwrap();
+            stop("moved");
+            placed.restore(&draft).unwrap();
+            stop("undo");
+            panic!("unknown checkpoint");
+        }
+        for phase in ["registered", "written", "backup", "moved", "undo"] {
+            let temp = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .current_dir(temp.path()).env(CASE, phase)
+                .args(["--exact", "services::extraction_recovery::tests::delivery_restart_after_abrupt_process_exit"])
+                .status().unwrap();
+            assert_eq!(status.code(), Some(73), "{phase}");
+            let root = temp.path().join("sample");
+            let dir = root.join(fs::read_to_string(root.join("name")).unwrap());
+            let target = root.join("quote.txt");
+            for _ in 0..2 {
+                let warnings = recover_from(&root.join("records")).unwrap();
+                if matches!(phase, "registered" | "written") {
+                    assert!(warnings.is_empty() && !dir.exists());
+                    assert_eq!(fs::read(&target).unwrap(), b"accepted");
+                } else {
+                    assert_eq!(warnings.len(), 1);
+                    assert!(warnings[0].contains(dir.file_name().unwrap().to_str().unwrap()));
+                    assert_eq!(fs::read(dir.join("previous.bak")).unwrap(), b"accepted");
+                    assert_eq!(target.exists(), phase == "moved");
+                    let new = if phase == "moved" { target.clone() } else { dir.join("quote.txt") };
+                    assert_eq!(fs::read(new).unwrap(), b"new");
+                }
+            }
+        }
+    }
+
     #[test]
     fn delivery_restart_during_publication_never_removes_original() {
         let temp = tempfile::tempdir().unwrap();

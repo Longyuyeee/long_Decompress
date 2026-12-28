@@ -642,15 +642,14 @@ pub async fn create_recovery_volumes(path: &Path, destination: &Path, count: u32
             cancelled(&flag)?;
             let size = file.metadata()?.len(); ensure!(size > 0, "生成的恢复卷为空");
             let target = destination.join(file.file_name().unwrap());
-            super::output_publish_transaction::transfer_no_replace(&file, &target)?;
+            published.push(super::output_publish_transaction::publish_part(&file, &target)?);
             bytes = bytes.saturating_add(size);
-            published.push(target);
         }
         cancelled(&flag)?;
         Ok(())
     })();
-    if let Err(error) = result { for file in published { let _ = fs::remove_file(file); } return Err(error); }
-    Ok(RecoveryVolumesResult { output_files: published.iter().map(|p| display_root.join(p.file_name().unwrap()).to_string_lossy().to_string()).collect(), total_bytes: bytes, data_volumes: group.data.len() })
+    if let Err(error) = result { super::published_file::undo_files(&published)?; return Err(error); }
+    Ok(RecoveryVolumesResult { output_files: published.iter().map(|p| display_root.join(p.path.file_name().unwrap()).to_string_lossy().to_string()).collect(), total_bytes: bytes, data_volumes: group.data.len() })
 }
 
 pub async fn repair(

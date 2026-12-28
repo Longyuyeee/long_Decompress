@@ -6,6 +6,7 @@ use anyhow::Result;
 use crate::models::compression::DecompressOptions;
 
 use super::compression_service::CompressionError;
+use super::published_file::Published;
 
 #[cfg(windows)]
 const FILE_ATTRIBUTE_HIDDEN: u32 = 0x0000_0002;
@@ -705,61 +706,56 @@ fn ensure_commit_target_safe(root: &Path, target: &Path) -> Result<()> {
     Ok(())
 }
 
+type CreatedDir = (PathBuf, (u64, u64));
+
+fn create_output_dir(path: &Path, created: &mut Vec<CreatedDir>) -> Result<()> {
+    if path.as_os_str().is_empty() || path.try_exists()? { return Ok(()); }
+    if let Some(parent) = path.parent() {
+        create_output_dir(parent, created)?;
+    }
+    match std::fs::create_dir(path) {
+        Ok(()) => created.push((path.to_owned(), directory_id(path)?)),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && path.is_dir() => {
+            ensure_no_link_ancestors(path)?;
+        }
+        Err(e) => return Err(e.into()),
+    }
+    Ok(())
+}
+
 fn rollback_extraction_commit(
-    created_files: &[PathBuf],
-    created_dirs: &[PathBuf],
-    backups: &[(PathBuf, PathBuf)],
-    moved_files: &[(PathBuf, PathBuf)],
+    created_dirs: &[CreatedDir],
+    backups: &[(PathBuf, Published)],
+    moved_files: &[(PathBuf, Published)],
 ) -> std::result::Result<(), Vec<String>> {
     let mut errors = Vec::new();
-    let mut unrestored = HashSet::new();
-    for (source, destination) in moved_files.iter().rev() {
-        let result = if source.exists() {
-            Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "staging source already exists"))
-        } else {
-            std::fs::rename(destination, source)
-        };
-        if let Err(error) = result {
-            unrestored.insert(destination.clone());
-            errors.push(format!("restore staging {} from {}: {}", source.display(), destination.display(), error));
-        }
-    }
-    for path in created_files.iter().rev() {
-        if unrestored.contains(path) { continue; }
-        if let Err(error) = std::fs::remove_file(path) {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                errors.push(format!("remove {}: {}", path.display(), error));
-            }
+    // A successful reverse move already vacated its old path. Never unlink
+    // that path again: another writer may already own it.
+    for (source, published) in moved_files.iter().rev() {
+        if let Err(error) = published.restore(source) {
+            errors.push(format!("无法将 {} 放回 {}：{}", published.path.display(), source.display(), error));
         }
     }
     for (destination, backup) in backups.iter().rev() {
-        if unrestored.contains(destination) { continue; }
-        if let Err(error) = std::fs::remove_file(destination) {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                errors.push(format!("remove {}: {}", destination.display(), error));
-            }
-        }
-        if let Err(error) = std::fs::rename(backup, destination) {
-            errors.push(format!(
-                "restore {} from {}: {}",
-                destination.display(),
-                backup.display(),
-                error
-            ));
+        // Restore only into an empty name, even when the initial move failed
+        // before we could record any output.
+        if let Err(error) = backup.restore(destination) {
+            errors.push(format!("无法将备份 {} 恢复到 {}：{}", backup.path.display(), destination.display(), error));
         }
     }
-    for path in created_dirs.iter().rev() {
+    for (path, id) in created_dirs.iter().rev() {
+        if path.try_exists().is_ok_and(|exists| !exists) { continue; }
+        if directory_id(path).ok().as_ref() != Some(id) {
+            errors.push(format!("文件夹已更换或无法访问，已保留 {}", path.display()));
+            continue;
+        }
         if let Err(error) = std::fs::remove_dir(path) {
             if error.kind() != std::io::ErrorKind::NotFound {
-                errors.push(format!("remove directory {}: {}", path.display(), error));
+                errors.push(format!("无法移除文件夹 {}：{}", path.display(), error));
             }
         }
     }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors)
-    }
+    if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
 pub(crate) fn staged_file_is_not_newer(source: &Path, destination: &Path) -> bool {
@@ -959,15 +955,13 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     let mut published_bytes = 0u64;
     let commit_result = (|| -> Result<()> {
         if !output.exists() {
-            std::fs::create_dir_all(output)?;
-            created_dirs.push(output.to_path_buf());
+            create_output_dir(output, &mut created_dirs)?;
         }
         for relative in directories {
             let destination = output.join(&relative);
             ensure_commit_target_safe(output, &destination)?;
             if !destination.exists() {
-                std::fs::create_dir_all(&destination)?;
-                created_dirs.push(destination);
+                create_output_dir(&destination, &mut created_dirs)?;
             }
         }
         for relative in files {
@@ -984,19 +978,23 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 .or(fallback_action)
                 .unwrap_or(options.conflict_policy.as_str());
 
+            // Only the original, explicitly replaceable name may be backed up.
+            // A late arrival at a free or auto-renamed name must fail the move.
+            let existed = requested.try_exists()?;
             if options.extract_only_newer
-                && requested.exists()
+                && existed
                 && staged_file_is_not_newer(&source, &requested)
             {
                 report.skipped += 1;
                 continue;
             }
-            if requested.exists() && conflict_action == "skip" {
+            if existed && conflict_action == "skip" {
                 report.skipped += 1;
                 continue;
             }
-            let protected = requested.try_exists()? && protects(&requested)?;
-            let destination = if protected || (requested.exists() && conflict_action == "rename") {
+            let protected = existed && protects(&requested)?;
+            let keep_both = protected || (existed && conflict_action == "rename");
+            let destination = if keep_both {
                 let mut rename_options = options.clone();
                 rename_options.overwrite_existing = false;
                 rename_options.conflict_policy = "rename".to_string();
@@ -1005,7 +1003,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                     report.protected_copies.push(copy.clone());
                 }
                 copy
-            } else if requested.exists()
+            } else if existed
                 && conflict_action != "overwrite"
                 && !options.overwrite_existing
             {
@@ -1020,12 +1018,11 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             ensure_commit_target_safe(output, &destination)?;
             if let Some(parent) = destination.parent() {
                 if !parent.exists() {
-                    std::fs::create_dir_all(parent)?;
-                    created_dirs.push(parent.to_path_buf());
+                    create_output_dir(parent, &mut created_dirs)?;
                 }
             }
 
-            let replaced = destination.try_exists()?;
+            let replaced = existed && !keep_both;
             if replaced {
                 anyhow::ensure!(!protects(&destination)?, "目标是源压缩包或分卷，请更换目录");
                 if destination.is_dir() {
@@ -1034,26 +1031,23 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 std::fs::create_dir_all(&rollback_root)?;
                 let backup = rollback_root.join(format!("{}.bak", uuid::Uuid::new_v4()));
                 if let Some(journal) = journal { journal.before_backup(&destination, &backup)?; }
-                std::fs::rename(&destination, &backup)?;
-                backups.push((destination.clone(), backup));
+                let saved = Published::move_from(&destination, &backup)?;
+                backups.push((destination.clone(), saved));
             }
             let file_bytes = std::fs::metadata(&source)?.len();
-            #[cfg(windows)]
-            super::output_publish_transaction::transfer_no_replace(&source, &destination)?;
-            #[cfg(not(windows))]
-            std::fs::rename(&source, &destination)?;
+            let published = Published::move_from(&source, &destination)?;
             if !replaced {
                 created_files.push(destination.clone());
             }
             published_bytes = published_bytes.saturating_add(file_bytes);
-            moved_files.push((source, destination));
+            moved_files.push((source, published));
         }
         Ok(())
     })();
 
     if let Err(error) = commit_result {
         if let Err(rollback_errors) =
-            rollback_extraction_commit(&created_files, &created_dirs, &backups, &moved_files)
+            rollback_extraction_commit(&created_dirs, &backups, &moved_files)
         {
             return Err(CompressionError::RollbackIncomplete(format!(
                 "恢复目录：{}；提交详情：{}；回滚详情：{}",
@@ -1489,6 +1483,37 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn delivery_rollback_when_target_is_open_without_delete_sharing() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let stage = temp.path().join("stage");
+        let out = temp.path().join("out");
+        for (dir, body) in [(&stage, "new"), (&out, "accepted")] {
+            std::fs::create_dir(dir).unwrap();
+            for name in ["a.txt","b.txt"] {
+                std::fs::write(dir.join(name), body).unwrap();
+            }
+        }
+        let held = std::fs::File::options().read(true).share_mode(1).open(out.join("b.txt")).unwrap();
+        let options = DecompressOptions { conflict_policy:"overwrite".into(), ..Default::default() };
+        let commit = || commit_staged_extraction_with_resolutions("sample.zip",&stage,&out,
+            &options,&HashMap::new(),None,|_| {});
+        let err = commit().unwrap_err();
+        assert!(err.chain().any(|e| e.downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.raw_os_error()==Some(32))), "{err:#}");
+        for name in ["a.txt","b.txt"] {
+            assert_eq!(std::fs::read(out.join(name)).unwrap(), b"accepted");
+            assert_eq!(std::fs::read(stage.join(name)).unwrap(), b"new");
+        }
+        drop(held);
+        assert_eq!(commit().unwrap(), 6);
+        for name in ["a.txt","b.txt"] {
+            assert_eq!(std::fs::read(out.join(name)).unwrap(), b"new");
+        }
+    }
+
+    #[test]
     fn delivery_rollback_keeps_new_arrival_between_backup_and_publish() {
         let temp = tempfile::tempdir().unwrap();
         let destination = temp.path().join("报价.txt");
@@ -1496,10 +1521,81 @@ mod tests {
         std::fs::write(&destination, b"accepted").unwrap();
         std::fs::rename(&destination, &backup).unwrap();
         std::fs::write(&destination, b"new arrival").unwrap();
-        let result = rollback_extraction_commit(&[], &[], &[(destination.clone(), backup.clone())], &[]);
+        let result = rollback_extraction_commit(&[], &[(destination.clone(), Published::observed(&backup))], &[]);
         assert_eq!(std::fs::read(&destination).unwrap(), b"new arrival");
         assert_eq!(std::fs::read(&backup).unwrap(), b"accepted");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn delivery_rollback_preserves_replacements_and_edits_for_old_and_new_targets() {
+        for existed in [false, true] {
+            for mode in ["normal", "replaced", "edited", "staging-occupied"] {
+                let temp = tempfile::tempdir().unwrap();
+                let path = |name: &str| temp.path().join(name);
+                let stage = path("incoming.txt");
+                let out = path("报价.txt");
+                let backup = path("previous.bak");
+                let mut backups = Vec::new();
+                if existed {
+                    std::fs::write(&out, b"accepted").unwrap();
+                    backups.push((out.clone(), Published::move_from(&out, &backup).unwrap()));
+                }
+                std::fs::write(&stage, b"sent").unwrap();
+                let moved = Published::move_from(&stage, &out).unwrap();
+                match mode {
+                    "edited" => {
+                        let time = std::fs::metadata(&out).unwrap().modified().unwrap();
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        std::fs::write(&out, b"user").unwrap();
+                        std::fs::File::options().write(true).open(&out).unwrap().set_modified(time).unwrap();
+                    }
+                    "replaced" => {
+                        std::fs::rename(&out, path("old")).unwrap();
+                        std::fs::write(&out, b"user").unwrap();
+                    }
+                    "staging-occupied" => std::fs::write(&stage, b"user").unwrap(),
+                    _ => {}
+                }
+                let result = rollback_extraction_commit(&[], &backups, &[(stage.clone(), moved)]);
+                if mode == "normal" {
+                    result.unwrap();
+                    assert_eq!(std::fs::read(stage).unwrap(), b"sent");
+                    if existed { assert_eq!(std::fs::read(out).unwrap(), b"accepted"); }
+                    else { assert!(!out.exists()); }
+                    assert!(!backup.exists());
+                } else {
+                    assert!(result.is_err(), "{mode}");
+                    if mode == "staging-occupied" {
+                        assert_eq!(std::fs::read(stage).unwrap(), b"user");
+                        assert_eq!(std::fs::read(out).unwrap(), b"sent");
+                    } else {
+                        assert!(!stage.exists());
+                        assert_eq!(std::fs::read(out).unwrap(), b"user");
+                    }
+                    if existed { assert_eq!(std::fs::read(backup).unwrap(), b"accepted"); }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn delivery_rollback_missing_or_replaced_backup_never_deletes_new_data() {
+        for replaced in [false, true] {
+            let temp = tempfile::tempdir().unwrap();
+            let out = temp.path().join("out");
+            let backup = temp.path().join("original");
+            std::fs::write(&out, b"accepted").unwrap();
+            let saved = Published::move_from(&out, &backup).unwrap();
+            std::fs::remove_file(&backup).unwrap();
+            if replaced { std::fs::write(&backup, b"unrelated").unwrap(); }
+            else { std::fs::write(&out, b"new").unwrap(); }
+            assert!(rollback_extraction_commit(&[], &[(out.clone(), saved)], &[]).is_err());
+            if replaced {
+                assert!(!out.exists());
+                assert_eq!(std::fs::read(backup).unwrap(), b"unrelated");
+            } else { assert_eq!(std::fs::read(out).unwrap(), b"new"); }
+        }
     }
 
     #[test]
@@ -1509,7 +1605,7 @@ mod tests {
         let missing_backup = temp.path().join("missing.bak");
 
         let errors =
-            rollback_extraction_commit(&[], &[], &[(destination.clone(), missing_backup.clone())], &[])
+            rollback_extraction_commit(&[], &[(destination.clone(), Published::observed(&missing_backup))], &[])
                 .expect_err("missing backup must be reported");
         assert!(errors.iter().any(|error| {
             error.contains(&destination.to_string_lossy().to_string())
@@ -1526,7 +1622,7 @@ mod tests {
         std::fs::write(&source, b"unexpected staging occupant").unwrap();
         std::fs::write(&destination, b"new output").unwrap();
         std::fs::write(&backup, b"old output").unwrap();
-        assert!(rollback_extraction_commit(&[], &[], &[(destination.clone(), backup.clone())], &[(source.clone(), destination.clone())]).is_err());
+        assert!(rollback_extraction_commit(&[], &[(destination.clone(), Published::observed(&backup))], &[(source.clone(), Published::observed(&destination))]).is_err());
         assert_eq!(std::fs::read(source).unwrap(), b"unexpected staging occupant");
         assert_eq!(std::fs::read(destination).unwrap(), b"new output");
         assert_eq!(std::fs::read(backup).unwrap(), b"old output");
