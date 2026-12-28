@@ -60,6 +60,39 @@ export async function runChecks({profileVolumes, dir, secret, token, selected, v
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
+    if (selected.includes('tray-suspend')) {
+      await run('tray-suspend',async()=>{
+        const api = await import('@tauri-apps/api/event')
+        const sample = (stage,fields={}) => report('memory',{stage,visibility:document.visibilityState,...fields})
+        check(!useWorkflowAutomationStore().needsPolling,'Expected no work in background')
+        await wait(27000)
+        check(document.hidden && !await bridge.isWindowVisible(),'Expected hidden webview')
+        const control = async name=>{
+          await sample(name+'-start')
+          await wait(65000)
+          await sample(name+'-end')
+        }
+        const sleep = async name=>{
+          const done = Promise.withResolvers()
+          const stop = await api.listen('idle-probe-result', ({payload}) => done.resolve(payload))
+          try {
+            await sample(name+'-start')
+            await api.emit('idle-probe-start')
+            const result=await done.promise
+            await sample(name+'-end')
+            check(result.every(Boolean),'Suspend refused, interrupted or not resumed: '+JSON.stringify(result))
+            check(!await bridge.isWindowVisible() && document.hidden,'Wake changed window visibility')
+          } finally { stop() }
+        }
+        await control('baseline-a')
+        await sleep('suspend-a')
+        await sleep('suspend-b')
+        await control('baseline-b')
+        // Verify the existing IPC bridge still handles a real file operation.
+        check(await hash(fixture('资料.bin'))===expected,'Read after resume failed')
+      })
+      return
+    }
     if(selected.includes('queue-idle')){
       await run('queue-idle',async()=>{
         const automation=useWorkflowAutomationStore()

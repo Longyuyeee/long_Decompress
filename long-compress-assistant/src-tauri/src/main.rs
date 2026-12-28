@@ -16,6 +16,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use tauri::Manager;
 use long_compress_assistant::system_integration::window_memory::WindowMemory;
 use long_compress_assistant::system_integration::window_activity;
+#[cfg(all(windows, feature = "desktop-e2e"))]
+mod idle_probe;
 use window_shadows::set_shadow;
 
 use long_compress_assistant::commands::system_integration::{ContextAction, DesktopBehaviorState};
@@ -354,6 +356,8 @@ fn main() {
                 }
             };
             app.state::<WindowMemory>().restore(&window);
+            #[cfg(all(windows, feature = "desktop-e2e"))]
+            idle_probe::install(&window);
             if is_auto_start_activation(&args) {
                 let _ = window.hide();
             }

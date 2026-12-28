@@ -43,7 +43,7 @@ const marker = path('visibility.txt')
 const dist = path('web')
 for (const name of ['app', 'web', 'backups', '取回', '补齐', '嵌套', '恢复', '改名', '交付', '未展开', '中止']) mkdirSync(path(name))
 const selected = process.argv.filter(value => value.startsWith('--only=')).flatMap(value => value.slice(7).split(','))
-const idle = selected.some(name => ['idle', 'cpu', 'once-idle', 'password-idle','scheduled-wait','queue-idle'].includes(name))
+const idle = selected.some(name => ['idle', 'cpu', 'once-idle', 'password-idle','scheduled-wait','queue-idle','tray-suspend'].includes(name))
 if (idle) assert.equal(selected.length,1)
 // Seed only the disposable desktop database. Node 22.13+ for this scenario.
 const sqlite = selected.includes('queue-idle') ? await import('node:sqlite') : null
