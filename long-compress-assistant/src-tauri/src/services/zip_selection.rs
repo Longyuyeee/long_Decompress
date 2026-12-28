@@ -28,6 +28,7 @@ impl ZipSelection {
         options: &DecompressOptions,
         mut check_control: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
+        super::zip_name_preview::apply(archive, options.zip_name_choice.as_ref(), &mut check_control)?;
         let filter = extraction_transaction::compile_file_filter(options.file_filter.as_deref());
         let mut selection = Self { indices: Vec::new(), encrypted_indices: Vec::new(), expanded_bytes: 0, password_required: false, has_zstd: false };
         for index in 0..archive.len() {

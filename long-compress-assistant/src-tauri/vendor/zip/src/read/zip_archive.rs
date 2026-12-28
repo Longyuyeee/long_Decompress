@@ -23,6 +23,7 @@ use std::sync::Arc;
 #[derive(Debug)]
 pub struct ZipArchiveMetadata {
     pub(crate) files: IndexMap<Box<[u8]>, ZipFileData>,
+    collapsed_names: bool,
     pub(crate) offset: u64,
     pub(crate) dir_start: u64,
     // This isn't yet used anywhere, but it is here for use cases in the future.
@@ -48,11 +49,13 @@ impl SharedBuilder {
         comment: Box<[u8]>,
         zip64_extensible_data_sector: Option<Box<[u8]>>,
     ) -> ZipArchiveMetadata {
-        let mut index_map = IndexMap::with_capacity(self.files.len());
+        let count = self.files.len();
+        let mut index_map = IndexMap::with_capacity(count);
         self.files.into_iter().for_each(|file| {
             index_map.insert(file.file_name_raw.clone(), file);
         });
         ZipArchiveMetadata {
+            collapsed_names: index_map.len() != count,
             files: index_map,
             offset: self.offset,
             dir_start: self.dir_start,
@@ -102,6 +105,7 @@ impl<R> ZipArchive<R> {
             None => central_start,
         };
         let shared = Arc::new(ZipArchiveMetadata {
+            collapsed_names: false,
             files,
             offset: initial_offset,
             dir_start: central_start,
@@ -417,12 +421,34 @@ impl<R: Read + Seek> ZipArchive<R> {
         self.shared.files.values().map(|f| f.file_name.as_ref())
     }
 
-    /// Iterate the decoded name, name bytes and Unicode status without seeking
-    /// to local file headers. Valid Unicode Path extras count as Unicode.
-    pub fn file_name_metadata(&self) -> impl Iterator<Item = (&str, &[u8], bool)> {
-        self.shared.files.values().map(|file| {
-            (file.file_name.as_ref(), file.file_name_raw.as_ref(), file.is_utf8)
-        })
+    /// Central directory entries in the same order as by_index, without seeking.
+    pub fn directory_metadata(&self) -> impl Iterator<Item = &ZipFileData> {
+        self.shared.files.values()
+    }
+
+    /// True if identical central-directory keys were folded during parsing.
+    pub fn has_collapsed_names(&self) -> bool {
+        self.shared.collapsed_names
+    }
+
+    /// Change the lookup and display names on a freshly opened, unshared reader.
+    /// Original bytes, offsets, entry order and the underlying stream stay intact.
+    /// All validation occurs before mutating the index.
+    pub fn set_display_names(&mut self, names: Vec<Box<str>>) -> ZipResult<()> {
+        if self.has_collapsed_names() || names.len() != self.len()
+            || names.iter().collect::<std::collections::HashSet<_>>().len() != names.len()
+        {
+            return Err(ZipError::InvalidArchive("Ambiguous ZIP names".into()));
+        }
+        let shared = Arc::get_mut(&mut self.shared).ok_or_else(|| ZipError::InvalidArchive("Shared ZIP metadata".into()))?;
+        shared.files = std::mem::take(&mut shared.files).into_values().zip(names)
+            .map(|(mut entry, name)| {
+                let key = Box::<[u8]>::from(name.as_bytes());
+                entry.file_name = name;
+                (key, entry)
+            })
+            .collect();
+        Ok(())
     }
 
     /// Returns Ok(true) if any compressed data in this archive belongs to more than one file. This

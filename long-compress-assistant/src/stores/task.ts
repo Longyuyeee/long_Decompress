@@ -107,6 +107,7 @@ export interface Task {
   heartbeatAt?: string
   // 密码相关
   zipPasswordEncoding?: ZipPasswordEncoding
+  zipNameChoice?: import('@/types/zipNames').ZipNameChoice
   zstdDictionaryPath?: string
   zstdAdditionalDictionaries?: string[]
   zstdDictionaryRequired?: boolean

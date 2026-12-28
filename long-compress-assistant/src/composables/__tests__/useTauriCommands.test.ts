@@ -28,6 +28,27 @@ const decompressionOptions = {
 } as const
 
 describe('useTauriCommands', () => {
+  it('keeps a ZIP filename choice separate from passwords and from the next operation', async () => {
+    mocks.invoke.mockImplementation(async cmd => cmd === 'extract_file' ? 'C:/output' : undefined)
+    const api = useTauriCommands()
+    const choice = { encoding: 'cp932' as const, revision: 'directory' }
+    await api.browseArchive('C:/old.zip', undefined, 'browse', 'cp936', undefined, choice)
+    expect(mocks.invoke).toHaveBeenCalledWith('browse_archive', expect.objectContaining({
+      zipNameChoice: choice, zipPasswordEncoding: 'cp936',
+    }))
+    await api.decompressFile('C:/old.zip', {
+      ...decompressionOptions, selectedEntries: ['表.jpg'], zipNameChoice: choice, zipPasswordEncoding: 'cp936',
+    })
+    expect(mocks.invoke).toHaveBeenCalledWith('extract_file', expect.objectContaining({
+      options: expect.objectContaining({
+        zip_name_choice: choice, selected_entries: ['表.jpg'], zip_password_encoding: 'cp936',
+      }),
+    }))
+    await api.decompressFile('C:/other.zip', decompressionOptions)
+    const calls = mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'extract_file')
+    expect(calls.at(-1)?.[1].options).not.toHaveProperty('zip_name_choice')
+  })
+
   it('sends the selected folder separately from its archive entries only for file pane copies', async () => {
     mocks.invoke.mockImplementation(async cmd => cmd === 'extract_file' ? 'C:/output' : undefined)
     const api = useTauriCommands()

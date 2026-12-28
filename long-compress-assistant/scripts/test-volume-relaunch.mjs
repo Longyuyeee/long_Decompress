@@ -1,63 +1,22 @@
-import { chromium } from '@playwright/test'
-import { join, resolve, sep } from 'node:path'
-import { realpathSync, existsSync, readFileSync, mkdtempSync, writeFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs'
-import { spawn, execFileSync } from 'node:child_process'
-import {setTimeout as delay} from 'node:timers/promises'
-import {randomBytes} from 'node:crypto'
+import { work, seven, launch } from './portable-test-host.mjs'
+import { join } from 'node:path'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
+import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
-// Run via scripts/private_desktop.py, using only a local portable test build.
-// Only the disposable copy exposes its ephemeral WebView2 debugging endpoint.
-assert(process.platform === 'win32')
-const bundle = realpathSync(process.argv[2])
-assert(bundle.startsWith(realpathSync('test-results') + sep) && bundle.endsWith('.zip'))
-assert(process.env.LONG_PRIVATE_DESKTOP?.startsWith('LongTest-'))
-const work = mkdtempSync(resolve('test-results/volume-relaunch-'))
-const dir = join(work,'Long-Decompress-Portable')
-execFileSync('src-tauri/resources/archive-engine/7z.exe',['x', bundle, '-o'+work],{windowsHide:true,stdio:'ignore'})
+
 const sample=join(work,'source')
 const download=join(work,'下载 测试')
 mkdirSync(sample)
 mkdirSync(download)
 const bytes=randomBytes(150000)
 writeFileSync(join(sample,'report.bin'),bytes)
-const seven=join(dir,'resources/archive-engine/7z.exe')
 execFileSync(seven,['a','-t7z','-mx0','-v64k','sample.7z','report.bin'],{cwd:sample,windowsHide:true,stdio:'ignore'})
 const volume=n=>'sample.7z.00'+n
 const add=n=>copyFileSync(join(sample,volume(n)),join(download,volume(n)))
 add(1)
 add(3)
-const exe=join(dir,'Long解压.exe')
-
-const launch=async(args,action)=>{
-  const child=spawn(exe,args,{cwd:work,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0'},stdio:'ignore'})
-  let browser
-  try{
-    const portPaths=['EBWebView',''].map(t=>join(dir,'Data/WebView2',t,'DevToolsActivePort'))
-    for(let count=0;count<120&&!portPaths.some(f=>existsSync(f));count++)await delay(200)
-    const portPath=portPaths.find(f=>existsSync(f))
-    assert(portPath,'test WebView2 has not started')
-    const [port,ws]=readFileSync(portPath,'utf8').trim().split(/\r?\n/)
-    assert(Number(port)>0&&ws.startsWith('/devtools/browser/'))
-    browser=await chromium.connectOverCDP('ws://127.0.0.1:'+port+ws,{timeout:10000})
-    const context=browser.contexts()[0]
-    const page=context.pages()[0]||await context.waitForEvent('page',{timeout:8000})
-    page.setDefaultTimeout(11000)
-    await page.getByTestId('event-center-open').waitFor()
-    assert.equal(await page.evaluate(()=>window.__LONG_PORTABLE_DATA__),join(dir,'Data'))
-    try { await action(page) } catch (e) {
-      console.log((await page.locator('body').innerText()).slice(-900))
-      throw e
-    }
-    await page.evaluate(()=>new Promise((res,rej)=>{window._837181=res;window._837182=rej;window.__TAURI_IPC__({cmd:'request_window_close',callback:837181,error:837182})})).catch(()=>{})
-    for(let count=0;count<50&&child.exitCode==null;count++)await delay(200)
-    assert.equal(child.exitCode,0)
-    await delay(1200)
-    rmSync(portPath,{force:true})
-  }finally{
-    if(child.exitCode==null)child.kill()
-    await browser?.close().catch(()=>{})
-  }
-}
 const openList=async page=>{
   await page.getByTestId('event-center-open').click()
   await page.getByTestId('event-center-pending-tab').click()

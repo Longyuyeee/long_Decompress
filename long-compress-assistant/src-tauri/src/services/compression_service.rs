@@ -2493,7 +2493,10 @@ impl CompressionService {
 
         let mut final_password = password.clone();
         let mut password_verified = false;
-        let scoped_zip = format == ArchiveFormat::Zip && crate::services::zip_selection::has_selection(&options);
+        anyhow::ensure!(options.zip_name_choice.is_none() || format == ArchiveFormat::Zip,
+            "仅 ZIP 和 ZIPX 支持文件名修正，请重新选择压缩包。");
+        let scoped_zip = format == ArchiveFormat::Zip
+            && (options.zip_name_choice.is_some() || crate::services::zip_selection::has_selection(&options));
         anyhow::ensure!(options.zstd_dictionary_path.is_none() || format == ArchiveFormat::Zip,
             "[archive-inspection:unsupported] 仅 ZIP 的 Zstandard 条目支持附加字典。");
         let password_required = if format == ArchiveFormat::Egg {

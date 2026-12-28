@@ -410,6 +410,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
       try {
         const output = updating ? await invoke<PublishedArchiveOutput>('update_zpaq_archive', { taskId: id, sourcePath: item.sourcePath, sources: config.updateSources, archivePrefix: config.archivePrefix || '', outputPath, sourcePassword: settings.sourcePassword || null, level: settings.level, splitSize: config.splitSize || null }) : await invoke<PublishedArchiveOutput>('convert_archive', { taskId: id, sourcePath: item.sourcePath,
           ...(config.sourceZipPasswordEncoding ? { sourceZipPasswordEncoding: config.sourceZipPasswordEncoding } : {}),
+          ...(item.sourceZipNameChoice ? { sourceZipNameChoice: item.sourceZipNameChoice } : {}),
           sourcePassword: settings.sourcePassword || null, outputPath, ...snapshotArguments(settings.sourceZpaqSnapshot),
           options: { format: config.format, level: config.level, password: settings.password || null,
             ...(['wim','esd','swm'].includes(config.format) ? { wim_method: settings.wimMethod ?? 'store' } : {}),

@@ -11,6 +11,7 @@ pub(crate) fn for_commit(path:&Path,staging:&Path,options:&DecompressOptions,mut
     collect(&mut zip_aes::ZipArchive::new(reader)?,staging,options,check)
 }
 fn collect<R:Read+Seek>(archive:&mut zip_aes::ZipArchive<R>,staging:&Path,options:&DecompressOptions,mut check:impl FnMut()->Result<()>)->Result<DirectoryTimes>{
+    super::zip_name_preview::apply(archive,options.zip_name_choice.as_ref(),&mut check)?;
     let mut times=Vec::new();let mut names=std::collections::HashSet::new();
     for i in 0..archive.len(){
         check()?;let entry=archive.by_index_raw(i)?;

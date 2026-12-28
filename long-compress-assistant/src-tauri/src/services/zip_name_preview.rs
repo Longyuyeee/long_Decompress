@@ -14,7 +14,7 @@ use zip_aes::ZipArchive;
 const MAX_SAMPLES: usize = 12;
 const MAX_SAMPLE_BYTES: usize = 32 * 1024;
 
-#[derive(Clone, Copy, Deserialize, Debug)]
+#[derive(Clone, Copy, Deserialize, Serialize, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum NameEncoding {
     Utf8,
@@ -39,6 +39,13 @@ impl NameEncoding {
     }
 }
 
+/// An explicit per-operation choice, valid only for the previewed directory.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Choice {
+    pub encoding: NameEncoding,
+    pub revision: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sample {
@@ -50,6 +57,8 @@ pub struct Sample {
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
+    pub choice: Option<Choice>,
+    pub conflicts: usize,
     pub total: usize,
     pub changed: usize,
     pub undecodable: usize,
@@ -68,49 +77,140 @@ fn compare<R: Read + Seek>(
     encoding: NameEncoding,
     cancelled: &AtomicBool,
 ) -> Result<Preview> {
+    let (summary, _) = resolve(archive, encoding, None, || {
+        ensure!(!cancelled.load(Ordering::Relaxed), "已取消");
+        Ok(())
+    })?;
+    Ok(summary)
+}
+
+pub(crate) fn apply<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    choice: Option<&Choice>,
+    check: impl FnMut() -> Result<()>,
+) -> Result<()> {
+    let Some(choice) = choice else { return Ok(()) };
+    let (_, names) = resolve(archive, choice.encoding, Some(&choice.revision), check)?;
+    archive.set_display_names(names)?;
+    Ok(())
+}
+
+fn valid_path(value: &str) -> bool {
+    let stripped = value.strip_suffix('/').unwrap_or(value);
+    stripped.split('/').count() <= 256
+        && !stripped.split('/').any(|part| {
+            part.is_empty()
+                || part.ends_with([' ', '.'])
+                || part.encode_utf16().count() > 255
+                || part.contains(['<', '>', '"', '|', '?', '*'])
+                || part.chars().any(char::is_control)
+        })
+        && normalize_safe_entry_path(stripped).is_ok()
+}
+
+// All names, including already-correct Unicode ones, take part in the
+// conflict check. No caller can supply arbitrary replacement names.
+fn resolve<R: Read + Seek>(
+    archive: &ZipArchive<R>,
+    encoding: NameEncoding,
+    expected: Option<&str>,
+    mut check: impl FnMut() -> Result<()>,
+) -> Result<(Preview, Vec<Box<str>>)> {
+    use std::collections::HashMap;
+    // The opt-in operation has a separate memory budget. Unmodified ZIPs go
+    // through the original path without allocating a plan.
+    ensure!(
+        archive.len() <= 500_000,
+        "压缩包内项目过多，无法预览文件名。"
+    );
     let mut summary = Preview {
         total: archive.len(),
+        conflicts: usize::from(archive.has_collapsed_names()),
         ..Default::default()
     };
     let mut remaining = MAX_SAMPLE_BYTES;
-    for (index, (current, raw, unicode)) in archive.file_name_metadata().enumerate() {
-        ensure!(!cancelled.load(Ordering::Relaxed), "已取消");
-        if unicode || raw.is_ascii() {
-            continue;
-        }
-        let Some(decoded) = encoding.decode(raw) else {
+    let mut names = Vec::new();
+    let mut paths = HashMap::<String, bool>::new();
+    let mut hash = blake3::Hasher::new();
+    hash.update(&[encoding as u8]);
+    let mut path_bytes = 0usize;
+    for (index, entry) in archive.directory_metadata().enumerate() {
+        check()?;
+        let raw = &*entry.file_name_raw;
+        let current = &*entry.file_name;
+        hash.update(&(raw.len() as u64).to_le_bytes());
+        hash.update(raw);
+        hash.update(&[entry.is_utf8 as u8]);
+        hash.update(&entry.flags.to_le_bytes());
+        hash.update(&entry.header_start.to_le_bytes());
+        hash.update(&entry.crc32.to_le_bytes());
+        hash.update(&entry.compressed_size.to_le_bytes());
+        hash.update(&entry.uncompressed_size.to_le_bytes());
+        let decoded = if entry.is_utf8 || raw.is_ascii() {
+            Cow::Borrowed(current)
+        } else if let Some(value) = encoding.decode(raw) {
+            value
+        } else {
             summary.undecodable += 1;
             continue;
         };
-        if decoded == current {
-            continue;
-        }
         let normalized = decoded.replace('\\', "/");
-        let stripped = normalized.strip_suffix('/').unwrap_or(&normalized);
-        // Reject ambiguous components and paths that would be rewritten on
-        // Windows. A later operation must still check all destination conflicts.
-        if stripped.split('/').any(|part| {
-            part.is_empty()
-                || part.ends_with([' ', '.'])
-                || part.contains(['<', '>', '"', '|', '?', '*'])
-                || part.chars().any(char::is_control)
-        }) || normalize_safe_entry_path(stripped).is_err()
-        {
+        if !valid_path(&normalized) {
             summary.invalid_path += 1;
             continue;
         }
-        summary.changed += 1;
-        let bytes = current.len() + normalized.len();
-        if summary.samples.len() < MAX_SAMPLES && bytes <= remaining {
-            remaining -= bytes;
-            summary.samples.push(Sample {
-                index,
-                current: current.to_owned(),
-                candidate: normalized,
-            });
+        let directory = normalized.ends_with('/');
+        let key = normalized.trim_end_matches('/').to_lowercase();
+        path_bytes += key.len() + normalized.len();
+        ensure!(path_bytes <= 64 * 1024 * 1024, "文件名总长度超出预览限制。");
+        if paths.insert(key, directory).is_some() {
+            summary.conflicts += 1;
+        }
+        if decoded != current {
+            summary.changed += 1;
+            let bytes = current.len() + normalized.len();
+            if summary.samples.len() < MAX_SAMPLES && bytes <= remaining {
+                remaining -= bytes;
+                summary.samples.push(Sample {
+                    index,
+                    current: current.to_owned(),
+                    candidate: normalized.clone(),
+                });
+            }
+        }
+        if expected.is_some() {
+            names.push(normalized.into_boxed_str());
         }
     }
-    Ok(summary)
+    // A regular file cannot also serve as an ancestor directory. Inspect the
+    // whole set so the answer does not depend on entry order.
+    for name in paths.keys() {
+        check()?;
+        let mut path = name.as_str();
+        while let Some((parent, _)) = path.rsplit_once('/') {
+            if paths.get(parent) == Some(&false) {
+                summary.conflicts += 1;
+                break;
+            }
+            path = parent;
+        }
+    }
+    let revision = hash.finalize().to_hex().to_string();
+    let usable = summary.changed > 0
+        && summary.conflicts == 0
+        && summary.undecodable == 0
+        && summary.invalid_path == 0;
+    if let Some(expected) = expected {
+        ensure!(expected == revision, "压缩包目录已变化，请重新预览文件名。");
+        ensure!(
+            usable && names.len() == archive.len(),
+            "文件名无法完整修正或存在重名，请重新选择编码。"
+        );
+    }
+    if usable {
+        summary.choice = Some(Choice { encoding, revision });
+    }
+    Ok((summary, names))
 }
 
 #[cfg(test)]
@@ -248,12 +348,84 @@ mod tests {
             }
             assert!(pos + 4 <= end);
             legacy[pos..pos + 2].copy_from_slice(&0xbeefu16.to_le_bytes());
-            let archive = ZipArchive::new(Cursor::new(legacy)).unwrap();
+            let source = tmp.path().join(format!("legacy-{page}.zip"));
+            std::fs::write(&source, &legacy).unwrap();
+            let archive = ZipArchive::new(Cursor::new(&legacy)).unwrap();
             let result = compare(&archive, encoding, &false.into()).unwrap();
             assert_eq!(result.changed, 1, "{page} {result:?}");
             assert_eq!(result.samples[0].candidate, name);
+            let choice = result.choice.unwrap();
+            let listing =
+                crate::services::archive_browser::browse_zip(&source, &false.into(), Some(&choice))
+                    .unwrap();
+            assert_eq!(listing.entries[0].path, name);
+            let options = crate::models::compression::DecompressOptions {
+                selected_entries: vec![name.to_owned()],
+                zip_name_choice: Some(choice),
+                preserve_paths: true,
+                ..Default::default()
+            };
+            let out = tmp.path().join(format!("out-{page}"));
+            let service = crate::services::compression_service::CompressionService::for_testing();
+            crate::services::native_extraction::zip::extract_with_optional_window(
+                &service,
+                None,
+                "corrected",
+                source.to_str().unwrap(),
+                out.to_str().unwrap(),
+                Some("preview-fixture"),
+                &options,
+            )
+            .unwrap();
+            assert_eq!(std::fs::read(out.join(name)).unwrap(), b"sample");
+            assert_eq!(std::fs::read(source).unwrap(), legacy);
             assert_eq!(std::fs::read(&path).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn ambiguous_corrected_paths_cannot_be_applied() {
+        let legacy = b"\xd7\xca\xc1\xcf.txt";
+        for other in ["资料.TXT", "资料.txt/child", "资料.txt/"] {
+            let archive = ZipArchive::new(Cursor::new(fixture(&[
+                (legacy, 0, &[]),
+                (other.as_bytes(), 0x800, &[]),
+            ])))
+            .unwrap();
+            let report = compare(&archive, NameEncoding::Cp936, &false.into()).unwrap();
+            assert!(report.conflicts > 0 && report.choice.is_none());
+        }
+        let duplicate =
+            ZipArchive::new(Cursor::new(fixture(&[(legacy, 0, &[]), (legacy, 0, &[])]))).unwrap();
+        let report = compare(&duplicate, NameEncoding::Cp936, &false.into()).unwrap();
+        assert!(report.conflicts > 0 && report.choice.is_none());
+    }
+
+    #[test]
+    fn applying_a_choice_requires_the_same_directory_and_encoding() {
+        let bytes = fixture(&[(b"\xd7\xca\xc1\xcf.txt", 0, &[]), (b"readme.md", 0, &[])]);
+        let mut a = ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
+        let choice = compare(&a, NameEncoding::Cp936, &false.into())
+            .unwrap()
+            .choice
+            .unwrap();
+        let mut wrong = choice.clone();
+        wrong.encoding = NameEncoding::Cp932;
+        assert!(apply(&mut a, Some(&wrong), || Ok(())).is_err());
+        let other = fixture(&[(b"\xd7\xca\xc1\xcf.txt", 0, &[]), (b"readme.md", 1, &[])]);
+        let mut changed = ZipArchive::new(Cursor::new(other)).unwrap();
+        assert!(apply(&mut changed, Some(&choice), || Ok(())).is_err());
+        let mut old = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        assert!(apply(&mut a, Some(&choice), || anyhow::bail!("cancelled")).is_err());
+        assert_eq!(a.file_names().next(), old.file_names().next());
+        apply(&mut a, Some(&choice), || Ok(())).unwrap();
+        assert_eq!(a.index_for_name("资料.txt"), Some(0));
+        assert_eq!(
+            a.by_name("资料.txt").unwrap().name_raw(),
+            b"\xd7\xca\xc1\xcf.txt"
+        );
+        assert_eq!(a.by_index_raw(1).unwrap().name(), "readme.md");
+        assert_ne!(old.by_index_raw(0).unwrap().name(), "资料.txt");
     }
 
     #[test]

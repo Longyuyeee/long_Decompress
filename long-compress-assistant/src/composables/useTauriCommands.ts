@@ -1,3 +1,4 @@
+import type { ZipNameChoice } from '@/types/zipNames'
 import { snapshotArguments, type ZpaqSnapshot, type ZpaqHistory } from '@/types/zpaqSnapshot'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { PublishedArchiveOutput } from '@/types/archiveOutput'
@@ -52,6 +53,7 @@ export interface DecompressOptions {
   sourceFormat?: string
   /** ZIP automatic compatibility; ALZ CP949 default for names and password. */
   zipPasswordEncoding?: ZipPasswordEncoding
+  zipNameChoice?: ZipNameChoice
   zstdDictionaryPath?: string
   zstdAdditionalDictionaries?: string[]
   outputPath: string
@@ -354,6 +356,7 @@ export const useTauriCommands = () => {
       format: options.sourceFormat || archiveSourceFormat(filePath) || filePath.split('.').pop() || 'zip'
     })
     const trackedTask = taskStore.tasks.find(item => item.id === taskId)
+    const zipNameChoice = options.zipNameChoice ?? trackedTask?.zipNameChoice
     if (trackedTask) {
       if (options.zpaqSnapshot && !trackedTask.name.includes(`（快照 ${options.zpaqSnapshot.version}）`)) trackedTask.name += `（快照 ${options.zpaqSnapshot.version}）`
       trackedTask.zpaqRetrieval = options.zpaqRetrieval
@@ -367,6 +370,7 @@ export const useTauriCommands = () => {
       trackedTask.libraryConflictPolicy = options.libraryConflictPolicy
       trackedTask.selectedEntries = options.selectedEntries ? [...options.selectedEntries] : undefined
       trackedTask.zipPasswordEncoding = options.zipPasswordEncoding
+      trackedTask.zipNameChoice = zipNameChoice
       // Comparison selections retain their exact range and catalog identity.
       // Older unguarded selections keep the existing whole-archive history policy.
       trackedTask.executionConfig = {
@@ -414,6 +418,7 @@ export const useTauriCommands = () => {
           ...(options.zpaqRetrieval?{zpaq_retrieval:options.zpaqRetrieval}:{}),
           ...(options.zpaqCatalogId ? { zpaq_catalog_id: options.zpaqCatalogId } : {}),
           ...(options.zpaqSnapshot ? { zpaq_snapshot: options.zpaqSnapshot } : {}),
+          ...(zipNameChoice ? { zip_name_choice: zipNameChoice } : {}),
           ...(options.zipPasswordEncoding === undefined ? {} : { zip_password_encoding: options.zipPasswordEncoding }),
           preserve_paths: options.keepStructure,
           parallel_zip: appStore.settings.parallelZipExtraction === true,
@@ -916,12 +921,12 @@ export const useTauriCommands = () => {
     await invoke('cancel_compression_analysis', { analysisId })
   }
 
-  const browseArchive = async (filePath: string, password?: string, browseId?: string, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot) => {
+  const browseArchive = async (filePath: string, password?: string, browseId?: string, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, zipNameChoice?: ZipNameChoice) => {
     return await invoke<ArchiveBrowseResult>('browse_archive', {
       filePath,
       password: password || null,
       browseId: browseId || null,
-      ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot),
+      ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot), ...(zipNameChoice ? { zipNameChoice } : {}),
     })
   }
 
@@ -938,21 +943,21 @@ export const useTauriCommands = () => {
     await invoke('cancel_archive_browse', { browseId })
   }
 
-  const previewArchiveImage = async (filePath: string, entryPath: string, password?: string, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, context?: { previewId: string; sourceRevision?: string }) => {
+  const previewArchiveImage = async (filePath: string, entryPath: string, password?: string, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, context?: { previewId: string; sourceRevision?: string; zipNameChoice?: ZipNameChoice }) => {
     return await invoke<ArchiveImagePreview>('preview_archive_image', {
       filePath, entryPath, password: password || null, ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot), ...(context ?? {}),
     })
   }
 
-  const previewArchiveText = async (filePath: string, entryPath: string, password?: string, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, context?: { previewId: string; sourceRevision?: string }) => {
+  const previewArchiveText = async (filePath: string, entryPath: string, password?: string, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, context?: { previewId: string; sourceRevision?: string; zipNameChoice?: ZipNameChoice }) => {
     return await invoke<ArchiveTextPreview>('preview_archive_text', {
       filePath, entryPath, password: password || null, ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot), ...(context ?? {}),
     })
   }
 
-  const openArchiveEntry = async (filePath: string, entryPath: string, password?: string, allowDangerous = false, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot) => {
+  const openArchiveEntry = async (filePath: string, entryPath: string, password?: string, allowDangerous = false, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, zipNameChoice?: ZipNameChoice) => {
     return await invoke<ArchiveEntryOpenResult>('open_archive_entry', {
-      filePath, entryPath, password: password || null, allowDangerous, ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot),
+      filePath, entryPath, password: password || null, allowDangerous, ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot), ...(zipNameChoice ? { zipNameChoice } : {}),
     })
   }
 
@@ -966,6 +971,7 @@ export const useTauriCommands = () => {
     zpaqSnapshot?: ZpaqSnapshot,
     sourceRevision?: string,
     requestId?: string,
+    zipNameChoice?: ZipNameChoice,
   ) => invoke<NestedArchiveMaterializeResult>('materialize_nested_archive', {
     filePath,
     entryPath,
@@ -974,7 +980,7 @@ export const useTauriCommands = () => {
     ancestorHashes,
     ...(sourceRevision ? { sourceRevision } : {}),
     ...(requestId ? { requestId } : {}),
-    ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot),
+    ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot), ...(zipNameChoice ? { zipNameChoice } : {}),
   })
 
   const testArchiveIntegrity = async (filePath: string, password?: string, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot) => {

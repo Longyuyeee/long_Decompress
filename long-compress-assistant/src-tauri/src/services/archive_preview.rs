@@ -1,3 +1,4 @@
+use super::zip_name_preview::Choice as ZipNameChoice;
 use super::image_reader::Control as ImageControl;
 use crate::services::archive_format::ArchiveFormat;
 use crate::services::zip_password::ZipPasswordEncoding;
@@ -127,8 +128,9 @@ fn read_text_prefix(reader: &mut dyn Read, total_size: u64) -> Result<TextBytes>
     Ok(TextBytes { bytes, total_size })
 }
 
-fn read_zip_entry(path: &Path, entry_path: &str, password: Option<&str>, encoding: Option<ZipPasswordEncoding>,control:&ImageControl) -> Result<Vec<u8>> {
+fn read_zip_entry(path: &Path, entry_path: &str, password: Option<&str>, encoding: Option<ZipPasswordEncoding>,control:&ImageControl,choice:Option<&ZipNameChoice>) -> Result<Vec<u8>> {
     let mut archive = zip_aes::ZipArchive::new(super::numeric_volume_reader::ZipInputReader::open(path)?)?;
+    super::zip_name_preview::apply(&mut archive,choice,|| control.check())?;
     let mut entry = match password.filter(|value| !value.is_empty()) {
         Some(password) => crate::services::zip_password::open_named_entry_with_encoding(&mut archive, entry_path, password, encoding)?,
         None => archive.by_name(entry_path)?,
@@ -146,8 +148,12 @@ fn read_zip_entry(path: &Path, entry_path: &str, password: Option<&str>, encodin
     read_bounded_controlled(&mut entry, expected_bytes,control)
 }
 
-fn read_zip_text_entry(path: &Path, entry_path: &str, password: Option<&str>, encoding: Option<ZipPasswordEncoding>) -> Result<TextBytes> {
+fn read_zip_text_entry(path: &Path, entry_path: &str, password: Option<&str>, encoding: Option<ZipPasswordEncoding>,choice:Option<&ZipNameChoice>,cancelled:&std::sync::atomic::AtomicBool) -> Result<TextBytes> {
     let mut archive = zip_aes::ZipArchive::new(super::numeric_volume_reader::ZipInputReader::open(path)?)?;
+    super::zip_name_preview::apply(&mut archive,choice,|| {
+        anyhow::ensure!(!cancelled.load(std::sync::atomic::Ordering::Acquire),"文本预览已取消");
+        Ok(())
+    })?;
     let mut entry = match password.filter(|value| !value.is_empty()) {
         Some(password) => crate::services::zip_password::open_named_entry_with_encoding(&mut archive, entry_path, password, encoding)?,
         None => archive.by_name(entry_path)?,
@@ -438,17 +444,18 @@ fn preview_archive_image_sync(
     encoding: Option<ZipPasswordEncoding>,
     snapshot: Option<crate::models::compression::ZpaqSnapshot>,
     control:&ImageControl,
+    choice:Option<&ZipNameChoice>,
 ) -> Result<ArchiveImagePreview> {
     anyhow::ensure!(snapshot.is_none() || super::archive_browser::detect_format(archive_path)? == ArchiveFormat::Zpaq, "所选快照只适用于 ZPAQ 日志归档");
     if super::archive_browser::detect_format(archive_path)? == ArchiveFormat::AesEncrypted {
         let inner = super::aes_container::AuthenticatedInner::open(archive_path, password, || control.check())?;
-        return preview_archive_image_sync(&inner.path, entry_path, None, encoding, snapshot,control);
+        return preview_archive_image_sync(&inner.path, entry_path, None, encoding, snapshot,control,choice);
     }
     let entry_path = normalized_entry_path(entry_path)?;
     let format = if super::archive_browser::detect_format(archive_path)?==ArchiveFormat::SevenZip {"7Z"} else {preview_format(archive_path)?};
     let bytes = match format {
         "7Z" => super::sevenz_preview::read_image(archive_path,&entry_path,password,control)?,
-        "ZIP" => read_zip_entry(archive_path, &entry_path, password, encoding,control)?,
+        "ZIP" => read_zip_entry(archive_path, &entry_path, password, encoding,control,choice)?,
         "EGG" => tauri::async_runtime::block_on(super::egg_engine::preview_image_entry(archive_path, &entry_path, password, encoding, control.flag.clone()))?,
         "ALZ" => tauri::async_runtime::block_on(super::alz_engine::preview_image_entry(archive_path, &entry_path, password, encoding, control.flag.clone()))?,
         "WIM" => tauri::async_runtime::block_on(super::wim_preview::preview_entry(archive_path, &entry_path, password, MAX_PREVIEW_BYTES, MAX_PREVIEW_BYTES, control.flag.clone()))?.0,
@@ -498,6 +505,10 @@ pub async fn preview_archive_image_controlled_at(archive_path:&Path,entry_path:&
     preview_archive_image_bound_at(archive_path, entry_path, password, encoding, snapshot, control, None).await
 }
 pub async fn preview_archive_image_bound_at(archive_path:&Path,entry_path:&str,password:Option<&str>,encoding:Option<ZipPasswordEncoding>,snapshot:Option<crate::models::compression::ZpaqSnapshot>,control:ImageControl,expected_revision:Option<String>)->Result<ArchiveImagePreview>{
+    preview_image_with_names(archive_path,entry_path,password,encoding,snapshot,control,expected_revision,None).await
+}
+
+pub async fn preview_image_with_names(archive_path:&Path,entry_path:&str,password:Option<&str>,encoding:Option<ZipPasswordEncoding>,snapshot:Option<crate::models::compression::ZpaqSnapshot>,control:ImageControl,expected_revision:Option<String>, choice:Option<ZipNameChoice>)->Result<ArchiveImagePreview>{
     let archive_path = archive_path.to_path_buf();
     let entry_path = entry_path.to_string();
     let password = password.map(str::to_string);
@@ -505,11 +516,11 @@ pub async fn preview_archive_image_bound_at(archive_path:&Path,entry_path:&str,p
         control.check()?;
         if let Some(revision) = expected_revision.as_deref() { super::image_reader::check_source(&archive_path, revision)?; }
         let source = super::split_archive_detector::SplitArchiveDetector::complete_source(&archive_path)?;
-        let revision = if matches!(super::archive_browser::detect_format(&source)?,ArchiveFormat::Alz|ArchiveFormat::Egg|ArchiveFormat::SevenZip|ArchiveFormat::Lzop) {
+        let revision = if choice.is_some() || matches!(super::archive_browser::detect_format(&source)?,ArchiveFormat::Alz|ArchiveFormat::Egg|ArchiveFormat::SevenZip|ArchiveFormat::Lzop) {
             Some(match expected_revision { Some(value) => value, None => super::image_reader::revision(&source)? })
         } else { None };
         control.update("opening",0,0);control.check()?;
-        let result = preview_archive_image_sync(&source, &entry_path, password.as_deref(), encoding, snapshot,&control)?;
+        let result = preview_archive_image_sync(&source, &entry_path, password.as_deref(), encoding, snapshot,&control,choice.as_ref())?;
         control.check()?;
         if let Some(revision) = revision { super::image_reader::check_source(&source, &revision)?; }
         Ok(result)
@@ -639,11 +650,12 @@ fn preview_archive_text_sync(
     password_encoding: Option<ZipPasswordEncoding>,
     snapshot: Option<crate::models::compression::ZpaqSnapshot>,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    choice:Option<&ZipNameChoice>,
 ) -> Result<ArchiveTextPreview> {
     anyhow::ensure!(snapshot.is_none() || super::archive_browser::detect_format(archive_path)? == ArchiveFormat::Zpaq, "所选快照只适用于 ZPAQ 日志归档");
     if super::archive_browser::detect_format(archive_path)? == ArchiveFormat::AesEncrypted {
         let inner = super::aes_container::AuthenticatedInner::open(archive_path, password, || Ok(()))?;
-        return preview_archive_text_sync(&inner.path, entry_path, None, password_encoding, snapshot, cancelled);
+        return preview_archive_text_sync(&inner.path, entry_path, None, password_encoding, snapshot, cancelled,choice);
     }
     let entry_path = normalized_entry_path(entry_path)?;
     let format = match super::archive_browser::detect_format(archive_path)? {
@@ -659,7 +671,7 @@ fn preview_archive_text_sync(
             let (bytes, total_size) = tauri::async_runtime::block_on(super::alz_engine::preview_text_entry(archive_path, &entry_path, password, password_encoding, cancelled))?;
             TextBytes { bytes, total_size }
         }
-        "ZIP" => read_zip_text_entry(archive_path, &entry_path, password, password_encoding)?,
+        "ZIP" => read_zip_text_entry(archive_path, &entry_path, password, password_encoding,choice,&cancelled)?,
         "WIM" => {
             let (bytes, total_size) = tauri::async_runtime::block_on(super::wim_preview::preview_entry(archive_path, &entry_path, password, MAX_TAR_PREVIEW_SCAN_BYTES, MAX_TEXT_PREVIEW_BYTES, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false))))?;
             TextBytes { bytes, total_size }
@@ -740,6 +752,15 @@ pub async fn preview_archive_text_controlled_at(
     snapshot: Option<crate::models::compression::ZpaqSnapshot>, cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     expected_revision: Option<String>,
 ) -> Result<ArchiveTextPreview> {
+    preview_text_with_names(archive_path,entry_path,password,encoding,snapshot,cancelled,expected_revision,None).await
+}
+
+pub async fn preview_text_with_names(
+    archive_path: &Path, entry_path: &str, password: Option<&str>, encoding: Option<ZipPasswordEncoding>,
+    snapshot: Option<crate::models::compression::ZpaqSnapshot>, cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    expected_revision: Option<String>,
+    choice: Option<ZipNameChoice>,
+) -> Result<ArchiveTextPreview> {
     let archive_path = archive_path.to_path_buf();
     let entry_path = entry_path.to_string();
     let password = password.map(str::to_string);
@@ -747,12 +768,12 @@ pub async fn preview_archive_text_controlled_at(
         anyhow::ensure!(!cancelled.load(std::sync::atomic::Ordering::Acquire), "文本预览已取消");
         if let Some(revision) = expected_revision.as_deref() { super::image_reader::check_source(&archive_path, revision)?; }
         let source = super::split_archive_detector::SplitArchiveDetector::complete_source(&archive_path)?;
-        let revision = if matches!(super::archive_browser::detect_format(&source)?,ArchiveFormat::Alz|ArchiveFormat::Egg|ArchiveFormat::SevenZip|ArchiveFormat::Lzop) {
+        let revision = if choice.is_some() || matches!(super::archive_browser::detect_format(&source)?,ArchiveFormat::Alz|ArchiveFormat::Egg|ArchiveFormat::SevenZip|ArchiveFormat::Lzop) {
             let revision = match expected_revision { Some(value) => value, None => super::image_reader::revision(&source)? };
             super::image_reader::check_source(&source, &revision)?;
             Some(revision)
         } else { None };
-        let result = preview_archive_text_sync(&source, &entry_path, password.as_deref(), encoding, snapshot, cancelled.clone())?;
+        let result = preview_archive_text_sync(&source, &entry_path, password.as_deref(), encoding, snapshot, cancelled.clone(),choice.as_ref())?;
         anyhow::ensure!(!cancelled.load(std::sync::atomic::Ordering::Acquire), "文本预览已取消");
         if let Some(revision) = revision { super::image_reader::check_source(&source, &revision)?; }
         Ok(result)
@@ -857,6 +878,32 @@ mod tests {
             .unwrap();
         writer.write_all(contents).unwrap();
         writer.finish().unwrap();
+    }
+
+    #[tokio::test]
+    async fn zip_name_preview_routes_text_and_image_by_corrected_member() {
+        use crate::services::zip_name_preview::{self, NameEncoding};
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("legacy.zip");
+        let mut writer = zip_aes::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, bytes) in [("XX.png", PNG_1X1), ("XX.txt", b"just the selected member".as_slice())] {
+            writer.start_file(name, zip_aes::write::SimpleFileOptions::default()).unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        let mut bytes = writer.finish().unwrap().into_inner();
+        // The second byte of 表 is 0x5c. It is not a directory separator.
+        for i in 0..bytes.len()-6 {
+            if matches!(&bytes[i..i+6], b"XX.png"|b"XX.txt") {
+                bytes[i..i+2].copy_from_slice(b"\x95\x5c");
+            }
+        }
+        std::fs::write(&path, &bytes).unwrap();
+        let choice = zip_name_preview::preview(&path, NameEncoding::Cp932, &false.into()).unwrap().choice.unwrap();
+        let image = preview_image_with_names(&path,"表.png",None,None,None,Default::default(),None,Some(choice.clone())).await.unwrap();
+        assert_eq!((image.width,image.height),(1,1));
+        let text = preview_text_with_names(&path,"表.txt",None,None,None,std::sync::Arc::new(false.into()),None,Some(choice)).await.unwrap();
+        assert_eq!(text.content,"just the selected member");
+        assert_eq!(std::fs::read(path).unwrap(),bytes);
     }
 
     #[tokio::test]
