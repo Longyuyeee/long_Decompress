@@ -45,7 +45,7 @@ function restoreGroups(english: boolean): Waiting[] {
     if (!Array.isArray(parsed)) return []
     const unique = new Map<string, Waiting>()
     for (const item of parsed) {
-      if (!item || !safePath(item.source) || !safePath(item.key) || !safePath(item.outputPath)
+      if (!item || !safePath(item.source) || !safePath(item.key) || (item.outputPath !== '' && !safePath(item.outputPath))
         || !pathList(item.parts) || !pathList(item.missing) || !item.parts.every(safePath)
         || typeof item.name !== 'string' || typeof item.extractToSubfolder !== 'boolean') continue
       const key = archiveGroupKey(item.key)
@@ -148,12 +148,14 @@ export const useWaitingVolumes = defineStore('waitingVolumes', () => {
         return
       }
       row.missing = group.missing_parts || []
+      row.uncertain = group.unconfirmed_tail ? uncertainVolumeFormat(group) : undefined
       if (!group.is_complete || row.missing.length) {
         row.error = group.unconfirmed_tail ? uncertainVolumeTail(group, app.language === 'en-US') : tr('分卷还未补齐。','Some volumes are still missing.')
         return
       }
       const paths = group.parts || []
-      if (!paths.length || row.parts.some(path => !paths.some(part => normalize(part) === normalize(path)))) {
+      const present = new Set(paths.map(normalize))
+      if (!present.size || row.parts.some(path => !present.has(normalize(path)))) {
         row.error = tr('原分卷已移走，请重新检查。','Original volumes moved. Check again.')
         return
       }

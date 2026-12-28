@@ -169,3 +169,19 @@ it('ignores invalid saved rows and injected authorizations, removes forgotten gr
   current.remove(current.groups[0].key)
   expect((await restart()).groups).toEqual([])
 })
+
+it('retains a missing destination and refreshes the tail hint across restarts', async () => {
+  useWaitingVolumes().remember(tail, partial, { ...settings, outputPath: '' })
+  const current = await restart()
+  const row = current.groups[0]
+  expect(await current.check(row.key)).toBeUndefined()
+  expect(row.error).toContain('输出目录')
+  row.outputPath = settings.outputPath
+  vi.mocked(invoke).mockImplementation(async cmd =>
+    cmd === 'detect_split_archive' ? { ...partial, missing_parts: [], unconfirmed_tail: true, archive_format: '7z' }
+      : { size: 100, modified: 10 })
+  expect(await current.check(row.key)).toBeUndefined()
+  const next = await restart()
+  expect(next.groups[0].error).toContain('无法确认 7Z 末卷')
+  expect(next.groups[0].missing).toEqual([])
+})
