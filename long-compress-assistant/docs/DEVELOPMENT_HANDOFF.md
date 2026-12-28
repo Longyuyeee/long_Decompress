@@ -6,7 +6,7 @@
 
 - `114dc20a` 修复备份恢复误覆盖、撤回已被更换的分卷、队列漏检原地改写。原失败用例保留原断言。新增真实进程中断与占用测试。
 - `78209c7c` 减少等待定时任务时的查询。目录监控、排队和执行中保持两秒检查。
-- [验收记录](DELIVERY_PROTECTION_1106.md) · [更新说明](RELEASE_NOTES_1.10.6.md) · [独立盘满测试](https://github.com/Longyuyeee/long_Decompress/actions/workflows/ci.yml?query=branch%3Acodex%2Fdelivery-protection+event%3Aworkflow_dispatch)。发布前以累积候选的 Windows 打包、安装升级及归档回归结果为准。尚未打标签。
+- [验收记录](DELIVERY_PROTECTION_1106.md) · [更新说明](RELEASE_NOTES_1.10.6.md) · [独立盘满测试](https://github.com/Longyuyeee/long_Decompress/actions/runs/52207251008)。发布前以累积候选的 Windows 打包、安装升级及归档回归结果为准。尚未打标签。
 
 ## 2026-12-27 · 第九轮设计评审与暂存隔离
 

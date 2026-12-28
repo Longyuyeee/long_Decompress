@@ -1141,8 +1141,9 @@ impl CompressionService {
         split_requested: bool,
         cancelled: bool,
     ) -> Result<()> {
+        // Classify the error once after both writing and publication. Applying
+        // context before and after and_then repeats the same disk-full hint.
         let result = route_result
-            .map_err(Self::normalize_storage_full_error)
             .and_then(|_| {
                 if split_requested {
                     output_publish_transaction::publish_verified_volumes(
@@ -4958,7 +4959,10 @@ mod tests {
         .expect_err("storage-full compression must fail");
 
         assert_eq!(crate::services::archive_io::kind(&error).unwrap().0, "disk-full");
-        assert!(format!("{error:#}").contains("simulated compression storage full"));
+        let message = crate::services::archive_io::message(&error);
+        assert_eq!(message.matches("[archive-io:disk-full]").count(), 1, "{message}");
+        assert_eq!(message.matches("磁盘空间不足").count(), 1, "{message}");
+        assert!(message.contains("simulated compression storage full"));
         assert!(!working_output.exists());
         assert!(!sidecar.exists());
         assert!(!final_output.exists());
