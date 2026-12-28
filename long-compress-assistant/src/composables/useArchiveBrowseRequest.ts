@@ -1,9 +1,10 @@
+import type { ZipNameChoice } from '@/types/zipNames'
 import type { ZpaqSnapshot } from '@/types/zpaqSnapshot'
 import { ref } from 'vue'
 import type { ArchiveBrowseResult } from '@/composables/useTauriCommands'
 import { zipPasswordEncodingArguments, type ZipPasswordEncoding } from '@/types/zipPassword'
 
-type BrowseArchive = (filePath: string, password?: string, browseId?: string, encoding?: ZipPasswordEncoding, snapshot?: ZpaqSnapshot) => Promise<ArchiveBrowseResult>
+type BrowseArchive = (filePath: string, password?: string, browseId?: string, encoding?: ZipPasswordEncoding, snapshot?: ZpaqSnapshot, choice?: ZipNameChoice) => Promise<ArchiveBrowseResult>
 type CancelArchiveBrowse = (browseId: string) => Promise<void>
 
 const createBrowseId = () => globalThis.crypto?.randomUUID?.()
@@ -25,12 +26,13 @@ export const useArchiveBrowseRequest = (
   const notice = ref('')
   let activeBrowseId = ''
 
-  const run = async (filePath: string, password?: string, encoding?: ZipPasswordEncoding, snapshot?: ZpaqSnapshot) => {
+  const run = async (filePath: string, password?: string, encoding?: ZipPasswordEncoding, snapshot?: ZpaqSnapshot, choice?: ZipNameChoice) => {
     const browseId = createBrowseId()
     activeBrowseId = browseId
     loading.value = true
     notice.value = ''
     try {
+      if (choice) return await browseArchive(filePath, password, browseId, encoding, snapshot, choice)
       return await (snapshot ? browseArchive(filePath, password, browseId, encoding, snapshot) : browseArchive(filePath, password, browseId, ...zipPasswordEncodingArguments(encoding)))
     } catch (error) {
       if (activeBrowseId === browseId) notice.value = describeArchiveBrowseError(error)

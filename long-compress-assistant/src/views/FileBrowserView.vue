@@ -10,7 +10,7 @@ import DualPaneFileManager, { type LocalFileEntry } from '@/components/file-mana
 import type { ArchivePaneSource, BrowserCompressionOrigin } from '@/types/fileBrowser'
 
 const reading=useArchiveReadingStore(),readingVisible=ref(false)
-const continueReading=(row:ArchiveReadingRecord)=>{readingVisible.value=false;appStore.openArchiveInBrowser(row.filePath,{focusEntryPath:row.path,entryAction:'read',resumeReading:true,zpaqSnapshot:row.snapshot,zipPasswordEncoding:row.encoding})}
+const continueReading=(row:ArchiveReadingRecord)=>{readingVisible.value=false;appStore.openArchiveInBrowser(row.filePath,{focusEntryPath:row.path,entryAction:'read',resumeReading:true,zpaqSnapshot:row.snapshot,zipPasswordEncoding:row.encoding,zipNameChoice:row.zipNameChoice})}
 const router = useRouter()
 const appStore = useAppStore()
 const compressionStore = useCompressionStore()

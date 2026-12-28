@@ -1,3 +1,4 @@
+import { zipNameEncodings, type ZipNameChoice } from './zipNames'
 import {isZpaqSnapshot, snapshotKey, type ZpaqSnapshot} from './zpaqSnapshot'
 import {isZipPasswordEncoding, type ZipPasswordEncoding} from './zipPassword'
 
@@ -13,6 +14,7 @@ export interface ArchiveReadingRecord {
   revision: string
   snapshot?: ZpaqSnapshot
   encoding?: ZipPasswordEncoding
+  zipNameChoice?: ZipNameChoice
   path: string
   directory: string
   scope: 'directory' | 'archive'
@@ -45,6 +47,9 @@ export function copyReadingRecord(value: unknown): ArchiveReadingRecord | null {
       || (row.snapshot != null && !isZpaqSnapshot(row.snapshot))) return null
   return {filePath: row.filePath, format: row.format, revision: row.revision,
     ...(row.snapshot ? {snapshot: {...row.snapshot}} : {}),
+    ...(row.zipNameChoice && zipNameEncodings.some(([id]) => id === row.zipNameChoice?.encoding)
+      && /^[a-f0-9]{64}$/.test(row.zipNameChoice.revision)
+      ? {zipNameChoice: { encoding:row.zipNameChoice.encoding, revision:row.zipNameChoice.revision }} : {}),
     ...(isZipPasswordEncoding(row.encoding) ? {encoding: row.encoding} : {}),
     path: row.path, directory: row.directory, scope: row.scope, fit: row.fit, zoom: row.zoom,
     selected: [...new Set(row.selected)], updatedAt: row.updatedAt}

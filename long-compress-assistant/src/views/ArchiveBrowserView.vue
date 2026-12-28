@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ZipNameDialog from '@/components/archive/ZipNameDialog.vue'
+import type { ZipNameChoice } from '@/types/zipNames'
+import { remapZipSelection } from '@/utils/zipNameSelection'
 import { usePageEvent } from '@/composables/usePageEvent'
 import type { ArchivePaneSource, ArchivePosition } from '@/types/fileBrowser'
 import FilePaneNavigation from '@/components/file-manager/FilePaneNavigation.vue'
@@ -55,6 +58,7 @@ interface ArchiveWorkspaceFrame {
   displayName: string
   password: string
   zipPasswordEncoding?: ZipPasswordEncoding
+  zipNameChoice?: ZipNameChoice
   outputPath: string
   result: ArchiveBrowseResult
   selected: string[]
@@ -87,6 +91,9 @@ const usesPeerOutput = computed(() => props.embedded && !customOutput.value && !
 const inputEncoding = computed(() => result.value
   ? zipPasswordEncodingForSource(archivePath.value, zipPasswordEncoding.value, result.value.format) : zipPasswordEncoding.value)
 const result = shallowRef<ArchiveBrowseResult | null>(null)
+const zipNameChoice = shallowRef<ZipNameChoice>()
+const nameDialog = ref(false)
+const nameArgs = computed(() => zipNameChoice.value ? { zipNameChoice: zipNameChoice.value } : {})
 const requestedSnapshot = ref<ZpaqSnapshot>()
 const selectedSnapshot = computed(() => result.value?.zpaqHistory?.selected || requestedSnapshot.value)
 const snapshotReadArguments = computed((): [ZipPasswordEncoding?, ZpaqSnapshot?] => selectedSnapshot.value
@@ -135,7 +142,11 @@ const dangerousOpenEntry = ref<ArchiveEntryInfo | null>(null)
 const reading=useArchiveReadingStore()
 const readerOpen=ref(false),readerInitialPath=ref(''),readerResume=ref<ArchiveReadingRecord>(),readerCollectPaths=ref<string[]|null>(null),showAllReading=ref(false)
 const readingSource=computed(()=>result.value?.sourcePath||archivePath.value)
-const currentReadingRecord=computed(()=>!parentFrames.value.length?reading.find(readingSource.value,selectedSnapshot.value):undefined)
+const currentReadingRecord = computed(() => {
+  if (parentFrames.value.length) return
+  const row = reading.find(readingSource.value, selectedSnapshot.value)
+  return row?.zipNameChoice?.revision === zipNameChoice.value?.revision ? row : undefined
+})
 let readerReturnFocus:HTMLElement|null=null
 const readerCandidates=computed(()=>files.value.filter(entry=>archiveCapabilities.entryCategory(entry.name)==='image'))
 function openImageReader(entry?:ArchiveEntryInfo,resume?:ArchiveReadingRecord){
@@ -149,7 +160,7 @@ async function refreshReaderSource(){await closeImageReader();await refreshDirec
 async function collectReaderImages(paths:string[],position?:ArchiveReadingRecord){readerResume.value=position;readerCollectPaths.value=[...paths];await closeImageReader()}
 function closeReaderCollection(resume=true){readerCollectPaths.value=null;if(resume)openImageReader(undefined,currentReadingRecord.value||readerResume.value)}
 async function continueCurrentReading(){const row=currentReadingRecord.value;if(row&&await refreshDirectory())openImageReader(undefined,row)}
-async function continueReading(row:ArchiveReadingRecord){await openArchivePath(row.filePath,{focusEntryPath:row.path,entryAction:'read',resumeReading:true,zpaqSnapshot:row.snapshot,zipPasswordEncoding:row.encoding})}
+async function continueReading(row:ArchiveReadingRecord){await openArchivePath(row.filePath,{focusEntryPath:row.path,entryAction:'read',resumeReading:true,zpaqSnapshot:row.snapshot,zipPasswordEncoding:row.encoding,zipNameChoice:row.zipNameChoice})}
 const imagePreview = ref<ArchiveImagePreview | null>(null)
 const textPreview = ref<ArchiveTextPreview | null>(null)
 const previewEntry = ref<ArchiveEntryInfo | null>(null)
@@ -250,7 +261,7 @@ const cancelArchiveLoad = () => {
   archiveLoadSequence++
 }
 
-const openArchivePath = async (path: string, options: ArchiveReadOptions = {}) => {
+const openArchivePath = async (path: string, options: ArchiveReadOptions = {}, restoredNames?: ZipNameChoice) => {
   if (!path || inputBusy.value) return
   const opening = ++sourceSequence
   sourceError.value = ''; customOutput.value = false
@@ -265,6 +276,8 @@ const openArchivePath = async (path: string, options: ArchiveReadOptions = {}) =
     if (disposed || opening !== sourceSequence) return
     archivePath.value = path
     password.value = options.password || ''
+    nameDialog.value = false
+    zipNameChoice.value = restoredNames ?? options.zipNameChoice
     zipPasswordEncoding.value = options.zipPasswordEncoding
     requestedSnapshot.value = options.zpaqSnapshot
     parentFrames.value = []
@@ -277,6 +290,7 @@ const openArchivePath = async (path: string, options: ArchiveReadOptions = {}) =
     typeFilter.value = 'all'
     await loadArchive()
     if (disposed || opening !== sourceSequence) return
+    if (options.zipNameChoice && !zipNameChoice.value) return
     if (options.focusEntryPath && result.value) {
       const entry = result.value.entries.find(row => row.path === options.focusEntryPath && !row.isDir)
       if (!entry && (options.entryAction!=='read'||!options.resumeReading)) { selected.value = new Set(); throw new Error('当前归档已找不到所选条目，请返回资源库刷新索引') }
@@ -329,7 +343,7 @@ const loadArchive = async (snapshot = requestedSnapshot.value, selectAll = !prop
   navigation.reset()
   closePreview()
   try {
-    const loaded = await browseRequest.run(archivePath.value, password.value, inputEncoding.value, snapshot)
+    const loaded = await browseRequest.run(archivePath.value, password.value, inputEncoding.value, snapshot, zipNameChoice.value)
     if (sequence !== archiveLoadSequence) return
     if (lastBrowseError && appStore.error === lastBrowseError) appStore.clearError()
     lastBrowseError = ''
@@ -342,6 +356,12 @@ const loadArchive = async (snapshot = requestedSnapshot.value, selectAll = !prop
     nestedLoadRevision.value = 0
   } catch (error) {
     if (sequence !== archiveLoadSequence) return
+    if (zipNameChoice.value) {
+      zipNameChoice.value = undefined
+      await loadArchive(snapshot, false)
+      if (result.value) browseNotice.value = '文件名修正已失效，请重新预览。'
+      return
+    }
     const message = describeArchiveBrowseError(error)
     if (parentFrames.value.length > 0) {
       nestedLoadError.value = message
@@ -405,8 +425,8 @@ const openPreview = async (entry: ArchiveEntryInfo) => {
   previewLoading.value = true
   try {
     if (librarySourceId.value) await invoke('library_check', { sourceId: librarySourceId.value, entryPath: entry.path })
-    const context = ['ALZ','EGG','7Z','TAR.LZO'].includes(result.value?.format.toUpperCase() || '')
-      ? { previewId: result.value?.format.toLowerCase()+'-'+previewKind(entry)+'-'+crypto.randomUUID(), sourceRevision: result.value?.revision } : undefined
+    const context = zipNameChoice.value || ['ALZ','EGG','7Z','TAR.LZO'].includes(result.value?.format.toUpperCase() || '')
+      ? { ...nameArgs.value, previewId: result.value?.format.toLowerCase()+'-'+previewKind(entry)+'-'+crypto.randomUUID(), sourceRevision: result.value?.revision } : undefined
     entryPreviewRequestId = context?.previewId
     if (previewKind(entry) === 'image') {
       const value = context
@@ -446,6 +466,34 @@ const requestOutputDirectory = async (initialPath: string) => {
   return typeof picked === 'string' ? picked : null
 }
 
+async function applyZipNames(choice?: ZipNameChoice) {
+  const before = result.value
+  if (!before || inputBusy.value || editingZip.value) throw new Error('busy')
+  const sequence = ++archiveLoadSequence
+  const roots = props.embedded ? paneSelection.value : selected.value
+  const directory = activeDirectory.value
+  const after = await browseRequest.run(archivePath.value, password.value, inputEncoding.value, undefined, choice)
+  if (disposed || sequence !== archiveLoadSequence || result.value !== before || !nameDialog.value
+    || !before.revision || before.revision !== after.revision || before.sourcePath !== after.sourcePath) {
+    throw new Error('changed')
+  }
+  const mapped = remapZipSelection(before, after, roots)
+  const location = directory && remapZipSelection(before, after, new Set([directory + '/']))
+  closePreview()
+  closeContextMenu()
+  navigation.reset()
+  directoryScroll.clear()
+  result.value = after
+  zipNameChoice.value = choice
+  selectionAnchorPath = ''
+  const next = location ? [...location][0].slice(0, -1) : ''
+  if (next) navigateToDirectory(next)
+  if (props.embedded) setPaneSelection(mapped ?? new Set())
+  else selected.value = mapped ?? new Set()
+  if (!mapped) appStore.setError(appStore.language === 'en-US' ? 'Folder contents changed. Select the files again.' : '目录结构有变化，请重新选择文件。')
+  paneToolsOpen.value = false
+}
+
 const refreshDirectory = async () => {
   if (!archivePath.value || loading.value) return
   const sequence = ++archiveLoadSequence
@@ -454,7 +502,7 @@ const refreshDirectory = async () => {
   selectionAnchorPath = ''
   closePreview()
   try {
-    const refreshed = await browseRequest.run(archivePath.value, password.value, inputEncoding.value, requestedSnapshot.value)
+    const refreshed = await browseRequest.run(archivePath.value, password.value, inputEncoding.value, requestedSnapshot.value, zipNameChoice.value)
     if (sequence !== archiveLoadSequence) return
     result.value = refreshed
     const availableFiles = new Set(refreshed.entries.filter(entry => !entry.isDir).map(entry => entry.path))
@@ -477,7 +525,9 @@ const openWithDefaultApplication = async (entry: ArchiveEntryInfo, allowDangerou
   closeContextMenu()
   openingEntryPath.value = entry.path
   try {
-    const opened = await commands.openArchiveEntry(archivePath.value, entry.path, password.value, allowDangerous, ...snapshotReadArguments.value)
+    const opened = zipNameChoice.value
+      ? await commands.openArchiveEntry(archivePath.value, entry.path, password.value, allowDangerous, inputEncoding.value, undefined, zipNameChoice.value)
+      : await commands.openArchiveEntry(archivePath.value, entry.path, password.value, allowDangerous, ...snapshotReadArguments.value)
     if (opened.status === 'confirmationRequired') {
       dangerousOpenEntry.value = entry
       return
@@ -504,6 +554,7 @@ const captureCurrentFrame = (contentSha256: string): ArchiveWorkspaceFrame | nul
     displayName: archiveName.value,
     password: password.value,
     zipPasswordEncoding: zipPasswordEncoding.value,
+    ...nameArgs.value,
     outputPath: outputPath.value,
     result: result.value,
     selected: [...selected.value],
@@ -531,6 +582,7 @@ const restoreFrame = (index: number) => {
   archivePath.value = frame.archivePath
   password.value = frame.password
   zipPasswordEncoding.value = frame.zipPasswordEncoding
+  zipNameChoice.value = frame.zipNameChoice
   outputPath.value = frame.outputPath
   result.value = frame.result
   requestedSnapshot.value = frame.result.zpaqHistory?.selected
@@ -574,13 +626,14 @@ const enterNestedArchive = async (entry: ArchiveEntryInfo) => {
       password.value,
       archiveDepth.value + 1,
       ancestorHashes,
-      inputEncoding.value, selectedSnapshot.value, result.value.revision, nestedRequestId.value,
+      inputEncoding.value, selectedSnapshot.value, result.value.revision, nestedRequestId.value, ...(zipNameChoice.value ? [zipNameChoice.value] as const : []),
     )
     if(disposed||sequence!==nestedSequence)return
     const frame = captureCurrentFrame(currentContentSha256.value || materialized.parentSha256)
     if (!frame) throw new Error('外层归档状态不可用')
     parentFrames.value = [...parentFrames.value, frame]
     librarySourceId.value = ''; libraryEntryPath.value = ''
+    zipNameChoice.value = undefined
     archivePath.value = materialized.cachePath
     password.value = ''
     zipPasswordEncoding.value = undefined
@@ -678,7 +731,7 @@ const copyFiles = async (paths: string[]) => {
   try {
     const count = await invoke<number>('copy_archive_entries', { taskId, filePath: archivePath.value, entryPaths: paths,
       password: password.value || null, zipPasswordEncoding: inputEncoding.value || null,
-      zpaqSnapshot: selectedSnapshot.value || null, sourceRevision: result.value.revision })
+      ...nameArgs.value, zpaqSnapshot: selectedSnapshot.value || null, sourceRevision: result.value.revision })
     if (!disposed) appStore.setSuccess(`已复制 ${count} 项，可在文件夹中粘贴`)
   } catch (error) {
     if (!disposed) appStore.setError(copyCancelling.value ? '复制已取消，原剪贴板保持不变' : `复制未完成：${String(error)}`)
@@ -708,6 +761,7 @@ const extractPaths = async (paths: string[], destination: string, readerSelectio
     await commands.decompressFile(archivePath.value, {
       ...(zpaqCatalogId?{zpaqCatalogId}:{}),
       ...(readerSelection?{readerSelection}:{}),
+      ...nameArgs.value,
       sourceFormat: result.value?.format, zpaqSnapshot: selectedSnapshot.value,
       outputPath: destination,
       password: password.value || undefined,
@@ -874,19 +928,20 @@ function snapshotPosition(): ArchivePosition | undefined {
   if (!result.value) return props.source?.position
   const outer = parentFrames.value[0]
   if (outer) return {
-    directory: outer.activeDirectory, selected: [...outer.paneSelected], selectionMode: outer.paneSelectionMode,
+    zipNameChoice: outer.zipNameChoice, directory: outer.activeDirectory, selected: [...outer.paneSelected], selectionMode: outer.paneSelectionMode,
     query: outer.query, filter: outer.typeFilter, scrollTop: outer.scrollTop, revision: outer.result?.revision,
   }
   return {
-    directory: activeDirectory.value, selected: [...paneSelection.value], selectionMode: paneSelectionMode.value,
+    ...nameArgs.value, directory: activeDirectory.value, selected: [...paneSelection.value], selectionMode: paneSelectionMode.value,
     query: query.value, filter: typeFilter.value, revision: result.value.revision,
     scrollTop: browserRoot.value?.querySelector<HTMLElement>('.file-list')?.scrollTop ?? 0,
   }
 }
 watch(() => props.source, async source => {
   if (!props.embedded || !source) return
-  await openArchivePath(source.path, source.options)
   const saved = source.position
+  await openArchivePath(source.path, source.options, saved?.zipNameChoice)
+  if (saved?.zipNameChoice && !zipNameChoice.value) return
   if (disposed || props.source !== source || !saved || !result.value) return
   if ((saved.revision && saved.revision !== result.value.revision) ||
     (saved.directory && !directories.value.includes(saved.directory))) {
@@ -1034,11 +1089,13 @@ function packageSelection(): import('@/utils/archiveTransfer').PackageSelection 
   if (inputBusy.value || !canEditZip.value || !result.value?.revision || !paneSelection.value.size)
     throw Error('请在 ZIP 或 ZIPX 中选择文件，其他格式请先解压到文件夹。')
   return {
+    ...(zipNameChoice.value ? { corrected: result.value } : {}),
     path: archivePath.value, revision: result.value.revision, directory: activeDirectory.value,
     paths: [...paneSelection.value], password: password.value, encoding: inputEncoding.value,
   }
 }
 async function receiveFiles(input: string[] | import('@/utils/archiveTransfer').PackageSelection) {
+  if (zipNameChoice.value) throw Error('请先在目标压缩包的「修正文件名乱码」中恢复原名，再编辑。')
   if (inputBusy.value || !canEditZip.value || !zipEditor.value) throw Error('请打开可编辑的 ZIP 或 ZIPX 作为目标。')
   await zipEditor.value.receiveFiles(input)
 }
@@ -1095,6 +1152,18 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
     <div v-show="!embedded || paneToolsOpen" class="archive-options custom-scrollbar" @keydown.esc.stop.prevent="paneToolsOpen=false">
       <div v-if="embedded" class="pane-search-options"><label class="browser-search"><i class="pi pi-search"/><input v-model="query" placeholder="搜索文件名或路径" aria-label="搜索包内文件"/></label><select v-model="typeFilter" class="browser-select" aria-label="包内文件类型"><option value="all">全部类型</option><option value="image">图片</option><option value="document">文档</option><option value="archive">压缩包</option><option value="other">其他</option></select><button v-if="query||typeFilter!=='all'" type="button" @click="query='';typeFilter='all'">清除筛选</button></div>
       <div v-if="embedded && result" class="pane-source-facts"><span>{{result.format}} · {{formatBytes(result.totalUncompressedSize)}}<i v-if="result.encrypted" class="pi pi-lock"/></span><button v-if="readerCandidates.length" type="button" @click="openImageReader()">阅读图片</button><button type="button" @click="chooseOutput">选择其他提取位置…</button></div>
+      <div v-if="result?.format === 'ZIP' || result?.format === 'ZIPX'" class="pane-option-actions zip-name-actions">
+        <button type="button" class="browser-secondary" data-testid="browser-zip-names" :disabled="inputBusy || !!editingZip"
+          @click="closePaneTools(true);nameDialog = true">
+          <i class="pi pi-language" aria-hidden="true"/>
+          {{ appStore.language === 'en-US' ? 'Fix garbled filenames' : '修正文件名乱码' }}
+          <i v-if="zipNameChoice" class="pi pi-check" aria-hidden="true"/>
+        </button>
+        <button v-if="zipNameChoice && !parentFrames.length" type="button" class="browser-secondary" data-testid="convert-corrected-zip" :disabled="inputBusy || conversion.busy"
+          @click="conversion.openCorrectedZip(archivePath,zipNameChoice,password,inputEncoding);paneToolsOpen=false">
+          <i class="pi pi-sync"/>{{ appStore.language === 'en-US' ? 'Convert with corrected names' : '按修正后的名称转换' }}
+        </button>
+      </div>
       <div v-if="embedded && result && !parentFrames.length" class="pane-option-actions"><button class="browser-secondary" type="button" data-testid="browser-add-library" :disabled="inputBusy || addingToLibrary" @click="addToLibrary"><i class="pi pi-database"/>加入 / 刷新资料库</button><button v-if="result.format==='ZPAQ'" class="browser-secondary" type="button" data-testid="zpaq-diagnose-current" :disabled="inputBusy" @click="appStore.openArchiveForDiagnosis({path:archivePath,password,zpaqSnapshot:selectedSnapshot})"><i class="pi pi-search"/>诊断文件影响</button><RouterLink v-if="addedToLibrary" to="/library">前往资料库</RouterLink></div>
     <details v-if="nativeZpaqGroup && !parentFrames.length" class="native-zpaq-source shrink-0" data-testid="zpaq-multipart-source"><summary><i class="pi pi-link"/> 已确认 ZPAQ 来源 · {{nativeZpaqGroup.members.length}} 个部分 <span>查看成员</span></summary><ul><li v-for="member in nativeZpaqGroup.members" :key="member.path">{{member.path}}</li></ul></details>
     <ZpaqSnapshotPicker v-if="result?.zpaqHistory && !result.zpaqHistory.interruptedTail && result.zpaqHistory.snapshots.length > 1" :history="result.zpaqHistory" :disabled="inputBusy" class="shrink-0" @change="changeSnapshot">
@@ -1104,7 +1173,7 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
     </ZpaqSnapshotPicker>
     <ZpaqSnapshotDiff v-if="result?.zpaqHistory && !result.zpaqHistory.interruptedTail" v-model:visible="diffVisible" :path="archivePath" :password="password" :history="result.zpaqHistory" :output-directory="outputPath" />
     <p v-if="result?.format === 'WIM'" data-testid="wim-image-hint" class="text-xs leading-relaxed text-muted">固实 WIM/ESD 的预览与所选提取可能需要读取同块内容。多镜像按 1、2 等编号目录展示，可进入后选择文件；根目录的 [1].xml 为镜像说明。原生 SWM 请将同组 install.swm、install2.swm 等放在同一目录，可从任意一卷进入。提取与转换保留当前目录视图，不修改原镜像。</p>
-    <ZipEditBar v-if="canEditZip" ref="zipEditor" :source-path="archivePath" :directory="activeDirectory" :password="password" :source-encoding="inputEncoding" :selected-paths="[...selected]" :selected-file="selected.size === 1 ? [...selected][0] : undefined" :disabled="inputBusy" @open-result="(path,options)=>openArchivePath(path,options)" />
+    <ZipEditBar v-if="canEditZip" ref="zipEditor" :source-path="archivePath" :directory="activeDirectory" :password="password" :source-encoding="inputEncoding" :selected-paths="[...selected]" :selected-file="selected.size === 1 ? [...selected][0] : undefined" :disabled="inputBusy || !!zipNameChoice" :title="zipNameChoice ? '恢复原名后可编辑压缩包' : undefined" @open-result="(path,options)=>openArchivePath(path,options)" />
 
     <section class="aero-card shrink-0 p-3 grid gap-3 browser-toolbar" :class="{'has-zip-encoding': archivePath && supportsZipPasswordEncoding(archivePath, result?.format)}">
       <div class="min-w-0 browser-field">
@@ -1250,8 +1319,10 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
     </div>
 
     <ZpaqRecoveryDialog v-if="recoveryVisible && result?.zpaqHistory?.interruptedTail" :key="archivePath" :path="archivePath" :password="password" :history="result.zpaqHistory" :output-path="outputPath" @close="recoveryVisible=false" />
-    <ReaderRetrievalDialog v-if="readerCollectPaths&&result" :file-path="readingSource" :format="result.format" :revision="result.revision||''" :paths="readerCollectPaths" :output-path="outputPath" :password="password" :encoding="inputEncoding" :snapshot="selectedSnapshot" :password-required="result.entries.some(entry=>readerCollectPaths!.includes(entry.path)&&entry.encrypted)" @close="closeReaderCollection" @selection="readerResume&&(readerResume.selected=$event)"/>
-    <ArchiveImageReader v-if="readerOpen&&result" :resume="readerResume" :remember="!parentFrames.length" :format="result.format" :file-path="readingSource" :entries="result.entries" :initial-path="readerInitialPath" :directory="activeDirectory" :revision="result.revision" :password="password" :encoding="inputEncoding" :snapshot="selectedSnapshot" :supported="previewRouteSupported" :image-extensions="archiveCapabilities.capabilities.value?.imagePreviewExtensions||[]" @close="closeImageReader" @locate="locateReaderImage" @extract="extractReaderImage" @refresh="refreshReaderSource" @collect="collectReaderImages"/>
+    <ZipNameDialog v-if="nameDialog && result" :source="archivePath" :revision="result.revision"
+      :applied="zipNameChoice" :apply="applyZipNames" @close="nameDialog=false" />
+    <ReaderRetrievalDialog :zip-name-choice="zipNameChoice" v-if="readerCollectPaths&&result" :file-path="readingSource" :format="result.format" :revision="result.revision||''" :paths="readerCollectPaths" :output-path="outputPath" :password="password" :encoding="inputEncoding" :snapshot="selectedSnapshot" :password-required="result.entries.some(entry=>readerCollectPaths!.includes(entry.path)&&entry.encrypted)" @close="closeReaderCollection" @selection="readerResume&&(readerResume.selected=$event)"/>
+    <ArchiveImageReader :zip-name-choice="zipNameChoice" v-if="readerOpen&&result" :resume="readerResume" :remember="!parentFrames.length" :format="result.format" :file-path="readingSource" :entries="result.entries" :initial-path="readerInitialPath" :directory="activeDirectory" :revision="result.revision" :password="password" :encoding="inputEncoding" :snapshot="selectedSnapshot" :supported="previewRouteSupported" :image-extensions="archiveCapabilities.capabilities.value?.imagePreviewExtensions||[]" @close="closeImageReader" @locate="locateReaderImage" @extract="extractReaderImage" @refresh="refreshReaderSource" @collect="collectReaderImages"/>
     <Teleport to="body">
     <div v-if="previewEntry" class="preview-backdrop" data-testid="archive-entry-preview" @click.self="dismissPreview">
       <section class="preview-dialog" role="dialog" aria-modal="true" :aria-label="`预览 ${previewEntry.name}`">
@@ -1359,6 +1430,9 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
 </template>
 
 <style scoped>
+.zip-name-actions { display:flex; gap:.45rem; flex-wrap:wrap; align-items:center; }
+.zip-name-actions .browser-secondary { gap:.4rem; font-size:.76rem; min-height:32px; max-width:100%; white-space:normal; }
+
 .native-zpaq-source{font-size:.72rem;border:1px solid var(--border-subtle);border-radius:.9rem;padding:.65rem 1rem;min-width:0}.native-zpaq-source summary{cursor:pointer;color:var(--color-primary,#0ea5e9);font-weight:700}.native-zpaq-source summary span{float:right;opacity:.65}.native-zpaq-source ul{margin-top:.6rem;max-height:7rem;overflow:auto;overflow-wrap:anywhere;list-style:none;line-height:1.8;opacity:.7}
 
 .browser-page { max-width: 100%; }

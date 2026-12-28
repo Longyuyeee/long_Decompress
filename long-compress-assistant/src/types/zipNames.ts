@@ -15,3 +15,11 @@ export interface ZipNamePreview {
   samples: Array<{ index: number; current: string; candidate: string }>
   choice: ZipNameChoice | null
 }
+
+export const zipNameEncodings = [
+  ['cp936', '简体中文（GBK）', 'Simplified Chinese (GBK)'],
+  ['cp950', '繁体中文（Big5）', 'Traditional Chinese (Big5)'],
+  ['cp932', '日文（Shift-JIS）', 'Japanese (Shift-JIS)'],
+  ['cp949', '韩文（CP949）', 'Korean (CP949)'],
+  ['utf8', 'UTF-8', 'UTF-8'],
+] as const

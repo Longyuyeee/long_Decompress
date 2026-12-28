@@ -627,3 +627,18 @@ it('convert1722 reports a source change during publication as failed without exp
  const task=useTaskStore().tasks[0];mocks.listeners.get('archive-conversion-phase')?.({payload:{taskId:task.id,phase:'publishing'}});reject('[archive-source:Publishing:source-changed] 原包已变化，请重新读取');await pending
  expect(task.status).toBe('failed');expect(task.error).toContain('source-changed');expect(task.archiveOutput).toBeUndefined();expect(store.items[0].error).toContain('原包已变化');expect(createTaskHistoryRecord(task).archiveOutput).toBeNull()
 })
+
+it('zip11012 only applies corrected names to the intended source, dropping them on replacement', async () => {
+  mocks.invoke.mockImplementation(async cmd => cmd === 'detect_split_archive' ? {is_split:false,archive_format:'zip'} : undefined)
+  const store = useArchiveConversionStore()
+  store.addSources(['C:/first.zip'])
+  const choice = { encoding: 'cp932' as const, revision: 'one' }
+  store.openCorrectedZip('C:/second.zip', choice, 'source-only', 'cp936')
+  const [first, second] = store.pending
+  expect(first.sourceZipNameChoice).toBeUndefined()
+  expect(second.sourceZipNameChoice).toEqual(choice)
+  expect(store.effectiveSettings(second)).toMatchObject({sourcePassword:'source-only',sourceZipPasswordEncoding:'cp936'})
+  expect(store.defaults.sourcePassword).toBe('')
+  store.replaceSource(second.id,'C:/another.zip')
+  expect(second.sourceZipNameChoice).toBeUndefined()
+})

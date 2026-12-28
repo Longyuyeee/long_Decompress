@@ -212,6 +212,21 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     if (current?.status === 'paused') await tasks.resumeTask(current.id)
     else if (current?.status === 'running') await tasks.pauseTask(current.id)
   }
+  function openCorrectedZip(path: string, choice: import('@/types/zipNames').ZipNameChoice,
+    sourcePassword: string, encoding?: ConversionSettings['sourceZipPasswordEncoding']) {
+    if (busy.value || preparing.value) return
+    addingIntent.value = 'convert'
+    addSources([path])
+    const item = pending.value.find(entry => entry.intent !== 'zpaq-update' && archiveGroupKey(entry.sourcePath) === archiveGroupKey(path))
+    if (!item) return
+    item.sourceZipNameChoice = { ...choice }
+    item.settings = { ...effectiveSettings(item), sourcePassword: sourcePassword || effectiveSettings(item).sourcePassword,
+      sourceZipPasswordEncoding: encoding, sourceZpaqSnapshot: undefined }
+    item.selected = true
+    item.expanded = true
+    activeId.value = item.id
+    visible.value = true
+  }
   function openSnapshot(path: string, snapshot: ZpaqSnapshot, sourcePassword = '') {
     addingIntent.value = 'convert'
     const existing = pending.value.find(item => item.intent !== 'zpaq-update' && archiveGroupKey(item.sourcePath) === archiveGroupKey(path)
@@ -299,6 +314,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     const item = items.value.find(item => item.id === id)
     if (!item || busy.value || preparing.value || item.taskId) return
     if (item.settings) item.settings.sourceZpaqSnapshot = undefined
+    item.sourceZipNameChoice = undefined
     item.sourcePath = path; item.sourceIssue = undefined; item.error = undefined
     item.sourceParts = undefined
     item.sourceNativeParts = undefined
@@ -543,7 +559,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
       if (!['completed', 'failed', 'cancelled'].includes(current.status)) tasks.updateTaskStatus(id, 'cancelling')
     } catch (failure) { stopRequested.value = false; error.value = '取消请求失败：' + String(failure) }
   }
-  return { showUpdate, togglePause, openSnapshot, visible, items, defaults, pending, selected, activeId, sourcePath, sourcePassword, password, outputPath,
+  return { showUpdate, openCorrectedZip, togglePause, openSnapshot, visible, items, defaults, pending, selected, activeId, sourcePath, sourcePassword, password, outputPath,
     format, zipEncryption, zipPasswordEncoding, sourceZipPasswordEncoding, level, splitMiB, encryptFilenames, error, busy, task, phase,
     supportsPassword, contextIntent, contextSources, stopRequested, preparing, batchNotice, rarSupport, refreshRarSupport, effectiveSettings, outputFor, taskFor, passwordRequirements,
     addSources, chooseContextSource, selectSource, openFromExplorer, show, restore, start, cancel,

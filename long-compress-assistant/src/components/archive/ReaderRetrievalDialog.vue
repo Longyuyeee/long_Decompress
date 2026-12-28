@@ -9,7 +9,7 @@ import {useArchiveReadingStore} from '@/stores/archiveReading'
 import {copyReaderSelection,readingKey} from '@/types/archiveReading'
 import type {ZipPasswordEncoding} from '@/types/zipPassword'
 import type {ZpaqSnapshot} from '@/types/zpaqSnapshot'
-const props=defineProps<{filePath:string;format:string;revision:string;paths:string[];outputPath:string;password:string;encoding?:ZipPasswordEncoding;snapshot?:ZpaqSnapshot;passwordRequired:boolean}>()
+const props=defineProps<{filePath:string;format:string;revision:string;paths:string[];outputPath:string;password:string;zipNameChoice?:import('@/types/zipNames').ZipNameChoice;encoding?:ZipPasswordEncoding;snapshot?:ZpaqSnapshot;passwordRequired:boolean}>()
 const emit=defineEmits<{close:[resume?:boolean];selection:[paths:string[]]}>()
 const tasks=useTaskStore(),reading=useArchiveReadingStore(),paths=ref([...props.paths]),output=ref(props.outputPath),keepStructure=ref(true),conflictPolicy=ref<'rename'|'skip'>('rename'),busy=ref(false),error=ref(''),created=ref(false),page=ref(1)
 const pages=computed(()=>Math.max(1,Math.ceil(paths.value.length/20))),visible=computed(()=>paths.value.slice((page.value-1)*20,page.value*20))
@@ -22,8 +22,8 @@ async function queue(){
  busy.value=true;error.value=''
  try{
   await invoke('check_image_reader_source',{filePath:props.filePath,revision:props.revision})
-  const duplicate=tasks.tasks.some(task=>task.status==='pending'&&readingKey(task.sourceFiles[0]||'',task.zpaqSnapshot)===readingKey(props.filePath,props.snapshot)&&task.outputPath===output.value.trim()&&JSON.stringify(task.readerSelection)===JSON.stringify(selection))
-  if(!duplicate)tasks.addTask({id:crypto.randomUUID(),name:`${props.filePath.replace(/\\/g,'/').split('/').pop()} · 所选 ${selection.paths.length} 张图片`,type:'decompression',workloadKind:'archive',sourceFiles:[props.filePath],format:props.format,outputPath:output.value.trim(),configurationMode:'individual',extractToSubfolder:false,recycleSourceAfterExtract:false,selectedEntries:[...selection.paths],readerSelection:selection,password:props.password||undefined,zipPasswordEncoding:props.encoding,zpaqSnapshot:props.snapshot?{...props.snapshot}:undefined,draftPasswordRequired:props.passwordRequired&&!props.password,executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:output.value.trim(),extractToSubfolder:false,readerSelection:selection,zpaqSnapshot:props.snapshot,zipPasswordEncoding:props.encoding}})
+  const duplicate=tasks.tasks.some(task=>task.status==='pending'&&readingKey(task.sourceFiles[0]||'',task.zpaqSnapshot)===readingKey(props.filePath,props.snapshot)&&task.outputPath===output.value.trim()&&task.zipNameChoice?.revision===props.zipNameChoice?.revision&&JSON.stringify(task.readerSelection)===JSON.stringify(selection))
+  if(!duplicate)tasks.addTask({id:crypto.randomUUID(),name:`${props.filePath.replace(/\\/g,'/').split('/').pop()} · 所选 ${selection.paths.length} 张图片`,type:'decompression',workloadKind:'archive',sourceFiles:[props.filePath],format:props.format,outputPath:output.value.trim(),configurationMode:'individual',extractToSubfolder:false,recycleSourceAfterExtract:false,selectedEntries:[...selection.paths],readerSelection:selection,password:props.password||undefined,zipNameChoice:props.zipNameChoice,zipPasswordEncoding:props.encoding,zpaqSnapshot:props.snapshot?{...props.snapshot}:undefined,draftPasswordRequired:props.passwordRequired&&!props.password,executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:output.value.trim(),extractToSubfolder:false,readerSelection:selection,zpaqSnapshot:props.snapshot,zipPasswordEncoding:props.encoding}})
   paths.value=[];rememberSelection();created.value=true
  }catch(cause){error.value=String(cause).replace(/^Error:\s*/,'').replace(/^.*IMAGE_READER_CHANGED\|/,'')}
  finally{busy.value=false}

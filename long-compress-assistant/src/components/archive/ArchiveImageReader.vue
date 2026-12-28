@@ -9,7 +9,7 @@ import {readerImages,useArchiveImageReader,type ReaderImage,type ReaderProgress}
 import type {ArchiveEntryInfo,ArchiveImagePreview} from '@/composables/useTauriCommands'
 import type {ZipPasswordEncoding} from '@/types/zipPassword'
 import type {ZpaqSnapshot} from '@/types/zpaqSnapshot'
-const props=withDefaults(defineProps<{resume?:ArchiveReadingRecord;remember?:boolean;format?:string;filePath:string;entries:ArchiveEntryInfo[];initialPath:string;directory:string;revision?:string;password:string;encoding?:ZipPasswordEncoding;snapshot?:ZpaqSnapshot;supported:boolean;imageExtensions:string[]}>(),{remember:true,format:''})
+const props=withDefaults(defineProps<{resume?:ArchiveReadingRecord;remember?:boolean;format?:string;filePath:string;entries:ArchiveEntryInfo[];initialPath:string;directory:string;revision?:string;password:string;zipNameChoice?:import('@/types/zipNames').ZipNameChoice;encoding?:ZipPasswordEncoding;snapshot?:ZpaqSnapshot;supported:boolean;imageExtensions:string[]}>(),{remember:true,format:''})
 const emit=defineEmits<{close:[];locate:[path:string];extract:[path:string];refresh:[];collect:[paths:string[],position?:ArchiveReadingRecord]}>()
 const reading=useArchiveReadingStore()
 const resumed=props.resume,changed=!!resumed&&resumed.revision!==props.revision
@@ -38,7 +38,7 @@ function toggleSelection(entry?:ReaderImage){
  else{if(values.size>=2000||JSON.stringify([...values,entry.path]).length>60000){selectionNotice.value='每批最多 2000 张且路径总长度有限，请先提取这一批。';return}values.add(entry.path)}
  selected.value=values;selectionNotice.value=''
 }
-function positionRecord():ArchiveReadingRecord{return {filePath:props.filePath,format:props.format,revision:props.revision||'',snapshot:props.snapshot,encoding:props.encoding,path:path.value,directory:directory.value,scope:scope.value,fit:fit.value,zoom:zoom.value,selected:[...selected.value],updatedAt:new Date().toISOString()}}
+function positionRecord():ArchiveReadingRecord{return {filePath:props.filePath,format:props.format,revision:props.revision||'',snapshot:props.snapshot,encoding:props.encoding,zipNameChoice:props.zipNameChoice,path:path.value,directory:directory.value,scope:scope.value,fit:fit.value,zoom:zoom.value,selected:[...selected.value],updatedAt:new Date().toISOString()}}
 function savePosition(){
  if(!props.remember||!props.revision||reader.stale.value||!path.value||!all.value.some(entry=>entry.path===path.value))return
  reading.save(positionRecord())
@@ -48,7 +48,7 @@ function chooseFinderPage(index:number){go(index);if(window.innerWidth<=800)find
 const reader=useArchiveImageReader({
  checkSource:()=>invoke('check_image_reader_source',{filePath:props.filePath,revision:props.revision||''}),
  cancel:id=>invoke('cancel_archive_browse',{browseId:id}),
- read:(entryPath,requestId)=>invoke<ArchiveImagePreview>('read_archive_image',{filePath:props.filePath,entryPath,requestId,revision:props.revision||'',password:props.password||null,zipPasswordEncoding:props.encoding||null,zpaqSnapshot:props.snapshot||null}),
+ read:(entryPath,requestId)=>invoke<ArchiveImagePreview>('read_archive_image',{filePath:props.filePath,entryPath,requestId,revision:props.revision||'',password:props.password||null,...(props.zipNameChoice?{zipNameChoice:props.zipNameChoice}:{}),zipPasswordEncoding:props.encoding||null,zpaqSnapshot:props.snapshot||null}),
  createUrl:async preview=>{const raw=atob(preview.dataUrl.slice(preview.dataUrl.indexOf(',')+1)),bytes=new Uint8Array(raw.length);for(let n=0;n<raw.length;n++)bytes[n]=raw.charCodeAt(n);return URL.createObjectURL(new Blob([bytes],{type:preview.mimeType}))},
  revokeUrl:url=>URL.revokeObjectURL(url),
 })

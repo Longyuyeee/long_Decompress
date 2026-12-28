@@ -20,3 +20,20 @@ it('stops on missing selections, blocked children or an unsafe destination', () 
   expect(() => transferInputs(catalog, request, '../')).toThrow()
   expect(() => transferInputs({ ...catalog, entries: catalog.entries.map(entry => ({ ...entry, selectable: false })) }, request, '')).toThrow()
 })
+
+it('zip11012 keeps original member locators for corrected package transfers', () => {
+  const listing = (path: string) => ({
+    sourcePath:request.path, revision:request.revision, format:'ZIP', encrypted:false,
+    totalDirectories:0, totalFiles:1, totalCompressedSize:1, totalUncompressedSize:1,
+    entries:[{path,name:path,size:1,compressedSize:1,crc:null,modified:null,isDir:false,encrypted:false}],
+  })
+  const original = listing('old/img.png')
+  const selection = { ...request, directory:'', paths:['相册/'], corrected:listing('相册/照片.png') }
+  const source = { ...catalog, entries: [
+    { ...catalog.entries[0], path:'old' }, { ...catalog.entries[2],path:'old/img.png',size:1 },
+  ] }
+  const inputs = transferInputs(source,selection,'目标',original)
+  expect(inputs.map(input => input.targetPath)).toEqual(['目标/相册/','目标/相册/照片.png'])
+  expect(inputs[1].comparison?.path).toBe('old/img.png')
+  expect(() => transferInputs(source,selection,'',{ ...original,revision:'stale' })).toThrow()
+})
