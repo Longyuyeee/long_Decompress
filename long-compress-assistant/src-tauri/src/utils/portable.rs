@@ -13,6 +13,45 @@ pub struct PortableLayout {
 
 static LAYOUT: OnceLock<PortableLayout> = OnceLock::new();
 
+fn redirected(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
+    }
+    #[cfg(not(windows))]
+    {
+        meta.is_symlink()
+    }
+}
+
+// The directory probe cannot detect a read-only database copied from another
+// disk. Never truncate, create or follow a redirected database during startup.
+fn check_database(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+        Ok(meta) if !meta.is_file() || redirected(&meta) => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("便携版数据库必须是本地普通文件：{}", path.display()),
+        )),
+        Ok(_) => fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map(drop)
+            .map_err(|error| {
+                io::Error::new(
+                    error.kind(),
+                    format!(
+                        "无法读写 {}，请检查文件是否只读或被占用。{error}",
+                        path.display()
+                    ),
+                )
+            }),
+    }
+}
+
 fn prepare_directory(path: &Path) -> io::Result<()> {
     if let Err(error) = fs::create_dir(path) {
         if error.kind() != io::ErrorKind::AlreadyExists {
@@ -20,14 +59,7 @@ fn prepare_directory(path: &Path) -> io::Result<()> {
         }
     }
     let meta = fs::symlink_metadata(path)?;
-    #[cfg(windows)]
-    let redirected = {
-        use std::os::windows::fs::MetadataExt;
-        meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
-    };
-    #[cfg(not(windows))]
-    let redirected = meta.is_symlink();
-    if !meta.is_dir() || redirected {
+    if !meta.is_dir() || redirected(&meta) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("请选择独立的便携版资料目录：{}", path.display()),
@@ -46,6 +78,7 @@ impl PortableLayout {
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "无法确定便携版目录"))?;
         let data = folder.join("Data");
         prepare_directory(&data)?;
+        check_database(&data.join("data.db"))?;
         let webview = data.join("WebView2");
         for path in [
             &webview,
@@ -130,6 +163,25 @@ mod tests {
         assert!(!should_confirm_exit(&state));
         state.has_active_tasks.store(true, Ordering::SeqCst);
         assert!(should_confirm_exit(&state));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn portable_rejects_read_only_database_even_with_writable_parent() {
+        let parent = tempfile::tempdir().unwrap();
+        let exe = parent.path().join("app.exe");
+        let layout = PortableLayout::prepare(&exe).unwrap();
+        let db = layout.data.join("data.db");
+        fs::write(&db, b"existing data").unwrap();
+        let original = fs::metadata(&db).unwrap().permissions();
+        let mut read_only = original.clone();
+        read_only.set_readonly(true);
+        fs::set_permissions(&db, read_only).unwrap();
+        let result = PortableLayout::prepare(&exe);
+        fs::set_permissions(&db, original).unwrap();
+        assert!(result.is_err());
+        assert_eq!(fs::read(&db).unwrap(), b"existing data");
+        assert!(PortableLayout::prepare(&exe).is_ok());
     }
 
     #[test]
