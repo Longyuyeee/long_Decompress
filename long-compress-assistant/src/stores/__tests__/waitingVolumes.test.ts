@@ -12,6 +12,7 @@ const complete = { ...partial, parts: [first,'D:/资料.7z.002',tail], is_comple
 const settings = { outputPath: 'E:/old', extractToSubfolder: true, recycleSourceAfterExtract: false }
 let changed = false
 beforeEach(() => {
+  localStorage.clear()
   setActivePinia(createPinia())
   vi.useFakeTimers()
   changed = false
@@ -106,4 +107,81 @@ it('requires a fresh choice to recycle after a missing-volume interruption', asy
   await vi.advanceTimersByTimeAsync(1200)
   expect(await checked).toMatchObject({ start: true })
   expect(useTaskStore().tasks[0]).toMatchObject({ outputPath: 'D:/delivery', recycleSourceAfterExtract: false })
+})
+
+const restart = async () => {
+  await vi.advanceTimersByTimeAsync(1)
+  setActivePinia(createPinia())
+  vi.mocked(invoke).mockClear()
+  return useWaitingVolumes()
+}
+it('restores a waiting volume after relaunch without touching drives or inheriting any consent', async () => {
+  const old = useWaitingVolumes()
+  old.remember(tail, partial, settings)
+  const row = old.groups[0]
+  row.outputPath = 'D:/新位置'
+  row.autoStart = row.recycleSourceAfterExtract = true
+  row.extractToSubfolder = false
+  const current = await restart()
+  expect(current.groups).toHaveLength(1)
+  expect(current.groups[0]).toMatchObject({ source:tail, outputPath:'D:/新位置', extractToSubfolder:false,
+    autoStart:false, recycleSourceAfterExtract:false, busy:false, missing:[first] })
+  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).not.toContain('get_file_info')
+  expect(vi.mocked(invoke).mock.calls.map(([command]) => command)).not.toContain('detect_split_archive')
+  const raw = localStorage.getItem('waiting-volumes-v1')!
+  expect(raw).not.toMatch(/autoStart|recycleSourceAfterExtract|password|busy/)
+  expect(current.requestedStarts).toEqual([])
+  const checking = current.check(row.key)
+  await vi.advanceTimersByTimeAsync(1250)
+  expect(await checking).toMatchObject({ start:false, existing:false })
+  expect(useTaskStore().tasks[0]).toMatchObject({outputPath:'D:/新位置', recycleSourceAfterExtract:false, extractToSubfolder:false})
+  expect((await restart()).groups).toHaveLength(0)
+})
+it('blocks a replaced volume with the same name after restart and allows an explicit re-import', async () => {
+  useWaitingVolumes().remember(tail,partial,settings)
+  const current = await restart()
+  const row = current.groups[0]
+  changed = true
+  row.autoStart = row.recycleSourceAfterExtract = true
+  expect(await current.check(row.key)).toBeUndefined()
+  expect(row.error).toContain('重新添加')
+  expect(row.autoStart || row.recycleSourceAfterExtract).toBe(false)
+  expect(useTaskStore().tasks).toHaveLength(0)
+  current.remember(tail,partial,settings)
+  const checking = current.check(row.key)
+  await vi.advanceTimersByTimeAsync(1250)
+  expect(await checking).toMatchObject({ start:false })
+})
+it('ignores invalid saved rows and injected authorizations, removes forgotten groups permanently', async () => {
+  const key = 'waiting-volumes-v1'
+  localStorage.setItem(key, 'bad json')
+  const old = useWaitingVolumes()
+  expect(old.groups).toHaveLength(0)
+  old.remember(tail,partial,settings)
+  await vi.advanceTimersByTimeAsync(1)
+  const row = JSON.parse(localStorage.getItem(key)!)[0]
+  localStorage.setItem(key, JSON.stringify([null,{}, { ...row, key:'missing-drive', parts:[1] },
+    { ...row, busy:true, autoStart:true, recycleSourceAfterExtract:true, password:'never' }]))
+  const current = await restart()
+  expect(current.groups).toHaveLength(1)
+  expect(current.groups[0]).toMatchObject({busy:false,autoStart:false,recycleSourceAfterExtract:false})
+  expect(current.groups[0]).not.toHaveProperty('password')
+  current.remove(current.groups[0].key)
+  expect((await restart()).groups).toEqual([])
+})
+
+it('retains a missing destination and refreshes the tail hint across restarts', async () => {
+  useWaitingVolumes().remember(tail, partial, { ...settings, outputPath: '' })
+  const current = await restart()
+  const row = current.groups[0]
+  expect(await current.check(row.key)).toBeUndefined()
+  expect(row.error).toContain('输出目录')
+  row.outputPath = settings.outputPath
+  vi.mocked(invoke).mockImplementation(async cmd =>
+    cmd === 'detect_split_archive' ? { ...partial, missing_parts: [], unconfirmed_tail: true, archive_format: '7z' }
+      : { size: 100, modified: 10 })
+  expect(await current.check(row.key)).toBeUndefined()
+  const next = await restart()
+  expect(next.groups[0].error).toContain('无法确认 7Z 末卷')
+  expect(next.groups[0].missing).toEqual([])
 })

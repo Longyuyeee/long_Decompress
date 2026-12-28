@@ -16,9 +16,13 @@ export interface ArchiveVolumeGroup {
   missing_parts: string[]
 }
 
-export function uncertainVolumeTail(group: Pick<ArchiveVolumeGroup,'format'|'archive_format'|'first_part'>, english: boolean) {
+export function uncertainVolumeFormat(group: Pick<ArchiveVolumeGroup,'format'|'archive_format'|'first_part'>): '7z' | 'zipx' | 'zip' {
   const format = group.archive_format?.toLowerCase() || archiveSourceFormat(group.first_part || '')
-  const name = group.format === 'SevenZipSplit' || format === '7z' ? '7Z' : format === 'zipx' ? 'ZIPX' : 'ZIP'
+  return group.format === 'SevenZipSplit' || format === '7z' ? '7z' : format === 'zipx' ? 'zipx' : 'zip'
+}
+
+export function uncertainVolumeTail(group: Pick<ArchiveVolumeGroup,'format'|'archive_format'|'first_part'>, english: boolean) {
+  const name = uncertainVolumeFormat(group).toUpperCase()
   return english
     ? 'Cannot confirm the end of this '+name+'. Check for missing or damaged volumes, then recheck.'
     : '无法确认 '+name+' 末卷。请检查是否还有分卷未下载或文件已损坏，再重新检查。'

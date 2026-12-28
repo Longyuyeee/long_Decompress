@@ -34,8 +34,8 @@
 
 | 下载 | 适用场景 | 使用方法 |
 | --- | --- | --- |
-| [安装版 EXE](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.9/Long-Decompress_1.10.9_x64-setup.exe) | 从资源管理器右键解压、关联文件、收进托盘并自动更新 | 运行安装程序 |
-| [便携版 ZIP](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.9/Long-Decompress_1.10.9_portable_x64.zip) | 免安装，独立保存设置、历史记录和保险箱 | 完整解压到可写目录，打开 `Long解压.exe` |
+| [安装版 EXE](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.11/Long-Decompress_1.10.11_x64-setup.exe) | 从资源管理器右键解压、关联文件、收进托盘并自动更新 | 运行安装程序 |
+| [便携版 ZIP](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.11/Long-Decompress_1.10.11_portable_x64.zip) | 免安装，独立保存设置、历史记录和保险箱 | 完整解压到可写目录，打开 `Long解压.exe` |
 
 便携版的「设置中心 → 行为 → 打开资料文件夹」可直达程序旁的 `Data`。**升级时先退出，保留 Data，只替换程序和 resources 文件夹。** 请勿下载 `.nsis.zip` 作为便携版，它供安装版自动更新使用。
 
@@ -51,10 +51,14 @@
 
 <a id="screenshots"></a>
 
+### 选择解压位置
+
+从资源管理器右键选择「解压到此处」「解压到同名文件夹」或自行指定目录，软件会按这次选择执行。即使解压中心已有同一个压缩包的单独配置，原任务也会保留。
+
 ### 遇到缺卷、密码错误或空间不足
 
 1. 开始前，在「解压中心 → 输出选项」打开批量预览，核对目标目录、已知的空间需求和同名文件。
-2. 缺卷时打开右上角「事件中心 → 等待补卷」。点「打开分卷所在文件夹」补齐文件，核对输出目录后点「重新检查」。默认保留全部分卷，勾选回收才会在成功解压后移入回收站。
+2. 缺卷时可以先退出。重新打开后，进入右上角「事件中心 → 等待补卷」，补齐文件并核对输出位置，点「重新检查」。重启后默认只加入待处理队列，自动开始和回收源文件都要重新勾选。
 3. 点左下角的任务监控，查看失败任务的具体原因。提示文件不完整时，先核对下载和分卷。只勾选需要处理的任务，更换本次密码或输出位置后重试。
 
 <details>
@@ -207,10 +211,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.11](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.11) | 右键解压优先使用所选位置，保留同包的单独配置。重启后可从事件中心继续补卷 |
 | [v1.10.9](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.9) | 新增 Windows 便携版，资料随程序保存，提供独立设置与手动更新入口 |
 | [v1.10.8](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.8) | 解压与压缩中心空闲时可在托盘休眠，双击和右键自动唤醒，后台任务继续运行 |
 | [v1.10.7](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.7) | 工作流按目录变化唤醒，减少后台重复读取历史记录，未启用目录监控时停止定期检查压缩草稿 |
 | [v1.10.6](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6) | 保护同名文件和分卷，恢复不同输出目录的任务，支持 ZIP Zstandard 多字典解压，降低定时等待时的后台占用 |
-| [v1.10.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.1) | 补卷前核对输出与回收、双栏保留标签、密码合并重试修复、小窗口与英文界面改进 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)
