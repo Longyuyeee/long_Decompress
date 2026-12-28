@@ -46,6 +46,17 @@
 2. 缺卷时打开右上角「事件中心 → 等待补卷」。点「打开分卷所在文件夹」补齐文件，核对输出目录后点「重新检查」。默认保留全部分卷，勾选回收才会在成功解压后移入回收站。
 3. 点左下角的任务监控，查看失败任务的具体原因。提示文件不完整时，先核对下载和分卷。只勾选需要处理的任务，更换本次密码或输出位置后重试。
 
+<details>
+<summary><strong>提示原包已变更、无法恢复原文件或需要 Zstandard 字典怎么办？</strong></summary>
+
+- **原包已变更**　核对压缩包和分卷是否已下载完成，再重新添加任务。即使文件大小没变，内容也可能已被替换。
+- **无法恢复原文件**　按提示打开恢复目录，对照备份和目标目录中的同名文件，确认需要保留的版本后再清理备份。
+- **需要 Zstandard 字典**　请向发送方索取打包时用的字典，或请对方发一份普通 ZIP。展开解压任务或进入「处理失败项」，点「选择字典」，一次选齐所需文件。软件按编号匹配，重启后需要重选。
+
+字典适用于目录完整、未加密的 ZIP Zstandard（方法 93），包括已集齐的数字分卷。每次最多选 8 份带编号的字典，单份不超过 8 MiB，合计不超过 16 MiB。
+
+</details>
+
 ### 从多选配置到查看结果
 
 <table>
@@ -151,11 +162,11 @@
 | 操作 | 代表格式与能力 |
 | --- | --- |
 | **创建与转换** | ZIP、ZIPX、7Z、RAR¹、ZPAQ、TAR 及常见压缩组合，GZ、BZ2、XZ、ZST、LZ4、Brotli、LZMA、LZIP、LZOP、WIM / ESD / SWM |
-| **浏览与解压** | 常见归档格式，以及 ALZ、EGG、ARJ、CAB、自解压归档与部分磁盘镜像 |
+| **浏览与解压** | 常见归档格式、ALZ、EGG、ARJ、CAB、自解压归档与部分磁盘镜像。解压 ZIP Zstandard 时可选择外部字典 |
 | **加密与分卷** | ZIP、7Z、RAR、ZPAQ 的密码和相应卷型，支持 Long AES 容器及数字切片 |
-| **检查与取回** | 归档完整性检查、校验清单，以及受支持的 ZIP / ZIPX、LZOP / TAR.LZO 部分取回 |
+| **检查与取回** | 归档完整性检查、校验清单、带恢复记录的 RAR 修复¹，以及部分损坏的 ZIP / ZIPX、LZOP / TAR.LZO 文件恢复 |
 
-¹ 创建 RAR 需要安装 WinRAR。各格式能否创建、浏览、提取、编辑或恢复，以功能清单为准。 [查看完整格式清单](long-compress-assistant/docs/FORMAT_SUPPORT_LEVELS.md)
+¹ 创建 RAR 需要安装 WinRAR，修复需要本机 RAR 工具。各格式能否创建、浏览、提取、编辑或恢复，以功能清单为准。 [查看完整格式清单](long-compress-assistant/docs/FORMAT_SUPPORT_LEVELS.md)
 
 <a id="faq"></a>
 
@@ -185,10 +196,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.6](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6) | 保护同名文件和分卷，恢复不同输出目录的任务，支持 ZIP Zstandard 多字典解压，降低定时等待时的后台占用 |
 | [v1.10.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.1) | 补卷前核对输出与回收、双栏保留标签、密码合并重试修复、小窗口与英文界面改进 |
 | [v1.10.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.0) | 归档密码关联与备份、补卷重试、嵌套解压、双栏多标签、九种主题与动效更新 |
 | [v1.9.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.1) | 右上角事件中心、特殊压缩单项重试、双栏长列表优化 |
 | [v1.9.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.0) | 降低大目录、压缩包预览和后台监控的资源占用 |
-| [v1.8.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.8.1) | 双栏返回与定位产物，批量用途预览，紧凑的结果菜单 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

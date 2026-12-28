@@ -61,6 +61,7 @@ docs/               产品路线、格式说明和发布记录
 
 | 文档 | 内容 |
 | --- | --- |
+| [v1.10.6 更新说明](docs/RELEASE_NOTES_1.10.6.md) / [验收记录](docs/DELIVERY_PROTECTION_1106.md) | 同名文件保护、任务恢复、多字典解压及后台资源对照 |
 | [开发交接](docs/DEVELOPMENT_HANDOFF.md) / [产品路线](docs/PRODUCT_ENHANCEMENT_ROADMAP.md) | 当前状态、下一步及已有验证 |
 | [#366 减少动画修复](docs/REDUCED_MOTION_FIX_366.md) | 修复窗口偏移和无法关闭开关，纳入 v1.8.0 |
 | [v1.7.0 范围](docs/ARCHIVE_ROADMAP_1.7.0.md) / [实现与检查](docs/WINDOWS_OPEN_AND_BROWSER_UI.md) | Windows 打开、双栏统一与历史菜单 |

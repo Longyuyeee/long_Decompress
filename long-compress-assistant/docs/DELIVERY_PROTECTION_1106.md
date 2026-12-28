@@ -1,5 +1,7 @@
 # 交付保护开发记录
 
+[正式版 v1.10.6](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6) · [PR #382 验收结果](https://github.com/Longyuyeee/long_Decompress/pull/382/checks)。第 19–22 步记录收尾修复，文末保留此前暂停时的现场记录。
+
 接续[第九轮评审](SYSTEM_DESIGN_REVIEW_2026-12-27_ROUND_9.md)，基线 8e1c10a6。使用隔离的 Windows desktop-e2e 构建与合成资料。记录已完成的检查，保留原验收条件。
 
 ## 1 · 原包与分卷保护
@@ -110,7 +112,7 @@ Windows 两轮全量出现不同 TAR 取回样本的拒绝访问。对最终目�
 - 官方签名的 WinRAR 7.30 解出的命令行工具只用于隔离测试。原先忽略的四项 RAR 修复、恢复卷、密码及取消用例均已单独通过。盘满故障仅在 GitHub 的临时 NTFS 卷上触发。
 - 优化版 Windows WebView2 重启后恢复八组压缩和三份转换，另加入同源、不同目标的三份转换。核对没有自动执行，启动后 14 份结果用 7-Zip 读回正文，源文件不变。命令为 `node scripts/test-roadmap-desktop.mjs --optimized --only=draft-delivery`。
 - `--only=watch-output` 将输出设在监控目录内部。第一份交付完成后，在输出中另放一个 ZIP，并往监控根目录加入第二份。经过 33 秒补查仅有两份任务，每步各执行一次，内容相符。移除规则后停止轮询。
-- 类型检查、自动化定向 16 项及[资源对照](IDLE_RESOURCE_USAGE.md)完成。合并前查看候选 PR 的打包、从 v1.10.1 升级和归档检查。原有第 18 步全量结果仅作为基线。未测试物理拔盘、系统读屏或真实多显示器切换。字典限制见[候选更新](RELEASE_NOTES_1.10.6.md)。
+- 类型检查、自动化定向 16 项及[资源对照](IDLE_RESOURCE_USAGE.md)完成。合并前查看候选 PR 的打包、从 v1.10.1 升级和归档检查。原有第 18 步全量结果仅作为基线。未测试物理拔盘、系统读屏或真实多显示器切换。字典限制见[更新说明](RELEASE_NOTES_1.10.6.md)。
 
 ## 21 · 盘满与权限、字典边界和高缩放
 

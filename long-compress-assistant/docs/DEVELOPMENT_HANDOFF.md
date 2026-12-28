@@ -1,12 +1,12 @@
 # 开发交接
 
-## v1.10.6 · 累积候选
+## [v1.10.6 正式版](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6)
 
-`codex/delivery-protection` 包含从 v1.10.1 主线至 v1.10.6 的变更。旧分支 #377–381 是阶段快照。合并时使用累积差异，避免逐个重复合入。正式下载仍以 GitHub Releases 为准。
+[PR #382](https://github.com/Longyuyeee/long_Decompress/pull/382) 已合并至 master（合并提交 6d553a63），包含 #377–381 的累积改动。v1.10.2 至 v1.10.5 为开发阶段记录，从 v1.10.1 升级请看[更新说明](RELEASE_NOTES_1.10.6.md)。
 
-- `114dc20a` 修复备份恢复误覆盖、撤回已被更换的分卷、队列漏检原地改写。原失败用例保留原断言。新增真实进程中断与占用测试。
-- `78209c7c` 减少等待定时任务时的查询。目录监控、排队和执行中保持两秒检查。
-- [验收记录](DELIVERY_PROTECTION_1106.md) · [更新说明](RELEASE_NOTES_1.10.6.md) · [独立盘满测试](https://github.com/Longyuyeee/long_Decompress/actions/runs/52207251008)。发布前以累积候选的 Windows 打包、安装升级及归档回归结果为准。尚未打标签。
+- 文件保护覆盖同名恢复冲突、撤回时被替换的分卷、排队后原地改写的输入文件。复现与处理见[验收记录第 19–22 步](DELIVERY_PROTECTION_1106.md)。
+- 仅有未来定时计划时按最近执行时间检查。目录监控、排队和执行中保持两秒检查。详见[资源对照](IDLE_RESOURCE_USAGE.md)。
+- [Windows 打包、升级回退和归档回归](https://github.com/Longyuyeee/long_Decompress/pull/382/checks)及[独立盘满测试](https://github.com/Longyuyeee/long_Decompress/actions/runs/52207251008)已通过。下方按日期保留评审时的现象与待办。
 
 ## 2026-12-27 · 第九轮设计评审与暂存隔离
 
