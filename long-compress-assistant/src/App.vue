@@ -54,6 +54,7 @@ import { useCompressionStore } from '@/stores/compression'
 import { useWorkflowStore } from '@/stores/workflows'
 import { useWorkflowAutomationStore } from '@/stores/workflowAutomation'
 import { useZipEditStore } from '@/stores/zipEdit'
+import { useWaitingVolumes } from '@/stores/waitingVolumes'
 import { usePendingDraftStore } from '@/stores/pendingDrafts'
 import { useAppStore } from '@/stores/app'
 import { useUIStore } from '@/stores/ui'
@@ -111,10 +112,16 @@ let watchBatchTimer: ReturnType<typeof setTimeout> | null = null
 let watchBatchInterval = 60_000
 let draftListenerReady = false
 let watchReadGeneration = 0
+const templateMonitorOff = ref(false)
+const receivingDrafts = ref(false)
+const receivingContext = ref(false)
+const pageHidden = ref(false)
+const trackVisibility = () => { pageHidden.value = document.hidden }
 
 // Always drain persisted drafts at startup. Reconcile periodically only when
 // a producer is active, or when the current registration state is unknown.
 async function reconcileWatchFolders() {
+  templateMonitorOff.value = false
   const generation = ++watchReadGeneration
   if (watchBatchTimer) clearTimeout(watchBatchTimer)
   watchBatchTimer = null
@@ -126,6 +133,7 @@ async function reconcileWatchFolders() {
     // A transient startup/database error must not disable future checks.
   }
   if (isUnmounted || generation !== watchReadGeneration) return
+  templateMonitorOff.value = !reconcile
   if (reconcile) watchBatchTimer = setTimeout(reconcileWatchFolders, watchBatchInterval)
   void drainWatchFolderBatches()
 }
@@ -201,6 +209,27 @@ watch(
   { immediate: true }
 )
 
+// The native host separately checks actual tray visibility. Keep unknown
+// monitor states, workspaces with their own timers and unsaved work awake.
+const waitingVolumes = useWaitingVolumes()
+const conversion = useArchiveConversionStore()
+watch(() => {
+  if (!pageHidden.value || !templateMonitorOff.value || receivingContext.value || receivingDrafts.value) return false
+  if (!['/decompress', '/compress'].includes(router.currentRoute.value.path)) return false
+  return appStore.settingsLoaded && !exitInProgress.value && !showExitConfirmation.value
+    && !appStore.pendingArchiveOpenFiles.length && !appStore.pendingContextActions.length
+    && !updateStore.busy && !workflowAutomation.needsPolling && !workflowAutomation.polling
+    && !workflowAutomation.saving && !workflowAutomation.closing && !workflowAutomation.error
+    && !workflows.busy && !workflows.loading && !workflows.saving && !workflows.saveError
+    && !taskStore.activeTaskCount && !taskStore.tasks.some(task => task.historySaving || task.historySaveError)
+    && !waitingVolumes.groups.length && !waitingVolumes.requestedStarts.length
+    && !compressionStore.isCompressing && !compressionStore.autoStartRequested
+    && !compressionStore.selectedFiles.length && !compressionStore.groups.length
+    && !compressionStore.imageItems.length && !compressionStore.videoItems.length
+    && !conversion.busy && !conversion.preparing && !pendingDrafts.busy && !pendingDrafts.saveError
+    && !zipEdit.draftCount && !zipEdit.opening && !zipEdit.preparing && !zipEdit.recoveryBusy && !zipEdit.saveError
+}, idle => { void invoke('set_tray_idle', { idle }).catch(() => {}) })
+
 watch(() => appStore.settings.autoCheckUpdates, enabled => {
   updateStore.scheduleAutoCheck(enabled)
 })
@@ -220,6 +249,7 @@ const drainWatchFolderBatches = () => {
     clearTimeout(watchBatchRetryTimer)
     watchBatchRetryTimer = null
   }
+  receivingDrafts.value = true
   watchBatchDrainPromise = (async () => {
     try {
       const batches = await taskTemplates.listPendingTaskTemplateWatchBatches()
@@ -253,6 +283,7 @@ const drainWatchFolderBatches = () => {
     }
   })().finally(() => {
     watchBatchDrainPromise = null
+    receivingDrafts.value = watchBatchRetryTimer !== null
     if (watchBatchDrainAgain) {
       watchBatchDrainAgain = false
       void drainWatchFolderBatches()
@@ -452,6 +483,7 @@ onMounted(async () => {
 
   const drainContextActions = () => {
     if (contextDrainPromise) return contextDrainPromise
+    receivingContext.value = true
     contextDrainPromise = (async () => {
       try {
         const actions = groupContextActions(await invoke<ContextAction[]>('take_pending_context_actions'))
@@ -466,6 +498,7 @@ onMounted(async () => {
       }
     })().finally(() => {
       contextDrainPromise = null
+      receivingContext.value = contextDrainAgain
       if (contextDrainAgain) {
         contextDrainAgain = false
         scheduleContextDrain()
@@ -475,6 +508,7 @@ onMounted(async () => {
   }
 
   const scheduleContextDrain = () => {
+    receivingContext.value = true
     if (contextDrainPromise) {
       contextDrainAgain = true
       return
@@ -526,6 +560,8 @@ onMounted(async () => {
     watchBatchInterval = 1_500
   }
   if (isUnmounted) return
+  document.addEventListener('visibilitychange', trackVisibility)
+  trackVisibility()
   draftListenerReady = true
   void reconcileWatchFolders()
 
@@ -537,6 +573,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', trackVisibility)
+  if (pageHidden.value) void invoke('set_tray_idle', { idle: false }).catch(() => {})
   pendingDrafts.dispose()
   workflowAutomation.dispose()
   zipEdit.dispose()

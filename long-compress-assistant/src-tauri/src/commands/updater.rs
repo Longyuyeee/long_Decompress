@@ -9,7 +9,7 @@ use tauri::{AppHandle, State};
 
 #[derive(Default)]
 pub struct UpdaterState {
-    busy: AtomicBool,
+    pub(crate) busy: AtomicBool,
     pending: Mutex<Option<tauri::updater::UpdateResponse<tauri::Wry>>>,
 }
 struct Operation<'a>(&'a AtomicBool);

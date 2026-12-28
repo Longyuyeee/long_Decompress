@@ -3,12 +3,19 @@
 use tauri::Window;
 
 pub fn hide(window: &Window) -> tauri::Result<()> {
-    window.hide()?;
+    // Portable builds have no tray icon. "Continue in background" must
+    // leave a taskbar entry so the user can return to the running task.
+    if cfg!(feature = "portable-preview") {
+        window.minimize()?;
+    } else {
+        window.hide()?;
+    }
     sync(window);
     Ok(())
 }
 
 pub fn restore(window: &Window) -> tauri::Result<()> {
+    super::tray_idle::wake(window);
     window.show()?;
     window.unminimize()?;
     sync(window);
@@ -67,7 +74,7 @@ fn set_memory_target(view: &impl windows_wry::core::Interface, visible: bool) {
 
     // SAFETY: Wry owns this COM reference for the entire call. Only borrow
     // IUnknown and let QueryInterface negotiate support with the runtime.
-    // No suspension: tray actions and native IPC must keep working.
+    // Memory preference also applies when deep sleep is unavailable.
     let raw = view.as_raw();
     let Some(unknown) = (unsafe { IUnknown::from_raw_borrowed(&raw) }) else { return };
     if let Ok(view) = unknown.cast::<ICoreWebView2_19>() {
