@@ -5,6 +5,8 @@ import { invoke } from '@tauri-apps/api/tauri'
 import { appWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
 import router from '@/router'
+import { usePendingDraftStore } from '@/stores/pendingDrafts'
+import { useArchiveConversionStore } from '@/stores/archiveConversion'
 import { useCompressionStore } from '@/stores/compression'
 import { useAppStore } from '@/stores/app'
 import { usePasswordStore } from '@/stores/password'
@@ -40,7 +42,7 @@ function until(find, message) {
   })
 }
 
-export async function runChecks({dir, secret, token, selected, volumes, launchFiles, previewStress, previewRows, hash: expected}) {
+export async function runChecks({profileVolumes, dir, secret, token, selected, volumes, launchFiles, previewStress, previewRows, hash: expected}) {
   const fixture = (...parts) => [dir,...parts].join('\\')
   const report = async (step, fields) => {
     const res = await fetch('/'+token, {method:'POST', body:JSON.stringify({step, ...fields})})
@@ -58,12 +60,13 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
-    if (selected.some(name=>['idle','cpu','once-idle','password-idle'].includes(name))) {
+    if (selected.some(name=>['idle','cpu','once-idle','password-idle','scheduled-wait'].includes(name))) {
       await run(selected[0],async()=>{
         const sample=stage=>report('memory',{stage,visibility:document.visibilityState,
           animations:document.getAnimations().filter(a=>a.playState==='running' && a.effect?.getTiming().iterations===Infinity).map(a=>a.animationName)})
         const needsPassword=selected.includes('password-idle')
-        if (selected.includes('once-idle') || needsPassword) {
+        const future = selected.includes('scheduled-wait')
+        if (future || selected.includes('once-idle') || needsPassword) {
           const automation=useWorkflowAutomationStore()
           await automation.initialize()
           check(await automation.pause(true),automation.error)
@@ -71,13 +74,25 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
           if (needsPassword) proposed.steps[1].passwordRequired=true
           const plan=await invoke('workflow_save_plan',{plan:proposed})
           // Allow enough time to save the schedule even just before a minute boundary.
-          const due=new Date(Math.ceil((Date.now()+10000)/60000)*60000)
+          const due=new Date(Math.ceil((Date.now()+(future ? 54000 : 10000))/60000)*60000)
           const two=n=>String(n).padStart(2,'0')
           const schedule={id:key(),name:'一次性计划',planId:plan.id,paths:[fixture('内层.zip')],
             outputDirectory:fixture('交付'),kind:'once',weekdays:[],busyPolicy:'queue',enabled:true,
             time:two(due.getHours())+':'+two(due.getMinutes()),
             date:[due.getFullYear(),two(due.getMonth()+1),two(due.getDate())].join('-')}
           check(await automation.saveSchedule(schedule),automation.error)
+          if (future) {
+            let calls = 0
+            const stop = watch(() => automation.polling, value => { if (value) calls++ }, { flush:'sync' })
+            try {
+              await wait(3500)
+              await sample('scheduled-wait-start')
+              await wait(36000)
+              await report('memory',{stage:'scheduled-wait-end',polls:calls})
+              check(calls>0 && calls<=3,'Unexpected number of idle checks: '+calls)
+              check(!await bridge.isWindowVisible() && !automation.items.length,'Scheduled early or woke the window')
+            } finally { stop() }
+          }
           await wait(Math.max(0,due.getTime()-Date.now()+5400))
           check(automation.paused && automation.items[0]?.trigger==='schedule','Missed the scheduled task')
           check(await automation.pause(false),automation.error)
@@ -91,6 +106,10 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
           }
           if (needsPassword) check(item.state==='needs_input' && automation.missingCredentials(item),'Missing password prompt')
           else await completed()
+          if (future) {
+            check(!automation.needsPolling,'Completed one-shot schedule is still polling')
+            return
+          }
           let polls=0
           const stop=watch(()=>automation.polling,on=>{ if(on) polls++ },{flush:'sync'})
           try {
@@ -252,6 +271,78 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
         await checkOpenedTabs(launchFiles[0])
         check(!await bridge.isWindowVisible(),'Unexpected window activation')
       })
+      return
+    }
+    if(selected.includes('watch-output')){
+      await run('watch-output',async()=>{
+        const automation=useWorkflowAutomationStore()
+        await automation.initialize()
+        const plan=await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+        const rule={id:key(),name:'接收',planId:plan.id,root:fixture('自动接收'),outputDirectory:fixture('自动接收','已交付'),
+          mode:'files',extensions:'zip,7z',recursive:true,settleSeconds:3,enabled:true,includeExisting:true}
+        check(await automation.saveRule(rule),automation.error)
+        const completed=async count=>{
+          for(let i=0;i<100;i++){
+            if(automation.items.length===count && automation.items.every(item=>item.state==='completed'))return
+            if(automation.items.length>count || automation.items.some(item=>item.state==='failed'))break
+            await wait(250)
+          }
+          throw Error('Expected '+count+' deliveries: '+automation.items.map(item=>item.state+' '+item.reason)+' '+automation.error)
+        }
+        await completed(1)
+        await report('watch-next')
+        await completed(2)
+        await wait(33000) // include a full periodic rescan of the watched folder
+        const runs=useWorkflowStore().runs
+        check(runs.length===2 && automation.items.length===2 && !automation.error,'Output triggered another job')
+        for(const run of runs){
+          check(run.steps.every(step=>step.status==='completed' && step.taskIds.length===1),'Duplicate step')
+          check(await hash(run.steps[0].outputs[0].path+'\\资料.zip')===await hash(fixture('资料.zip')),'Changed workflow content')
+        }
+        await automation.removeRule(rule.id)
+        check(!automation.needsPolling && !await bridge.isWindowVisible(),'Watcher kept running')
+      })
+      return
+    }
+    if (selected.includes('draft-delivery')) {
+      const drafts=usePendingDraftStore(), packing=useCompressionStore(), conversion=useArchiveConversionStore()
+      const tasks=useTaskStore()
+      drafts.initialize()
+      const addBatch=async batch=>{
+        const set=conversion.addSources([0,1,2].map(i=>fixture(i+'.zip')))
+        check(set.length===3,'Missing conversion drafts')
+        for (const item of set) conversion.updateItem(item.id,{format:'7z',outputDirectory:fixture(batch)})
+        await conversion.refreshPendingSources()
+      }
+      if(stage!=='reopen'){
+        await run('draft-delivery',async()=>{
+          for(let i=0;i<8;i++){
+            packing.addExplorerDraft([{path:fixture('0.txt'),name:'0.txt',size:7,isDirectory:false,type:'txt'}],
+              '报价',fixture('组'+i),'custom')
+            packing.groups.at(-1).settings.format=i%2?'7z':'zip'
+          }
+          await addBatch('甲')
+          drafts.flush()
+          check(!drafts.saveError,drafts.saveError)
+        })
+        return
+      }
+      check(drafts.count===11,'Expected 8 groups and 3 conversions on restart: '+drafts.count)
+      await addBatch('乙')
+      await drafts.restore()
+      check(packing.groups.length===8 && conversion.pending.length===6 && !tasks.tasks.length,'Merge: '+drafts.feedback)
+      await router.push('/compress')
+      await until(()=>document.querySelector('[data-testid="compression-group-row"]'),'Missing restored groups')
+      packing.requestAutoStart()
+      for(let i=0;i<240;i++){
+        if(tasks.tasks.length===8 && !packing.isCompressing) break
+        await wait(200)
+      }
+      const failures=()=>tasks.tasks.filter(t=>t.status!=='completed').map(t=>t.status+' '+(t.error||'')).join(', ')
+      check(tasks.tasks.length===8 && !failures(),'Group delivery: '+tasks.tasks.length+' '+failures())
+      await conversion.start()
+      check(tasks.tasks.length===14 && !failures(),'Conversion: '+tasks.tasks.length+' '+conversion.error+' '+failures())
+      await report('reopened',{ok:true})
       return
     }
     const vault = usePasswordStore()
@@ -545,6 +636,31 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
       check((await hash(fixture('取回','资料.bin'))).toLowerCase()===expected,'Recovered bytes differ')
       check(!JSON.stringify(task.logs).includes(secret),'Runtime log leaked fixture password')
     })
+    if(selected.includes('queue-edit')) await run('queue-edit',async()=>{
+      const name='排队A.zip', source=fixture(name), outputPath=fixture('复核结果')
+      const enqueue=()=>tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:'zip'})
+      const id=enqueue()
+      check((await tasks.queuedInputs(id)).revision,'No source snapshot')
+      await report('rewrite-input')
+      let message=''
+      try { await api.decompressFile(source,options(outputPath),id) } catch(error) { message=String(error) }
+      check(message.includes('排队后已更换'),'Unexpected result for modified ZIP: '+message)
+      check(!(await invoke('list_files',{path:outputPath})).length,'Changed data was extracted')
+      await api.decompressFile(source,options(outputPath),enqueue())
+    })
+    if(selected.includes('delivery-time')) await run('delivery-time',async()=>{
+      const timings={small:[],large:[],smallQueue:[],largeQueue:[]}
+      for(let i=0;i<3;i++) for(const [label,size] of [['小件','small'],['大件','large']]){
+        const name=label+'.zip',source=fixture(name),outputPath=fixture(label+i)
+        const start=performance.now()
+        const id=tasks.addTask({id:key(),type:'decompression',name,sourceFiles:[source],outputPath,format:'zip'})
+        check((await tasks.queuedInputs(id)).revision,'Missing snapshot')
+        timings[size+'Queue'].push(performance.now()-start)
+        await api.decompressFile(source,options(outputPath),id)
+        timings[size].push(performance.now()-start)
+      }
+      await report('memory',{stage:'delivery-time',timings})
+    })
     await run('nested',async()=>{
       const source = fixture('外层.zip')
       const destination = fixture('嵌套')
@@ -558,6 +674,12 @@ export async function runChecks({dir, secret, token, selected, volumes, launchFi
         conflict=true
       }
       check(conflict && tasks.tasks.find(t=>t.id===id)?.status==='pending','Expected manual conflict')
+      if(profileVolumes && selected.includes('nested')){
+        await wait(4000)
+        await report('memory',{stage:'conflict-start'})
+        await wait(18000)
+        await report('memory',{stage:'conflict-end'})
+      }
       await api.resolveExtractionConflict(id,[],'rename')
       const entries=await invoke('list_files',{path:destination})
       const sub=entries.find(f=>f.is_dir)
