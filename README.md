@@ -196,10 +196,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.8](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.8) | 解压与压缩中心空闲时可在托盘休眠，双击和右键自动唤醒，后台任务继续运行 |
 | [v1.10.7](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.7) | 工作流按目录变化唤醒，减少后台重复读取历史记录，未启用目录监控时停止定期检查压缩草稿 |
 | [v1.10.6](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.6) | 保护同名文件和分卷，恢复不同输出目录的任务，支持 ZIP Zstandard 多字典解压，降低定时等待时的后台占用 |
 | [v1.10.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.1) | 补卷前核对输出与回收、双栏保留标签、密码合并重试修复、小窗口与英文界面改进 |
 | [v1.10.0](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.0) | 归档密码关联与备份、补卷重试、嵌套解压、双栏多标签、九种主题与动效更新 |
-| [v1.9.1](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.9.1) | 右上角事件中心、特殊压缩单项重试、双栏长列表优化 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

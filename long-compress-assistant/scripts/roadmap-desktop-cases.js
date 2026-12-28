@@ -49,6 +49,7 @@ export async function runChecks({profileVolumes, dir, secret, token, selected, v
     check(res.ok, 'Invalid test environment')
     return res.json()
   }
+  let quitThroughTray = false
   const run = async (step, body) => {
     if (selected.length && !selected.includes(step)) return
     try { await body(); await report(step,{ok:true}) }
@@ -60,6 +61,75 @@ export async function runChecks({profileVolumes, dir, secret, token, selected, v
     check(bridge && !await bridge.isWindowVisible(),'Expected hidden test window')
     await bridge.desktopBehaviorState()
     const stage=await report('init')
+    if (selected.includes('tray-wake')) {
+      await run('tray-wake', async () => {
+        const fixtureZip = fixture('唤醒', '样本.zip')
+        const frames = []
+        const hide = async () => {
+          await bridge.hideWindow(fixture('tray-marker.txt'))
+          check(!await bridge.isWindowVisible(), 'Main window was not hidden')
+        }
+        const restore = async action => {
+          const frame = new Promise(resolve => {
+            function visible() {
+              if (document.hidden) return
+              document.removeEventListener('visibilitychange',visible)
+              requestAnimationFrame(()=>resolve(Date.now()))
+            }
+            document.addEventListener('visibilitychange',visible)
+          })
+          const start = await report('tray-activate',{action})
+          check(start, 'Host did not confirm suspension before '+action)
+          const shown = await Promise.race([frame,wait(3000).then(()=>0)])
+          check(shown && await bridge.isWindowVisible(), 'Failed to restore '+action)
+          check(await hash(fixture('资料.bin'))===expected,'First operation failed after '+action)
+          frames.push({action,frameMs:shown-start,readMs:Date.now()-start})
+        }
+        await restore('baseline')
+        for (const action of ['restore','baseline','restore']) {
+          await hide()
+          await restore(action)
+        }
+        // Leave a real schedule and then a real watch enabled beyond the
+        // shortened E2E idle delay. The host clock stays live during suspend.
+        const automation = useWorkflowAutomationStore()
+        const plan = await invoke('workflow_save_plan',{plan:workflowTemplate('repack')})
+        const due = new Date(Date.now()+3600000)
+        const two = n=>String(n).padStart(2,'0')
+        const schedule = {id:key(),name:'稍后执行',planId:plan.id,paths:[fixture('内层.zip')],
+          outputDirectory:fixture('交付'),kind:'once',weekdays:[],busyPolicy:'queue',enabled:true,
+          time:two(due.getHours())+':'+two(due.getMinutes()),
+          date:[due.getFullYear(),two(due.getMonth()+1),two(due.getDate())].join('-')}
+        check(await automation.saveSchedule(schedule),automation.error)
+        await hide()
+        check(automation.needsPolling && await report('tray-guard',{reason:'schedule'}),'Slept during scheduled wait')
+        const rule={id:key(),name:'监控目录',planId:plan.id,root:fixture('休眠监控'),outputDirectory:fixture('交付'),
+          mode:'files',extensions:'zip',recursive:true,settleSeconds:3,enabled:true,includeExisting:true}
+        check(await automation.saveRule(rule),automation.error)
+        check(await automation.scheduleAction(schedule.id,'delete'),automation.error)
+        check(automation.needsPolling && await report('tray-guard',{reason:'watch'}),'Slept with active watcher')
+        await automation.removeRule(rule.id)
+        check(!automation.needsPolling,'Polling still active')
+        await restore('open')
+        const app = useAppStore()
+        await until(()=>document.querySelector('[data-testid="archive-open-dialog"]'),'Open request lost')
+        check(app.pendingArchiveOpenFiles.length===1 && app.pendingArchiveOpenFiles[0]===fixture('内层.zip'),'Unexpected system-open input')
+        app.pendingArchiveOpenFiles=[]
+        await wait(350)
+        await hide()
+        await restore('extract')
+        const tasks=useTaskStore()
+        const jobs=()=>tasks.tasks.filter(task=>task.sourceFiles.includes(fixtureZip))
+        for(let i=0;i<100 && jobs()[0]?.status!=='completed';i++) await wait(120)
+        check(jobs().length===1 && jobs()[0].status==='completed','Expected one completed extraction: '+jobs()[0]?.status)
+        check(await hash(fixture('唤醒','资料.bin'))===expected,'Extracted data changed')
+        check(!app.pendingArchiveOpenFiles.length,'Open was delivered twice')
+        await report('tray-metrics',{frames})
+        await hide()
+        quitThroughTray = true
+      })
+      return
+    }
     if(selected.includes('queue-idle')){
       await run('queue-idle',async()=>{
         const automation=useWorkflowAutomationStore()
@@ -1008,6 +1078,6 @@ export async function runChecks({profileVolumes, dir, secret, token, selected, v
     })
   } catch(e) { await report('startup',{ok:false,error:String(e)}) }
   finally {
-    try { await report('done') } finally { window.__LONG_DECOMPRESS_DESKTOP_E2E__?.requestAppExit() }
+    try { await report('done') } finally { if (!quitThroughTray) window.__LONG_DECOMPRESS_DESKTOP_E2E__?.requestAppExit() }
   }
 }
