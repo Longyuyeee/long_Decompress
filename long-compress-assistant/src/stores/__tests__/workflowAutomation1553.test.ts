@@ -143,3 +143,45 @@ it('keeps a waiting item password when the saved plans load just before dispatch
  expect(store.sessionFor('rule').passwords).toEqual({})
  expect(store.missingCredentials({...entry,id:'another'})).toBe(true)
 })
+
+it('wakes for the nearest deadline, keeps the heartbeat and stops on exit',async()=>{
+ vi.useFakeTimers()
+ state.items=[]
+ const future=(ms:number)=>new Date(Date.now()+ms).toISOString()
+ state.schedules[0].nextAt=future(240000)
+ state.schedules.push({...state.schedules[0],id:'first',kind:'once',nextAt:future(65000)})
+ const polls=()=>mocks.invoke.mock.calls.filter(([cmd])=>cmd==='workflow_trigger_poll').length
+ store.begin()
+ await vi.advanceTimersByTimeAsync(64999)
+ expect(polls()).toBe(4) // initial + 20, 40 and 60 seconds
+ state.schedules[1].nextAt=null
+ await vi.advanceTimersByTimeAsync(1)
+ expect(polls()).toBe(5)
+ state.schedules[0].nextAt=future(900)
+ await store.saveSchedule(state.schedules[0])
+ await vi.advanceTimersByTimeAsync(900)
+ expect(polls()).toBe(6)
+ store.prepareExit()
+ await vi.advanceTimersByTimeAsync(60000)
+ expect(vi.getTimerCount()).toBe(0)
+ expect(polls()).toBe(6)
+})
+it('keeps fast checks for watch folders, overdue schedules and invalid timestamps',async()=>{
+ vi.useFakeTimers()
+ state.items=[]
+ state.schedules[0].nextAt=new Date(Date.now()+600000).toISOString()
+ state.rules=[{id:'new',enabled:true}]
+ store.begin()
+ await vi.advanceTimersByTimeAsync(4000)
+ const polls=()=>mocks.invoke.mock.calls.filter(([cmd])=>cmd==='workflow_trigger_poll').length
+ expect(polls()).toBe(3)
+ await store.enable('new',false)
+ await vi.advanceTimersByTimeAsync(5000)
+ expect(polls()).toBe(3)
+ for(const stamp of ['invalid',new Date(Date.now()-1).toISOString()]){
+  state.schedules[0].nextAt=stamp
+  await store.saveSchedule(state.schedules[0])
+  await vi.advanceTimersByTimeAsync(4000)
+ }
+ expect(polls()).toBe(7)
+})

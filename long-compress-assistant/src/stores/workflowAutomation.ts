@@ -11,19 +11,35 @@ export const useWorkflowAutomationStore=defineStore('workflow-automation',()=>{
  const credentials=shallowReactive(new Map<string,{value:WorkflowSessionCredentials;scope:string}>())
  let initializing:Promise<void>|undefined,pending:Promise<void>|undefined,execution:Promise<void>|undefined
  const started=ref(false),initialized=ref(false)
- const needsPolling=computed(()=>!initialized.value
-  ||rules.value.some(rule=>rule.enabled)
-  ||schedules.value.some(rule=>rule.enabled&&(rule.kind!=='once'||!!rule.nextAt))
-  ||items.value.some(item=>item.state==='running'||(!paused.value && item.trigger==='schedule'
-    && ['queued','needs_input'].includes(item.state)
-    && (item.explicit||schedules.value.some(rule=>rule.id===item.ruleId&&rule.enabled))
-    && !missingCredentials(item))))
- // Retain the retry timer if startup failed. A paused schedule can still
- // have an explicit "run now" request waiting for a free executor.
- watch(()=>started.value&&!closing.value&&needsPolling.value,(active,_,onCleanup)=>{
-  if(!active)return
-  const timer=setInterval(()=>void tick(),2000)
-  onCleanup(()=>clearInterval(timer))
+ // null means asleep, 0 means active work. Only future schedules may wait
+ // longer. Watch the deadline itself so saving an earlier time re-arms it.
+ const pollDeadline=computed(()=>{
+  if(!initialized.value||rules.value.some(rule=>rule.enabled)
+    ||items.value.some(item=>item.state==='running'||(!paused.value && item.trigger==='schedule'
+      && ['queued','needs_input'].includes(item.state)
+      && (item.explicit||schedules.value.some(rule=>rule.id===item.ruleId&&rule.enabled))
+      && !missingCredentials(item))))return 0
+  let next:number|null=null
+  for(const rule of schedules.value){
+   if(!rule.enabled||(rule.kind==='once'&&!rule.nextAt))continue
+   const due=Date.parse(rule.nextAt||'')
+   if(!Number.isFinite(due))return 0
+   next=next===null?due:Math.min(next,due)
+  }
+  return next
+ })
+ const needsPolling=computed(()=>pollDeadline.value!==null)
+ watch(()=>started.value&&!closing.value?pollDeadline.value:null,(due,_,onCleanup)=>{
+  if(due===null)return
+  let timer:ReturnType<typeof setTimeout>
+  function arm(){
+   const wait=Number(due)-Date.now()
+   // Rust records a heartbeat at 60 s and flags gaps over 90 s as missed.
+   // Wake at the next due time even inside the 20 s heartbeat window.
+   timer=setTimeout(()=>{void tick();arm()},wait>0?Math.min(wait,20000):2000)
+  }
+  arm()
+  onCleanup(()=>clearTimeout(timer))
  })
  const waiting=computed(()=>items.value.filter(item=>!workflowQueueTerminal(item.state)&&item.state!=='running'))
  function accept(state:WorkflowTriggerState){rules.value=state?.rules||[];schedules.value=state?.schedules||[];items.value=state?.items||[];paused.value=state?.paused||false}
