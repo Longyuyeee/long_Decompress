@@ -69,6 +69,7 @@ pub mod split_compression;
 pub(crate) mod numeric_volume_reader;
 pub mod zip_password;
 pub mod zip_method;
+pub mod zip_name_preview;
 pub(crate) mod zip_selection;
 #[cfg(test)]
 mod zip_outer_tests;

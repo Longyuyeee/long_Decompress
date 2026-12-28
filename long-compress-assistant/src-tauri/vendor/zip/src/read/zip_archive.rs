@@ -417,6 +417,14 @@ impl<R: Read + Seek> ZipArchive<R> {
         self.shared.files.values().map(|f| f.file_name.as_ref())
     }
 
+    /// Iterate the decoded name, name bytes and Unicode status without seeking
+    /// to local file headers. Valid Unicode Path extras count as Unicode.
+    pub fn file_name_metadata(&self) -> impl Iterator<Item = (&str, &[u8], bool)> {
+        self.shared.files.values().map(|file| {
+            (file.file_name.as_ref(), file.file_name_raw.as_ref(), file.is_utf8)
+        })
+    }
+
     /// Returns Ok(true) if any compressed data in this archive belongs to more than one file. This
     /// doesn't make the archive invalid, but some programs will refuse to decompress it because the
     /// copies would take up space independently in the destination.
