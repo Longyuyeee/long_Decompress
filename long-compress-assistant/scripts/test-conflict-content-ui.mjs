@@ -10,7 +10,10 @@ console.log('Evidence', work)
 const source = join(work,'source')
 mkdirSync(source)
 const sample = join(work,'季度资料.zip')
-const cases = new Map([
+const changedWhileOpen = process.argv.includes('--changed')
+const cases = changedWhileOpen ? new Map([
+  ['在编辑的文稿.txt',['first', 'first', '文件已变化', 'skip']],
+]) : new Map([
   ['季度报告.txt',['2026'.repeat(65537), '2026'.repeat(65537), '文件内容相同', 'skip']],
   ['资料清单.txt',['A'.repeat(131072)+'1', 'A'.repeat(131072)+'2', '文件内容不同', 'rename']],
   ['说明.txt',['旧版', '新版说明', '文件大小不同', 'overwrite']],
@@ -33,12 +36,36 @@ await launch(['--open',sample], async page => {
   const compare = page.getByTestId('conflict-compare')
   const path = page.locator('.conflict-path bdi')
   const box = page.locator('.app-dialog:has(.conflict-container)')
+  // The conflict list is cleared before the asynchronous commit finishes.
+  const waitForCommit = async () => {
+    await box.waitFor({state:'hidden'})
+    await task.locator('[data-status="completed"]').waitFor()
+  }
   const handled = new Set()
   for(let i=0; i<cases.size; i++) {
     await check.waitFor()
     const filename = basename(await path.innerText())
     assert(cases.has(filename) && !handled.has(filename))
-    const [oldText, newText, result, action] = cases.get(filename)
+    const [oldText, , result, action] = cases.get(filename)
+    if (changedWhileOpen) {
+      const target = join(work,filename)
+      await setView(page,session,themes[1])
+      await compare.click()
+      await check.getByText('文件内容相同',{exact:true}).waitFor()
+      writeFileSync(target, 'edited outside')
+      await compare.click()
+      await check.getByText(/文件已变化，选择操作后将再次检查/).waitFor()
+      assert.equal(await compare.count(),0)
+      await page.getByTestId('conflict-overwrite').click()
+      await check.getByText('文件大小不同',{exact:true}).waitFor()
+      assert.equal(readFileSync(target,'utf8'),'edited outside')
+      await page.getByTestId('conflict-skip').click()
+      await waitForCommit()
+      assert.equal(readFileSync(target,'utf8'),'edited outside')
+      assert.deepEqual(readFileSync(sample),original)
+      console.log('Reconfirmation kept the edited copy, no stale overwrite')
+      return
+    }
     const view = themes[action === 'skip' ? 5 : action === 'rename' ? 4 : 2].slice()
     if (action==='skip') { view[2]=1240; view[3]=760 }
     await setView(page, session, view)
@@ -71,7 +98,7 @@ await launch(['--open',sample], async page => {
     await page.getByTestId('conflict-'+action).click()
     if (handled.size<cases.size) await page.waitForFunction(last=>document.querySelector('.conflict-path bdi')?.textContent?.endsWith(last)===false,filename)
   }
-  await box.waitFor({state:'hidden'})
+  await waitForCommit()
   for (const [name,[oldText,newText,,action]] of cases) {
     assert.equal(readFileSync(join(work,name),'utf8'),action==='overwrite' ? newText : oldText)
     const copy = join(work,name.replace('.txt',' (1).txt'))

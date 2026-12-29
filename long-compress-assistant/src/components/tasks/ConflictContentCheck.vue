@@ -51,7 +51,8 @@ async function check() {
   <div class="content-check" :class="state" data-testid="conflict-content">
     <i class="pi" :class="icon" aria-hidden="true" />
     <span aria-live="polite">{{ app.t('conflict.' + (sameSize ? state : 'size_different')) }}</span>
-    <button v-if="sameSize" type="button" :disabled="!ready" @click="check" data-testid="conflict-compare">
+    <!-- The observed target is stale. Only a fresh conflict can replace it. -->
+    <button v-if="sameSize && state !== 'check_changed'" type="button" :disabled="!ready" @click="check" data-testid="conflict-compare">
       <i class="pi" :class="action === 'check_cancel' ? 'pi-times' : action === 'check' ? 'pi-search' : 'pi-refresh'" aria-hidden="true" />
       {{ app.t('conflict.' + action) }}
     </button>
