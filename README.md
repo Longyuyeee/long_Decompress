@@ -34,8 +34,8 @@
 
 | 下载 | 适用场景 | 使用方法 |
 | --- | --- | --- |
-| [安装版 EXE](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.12/Long-Decompress_1.10.12_x64-setup.exe) | 从资源管理器右键解压、关联文件、收进托盘并自动更新 | 运行安装程序 |
-| [便携版 ZIP](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.12/Long-Decompress_1.10.12_portable_x64.zip) | 免安装，独立保存设置、历史记录和保险箱 | 完整解压到可写目录，打开 `Long解压.exe` |
+| [安装版 EXE](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.13/Long-Decompress_1.10.13_x64-setup.exe) | 从资源管理器右键解压、关联文件、收进托盘并自动更新 | 运行安装程序 |
+| [便携版 ZIP](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.13/Long-Decompress_1.10.13_portable_x64.zip) | 免安装，独立保存设置、历史记录和保险箱 | 完整解压到可写目录，打开 `Long解压.exe` |
 
 便携版的「设置中心 → 行为 → 打开资料文件夹」可直达程序旁的 `Data`。**升级时先退出，保留 Data，只替换程序和 resources 文件夹。** 请勿下载 `.nsis.zip` 作为便携版，它供安装版自动更新使用。
 
@@ -234,10 +234,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.13](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.13) | 解压遇到同名文件时，可先核对内容，再决定保留两份、跳过或覆盖 |
 | [v1.10.12](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.12) | 对照并修正旧 ZIP 的乱码文件名，按修正后的名称预览、解压或转换 |
 | [v1.10.11](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.11) | 右键解压优先使用所选位置，保留同包的单独配置。重启后可从事件中心继续补卷 |
 | [v1.10.9](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.9) | 新增 Windows 便携版，资料随程序保存，提供独立设置与手动更新入口 |
 | [v1.10.8](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.8) | 解压与压缩中心空闲时可在托盘休眠，双击和右键自动唤醒，后台任务继续运行 |
-| [v1.10.7](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.7) | 工作流按目录变化唤醒，减少后台重复读取历史记录，未启用目录监控时停止定期检查压缩草稿 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)
