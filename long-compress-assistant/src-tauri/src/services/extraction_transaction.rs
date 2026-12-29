@@ -297,6 +297,9 @@ impl Drop for ExtractionStaging {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FileConflict {
+    // Internal only. Never expose staging paths in the conflict event.
+    pub staged_path: PathBuf,
+    pub staged_stamp: Option<super::compression_service::ConflictTargetSnapshot>,
     pub protected_input: bool,
     pub file_name: String,
     pub source_path: String,
@@ -682,7 +685,7 @@ pub(crate) fn prepare_staging_layout_with_tar_plan(
     validate_staging_disk_reserve(staging)
 }
 
-fn ensure_commit_target_safe(root: &Path, target: &Path) -> Result<()> {
+pub(super) fn ensure_commit_target_safe(root: &Path, target: &Path) -> Result<()> {
     ensure_no_link_ancestors(root)?;
     let relative = target.strip_prefix(root).map_err(|_| {
         CompressionError::ExtractionFailed(format!(
@@ -919,6 +922,8 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             }
             unresolved = true;
             let metadata = std::fs::metadata(&destination).ok();
+            let staged_path = staging.join(relative);
+            let staged = std::fs::symlink_metadata(&staged_path).ok();
             on_conflict(FileConflict {
                 protected_input: protects(&destination)?,
                 file_name: destination
@@ -928,9 +933,9 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                     .to_string(),
                 source_path: source_archive.to_string(),
                 dest_path: destination.to_string_lossy().into_owned(),
-                source_size: std::fs::metadata(staging.join(relative))
-                    .map(|value| value.len())
-                    .unwrap_or(0),
+                source_size: staged.as_ref().map_or(0, std::fs::Metadata::len),
+                staged_path,
+                staged_stamp: staged.as_ref().map(super::compression_service::ConflictTargetSnapshot::from_metadata),
                 dest_size: metadata.as_ref().map(|value| value.len()).unwrap_or(0),
                 source_modified: source_times.get(relative).copied().unwrap_or(0),
                 dest_modified: metadata

@@ -564,6 +564,8 @@ fn main() {
             long_compress_assistant::commands::compression::observe_queued_archive,
             long_compress_assistant::commands::compression::recover_extraction_workspaces,
             long_compress_assistant::commands::compression::extract_nested,
+            long_compress_assistant::commands::compression::compare_extraction_conflict,
+            long_compress_assistant::commands::compression::cancel_conflict_comparison,
             long_compress_assistant::commands::compression::resolve_extraction_conflict,
             long_compress_assistant::commands::compression::verify_archive_password,
             long_compress_assistant::commands::compression::extract_multiple,

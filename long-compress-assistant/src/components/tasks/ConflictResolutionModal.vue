@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import ConflictContentCheck from './ConflictContentCheck.vue'
 import Modal from '@/components/ui/Modal.vue'
 import { useTaskStore } from '@/stores/task'
 import { useAppStore } from '@/stores/app'
@@ -78,6 +79,8 @@ const choices = [
           <span :class="{ newer: currentConflict.sourceModified > currentConflict.destModified }" :title="appStore.t('conflict.source_modified')">{{ formatDate(currentConflict.sourceModified) }}</span>
         </div>
       </div>
+      <ConflictContentCheck v-if="visible && !busy && !currentConflict.protectedInput"
+        :conflict="currentConflict" :ready="task?.status === 'pending'" />
     </section>
     <div v-else class="py-4 text-center text-muted">{{ appStore.t('conflict.all_resolved') }}</div>
     <template #footer>
@@ -146,5 +149,15 @@ html.mode-twilight .conflict-actions, html.dark .conflict-actions { --work-dange
   .conflict-comparison > div, .conflict-actions button, .conflict-actions label { font-size: clamp(12px, .75rem, 14px); }
   .conflict-comparison strong, .conflict-actions strong { font-size: clamp(14px, .875rem, 16px); }
   .conflict-actions button { gap: 6px; }
+}
+@media (max-height: 520px) {
+  .conflict-path { font-size: clamp(13px, .8rem, 16px); line-height: 1.35; }
+  .conflict-comparison > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 5px; }
+  .conflict-comparison > div > span:last-child { grid-column: 1 / -1; }
+  .conflict-actions label { line-height: 1.3; }
+}
+@media (max-height: 420px) {
+  .conflict-actions button { padding-block: 4px; }
+  .conflict-comparison > div { padding-block: 4px; }
 }
 </style>
