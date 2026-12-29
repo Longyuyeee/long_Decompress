@@ -24,6 +24,7 @@ interface ExtractionDraft {
   libraryRevision?: string
   libraryKeepStructure?: boolean
   libraryConflictPolicy?: 'rename' | 'skip'
+  zipNameChoice?: import('@/types/zipNames').ZipNameChoice
   zipPasswordEncoding?: ZipPasswordEncoding
   zstdDictionaryRequired?: boolean
   id: string; name: string; sourceFiles: string[]; outputPath: string
@@ -100,12 +101,12 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
             extractToSubfolder: task.extractToSubfolder, recycleSourceAfterExtract: task.recycleSourceAfterExtract,
             configurationMode: task.configurationMode, fileFilter: task.fileFilter, selectedEntries: task.selectedEntries,format:task.format,comparisonSelection:task.comparisonSelection,readerSelection:task.readerSelection,
             librarySourceId:task.librarySourceId,libraryRevision:task.libraryRevision,libraryKeepStructure:task.libraryKeepStructure,libraryConflictPolicy:task.libraryConflictPolicy,
-            zipPasswordEncoding: task.zipPasswordEncoding, zpaqSnapshot: task.zpaqSnapshot, zpaqCatalogId: task.zpaqCatalogId,zpaqRetrieval:task.zpaqRetrieval,
+            zipNameChoice: task.zipNameChoice, zipPasswordEncoding: task.zipPasswordEncoding, zpaqSnapshot: task.zpaqSnapshot, zpaqCatalogId: task.zpaqCatalogId,zpaqRetrieval:task.zpaqRetrieval,
             retryOfTaskId: task.startTime || task.conflicts.length ? task.id : task.retryOfTaskId,
             ...(task.zstdDictionaryRequired || task.zstdDictionaryPath ? { zstdDictionaryRequired: true } : {}),
             draftPasswordRequired: task.draftPasswordRequired || !!task.password })) },
       conversion: { defaults: cleanConversion(conversion.defaults), items: conversion.pending.map(item => ({
-        id: item.id, sourcePath: item.sourcePath, sourceParts: item.sourceParts, sourceReference: item.sourceReference, intent: item.intent, defaultFormat: item.defaultFormat, expanded: item.expanded, selected: item.selected,
+        id: item.id, sourcePath: item.sourcePath, sourceZipNameChoice: item.sourceZipNameChoice, sourceParts: item.sourceParts, sourceReference: item.sourceReference, intent: item.intent, defaultFormat: item.defaultFormat, expanded: item.expanded, selected: item.selected,
         settings: item.settings ? cleanConversion(item.settings) : undefined, retryOfTaskId: item.retryOfTaskId,
         sourcePasswordRequired: conversion.passwordRequirements(item).source || !!conversion.effectiveSettings(item).sourcePassword,
         targetPasswordRequired: conversion.passwordRequirements(item).target || !!conversion.effectiveSettings(item).password,

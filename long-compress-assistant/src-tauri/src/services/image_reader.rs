@@ -59,8 +59,11 @@ pub fn revision(path:&Path)->Result<String>{
 }
 pub fn check_source(path:&Path,expected:&str)->Result<()>{ensure!(!expected.is_empty()&&revision(path).context("IMAGE_READER_CHANGED|来源无法确认，请返回刷新来源后重新阅读")?==expected,"IMAGE_READER_CHANGED|来源已变化，请返回刷新来源后重新阅读");Ok(())}
 pub async fn read(path:&Path,entry:&str,password:Option<&str>,encoding:Option<super::zip_password::ZipPasswordEncoding>,snapshot:Option<crate::models::compression::ZpaqSnapshot>,expected:&str,control:Control)->Result<super::archive_preview::ArchiveImagePreview>{
+ read_with_names(path,entry,password,encoding,snapshot,expected,control,None).await
+}
+pub async fn read_with_names(path:&Path,entry:&str,password:Option<&str>,encoding:Option<super::zip_password::ZipPasswordEncoding>,snapshot:Option<crate::models::compression::ZpaqSnapshot>,expected:&str,control:Control,choice:Option<super::zip_name_preview::Choice>)->Result<super::archive_preview::ArchiveImagePreview>{
  control.check()?;check_source(path,expected)?;
- let result=super::archive_preview::preview_archive_image_controlled_at(path,entry,password,encoding,snapshot,control.clone()).await?;
+ let result=super::archive_preview::preview_image_with_names(path,entry,password,encoding,snapshot,control.clone(),None,choice).await?;
  control.check()?;check_source(path,expected)?;Ok(result)
 }
 

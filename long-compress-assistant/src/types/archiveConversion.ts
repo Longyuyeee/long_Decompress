@@ -25,6 +25,7 @@ export interface ConversionSettings {
 export interface ConversionDraft {
   id: string
   sourcePath: string
+  sourceZipNameChoice?: import('./zipNames').ZipNameChoice
   sourceParts?: string[]
   sourceBytes?: number
   /** Derived from the confirmed source reference, rechecked before execution. */

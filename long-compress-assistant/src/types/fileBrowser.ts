@@ -31,6 +31,7 @@ export interface BrowserReturnRequest {
 }
 
 export interface ArchivePosition {
+  zipNameChoice?: import('./zipNames').ZipNameChoice
   directory: string
   revision?: string
   selected: string[]

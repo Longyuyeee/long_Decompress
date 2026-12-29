@@ -192,6 +192,9 @@ pub struct DecompressOptions {
       /// EGG: None means UTF-8 password; names use their own format marker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zip_password_encoding: Option<crate::services::zip_password::ZipPasswordEncoding>,
+    /// Explicit choice for the current ZIP directory, independent of password bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zip_name_choice: Option<crate::services::zip_name_preview::Choice>,
     #[serde(default)]
     pub parallel_zip: bool,
     /// Explicit, ephemeral input for one ZIP retry. Never persist it in a task receipt.
@@ -275,6 +278,7 @@ impl Default for DecompressOptions {
             zpaq_snapshot: None,
             zpaq_catalog_id: None,
             zip_password_encoding: None,
+            zip_name_choice: None,
             parallel_zip: false,
             zstd_dictionary_path: None,
             zstd_additional_dictionaries: Vec::new(),

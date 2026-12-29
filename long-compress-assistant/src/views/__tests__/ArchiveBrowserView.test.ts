@@ -81,6 +81,50 @@ vi.mock('@/composables/useTauriCommands', () => ({
 }))
 
 describe('ArchiveBrowserView', () => {
+  const zipChoice = { encoding: 'cp936', revision: 'directory-revision' }
+  const legacyView = async (stale = false) => {
+    const sourcePath = 'C:/资料.zip'
+    const listing = (path: string) => ({
+      sourcePath, revision: 'one', format: 'ZIP', totalFiles: 1, totalDirectories: 0, totalUncompressedSize: 8,
+      entries: [{ path, name: path, size: 8, isDir: false }],
+    })
+    mocks.browseArchive.mockResolvedValueOnce(listing('old.txt'))
+      .mockResolvedValueOnce({ ...listing('报告.txt'), revision: stale ? 'two' : 'one' })
+    mocks.invoke.mockImplementation(async cmd => cmd === 'preview_zip_names' ? {
+      changed:1, total:1, choice:zipChoice, samples:[{index:0,current:'old.txt',candidate:'报告.txt'}],
+    } : undefined)
+    const w = mount(ArchiveBrowserView, { props: { embedded:true, active:true, source:{id:11012,path:sourcePath}, destination:'D:/out' },
+      global:{stubs:{ Teleport:true }} })
+    await flushPromises()
+    await w.get('[data-entry-path="old.txt"]').trigger('click')
+    await w.get('[data-testid="archive-pane-tools"]').trigger('click')
+    await w.get('[data-testid="browser-zip-names"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-testid="zip-name-apply"]').trigger('click')
+    await flushPromises()
+    return w
+  }
+  it('zip11012 retains selection through clipboard and pane extraction without copying ancestors', async () => {
+    const w = await legacyView()
+    const row = w.get('[data-entry-path="报告.txt"]')
+    expect(row.attributes('aria-selected')).toBe('true')
+    await row.trigger('contextmenu')
+    await w.get('[data-testid="archive-context-copy-files"]').trigger('click')
+    await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('copy_archive_entries', expect.objectContaining({
+      zipNameChoice:zipChoice, entryPaths:['报告.txt'], sourceRevision:'one',
+    }))
+    await w.vm.extractToDestination('D:/out')
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/资料.zip', expect.objectContaining({
+      zipNameChoice:zipChoice, selectedEntries:['报告.txt'], paneRoots:['报告.txt'], outputPath:'D:/out',
+    }))
+  })
+  it('zip11012 keeps the original listing if the source changed during confirmation', async () => {
+    const w = await legacyView(true)
+    expect(w.get('[data-entry-path="old.txt"]').attributes('aria-selected')).toBe('true')
+    expect(w.get('[data-testid="zip-name-dialog"]').text()).toContain('请刷新')
+    expect(mocks.decompressFile).not.toHaveBeenCalled()
+  })
   const clipboardListing = () => ({format:'ZIP',revision:'clipboard-revision',totalFiles:2,totalDirectories:1,totalUncompressedSize:8,entries:[
     {path:'资料/a.txt',name:'a.txt',size:3,isDir:false},{path:'b.txt',name:'b.txt',size:5,isDir:false},{path:'空目录/',name:'空目录',size:0,isDir:true},
   ]})

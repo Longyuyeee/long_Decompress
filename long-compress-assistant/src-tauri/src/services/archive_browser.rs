@@ -75,8 +75,9 @@ pub(crate) fn detect_format(path: &Path) -> Result<ArchiveFormat> {
         .unwrap_or(ArchiveFormat::Unknown))
 }
 
-fn browse_zip(path: &Path, cancelled: &AtomicBool) -> Result<ArchiveBrowseResult> {
+pub(crate) fn browse_zip(path: &Path, cancelled: &AtomicBool, choice: Option<&super::zip_name_preview::Choice>) -> Result<ArchiveBrowseResult> {
     let mut archive = zip_aes::ZipArchive::new(super::numeric_volume_reader::ZipInputReader::open(path)?)?;
+    super::zip_name_preview::apply(&mut archive, choice, || ensure_not_cancelled(cancelled))?;
     let mut entries = Vec::with_capacity(archive.len());
     for index in 0..archive.len() {
         ensure_not_cancelled(cancelled)?;
@@ -291,6 +292,15 @@ pub async fn browse_archive_cancellable_at(
     encoding: Option<super::zip_password::ZipPasswordEncoding>,
     snapshot: Option<crate::models::compression::ZpaqSnapshot>,
 ) -> Result<ArchiveBrowseResult> {
+    browse_with_names(path,password,cancelled,encoding,snapshot,None).await
+}
+
+pub async fn browse_with_names(
+    path: &Path, password: Option<&str>, cancelled: Arc<AtomicBool>,
+    encoding: Option<super::zip_password::ZipPasswordEncoding>,
+    snapshot: Option<crate::models::compression::ZpaqSnapshot>,
+    choice: Option<super::zip_name_preview::Choice>,
+) -> Result<ArchiveBrowseResult> {
     if !path.is_file() {
         anyhow::bail!(
             "Archive does not exist or is not a file: {}",
@@ -300,6 +310,7 @@ pub async fn browse_archive_cancellable_at(
     ensure_not_cancelled(&cancelled)?;
     let path = super::split_archive_detector::SplitArchiveDetector::complete_source(path)?;
     let format = detect_format(&path)?;
+    anyhow::ensure!(choice.is_none() || format==ArchiveFormat::Zip, "文件名修正只适用于 ZIP 和 ZIPX");
     let is_tar_family = super::tar_compatibility::integrity_route(&path, &format).is_some()
         || super::tar_compatibility::is_tar_lzo(&path, &format);
     let password = password.map(str::to_string);
@@ -384,7 +395,7 @@ pub async fn browse_archive_cancellable_at(
                 }
                 match format {
                     ArchiveFormat::Tar => browse_tar_reader(super::numeric_volume_reader::ZipInputReader::open(&path)?, "TAR", &native_cancelled),
-                    ArchiveFormat::Zip => browse_zip(&path, &native_cancelled)
+                    ArchiveFormat::Zip => browse_zip(&path, &native_cancelled, choice.as_ref())
                         .context("Unable to read ZIP metadata"),
                     ArchiveFormat::SevenZip => {
                         browse_7z(&path, password.as_deref(), &native_cancelled)

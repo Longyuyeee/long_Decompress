@@ -764,7 +764,7 @@ pub(crate) fn staged_file_is_not_newer(source: &Path, destination: &Path) -> boo
     matches!((source_modified, destination_modified), (Ok(source), Ok(destination)) if source <= destination)
 }
 
-fn zip_source_times(source_archive: &str, preserve_paths: bool) -> HashMap<PathBuf, u64> {
+fn zip_source_times(source_archive: &str, options: &DecompressOptions) -> HashMap<PathBuf, u64> {
     let mut result = HashMap::new();
     let path = Path::new(source_archive);
     let numeric = path.extension().and_then(|s| s.to_str()).is_some_and(|s| s.len() >= 3 && s.bytes().all(|b| b.is_ascii_digit()));
@@ -775,11 +775,14 @@ fn zip_source_times(source_archive: &str, preserve_paths: bool) -> HashMap<PathB
     let Ok(source) = super::split_archive_detector::SplitArchiveDetector::complete_source(path) else { return result; };
     let Ok(reader) = super::numeric_volume_reader::ZipInputReader::open(&source) else { return result; };
     let Ok(mut archive) = zip_aes::ZipArchive::new(reader) else { return result; };
+    if super::zip_name_preview::apply(&mut archive, options.zip_name_choice.as_ref(), || Ok(())).is_err() {
+        return result;
+    }
     for index in 0..archive.len() {
         let Ok(entry) = archive.by_index_raw(index) else { continue };
         if entry.is_dir() { continue; }
         let Some(relative) = entry.enclosed_name() else { continue };
-        let relative = if preserve_paths { relative.to_path_buf() } else {
+        let relative = if options.preserve_paths { relative.to_path_buf() } else {
             let Some(name) = relative.file_name() else { continue };
             PathBuf::from(name)
         };
@@ -898,7 +901,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     if options.conflict_policy == "ask" && !options.overwrite_existing {
         // Read ZIP header dates, never treat the staging file's creation time
         // as the archived modification time. Other/unknown formats stay unknown.
-        let source_times = zip_source_times(source_archive, options.preserve_paths);
+        let source_times = zip_source_times(source_archive, options);
         let mut unresolved = false;
         for relative in &files {
             let target = pane_target(relative, &pane_roots)
@@ -1354,6 +1357,29 @@ mod tests {
         assert_eq!(conflicts.len(), 2);
         assert!(conflicts.iter().any(|item| item.file_name == "same.txt"));
         assert!(conflicts.iter().any(|item| item.file_name == "second.txt"));
+    }
+
+    #[test]
+    fn corrected_zip_conflict_uses_original_header_timestamp() {
+        use super::super::zip_name_preview::{preview, NameEncoding};
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("legacy.zip");
+        let mut writer = zip_aes::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        writer.start_file("abcd.txt", zip_aes::write::SimpleFileOptions::default()
+            .last_modified_time(zip_aes::DateTime::from_date_and_time(2020, 3, 4, 5, 6, 8).unwrap())).unwrap();
+        let mut bytes = writer.finish().unwrap().into_inner();
+        for index in 0..bytes.len() - 7 {
+            if bytes[index..].starts_with(b"abcd.txt") {
+                bytes[index..index+4].copy_from_slice(b"\xd7\xca\xc1\xcf");
+            }
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let choice = preview(&path, NameEncoding::Cp936, &false.into()).unwrap().choice.unwrap();
+        let opts = DecompressOptions { zip_name_choice: Some(choice), ..Default::default() };
+        let times = zip_source_times(path.to_str().unwrap(), &opts);
+        let expected = super::super::native_extraction::zip::system_time(2020, 3, 4, 5, 6, 8).unwrap()
+            .duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        assert_eq!(times.get(std::path::Path::new("资料.txt")), Some(&expected));
     }
 
     #[test]

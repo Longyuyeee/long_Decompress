@@ -12,7 +12,7 @@ import { loadHeaderArt, storeHeaderArt, type HeaderMode } from '@/utils/headerAr
 
 export interface PendingContextAction { action: string; files: string[]; outputPath?: string; extractToSubfolder?: boolean; openResultFolder?: boolean }
 
-export interface ArchiveReadOptions { librarySourceId?: string; focusEntryPath?: string; entryAction?: 'locate' | 'preview' | 'extract' | 'read'; resumeReading?: boolean; zpaqSnapshot?: import('@/types/zpaqSnapshot').ZpaqSnapshot; password?: string; zipPasswordEncoding?: ZipPasswordEncoding }
+export interface ArchiveReadOptions { zipNameChoice?: import('@/types/zipNames').ZipNameChoice; librarySourceId?: string; focusEntryPath?: string; entryAction?: 'locate' | 'preview' | 'extract' | 'read'; resumeReading?: boolean; zpaqSnapshot?: import('@/types/zpaqSnapshot').ZpaqSnapshot; password?: string; zipPasswordEncoding?: ZipPasswordEncoding }
 export interface ArchiveDiagnosisRequest extends ArchiveReadOptions {
   path: string; paths?: string[]; taskId?: string; outputPath?: string; extractToSubfolder?: boolean
 }

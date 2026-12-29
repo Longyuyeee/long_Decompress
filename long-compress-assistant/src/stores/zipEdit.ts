@@ -143,11 +143,14 @@ export const useZipEditStore = defineStore('zipEdit', () => {
       const catalog = await invoke<ComparisonSource>('comparison_read', {
         path: selection.path, expectedArchiveRevision: selection.revision, jobId: crypto.randomUUID(),
       })
+      const original = selection.corrected
+        ? await invoke<import('@/composables/useTauriCommands').ArchiveBrowseResult>('browse_archive', {filePath:selection.path})
+        : undefined
       if (sessionFor(source) !== session || !session.editing) return
       if (directory && !plan(session).nodes.some(node => node.isDir && node.path === directory.replace(/\/$/, '') + '/')) {
         throw Error('目标目录已经变动，请返回根目录后重选。')
       }
-      const inputs = transferInputs(catalog, selection, directory)
+      const inputs = transferInputs(catalog, selection, directory, original)
       if (session.drafts.length + inputs.length > 10000) throw Error('本次编辑最多添加 10000 项，请分批另存。')
       const batch = crypto.randomUUID()
       let order = nextOrder(session)

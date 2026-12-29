@@ -624,6 +624,7 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
       deleteAfter: task.zpaqRetrieval || task.zstdDictionaryPath ? false : task.recycleSourceAfterExtract ?? false,
       createSubdirectory: task.zpaqRetrieval?false:task.extractToSubfolder ?? false,
       password: task.password || undefined, // 只使用用户手动输入的密码
+      ...(task.zipNameChoice ? { zipNameChoice: task.zipNameChoice } : {}),
       zipPasswordEncoding: zipPasswordEncodingForSource(task.sourceFiles[0], task.zipPasswordEncoding, task.format),
       zpaqSnapshot: task.zpaqSnapshot, zpaqCatalogId: task.zpaqCatalogId, selectedEntries: task.selectedEntries,
       librarySourceId:task.librarySourceId,libraryRevision:task.libraryRevision,libraryKeepStructure:task.libraryKeepStructure,libraryConflictPolicy:task.libraryConflictPolicy,

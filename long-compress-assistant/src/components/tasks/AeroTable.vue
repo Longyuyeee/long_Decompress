@@ -5,6 +5,10 @@ import TaskLogLink from '@/components/tasks/TaskLogLink.vue'
 import {archiveSourceDirectory} from '@/utils/zpaqMultipart'
 import SavedLocationPicker from '@/components/ui/SavedLocationPicker.vue'
 import { useSavedLocations } from '@/composables/useSavedLocations'
+import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
+import ZipNameDialog from '@/components/archive/ZipNameDialog.vue'
+import { archiveSourceFormat } from '@/utils/archiveSource'
+import type { ZipNameChoice } from '@/types/zipNames'
 import { ref, computed, watch, nextTick } from 'vue'
 import { canConfigureTask, useTaskStore, type Task, type TaskType } from '@/stores/task'
 import { useAppStore } from '@/stores/app'
@@ -82,6 +86,22 @@ const sharedDestinations = computed(() => {
   return new Map([...groups.values()].flatMap(ids => ids.map(id => [id, ids.length] as const)))
 })
 const tauriCommands = useTauriCommands()
+const nameTarget = ref<{id:string; path:string}>()
+function canFixNames(task: Task) {
+  return task.type === 'decompression' && canConfigureTask(task) && !!task.sourceFiles[0]
+    && !task.selectedEntries?.length && !task.comparisonSelection && !task.readerSelection && !task.librarySourceId
+    && !task.zpaqRetrieval && (!task.workloadKind || task.workloadKind === 'archive')
+    && /^zipx?$/i.test(task.format || archiveSourceFormat(task.sourceFiles[0]) || '')
+}
+const nameTask = computed(() => nameTarget.value && taskStore.tasks.find(task =>
+  task.id === nameTarget.value?.id && task.sourceFiles[0] === nameTarget.value.path && canFixNames(task)))
+watch(nameTask, value => { if (!value) nameTarget.value = undefined })
+async function applyTaskNames(choice?: ZipNameChoice) {
+  const task = nameTask.value
+  if (!task) throw new Error('Task changed')
+  task.zipNameChoice = choice
+}
+
 const expandedTasks = ref<Set<string>>(new Set())
 const drawerTransition = useDrawerTransition()
 const showPasswordInput = ref<string | null>(null)
@@ -511,7 +531,7 @@ async (tasks, _, onCleanup) => {
                 <div class="task-detail-layout w-full min-w-0 relative z-10">
                   <!-- 左侧：核心配置 -->
                   <div data-testid="decompression-config-panel" class="task-config-panel min-w-0 p-4 border-r border-subtle/20 flex flex-col space-y-3 transition-colors group-hover/detail:bg-primary/[0.01] overflow-y-auto overflow-x-hidden custom-scrollbar">
-                    <div class="flex min-w-0 items-center justify-between">
+                    <div class="flex flex-wrap gap-1 min-w-0 items-center justify-between">
                       <h4 class="task-config-heading min-w-0 text-primary text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2 break-words">
                         <i class="pi pi-cog text-sm"></i>
                         {{ appStore.t('decompress.column.config') }}
@@ -520,6 +540,15 @@ async (tasks, _, onCleanup) => {
                         :path="task.sourceFiles[0]" :batch="isSelected(task.id) && (props.selectedTaskIds?.size || 0) > 1"
                         :encoding="task.zipPasswordEncoding" :can-apply="task.status === 'pending' && !task.password"
                         @apply="value => { if (task.status === 'pending' && !task.password) { task.password = value; task.draftPasswordRequired = false } }" />
+                      <OptionsDisclosure v-if="canFixNames(task)" class="task-zip-more" data-testid="task-zip-more"
+                        :label="appStore.language === 'en-US' ? 'More' : '更多'" icon="pi pi-ellipsis-h" close-on-select>
+                        <button type="button" class="name-trigger" data-testid="task-zip-names"
+                          @click="nameTarget={id:task.id,path:task.sourceFiles[0]}">
+                          <i class="pi pi-language" aria-hidden="true"/>
+                          {{ appStore.language === 'en-US' ? 'Fix garbled filenames' : '修正文件名乱码' }}
+                          <i v-if="task.zipNameChoice" class="pi pi-check" aria-hidden="true"/>
+                        </button>
+                      </OptionsDisclosure>
                     </div>
 
                     <div v-if="awaitingChoice(task) || task.conflictResolutionPending" data-testid="waiting-output" class="min-w-0 space-y-3 text-sm">
@@ -686,6 +715,9 @@ async (tasks, _, onCleanup) => {
     </div>
   </div>
 
+  <ZipNameDialog v-if="nameTask" task :source="nameTask.sourceFiles[0]" :applied="nameTask.zipNameChoice"
+    :apply="applyTaskNames" @close="nameTarget=undefined" />
+
   <!-- 归档内容预览弹窗 -->
   <Modal :visible="showContentsModal" :title="contentsFile" icon="pi pi-list" @update:visible="showContentsModal = $event">
     <div v-if="contentsLoading" class="flex items-center justify-center py-8">
@@ -719,6 +751,11 @@ async (tasks, _, onCleanup) => {
 </template>
 
 <style scoped>
+.task-zip-more { margin-inline-start:auto; }
+.task-zip-more :deep(.options-panel) { left:auto !important; right:0 !important; padding:.3rem; }
+.name-trigger { display:flex; align-items:center; gap:.48rem; padding:.5rem; border-radius:var(--field-radius); font-size:.78rem; font-weight:650; }
+.name-trigger:hover,.name-trigger:focus-visible { background:var(--bg-input); }
+
 .aero-table-container {
   /* 解决展开时滚动条出现导致的布局跳动 */
   min-width: 0;

@@ -14,6 +14,7 @@ use std::future::Future;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use crate::services::zip_name_preview::{self, Choice as ZipNameChoice};
 use tauri::{command, AppHandle, Manager, State, Window};
 
 static CANCELLATION_FLAGS: Lazy<DashMap<String, Arc<AtomicBool>>> = Lazy::new(DashMap::new);
@@ -27,9 +28,10 @@ static ARCHIVE_COPY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new
 #[command]
 pub async fn copy_archive_entries(window: Window, task_id: String, file_path: String,
     entry_paths: Vec<String>, password: Option<String>, zip_password_encoding: Option<ZipPasswordEncoding>,
+    zip_name_choice: Option<ZipNameChoice>,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>, source_revision: String,
 ) -> Result<usize, String> {
-    #[cfg(not(windows))] { let _ = (window, task_id, file_path, entry_paths, password, zip_password_encoding, zpaq_snapshot, source_revision); return Err("文件剪贴板暂仅支持 Windows".into()); }
+    #[cfg(not(windows))] { let _ = (window, task_id, file_path, entry_paths, password, zip_password_encoding, zpaq_snapshot, source_revision, zip_name_choice); return Err("文件剪贴板暂仅支持 Windows".into()); }
     #[cfg(windows)] {
         let _lock = ARCHIVE_COPY_LOCK.try_lock().map_err(|_| "另一项文件复制尚未完成，请稍后重试".to_string())?;
         let service = service_for_task(&task_id).await?;
@@ -37,12 +39,12 @@ pub async fn copy_archive_entries(window: Window, task_id: String, file_path: St
             use crate::services::{archive_clipboard::{PreparedCopy, windows}, image_reader};
             image_reader::check_source(Path::new(&file_path), &source_revision)?;
             let mut options = DecompressOptions { selected_entries: entry_paths.clone(), preserve_paths: true,
-                preserve_timestamps: true, preserve_mark_of_web: true, zip_password_encoding, zpaq_snapshot,
+                preserve_timestamps: true, preserve_mark_of_web: true, zip_password_encoding, zpaq_snapshot, zip_name_choice: zip_name_choice.clone(),
                 conflict_policy: "skip".into(), ..Default::default() };
             let password = match password.filter(|p| !p.is_empty()) {
                 Some(p) => Some(p), None => service.resolve_archive_password_silent(&file_path, &options).await?
             };
-            let metadata = crate::services::archive_browser::browse_archive_cancellable_at(Path::new(&file_path), password.as_deref(), service.cancellation_flag.clone(), zip_password_encoding, zpaq_snapshot).await?;
+            let metadata = crate::services::archive_browser::browse_with_names(Path::new(&file_path), password.as_deref(), service.cancellation_flag.clone(), zip_password_encoding, zpaq_snapshot, zip_name_choice).await?;
             let cache = crate::utils::app_paths::app_data_dir().join("archive-clipboard");
             // If the clipboard is busy, defer cleanup rather than delete a possibly referenced copy.
             if let Ok(protected) = windows::read_files() { let _ = crate::services::archive_clipboard::cleanup(&cache, &protected, std::time::SystemTime::now()); }
@@ -542,6 +544,7 @@ pub async fn convert_archive(
     source_path: String,
     source_password: Option<String>,
     source_zip_password_encoding: Option<ZipPasswordEncoding>,
+    source_zip_name_choice: Option<ZipNameChoice>,
     output_path: String,
     options: CompressionOptions,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>,
@@ -554,6 +557,7 @@ pub async fn convert_archive(
     service.emit_log(&window, &task_id, "转换归档：先解压至临时目录，再校验并发布新包；保留原包。", TaskLogSeverity::Info);
     let mut extraction = conversion_extraction_options(source_zip_password_encoding);
     extraction.zpaq_snapshot = zpaq_snapshot;
+    extraction.zip_name_choice = source_zip_name_choice;
     let _ = window.emit("archive-conversion-phase", serde_json::json!({"taskId": task_id, "phase": "reading"}));
     let (read_source,final_output,read_options,read_cancelled)=(PathBuf::from(&source_path),PathBuf::from(&output_path),extraction.clone(),service.cancellation_flag.clone());
     let prepared=tokio::task::spawn_blocking(move||crate::services::tar_link_conversion::Prepared::open(&read_source,&final_output,read_options,read_cancelled))
@@ -1556,6 +1560,45 @@ pub async fn cancel_archive_diagnosis(diagnostic_id: String) -> Result<(), Strin
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
 pub struct BrowserListing {#[serde(flatten)] pub listing:crate::models::compression::ArchiveBrowseResult,pub revision:String,pub source_path:String}
+/// Resolve the same source as the browser. No member bodies or passwords are needed.
+#[command]
+pub async fn preview_zip_names(
+    file_path: String,
+    encoding: zip_name_preview::NameEncoding,
+    browse_id: String,
+    source_revision: Option<String>,
+) -> Result<zip_name_preview::Preview, String> {
+    if browse_id.is_empty() || browse_id.len() > 128 {
+        return Err("预览请求无效".into());
+    }
+    let cancelled = Arc::new(AtomicBool::new(false));
+    match ARCHIVE_BROWSE_FLAGS.entry(browse_id.clone()) {
+        Entry::Vacant(entry) => { entry.insert(cancelled.clone()); }
+        Entry::Occupied(entry) => {
+            if entry.get().load(Ordering::Acquire) {
+                entry.remove();
+                return Err("文件名预览已取消".into());
+            }
+            return Err("同一个预览请求已在执行".into());
+        }
+    }
+    let guard = ArchiveBrowseGuard { browse_id };
+    tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<_> {
+        use crate::services::{image_reader, split_archive_detector::SplitArchiveDetector};
+        let _guard = guard;
+        let path = Path::new(&file_path);
+        let revision = match source_revision {
+            Some(expected) => { image_reader::check_source(path, &expected)?; expected }
+            None => image_reader::revision(path)?,
+        };
+        let source = SplitArchiveDetector::complete_source(path)?;
+        let result = zip_name_preview::preview(&source, encoding, &cancelled)?;
+        image_reader::check_source(path, &revision)?;
+        anyhow::ensure!(!cancelled.load(Ordering::Acquire), "文件名预览已取消");
+        Ok(result)
+    }).await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+}
+
 /// Returns structured archive metadata for the archive browser.
 #[command]
 pub async fn browse_archive(
@@ -1563,6 +1606,7 @@ pub async fn browse_archive(
     password: Option<String>,
     browse_id: Option<String>,
     zip_password_encoding: Option<ZipPasswordEncoding>,
+    zip_name_choice: Option<ZipNameChoice>,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>,
 ) -> Result<BrowserListing, String> {
     let resolved_password = match password.filter(|value| !value.is_empty()) {
@@ -1596,12 +1640,13 @@ pub async fn browse_archive(
         if zpaq_snapshot.is_some(){return Err("所选快照只适用于 ZPAQ 日志归档".into());}
         let mut service=CompressionService::new_with_defaults().await;service.cancellation_flag=cancelled;
         service.browse_sevenz_with_vault(&file_path,resolved_password.as_deref()).await
-    }else{crate::services::archive_browser::browse_archive_cancellable_at(
+    }else{crate::services::archive_browser::browse_with_names(
         std::path::Path::new(&file_path),
         resolved_password.as_deref(),
         cancelled,
         zip_password_encoding,
         zpaq_snapshot,
+        zip_name_choice,
     )
     .await}
     // anyhow's Display only contains the outer context. Keep the native cause
@@ -1668,6 +1713,7 @@ pub async fn preview_archive_image(
     entry_path: String,
     password: Option<String>,
     zip_password_encoding: Option<ZipPasswordEncoding>,
+    zip_name_choice: Option<ZipNameChoice>,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>,
     preview_id: Option<String>,
     source_revision: Option<String>,
@@ -1705,12 +1751,12 @@ pub async fn preview_archive_image(
             service.cancellation_flag = flag.clone();
             service
                 .resolve_archive_password_silent(&file_path, &DecompressOptions {
-                    zip_password_encoding, selected_entries: vec![entry_path.clone()], ..Default::default()
+                    zip_password_encoding, zip_name_choice: zip_name_choice.clone(), selected_entries: vec![entry_path.clone()], ..Default::default()
                 })
                 .await.map_err(|error| error.to_string())?
         }
     };
-    crate::services::archive_preview::preview_archive_image_bound_at(
+    crate::services::archive_preview::preview_image_with_names(
         std::path::Path::new(&file_path),
         &entry_path,
         resolved_password.as_deref(),
@@ -1718,6 +1764,7 @@ pub async fn preview_archive_image(
         zpaq_snapshot,
         crate::services::image_reader::Control { flag, ..Default::default() },
         source_revision,
+        zip_name_choice,
     )
     .await
     .map_err(|error| format!("{error:#}"))
@@ -1728,7 +1775,8 @@ pub async fn check_image_reader_source(file_path:String,revision:String)->Result
  tauri::async_runtime::spawn_blocking(move||crate::services::image_reader::check_source(Path::new(&file_path),&revision)).await.map_err(|e|e.to_string())?.map_err(|e|format!("{e:#}"))
 }
 #[command]
-pub async fn read_archive_image(window:Window,file_path:String,entry_path:String,password:Option<String>,zip_password_encoding:Option<ZipPasswordEncoding>,zpaq_snapshot:Option<crate::models::compression::ZpaqSnapshot>,request_id:String,revision:String)->Result<crate::services::archive_preview::ArchiveImagePreview,String>{
+pub async fn read_archive_image(window:Window,file_path:String,entry_path:String,password:Option<String>,zip_password_encoding:Option<ZipPasswordEncoding>,
+    zip_name_choice: Option<ZipNameChoice>,zpaq_snapshot:Option<crate::models::compression::ZpaqSnapshot>,request_id:String,revision:String)->Result<crate::services::archive_preview::ArchiveImagePreview,String>{
  let flag=Arc::new(AtomicBool::new(false));
  match ARCHIVE_BROWSE_FLAGS.entry(request_id.clone()){
   Entry::Vacant(e)=>{e.insert(flag.clone());},
@@ -1752,8 +1800,8 @@ pub async fn read_archive_image(window:Window,file_path:String,entry_path:String
   let mut service=CompressionService::new_with_defaults().await;service.cancellation_flag=flag;
   return service.preview_egg_image_with_vault(&file_path,&entry_path,password.as_deref(),zip_password_encoding,Some(revision),control).await.map_err(|e|format!("{e:#}"));
  }
- let password=match password.filter(|p|!p.is_empty()){Some(p)=>Some(p),None=>{let mut service=CompressionService::new_with_defaults().await;service.cancellation_flag=flag.clone();service.resolve_archive_password_silent(&file_path,&DecompressOptions{zip_password_encoding,selected_entries:vec![entry_path.clone()],..Default::default()}).await.map_err(|e|format!("{e:#}"))?}};
- crate::services::image_reader::read(Path::new(&file_path),&entry_path,password.as_deref(),zip_password_encoding,zpaq_snapshot,&revision,control).await.map_err(|e|format!("{e:#}"))
+ let password=match password.filter(|p|!p.is_empty()){Some(p)=>Some(p),None=>{let mut service=CompressionService::new_with_defaults().await;service.cancellation_flag=flag.clone();service.resolve_archive_password_silent(&file_path,&DecompressOptions{zip_password_encoding,zip_name_choice:zip_name_choice.clone(),selected_entries:vec![entry_path.clone()],..Default::default()}).await.map_err(|e|format!("{e:#}"))?}};
+ crate::services::image_reader::read_with_names(Path::new(&file_path),&entry_path,password.as_deref(),zip_password_encoding,zpaq_snapshot,&revision,control,zip_name_choice).await.map_err(|e|format!("{e:#}"))
 }
 
 struct ArchiveBrowseGuard {
@@ -1840,6 +1888,7 @@ pub async fn preview_archive_text(
     entry_path: String,
     password: Option<String>,
     zip_password_encoding: Option<ZipPasswordEncoding>,
+    zip_name_choice: Option<ZipNameChoice>,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>,
     preview_id: Option<String>,
     source_revision: Option<String>,
@@ -1889,12 +1938,12 @@ pub async fn preview_archive_text(
             service.cancellation_flag = cancelled.clone();
             service
                 .resolve_archive_password_silent(&file_path, &DecompressOptions {
-                    zip_password_encoding, selected_entries: vec![entry_path.clone()], ..Default::default()
+                    zip_password_encoding, zip_name_choice: zip_name_choice.clone(), selected_entries: vec![entry_path.clone()], ..Default::default()
                 })
                 .await.map_err(|error| error.to_string())?
         }
     };
-    crate::services::archive_preview::preview_archive_text_controlled_at(
+    crate::services::archive_preview::preview_text_with_names(
         std::path::Path::new(&file_path),
         &entry_path,
         resolved_password.as_deref(),
@@ -1902,6 +1951,7 @@ pub async fn preview_archive_text(
         zpaq_snapshot,
         cancelled,
         source_revision,
+        zip_name_choice,
     )
     .await
     .map_err(|error| format!("{error:#}"))
@@ -1917,6 +1967,7 @@ pub async fn materialize_nested_archive(
     entry_path: String,
     password: Option<String>,
     zip_password_encoding: Option<ZipPasswordEncoding>,
+    zip_name_choice: Option<ZipNameChoice>,
     target_depth: usize,
     ancestor_hashes: Vec<String>,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>,
@@ -1934,10 +1985,10 @@ pub async fn materialize_nested_archive(
     if let Some(revision)=source_revision.as_deref(){crate::services::image_reader::check_source(Path::new(&file_path),revision).map_err(|e|format!("{e:#}"))?;}
     let mut service=CompressionService::new_with_defaults().await;service.cancellation_flag=flag.clone();
     let resolved_password=match password.filter(|p|!p.is_empty()){
-        Some(password)=>Some(password),None=>service.resolve_archive_password_silent(&file_path,&DecompressOptions{zip_password_encoding,selected_entries:vec![entry_path.clone()],..Default::default()}).await.map_err(|e|format!("{e:#}"))?
+        Some(password)=>Some(password),None=>service.resolve_archive_password_silent(&file_path,&DecompressOptions{zip_password_encoding,zip_name_choice:zip_name_choice.clone(),selected_entries:vec![entry_path.clone()],..Default::default()}).await.map_err(|e|format!("{e:#}"))?
     };
     let service=Arc::new(service);let extraction=service.clone();let extraction_password=resolved_password.clone();
-    crate::services::nested_archive::materialize(&cache,service,file_path.clone().into(),entry_path,resolved_password,zip_password_encoding,zpaq_snapshot,target_depth,ancestor_hashes,source_revision,flag,move|directory,options|async move{
+    crate::services::nested_archive::materialize_with_names(&cache,service,file_path.clone().into(),entry_path,resolved_password,zip_password_encoding,zpaq_snapshot,target_depth,ancestor_hashes,source_revision,flag,zip_name_choice,move|directory,options|async move{
         extraction.extract(window,format!("archive-nested-{}",uuid::Uuid::new_v4()),file_path,Some(directory.to_string_lossy().into_owned()),extraction_password,options).await.map(|_|())
     }).await.map_err(|e|format!("{e:#}"))
 }
@@ -1953,6 +2004,7 @@ pub async fn open_archive_entry(
     entry_path: String,
     password: Option<String>,
     zip_password_encoding: Option<ZipPasswordEncoding>,
+    zip_name_choice: Option<ZipNameChoice>,
     allow_dangerous: bool,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>,
 ) -> Result<crate::services::archive_entry_open::ArchiveEntryOpenResult, String> {
@@ -1979,13 +2031,13 @@ pub async fn open_archive_entry(
         None => {
             service
                 .resolve_archive_password_silent(&file_path, &DecompressOptions {
-                    zip_password_encoding, selected_entries: vec![entry_path.clone()], ..Default::default()
+                    zip_password_encoding, zip_name_choice: zip_name_choice.clone(), selected_entries: vec![entry_path.clone()], ..Default::default()
                 })
                 .await.map_err(|error| error.to_string())?
         }
     };
     let metadata =
-        crate::services::archive_browser::browse_archive_cancellable_at(archive, resolved_password.as_deref(), Arc::new(AtomicBool::new(false)), zip_password_encoding, zpaq_snapshot)
+        crate::services::archive_browser::browse_with_names(archive, resolved_password.as_deref(), Arc::new(AtomicBool::new(false)), zip_password_encoding, zpaq_snapshot, zip_name_choice.clone())
             .await
             .map_err(|error| error.to_string())?;
     let selected = metadata
@@ -2006,6 +2058,7 @@ pub async fn open_archive_entry(
         zpaq_catalog_id: None,
         zpaq_snapshot,
         zip_password_encoding,
+        zip_name_choice,
         parallel_zip: false,
         zstd_dictionary_path: None,
         zstd_additional_dictionaries: Vec::new(),
@@ -2920,7 +2973,7 @@ mod alz_text169_command_tests {
     async fn alz_text169_cancel_can_arrive_before_preview_registration() {
         let id=format!("alz-text169-{}",uuid::Uuid::new_v4());
         super::cancel_archive_browse(id.clone()).await.unwrap();
-        let error=super::preview_archive_text("not-opened.alz".into(),"readme.txt".into(),None,None,None,Some(id.clone()),None).await.unwrap_err();
+        let error=super::preview_archive_text("not-opened.alz".into(),"readme.txt".into(),None,None,None,None,Some(id.clone()),None).await.unwrap_err();
         assert!(error.contains("取消"));assert!(!super::ARCHIVE_BROWSE_FLAGS.contains_key(&id));
     }
 }

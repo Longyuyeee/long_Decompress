@@ -14,8 +14,8 @@ if ((Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $data)) { throw 'E
 $installer = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis' -File -Filter "*_$($version)_x64-setup.exe")
 if ($installer.Count -ne 1) { throw 'Missing or ambiguous candidate installer' }
 $baseline = Join-Path $env:RUNNER_TEMP 'previous.exe'
-Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.9/Long-Decompress_1.10.9_x64-setup.exe' -OutFile $baseline
-if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'C6CEBD38A51DFA9609494C0BA4FBA22EA540B363677F065B4626EF6A4CDC5128') {
+Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.11/Long-Decompress_1.10.11_x64-setup.exe' -OutFile $baseline
+if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'A1E7550033A5A79683F310017656734C21246CD55688849024D578493D32E802') {
     throw 'Unexpected baseline installer'
 }
 function Invoke-TestInstaller([string]$file) {
@@ -30,7 +30,7 @@ function Get-TestExecutable([string]$expected) {
     return $exe
 }
 Invoke-TestInstaller $baseline
-$old = Get-TestExecutable '1.10.9'
+$old = Get-TestExecutable '1.10.11'
 $database = Join-Path $data 'data.db'
 $process = Start-Process -FilePath $old -ArgumentList '--autostart' -PassThru -WindowStyle Hidden
 try {
@@ -47,7 +47,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("INSERT INTO archive_library_entries(source_id,path,name,search_path,extension,size) VALUES('previous','archive.tgz','archive.tgz','archive.tgz','tgz',123)")
 '@ | python - $database
 if ($LASTEXITCODE) { throw 'Could not seed the old archive library' }
-& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion '1.10.9' -CandidateVersion $version -AllowExistingInstall
+& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion '1.10.11' -CandidateVersion $version -AllowExistingInstall
 # The existing gate restores the previous installation, including its original user data.
 # Compile the independent edition after the installed artifact was packaged.
 # A running installed copy must not consume a portable activation.

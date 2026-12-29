@@ -11,18 +11,24 @@ fn check(path:&Path,revision:&str,flag:&AtomicBool)->Result<()>{
     image_reader::check_source(path,revision)
 }
 
+#[cfg(test)]
 pub(crate) async fn materialize<R,F,Fut>(cache:&ArchiveEntryOpenCache,runtime:Arc<R>,archive:PathBuf,entry:String,password:Option<String>,encoding:Option<super::zip_password::ZipPasswordEncoding>,snapshot:Option<ZpaqSnapshot>,depth:usize,ancestors:Vec<String>,revision:Option<String>,flag:Arc<AtomicBool>,extract:F)->Result<NestedArchiveMaterializeResult>
+where R:ExtractionRuntime+Send+Sync+'static,F:FnOnce(PathBuf,DecompressOptions)->Fut,Fut:Future<Output=Result<()>>{
+    materialize_with_names(cache,runtime,archive,entry,password,encoding,snapshot,depth,ancestors,revision,flag,None,extract).await
+}
+
+pub(crate) async fn materialize_with_names<R,F,Fut>(cache:&ArchiveEntryOpenCache,runtime:Arc<R>,archive:PathBuf,entry:String,password:Option<String>,encoding:Option<super::zip_password::ZipPasswordEncoding>,snapshot:Option<ZpaqSnapshot>,depth:usize,ancestors:Vec<String>,revision:Option<String>,flag:Arc<AtomicBool>,choice:Option<super::zip_name_preview::Choice>,extract:F)->Result<NestedArchiveMaterializeResult>
 where R:ExtractionRuntime+Send+Sync+'static,F:FnOnce(PathBuf,DecompressOptions)->Fut,Fut:Future<Output=Result<()>>{
     let entry=cache::normalize_safe_entry_path(&entry)?;
     anyhow::ensure!((2..=cache::MAX_NESTED_ARCHIVE_DEPTH).contains(&depth),"嵌套归档最多允许 3 层");
     let revision=match revision{Some(value)=>value,None=>image_reader::revision(&archive)?};
     check(&archive,&revision,&flag)?;
-    let metadata=super::archive_browser::browse_archive_cancellable_at(&archive,password.as_deref(),flag.clone(),encoding,snapshot).await?;
+    let metadata=super::archive_browser::browse_with_names(&archive,password.as_deref(),flag.clone(),encoding,snapshot,choice.clone()).await?;
     check(&archive,&revision,&flag)?;
     let selected=metadata.entries.iter().find(|e|!e.is_dir&&e.path.replace('\\',"/")==entry).context("所选嵌套归档不存在，请刷新目录")?;
     let (directory,reservation)=cache.create_entry_dir(selected.size)?;
     let mut cleanup=UncommittedDirectory(directory.clone());
-    let options=DecompressOptions{zpaq_snapshot:snapshot,zip_password_encoding:encoding,parallel_zip:false,preserve_paths:true,overwrite_existing:false,delete_after:false,preserve_timestamps:true,skip_corrupted:false,extract_only_newer:false,create_subdirectory:false,preserve_mark_of_web:true,selected_entries:vec![entry.clone()],conflict_policy:"rename".into(),enable_bruteforce:false,..Default::default()};
+    let options=DecompressOptions{zpaq_snapshot:snapshot,zip_password_encoding:encoding,zip_name_choice:choice,parallel_zip:false,preserve_paths:true,overwrite_existing:false,delete_after:false,preserve_timestamps:true,skip_corrupted:false,extract_only_newer:false,create_subdirectory:false,preserve_mark_of_web:true,selected_entries:vec![entry.clone()],conflict_policy:"rename".into(),enable_bruteforce:false,..Default::default()};
     if selected.link_target.is_some(){
         let path=archive.clone();let out=directory.clone();let cancelled=flag.clone();let expected=revision.clone();
         tokio::task::spawn_blocking(move||->Result<()>{
