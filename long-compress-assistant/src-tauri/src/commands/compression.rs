@@ -337,6 +337,20 @@ pub enum ResolvedExtraction {
 }
 
 #[command]
+pub async fn compare_extraction_conflict(
+    task_id: String, dest_path: String, request_id: String,
+) -> Result<bool, String> {
+    crate::services::compression_service::conflict_content::compare(
+        task_id, PathBuf::from(dest_path), request_id,
+    ).await.map_err(|error| error.to_string())
+}
+
+#[command]
+pub fn cancel_conflict_comparison(task_id: String, request_id: String) {
+    crate::services::compression_service::conflict_content::cancel(&task_id, &request_id)
+}
+
+#[command]
 pub async fn resolve_extraction_conflict(
     window: Window,
     task_id: String,

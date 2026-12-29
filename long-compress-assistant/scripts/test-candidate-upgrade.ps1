@@ -13,10 +13,15 @@ $data = Join-Path $env:APPDATA 'LongDecompress'
 if ((Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $data)) { throw 'Expected a clean VM' }
 $installer = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis' -File -Filter "*_$($version)_x64-setup.exe")
 if ($installer.Count -ne 1) { throw 'Missing or ambiguous candidate installer' }
+# Keep the baseline installer and its checksum pinned together. The download,
+# version check and rollback must always refer to the same published release.
+$baselineVersion = '1.10.12'
+$baselineHash = '121A84AACBB09B31C6095863EABDE91F17C464C7519403E2019FD886F4DF8500'
 $baseline = Join-Path $env:RUNNER_TEMP 'previous.exe'
-Invoke-WebRequest -Uri 'https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.11/Long-Decompress_1.10.11_x64-setup.exe' -OutFile $baseline
-if ((Get-FileHash -LiteralPath $baseline).Hash -ne 'A1E7550033A5A79683F310017656734C21246CD55688849024D578493D32E802') {
-    throw 'Unexpected baseline installer'
+$installerUrl = "https://github.com/Longyuyeee/long_Decompress/releases/download/v$baselineVersion/Long-Decompress_$($baselineVersion)_x64-setup.exe"
+Invoke-WebRequest -Uri $installerUrl -OutFile $baseline
+if ((Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash -ne $baselineHash) {
+    throw "Unexpected baseline installer for v$baselineVersion"
 }
 function Invoke-TestInstaller([string]$file) {
     $process = Start-Process -FilePath $file -ArgumentList '/P','/NS','/NR' -PassThru -WindowStyle Hidden
@@ -30,7 +35,7 @@ function Get-TestExecutable([string]$expected) {
     return $exe
 }
 Invoke-TestInstaller $baseline
-$old = Get-TestExecutable '1.10.11'
+$old = Get-TestExecutable $baselineVersion
 $database = Join-Path $data 'data.db'
 $process = Start-Process -FilePath $old -ArgumentList '--autostart' -PassThru -WindowStyle Hidden
 try {
@@ -47,7 +52,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     db.execute("INSERT INTO archive_library_entries(source_id,path,name,search_path,extension,size) VALUES('previous','archive.tgz','archive.tgz','archive.tgz','tgz',123)")
 '@ | python - $database
 if ($LASTEXITCODE) { throw 'Could not seed the old archive library' }
-& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion '1.10.11' -CandidateVersion $version -AllowExistingInstall
+& "$PSScriptRoot/test-installed-release.ps1" -PreviousInstaller $baseline -CandidateInstaller $installer[0].FullName -PreviousVersion $baselineVersion -CandidateVersion $version -AllowExistingInstall
 # The existing gate restores the previous installation, including its original user data.
 # Compile the independent edition after the installed artifact was packaged.
 # A running installed copy must not consume a portable activation.

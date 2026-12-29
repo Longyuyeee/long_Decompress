@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(target_os = "windows")]
 use std::ffi::OsString;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU8, Ordering},
     Mutex,
 };
 use tauri::{command, AppHandle, State, Window};
@@ -19,7 +19,42 @@ pub struct ContextAction {
     pub files: Vec<String>,
 }
 
+// WM_CLOSE can arrive while WebView2 is still loading. An event emitted
+// before the JS listener is installed is lost. Queue at most one early close.
+#[derive(Default)]
+struct PortableClose(AtomicU8);
+
+impl PortableClose {
+    const STARTING: u8 = 0;
+    const QUEUED: u8 = 1;
+    const READY: u8 = 2;
+
+    fn defer(&self) -> bool {
+        self.0.compare_exchange(Self::STARTING, Self::QUEUED, Ordering::SeqCst, Ordering::SeqCst)
+            != Err(Self::READY)
+    }
+
+    fn ready(&self) -> bool {
+        self.0.swap(Self::READY, Ordering::SeqCst) == Self::QUEUED
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn portable_replays_only_early_close_once() {
+    let close = PortableClose::default();
+    assert!(close.defer());
+    assert!(close.defer());
+    assert!(close.ready());
+    assert!(!close.ready());
+    assert!(!close.defer());
+    let normal = PortableClose::default();
+    assert!(!normal.ready());
+    assert!(!normal.defer());
+}
+
 pub struct DesktopBehaviorState {
+    portable_close: PortableClose,
     pub close_to_tray: AtomicBool,
     pub has_active_tasks: AtomicBool,
     pub(crate) background_activity: AtomicBool,
@@ -29,6 +64,7 @@ pub struct DesktopBehaviorState {
 impl Default for DesktopBehaviorState {
     fn default() -> Self {
         Self {
+            portable_close: PortableClose::default(),
             close_to_tray: AtomicBool::new(!cfg!(feature = "portable-preview")),
             has_active_tasks: AtomicBool::new(false),
             background_activity: AtomicBool::new(false),
@@ -45,6 +81,9 @@ pub fn set_close_to_tray(state: State<'_, DesktopBehaviorState>, enabled: bool) 
 // Tauri v1 Window::close destroys the window without CloseRequested. Both the
 // custom title bar and OS close requests must pass through this same policy.
 pub fn handle_window_close(window: &Window, state: &DesktopBehaviorState) -> Result<(), String> {
+    if cfg!(feature = "portable-preview") && state.portable_close.defer() {
+        return Ok(());
+    }
     crate::system_integration::window_memory::save_main(&window.app_handle());
     if state.close_to_tray.load(Ordering::SeqCst) {
         window_activity::hide(window).map_err(|error| error.to_string())
@@ -55,6 +94,14 @@ pub fn handle_window_close(window: &Window, state: &DesktopBehaviorState) -> Res
         crate::system_integration::tray_idle::wake(window);
         window.emit("exit-drafts-requested", ()).map_err(|error| error.to_string())
     }
+}
+
+#[command]
+pub fn portable_close_ready(window: Window, state: State<'_, DesktopBehaviorState>) -> Result<(), String> {
+    if cfg!(feature = "portable-preview") && state.portable_close.ready() {
+        handle_window_close(&window, &state)?;
+    }
+    Ok(())
 }
 
 #[command]

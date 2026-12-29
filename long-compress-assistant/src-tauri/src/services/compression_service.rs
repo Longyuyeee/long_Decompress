@@ -148,6 +148,7 @@ use tokio::sync::Semaphore;
 use tokio::sync::OnceCell;
 
 static DEFAULT_PASSWORD_VAULT: OnceCell<Arc<EncryptedPasswordService>> = OnceCell::const_new();
+pub(crate) mod conflict_content;
 static PENDING_EXTRACTIONS: Lazy<DashMap<String, PendingExtraction>> = Lazy::new(DashMap::new);
 
 struct PendingExtraction {
@@ -158,11 +159,11 @@ struct PendingExtraction {
     final_output: PathBuf,
     options: DecompressOptions,
     expected_expanded_bytes: Option<u64>,
-    observed_conflicts: HashMap<PathBuf, ConflictTargetSnapshot>,
+    observed_conflicts: conflict_content::Observations,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ConflictTargetSnapshot {
+pub(crate) struct ConflictTargetSnapshot {
     len: u64,
     modified: Option<SystemTime>,
     created: Option<SystemTime>,
@@ -170,19 +171,23 @@ struct ConflictTargetSnapshot {
 }
 
 impl ConflictTargetSnapshot {
-    fn read(path: &Path) -> Option<Self> {
-        std::fs::symlink_metadata(path).ok().map(|metadata| Self {
+    pub(crate) fn from_metadata(metadata: &std::fs::Metadata) -> Self {
+        Self {
             len: metadata.len(), modified: metadata.modified().ok(),
             created: metadata.created().ok(), is_dir: metadata.is_dir(),
-        })
+        }
+    }
+
+    fn read(path: &Path) -> Option<Self> {
+        std::fs::symlink_metadata(path).ok().map(|metadata| Self::from_metadata(&metadata))
     }
 }
 
-fn conflict_targets_changed(observed: &HashMap<PathBuf, ConflictTargetSnapshot>) -> bool {
+fn conflict_targets_changed(observed: &conflict_content::Observations) -> bool {
     observed.iter().any(|(path, previous)| {
         // A removed target needs no overwrite permission. A changed/replaced
         // existing target must be shown again, including file/directory changes.
-        ConflictTargetSnapshot::read(path).is_some_and(|current| current != *previous)
+        ConflictTargetSnapshot::read(path).is_some_and(|current| current != previous.target)
     })
 }
 
@@ -560,9 +565,7 @@ impl CompressionService {
             if targets_changed { None } else { fallback_action.as_deref() },
             |conflict| {
                 let path = PathBuf::from(&conflict.dest_path);
-                if let Some(snapshot) = ConflictTargetSnapshot::read(&path) {
-                    refreshed_conflicts.insert(path.clone(), snapshot);
-                }
+                conflict_content::remember(&mut refreshed_conflicts, &path, &conflict);
                 let _ = window.emit("file-conflict", FileConflictPayload {
                     output_directory: pending.final_output.to_string_lossy().into_owned(),
                     protected_input: conflict.protected_input,
@@ -5094,7 +5097,9 @@ mod conflict_confirmation_tests {
         let temp = tempfile::tempdir().unwrap();
         let target = temp.path().join("same.txt");
         std::fs::write(&target, b"old").unwrap();
-        let observed = HashMap::from([(target.clone(), ConflictTargetSnapshot::read(&target).unwrap())]);
+        let observed = HashMap::from([(target.clone(), Arc::new(conflict_content::Observed {
+            target: ConflictTargetSnapshot::read(&target).unwrap(), origin: None,
+        }))]);
         assert!(!conflict_targets_changed(&observed));
         std::fs::write(&target, b"a different file edited while the dialog is open").unwrap();
         assert!(conflict_targets_changed(&observed));
@@ -5161,7 +5166,7 @@ impl CompressionService {
     fn commit_staged_extraction_recording(
         &self, window: Option<&Window>, task_id: &str, source_archive: &str,
         staging: &Path, output: &Path, options: &DecompressOptions,
-        observed: &mut HashMap<PathBuf, ConflictTargetSnapshot>,
+        observed: &mut conflict_content::Observations,
     ) -> Result<u64> {
         self.commit_staged_extraction_recording_with_times(window, task_id, source_archive, staging, output, options, observed, &HashMap::new())
     }
@@ -5169,7 +5174,7 @@ impl CompressionService {
     fn commit_staged_extraction_recording_with_times(
         &self, window: Option<&Window>, task_id: &str, source_archive: &str,
         staging: &Path, output: &Path, options: &DecompressOptions,
-        observed: &mut HashMap<PathBuf, ConflictTargetSnapshot>, source_times: &HashMap<PathBuf, u64>,
+        observed: &mut conflict_content::Observations, source_times: &HashMap<PathBuf, u64>,
     ) -> Result<u64> {
         extraction_transaction::commit_staged_extraction(
             source_archive,
@@ -5178,9 +5183,7 @@ impl CompressionService {
             options,
             |conflict| {
                 let path = PathBuf::from(&conflict.dest_path);
-                if let Some(snapshot) = ConflictTargetSnapshot::read(&path) {
-                    observed.insert(path.clone(), snapshot);
-                }
+                conflict_content::remember(observed, &path, &conflict);
                 if let Some(window) = window {
                     let _ = window.emit(
                         "file-conflict",

@@ -47,3 +47,26 @@ export const launch=async(args,action,afterCloseRequest)=>{
     await browser?.close().catch(()=>{})
   }
 }
+
+export const themes = [
+  ['forest','#6bd4a1',1240,750,1,100], ['light','#1368ce',970,610,1.5,125],
+  ['sepia','#88502d',660,460,2,150], ['obsidian','#d9b76f',760,480,1.5,120],
+  ['glacier','#087fa1',580,400,2,150], ['twilight','#b4befe',920,590,1.25,110],
+  ['cyberpunk','#43e8fb',800,480,1.5,125], ['nebula','#e2a4ee',720,480,1.5,135],
+  ['dark','#67dace',960,540,1.25,100], ['auto','#0ea5e9',1060,660,1,100],
+]
+export async function setView(page, session, view) {
+  const [theme,accent,width,height,deviceScaleFactor,uiScale] = view
+  await session.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor,mobile:false})
+  await page.evaluate(({theme,accent,uiScale}) => {
+    const store = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia.state.value.app
+    store.theme = theme
+    store.accentColor = accent
+    store.settings.uiScale = uiScale
+  },{theme,accent,uiScale})
+  await delay(300)
+  const actual = await page.evaluate(() => [innerWidth,innerHeight,devicePixelRatio,document.documentElement.className,document.documentElement.style.fontSize])
+  assert.deepEqual(actual.slice(0,3),[width,height,deviceScaleFactor])
+  if (theme !== 'auto') assert(actual[3].includes(theme))
+  assert.equal(actual[4],uiScale+'%')
+}
