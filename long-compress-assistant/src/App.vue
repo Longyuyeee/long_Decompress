@@ -357,6 +357,10 @@ onMounted(async () => {
     }
     else {workflowAutomation.resumeAfterExitFailure();appStore.setError(zipEdit.saveError)}
   }))
+  // The portable window may already have received WM_CLOSE during startup.
+  if (isPortable) await invoke('portable_close_ready').catch(error => {
+    console.warn('Could not drain the startup close request:', error)
+  })
   window.addEventListener('keydown', handleKeydown)
   // 初始化可访问性设置
   initAccessibility()

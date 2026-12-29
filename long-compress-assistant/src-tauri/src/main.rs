@@ -711,6 +711,7 @@ fn main() {
             long_compress_assistant::commands::system_integration::configure_archive_file_associations,
             long_compress_assistant::commands::system_integration::open_default_archive_apps,
             long_compress_assistant::commands::system_integration::set_close_to_tray,
+            long_compress_assistant::commands::system_integration::portable_close_ready,
             long_compress_assistant::commands::system_integration::request_window_close,
             long_compress_assistant::commands::system_integration::hide_to_tray,
             long_compress_assistant::commands::system_integration::set_background_activity,
