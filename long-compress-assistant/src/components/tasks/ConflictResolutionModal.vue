@@ -56,7 +56,7 @@ const formatDate = (timestamp: number) => {
 
 const resolve = (action: 'overwrite' | 'skip' | 'rename') => {
   if (props.busy || !currentConflict.value) return
-  if (action === 'overwrite' && currentConflict.value.protectedInput) return
+  if (action === 'overwrite' && (currentConflict.value.protectedInput || currentConflict.value.destIsDir)) return
   // The owner advances the queue and waits for the backend before closing.
   emit('resolve', action, applyToRemaining.value)
 }
@@ -94,9 +94,9 @@ const choices = [
       </div>
       <div class="conflict-comparison">
         <div>
-          <i class="pi pi-file" aria-hidden="true"></i>
-          <strong>{{ appStore.t('conflict.existing_file') }}</strong>
-          <span :title="appStore.t('conflict.physical_size')">{{ formatSize(currentConflict.destSize) }}</span>
+          <i class="pi" :class="currentConflict.destIsDir ? 'pi-folder' : 'pi-file'" aria-hidden="true"></i>
+          <strong>{{ appStore.t(currentConflict.destIsDir ? 'conflict.review_directory' : 'conflict.existing_file') }}</strong>
+          <span v-if="!currentConflict.destIsDir" :title="appStore.t('conflict.physical_size')">{{ formatSize(currentConflict.destSize) }}</span>
           <span :title="appStore.t('conflict.last_modified')">{{ formatDate(currentConflict.destModified) }}</span>
         </div>
         <div>
@@ -106,13 +106,13 @@ const choices = [
           <span :class="{ newer: currentConflict.sourceModified > currentConflict.destModified }" :title="appStore.t('conflict.source_modified')">{{ formatDate(currentConflict.sourceModified) }}</span>
         </div>
       </div>
-      <ConflictContentCheck v-if="visible && !busy && !currentConflict.protectedInput"
+      <ConflictContentCheck v-if="visible && !busy && !currentConflict.protectedInput && !currentConflict.destIsDir"
         :conflict="currentConflict" :ready="task?.status === 'pending'" />
     </section>
     <div v-else class="py-4 text-center text-muted">{{ appStore.t('conflict.all_resolved') }}</div>
     <template #footer>
       <div v-if="currentConflict" data-testid="conflict-actions" class="conflict-actions">
-        <button v-for="{ action, icon } in (currentConflict.protectedInput ? choices.slice(0, 2) : choices)" :key="action" type="button" :class="action"
+        <button v-for="{ action, icon } in (currentConflict.protectedInput || currentConflict.destIsDir ? choices.slice(0, 2) : choices)" :key="action" type="button" :class="action"
           @click="resolve(action)" :disabled="busy" :data-testid="'conflict-' + action">
           <i class="pi" :class="icon" aria-hidden="true"></i>
           <strong>{{ appStore.t('conflict.' + action + '_action') }}</strong>

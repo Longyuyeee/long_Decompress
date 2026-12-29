@@ -8,10 +8,10 @@ const emit = defineEmits<{ 'show-failures': []; 'show-all': []; 'retry-failures'
 </script>
 
 <template>
-  <section v-if="batch.counts.failed || batch.showingFailures" data-testid="decompression-batch-summary"
+  <section v-if="batch.visibleFailureIds.length || batch.showingFailures" data-testid="decompression-batch-summary"
     class="batch-shortcuts min-w-0 text-xs">
     <div class="flex flex-wrap items-center gap-1">
-      <button v-if="batch.counts.failed && !batch.showingFailures" type="button" data-testid="show-batch-failures"
+      <button v-if="batch.visibleFailureIds.length && !batch.showingFailures" type="button" data-testid="show-batch-failures"
         class="rounded-lg px-2 py-1.5 text-primary hover:bg-primary/10" @click="emit('show-failures')">
         {{ app.t('decompress.batch.show_failures') }}
       </button>

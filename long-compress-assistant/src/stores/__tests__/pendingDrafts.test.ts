@@ -14,6 +14,21 @@ afterEach(() => { session?.dispose(); session = undefined })
 function file(path: string) { return { path, name: path.split('/').pop()!, size: 20, type: 'file', isDirectory: false } }
 function reopen() { session?.dispose(); setActivePinia(createPinia()); session = usePendingDraftStore(); session.initialize(); return session }
 describe('pending archive draft recovery', () => {
+  it('keeps Explorer encryption required after a restart without storing its password', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const store = useCompressionStore()
+    store.addExplorerDraft([file('C:/source.txt')], 'private', 'D:/out', 'encrypted')
+    const group = store.groups[0]
+    store.updateGroupSettings(group.id, { ...group.settings!, password: 'test-only-secret' })
+    session.prepareExit()
+    expect(localStorage.getItem(PENDING_DRAFTS_KEY)).not.toContain('test-only-secret')
+    await reopen().restore()
+    const [restored] = useCompressionStore().groups
+    expect(restored.requireEncryption).toBe(true)
+    expect(restored.settings?.password).toBeFalsy()
+  })
+
   it('retains a ZIP dictionary requirement across two restarts without persisting its path', async () => {
     session = usePendingDraftStore()
     session.initialize()

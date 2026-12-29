@@ -275,8 +275,8 @@ function close() {
         <span v-if="newIds.length" role="status" class="mr-auto">本次已创建 {{ newIds.length }} 项</span>
         <button v-if="busy" class="retry-button" :disabled="stopped" @click="cancelChecks">{{ stopped ? '正在停止…' : '停止检查' }}</button>
         <template v-else>
-          <button v-if="!inline" class="retry-button" :disabled="pickerBusy" @click="close">{{ newIds.length ? '返回队列确认并启动' : '关闭' }}</button>
-          <button data-testid="create-retry-drafts" class="retry-button text-primary" :disabled="!selectedCount || pickerBusy" @click="createDrafts">{{ inline ? '检查并加入待处理队列' : `确认并创建 ${selectedCount} 项待执行任务` }}</button>
+          <button v-if="!inline" class="retry-button" :disabled="pickerBusy" @click="close">{{ newIds.length ? '返回队列' : '关闭' }}</button>
+          <button v-show="selectedCount || !newIds.length" data-testid="create-retry-drafts" class="retry-button text-primary" :disabled="!selectedCount || pickerBusy" @click="createDrafts">{{ inline ? '检查并加入待处理队列' : !selectedCount ? '请选择任务' : `确认并创建 ${selectedCount} 项待执行任务` }}</button>
         </template>
       </div>
     </template>

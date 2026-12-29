@@ -124,6 +124,15 @@ pub struct MediaMetricsV1 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DeliveryCounts {
+    pub written: u64,
+    pub renamed: u64,
+    pub overwritten: u64,
+    pub skipped: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TaskHistoryMetricsV1 {
     pub schema_version: u32,
@@ -131,6 +140,8 @@ pub struct TaskHistoryMetricsV1 {
     pub output_bytes: u64,
     pub savings_ratio: f64,
     pub media: Option<MediaMetricsV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<DeliveryCounts>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1190,6 +1201,7 @@ mod tests {
             task_type: "compression".into(),
             workload_kind: "archive".into(),
             metrics: Some(TaskHistoryMetricsV1 {
+                delivery: None,
                 schema_version: 1, input_bytes: 1_200, output_bytes: 600,
                 savings_ratio: 99.0, media: None,
             }),
@@ -1328,6 +1340,7 @@ mod tests {
             id: "task-media".into(), name: "task".into(), task_type: "compression".into(),
             workload_kind: "archive".into(),
             metrics: Some(TaskHistoryMetricsV1 {
+                delivery: None,
                 schema_version: 1, input_bytes: 12, output_bytes: 8, savings_ratio: 0.0,
                 media: Some(MediaMetricsV1 {
                     width: Some(1), height: Some(1), frame_count: None, duration_ms: None,
@@ -1519,6 +1532,7 @@ mod tests {
             task_type: "compression".into(),
             workload_kind: "image".into(),
             metrics: Some(TaskHistoryMetricsV1 {
+                delivery: None,
                 schema_version: 1,
                 input_bytes,
                 output_bytes,

@@ -19,6 +19,7 @@ const tauriCommands = useTauriCommands()
 const isExpanded = ref(false)
 const isMinimized = ref(false)
 const retryingTaskId = ref<string | null>(null)
+const currentTasks = computed(() => taskStore.tasks.filter(task => !task.supersededByTaskId))
 const unsavedHistoryCount = computed(() => taskStore.tasks.filter(task => task.historySaveError).length)
 const completedLocations = computed(() => taskStore.tasks.flatMap(task => {
   const location = resultLocation(task)
@@ -43,7 +44,7 @@ const taskStats = computed(() => {
   let runningTask: Task | undefined
   let pausedTask: Task | undefined
 
-  for (const task of taskStore.tasks) {
+  for (const task of currentTasks.value) {
     progressTotal += task.status === 'completed' ? 100 : task.progress
     if (task.status === 'pending' && task.conflicts?.length) waitingForChoice = true
     switch (task.status) {
@@ -61,7 +62,7 @@ const taskStats = computed(() => {
     }
   }
 
-  const totalCount = taskStore.tasks.length
+  const totalCount = currentTasks.value.length
   return {
     runningCount, pausedCount, pendingCount, failedCount, cancelledCount,
     completedCount,
@@ -122,10 +123,10 @@ const formatEta = (seconds?: number) => {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-const isVisible = computed(() => taskStore.tasks.length > 0)
+const isVisible = computed(() => currentTasks.value.length > 0)
 
 const sortedTasks = computed(() =>
-  [...taskStore.tasks].sort((a, b) => {
+  [...currentTasks.value].sort((a, b) => {
     return (STATUS_ORDER[a.status] ?? 5) - (STATUS_ORDER[b.status] ?? 5)
   })
 )
@@ -295,8 +296,8 @@ const copyToClipboard = async (text: string) => {
               <div class="flex items-center gap-3">
                 <span class="text-sm font-mono text-primary font-black">{{ completedCount }}/{{ totalCount }}</span>
                 <button
-                  v-if="taskStore.tasks.some(t => ['completed', 'failed', 'cancelled'].includes(t.status))"
-                  @click.stop="taskStore.clearFinishedTasks()"
+                  v-if="currentTasks.some(t => t.status === 'completed' && !t.historySaving && !t.historySaveError)"
+                  @click.stop="taskStore.clearFinishedTasks(undefined, true)"
                   class="text-sm text-dim hover:text-red-400 transition-colors font-bold uppercase tracking-wider">
                   {{ appStore.t('tasks.clear_done') }}
                 </button>

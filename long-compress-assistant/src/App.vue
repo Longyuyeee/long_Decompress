@@ -9,6 +9,7 @@
     <ArchiveOpeningReminder v-if="!isPortable" />
     <Modal
       :visible="showExitConfirmation"
+      layer="exit"
       :title="appStore.t('exit.confirm.title')"
       :description="appStore.t('exit.confirm.desc').replace('{0}', String(taskStore.activeTaskCount))"
       icon="pi pi-exclamation-triangle"
@@ -452,11 +453,12 @@ onMounted(async () => {
           request.action === 'context-compress-encrypted' ? 'encrypted' : request.action === 'context-compress-split' ? 'split' : 'custom')
       }
       void router.push('/compress')
-      appStore.setSuccess(['context-quick-pack','context-compress-zip','context-compress-7z'].includes(request.action)
-        ? `已加入 ${request.action === 'context-compress-7z' ? '7Z' : 'ZIP'} 压缩队列 · ${acceptedCount} 项`
-        : request.action === 'context-compress-encrypted' ? `已添加 ${acceptedCount} 项，请填写密码后开始`
+      // Quick packs start immediately and report the final result once.
+      if (!['context-quick-pack','context-compress-zip','context-compress-7z'].includes(request.action)) {
+        uiStore.recordEvent('info', appStore.t('nav.compress'), request.action === 'context-compress-encrypted' ? `已添加 ${acceptedCount} 项，请填写密码后开始`
         : request.action === 'context-compress-split' ? `已添加 ${acceptedCount} 项，请确认分卷大小后开始`
         : appStore.t('compress.context_menu_custom').replace('{0}', String(acceptedCount)))
+      }
       return
     }
 

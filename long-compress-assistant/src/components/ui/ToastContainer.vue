@@ -86,8 +86,12 @@ const getTypeTextColor = (type: string) => {
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28), 0 0 0 1px color-mix(in srgb, var(--dynamic-accent) 8%, transparent);
 }
 
+@media (max-width: 960px), (max-height: 650px) {
+  .toast-stack { top: auto; bottom: 4rem; max-height: calc(100dvh - 9rem); overflow-y: auto; gap: .35rem; }
+  .toast-item { flex: none; padding: .65rem; }
+}
 @media (max-width: 640px) {
-  .toast-stack { top: 0.75rem; right: 0.75rem; width: calc(100vw - 1.5rem); }
+  .toast-stack { right: 0.75rem; width: calc(100vw - 1.5rem); }
   .toast-item { min-width: 0; }
 }
 

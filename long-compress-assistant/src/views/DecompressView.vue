@@ -32,6 +32,7 @@ import { sortTasksByName } from '@/utils/taskOrdering'
 import { archiveInspectionMessageForDisplay } from '@/utils/taskFailure'
 import { useDecompressionBatchStore } from '@/stores/decompressionBatch'
 import DecompressionBatchSummary from '@/components/tasks/DecompressionBatchSummary.vue'
+import { extractionRetryPolicy, validateExtractionRetry } from '@/utils/extractionRetry'
 import FailedExtractionRetry from '@/components/tasks/FailedExtractionRetry.vue'
 import { inferExtractionSubfolder } from '@/utils/smartExtraction'
 import BatchConfigBar from '@/components/tasks/BatchConfigBar.vue'
@@ -579,8 +580,8 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
   batchStore.begin(pendingTasks.map(task => task.id))
   const listingDeadline = Date.now() + 1200
 
-  // 启动后清除选择
-  selectedTaskIds.value = new Set()
+  if (!onlyTaskIds) selectedTaskIds.value = new Set()
+  else for (const id of onlyTaskIds) selectedTaskIds.value.delete(id)
 
   try {
     await runArchiveTasks(
@@ -726,14 +727,60 @@ const resumeAllTasks = async () => {
   await Promise.all(pausedTasks.value.map(task => taskStore.resumeTask(task.id)))
 }
 
-const retryWithPassword = (taskId: string) => {
+const retryWithPassword = async (taskId: string) => {
   const task = taskStore.tasks.find(item => item.id === taskId)
   if (!task?.password) {
     appStore.setError(appStore.t('tasks.password.required'))
     return
   }
-  retrySuppliedPassword.value = task.password
-  retryTaskIds.value = [task.id]
+  if (task.passwordRetryBusy || task.retryDraftId || !task.passwordRequired) return
+  if (isProcessing.value) {
+    appStore.setError(appStore.t('tasks.password.wait'))
+    return
+  }
+  if (canConfigureTask(task)) {
+    task.configurationMode = 'individual'
+    return startDecompression([task.id])
+  }
+  if (task.status !== 'failed') return
+  const policy = extractionRetryPolicy(task)
+  if (hasSpecificScope(task) || policy.blocked || policy.requireIntegrity || task.sourceIssue) {
+    retrySuppliedPassword.value = task.password
+    retryTaskIds.value = [task.id]
+    return
+  }
+
+  // Keep the old attempt in history. Only run this archive, even if other
+  // drafts are selected, and don't reapply global settings on retry.
+  task.passwordRetryBusy = true
+  const stale = () => disposed || task.status !== 'failed' || !!task.retryDraftId || !taskStore.tasks.includes(task)
+  try {
+    const saved = task.historySaveError ? await taskStore.retryHistoryPersistence(task.id)
+      : await taskStore.waitForHistoryPersistence(task.id)
+    if (!saved) throw new Error(appStore.t('tasks.password.save_failed'))
+    const input = { source: task.sourceFiles[0], output: task.outputPath, password: task.password,
+      extractToSubfolder: task.extractToSubfolder ?? false, zipPasswordEncoding: task.zipPasswordEncoding }
+    const result = await validateExtractionRetry(input, false, generateId(), stale)
+    if (stale()) return
+    if (isProcessing.value) throw new Error(appStore.t('tasks.password.wait'))
+    const id = taskStore.addTask({
+      id: generateId(), retryOfTaskId: task.id, name: result.name, type: 'decompression', workloadKind: 'archive',
+      sourceFiles: [result.path], outputPath: result.outputPath, configurationMode: 'individual',
+      password: input.password, extractToSubfolder: input.extractToSubfolder, recycleSourceAfterExtract: false,
+      zipNameChoice: task.zipNameChoice, zipPasswordEncoding: result.zipPasswordEncoding, format: result.format || task.format,
+    })
+    task.password = undefined
+    task.passwordRequired = false
+    task.retryDraftId = id
+    // The history write already succeeded. Replace this row, including on a
+    // second wrong password, without accumulating failed rows or credentials.
+    taskStore.removeTask(task.id)
+    await startDecompression([id])
+  } catch (error) {
+    if (!stale()) appStore.setError(extractErrorMessage(error) || String(error))
+  } finally {
+    task.passwordRetryBusy = false
+  }
 }
 
 const cancelAllTasks = async () => {
@@ -766,7 +813,18 @@ const handleConflictResolve = async (action: 'overwrite' | 'skip' | 'rename', ap
   if (['failed', 'cancelled', 'cancelling', 'completed', 'finalizing'].includes(task.status)) return
 
   const currentConflict = task.conflicts[0]
-  if (!currentConflict) return
+  if (!currentConflict || (action === 'overwrite' && (currentConflict.destIsDir || currentConflict.protectedInput))) return
+  // Blanket overwrite must not include an existing directory.
+  if (applyToAll && action === 'overwrite' && task.conflicts.some(item => item.destIsDir)) {
+    applyToAll = false
+    const previous = task.conflictSelections ??= []
+    for (const item of task.conflicts.slice(1)) {
+      if (!item.destIsDir && !item.protectedInput) {
+        previous.push({ destPath: item.destPath, action, conflict: item })
+      }
+    }
+    task.conflicts = task.conflicts.filter(item => item === currentConflict || item.destIsDir || item.protectedInput)
+  }
   const selections = task.conflictSelections || []
   selections.push({ destPath: currentConflict.destPath, action, conflict: currentConflict })
   task.conflictSelections = selections
@@ -791,9 +849,14 @@ const handleConflictReview = async (decisions: FileConflictResolution[]) => {
   await commitConflictChoices(task, decisions)
 }
 
+let pendingConflictWarning: { taskId: string; message: string } | undefined
 const commitConflictChoices = async (task: Task, selections: FileConflictResolution[], fallback?: FileConflictResolution['action']) => {
   const taskId = task.id
   task.conflictResolutionPending = true
+  if (pendingConflictWarning?.taskId === taskId) {
+    if (appStore.error === pendingConflictWarning.message) appStore.clearError()
+    pendingConflictWarning = undefined
+  }
 
   try {
     task.error = undefined
@@ -811,7 +874,9 @@ const commitConflictChoices = async (task: Task, selections: FileConflictResolut
     const reason = extractErrorMessage(e) || String(e)
     if (/File conflict requires resolution/i.test(reason)) {
       task.error = undefined
-      appStore.setError(reason.replace(/.*File conflict requires resolution[:：]?\s*/i, '') || '目标文件发生变化，请重新确认冲突。')
+      const message = reason.replace(/.*File conflict requires resolution[:：]?\s*/i, '') || '目标文件发生变化，请重新确认冲突。'
+      pendingConflictWarning = { taskId, message }
+      appStore.setError(message)
     } else {
       task.error = reason
       appStore.setError(appStore.t('decompress.extract_failed').replace('{0}', archiveInspectionMessageForDisplay(reason)))
@@ -848,8 +913,8 @@ watch(() => taskStore.recoveryTaskId, id => {
       </div>
       <div class="ml-auto flex max-w-full flex-wrap justify-end gap-2">
         <button
-          v-if="!batchStore.showingFailures && !isRunning && decompressionTasks.some(t => ['completed', 'failed', 'cancelled'].includes(t.status))"
-          @click="taskStore.clearFinishedTasks('decompression')"
+          v-if="!batchStore.showingFailures && !isRunning && decompressionTasks.some(t => t.status === 'completed' && !t.historySaving && !t.historySaveError)"
+          @click="taskStore.clearFinishedTasks('decompression', true)"
           class="h-9 px-5 rounded-lg bg-input border border-subtle text-muted text-xs font-bold uppercase tracking-wider hover:text-red-500 hover:border-red-500/30 transition-all flex items-center gap-2"
         >
           <i class="pi pi-trash text-xs"></i>
@@ -897,7 +962,7 @@ watch(() => taskStore.recoveryTaskId, id => {
     </header>
 
     <div data-testid="decompression-workspace-shell" class="flex-1 min-h-0 aero-card overflow-hidden flex flex-col relative border border-subtle bg-card/40 shadow-2xl">
-      <div v-if="decompressionTasks.length || batchStore.showingFailures || (scope === 'all' && batchStore.counts.failed)" class="queue-switches">
+      <div v-if="decompressionTasks.length || batchStore.showingFailures || (scope === 'all' && batchStore.visibleFailureIds.length)" class="queue-switches">
         <TaskScopeBar v-if="decompressionTasks.length && !batchStore.showingFailures" :model-value="scope" :statuses="decompressionTasks.map(task => task.status)" @update:model-value="changeScope" />
         <DecompressionBatchSummary v-if="scope === 'all' || batchStore.showingFailures" @show-failures="showBatchFailures" @show-all="batchStore.showingFailures = false"
           @retry-failures="openBatchRetry" />

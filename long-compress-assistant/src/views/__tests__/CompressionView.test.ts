@@ -1,3 +1,4 @@
+import { useUIStore } from '@/stores/ui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -289,7 +290,8 @@ describe('CompressionView', () => {
     expect(compressionStore.selectedFiles[0].taskId).toBe(taskStore.tasks[0].id)
     expect(wrapper.text()).toContain('sample.txt')
     expect(wrapper.text()).toContain(appStore.t('tasks.status.completed'))
-    expect(appStore.successMessage).toBeTruthy()
+    expect(useUIStore().notifications[0].type).toBe('success')
+    expect(appStore.successMessage).toBeNull()
 
     const clear = wrapper.findAll('button').find(button => button.text().includes('清除已结束'))
     expect(clear).toBeTruthy()
@@ -367,6 +369,32 @@ describe('CompressionView', () => {
       expect.objectContaining({ format: '7z', create_solid_archive: true, encrypt_filenames: true }),
     )
     expect(useTaskStore().tasks[0].executionConfig).toMatchObject({ settings: { encryptFilenames: true }, passwordRequired: true })
+  })
+
+  it('blocks an empty Explorer encryption draft even after clearing a password in batch settings', async () => {
+    const wrapper = mountView()
+    const store = useCompressionStore()
+    store.addExplorerDraft([source()], 'private', 'C:/input', 'encrypted')
+    const group = store.groups[0]
+    const submit = async () => {
+      await nextTick()
+      await wrapper.get('[data-testid="start-compression"]').trigger('click')
+      await flushPromises()
+    }
+    await submit()
+    expect(mocks.compressFiles).not.toHaveBeenCalled()
+    store.updateGroupSettings(group.id, { ...group.settings!, password: 'test-only-secret' })
+    store.applyBatchConfiguration([group.id], { password: '' })
+    await submit()
+    expect(mocks.compressFiles).not.toHaveBeenCalled()
+    expect(group.requireEncryption).toBe(true)
+    expect(useAppStore().error).toContain('密码')
+    store.updateGroupSettings(group.id, { ...group.settings!, password: 'test-only-secret' })
+    await submit()
+    expect(mocks.compressFiles).toHaveBeenCalledTimes(1)
+    expect(mocks.compressFiles.mock.calls[0][3]).toMatchObject({ password:'test-only-secret' })
+    expect(useAppStore().error).toBeNull()
+    wrapper.unmount()
   })
 
   it('does not start filename-encrypted compression without a password', async () => {
@@ -793,7 +821,8 @@ describe('CompressionView', () => {
     expect(mocks.compressFiles).toHaveBeenCalledTimes(2)
     expect(useTaskStore().tasks.map(task => task.status)).toEqual(['failed', 'completed'])
     expect(appStore.error).toContain('disk full')
-    expect(appStore.successMessage).toBeTruthy()
+    expect(useUIStore().notifications[0].type).toBe('warning')
+    expect(appStore.successMessage).toBeNull()
   })
 
   it('cancels the active job and queued jobs when concurrency is one', async () => {
@@ -1488,6 +1517,7 @@ describe('CompressionView', () => {
     expect(plan).toHaveBeenCalledTimes(3)
     expect(tasks.tasks.map(task => task.status)).toEqual(['failed', 'completed', 'completed'])
     expect(tasks.tasks.at(-1)?.retryOfTaskId).toBe(original.id)
+    expect(tasks.tasks[0].supersededByTaskId).toBe(tasks.tasks.at(-1)?.id)
     workspace.unmount()
   })
 })

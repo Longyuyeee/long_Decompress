@@ -100,7 +100,7 @@ describe('App orchestration', () => {
     const pinia=createPinia();setActivePinia(pinia);const store=useCompressionStore();store.addFile({name:'原任务',path:'C:/old.txt',size:1,type:'file',isDirectory:false});store.globalSettings.format='zip'
     const w=mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}});await flushPromises()
     const file=store.groups[0];expect(file.files.map(f=>f.path)).toEqual(['C:/新文件.txt']);expect(file.settings).toMatchObject({format:'7z',splitArchive:mode==='split',password:'',deleteAfter:false});expect(file.expanded).toBe(true)
-    expect(file.draftPasswordRequired).toBe(mode==='encrypted');expect(store.selectedFiles[0].settings).toBeUndefined();expect(store.autoStartRequested).toBe(false);w.unmount()
+    expect(file.requireEncryption).toBe(mode==='encrypted');expect(file.draftPasswordRequired).toBe(false);expect(store.selectedFiles[0].settings).toBeUndefined();expect(store.autoStartRequested).toBe(false);w.unmount()
   })
 
   it('explorer checksum 1528 routes and groups multiple create/verify requests without starting work', async () => {
@@ -325,7 +325,8 @@ describe('App orchestration', () => {
     expect(mocks.initAccessibility).toHaveBeenCalledOnce()
     expect(mocks.setupWatchers).toHaveBeenCalledOnce()
     expect(mocks.routerPush).toHaveBeenCalledWith('/compress')
-    expect(appStore.successMessage).toContain('2')
+    expect(appStore.successMessage).toBeNull()
+    expect(useCompressionStore().groups[0].files).toHaveLength(2)
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', ctrlKey: true }))
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true }))

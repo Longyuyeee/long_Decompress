@@ -4,7 +4,7 @@ import { ref, computed } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { ResourcePreflightReport } from '@/types/resourcePreflight'
-import type { TaskMetrics, WorkloadKind } from '@/types/taskMetrics'
+import { createMeasuredTaskMetricsV1, type DeliveryCounts, type TaskMetrics, type WorkloadKind } from '@/types/taskMetrics'
 import { createTaskHistoryRecord } from '@/types/taskHistory'
 import type { ExecutionConfigV1 } from '@/types/executionConfig'
 import { normalizeProgressPercent } from '@/utils/progress'
@@ -23,6 +23,7 @@ export interface TaskLog {
 export interface ConflictInfo {
   outputDirectory?: string
   protectedInput?: boolean
+  destIsDir?: boolean
   taskId: string
   fileName: string
   sourcePath: string
@@ -48,6 +49,8 @@ export interface Task {
   executionConfig?: ExecutionConfigV1
   /** Session-only duplicate submission guard on the original task. */
   retryDraftId?: string
+  supersededByTaskId?: string
+  passwordRetryBusy?: boolean
   type: TaskType
   /** Missing on pre-B00 tasks and interpreted as archive for compatibility. */
   workloadKind?: WorkloadKind
@@ -341,6 +344,13 @@ export const useTaskStore = defineStore('task', () => {
       }
     })
 
+    await listen<{taskId: string; inputBytes: number; outputBytes: number; delivery: DeliveryCounts}>('extraction-delivered', ({payload}) => {
+      const task = tasks.value.find(item => item.id === payload.taskId)
+      if (!task || task.type !== 'decompression' || ['failed','cancelled'].includes(task.status)) return
+      task.metrics = { ...createMeasuredTaskMetricsV1(payload.inputBytes, payload.outputBytes), delivery: payload.delivery }
+      if (task.status === 'completed') persistTerminalHistory(task)
+    })
+
     // 监听冲突事件
     await listen<ConflictInfo>('file-conflict', (event) => {
       const conflict = event.payload
@@ -416,6 +426,28 @@ export const useTaskStore = defineStore('task', () => {
     return newTask.id
   }
 
+  // A successful retry supersedes only its own failed attempts in the live
+  // queue. Never remove an attempt whose history has not been saved.
+  const retireFailures = async (task: Task) => {
+    let parentId = task.retryOfTaskId
+    while (parentId) {
+      const previous = tasks.value.find(item => item.id === parentId)
+      if (!previous || previous.status !== 'failed' || previous.type !== task.type ||
+          (previous.workloadKind || 'archive') !== (task.workloadKind || 'archive')) return
+      if (!await waitForHistoryPersistence(previous.id) || previous.historySaveError || previous.historySaving) return
+      if (!tasks.value.includes(previous) || previous.status !== 'failed' || previous.conflictResolutionPending) return
+      parentId = previous.retryOfTaskId
+      previous.password = undefined
+      previous.currentPassword = undefined
+      if (previous.workloadKind && previous.workloadKind !== 'archive') {
+        // Media workspaces retain the original attempt for details.
+        previous.supersededByTaskId = task.id
+      } else {
+        removeTask(previous.id)
+      }
+    }
+  }
+
   const updateTaskStatus = (taskId: string, status: TaskStatus) => {
     const task = tasks.value.find(t => t.id === taskId)
     if (task) {
@@ -443,6 +475,7 @@ export const useTaskStore = defineStore('task', () => {
         task.speed = undefined
         task.etaSeconds = undefined
         persistTerminalHistory(task)
+        if (status === 'completed' && task.retryOfTaskId) void retireFailures(task)
       }
     }
   }
@@ -474,6 +507,9 @@ export const useTaskStore = defineStore('task', () => {
       || (tasks.value[index].status === 'pending' && tasks.value[index].conflicts.length)
       || tasks.value[index].conflictResolutionPending)) return
     if (index !== -1) {
+      const parentId = tasks.value[index].retryOfTaskId
+      const parent = parentId && tasks.value.find(task => task.id === parentId)
+      if (parent && parent.retryDraftId === taskId) parent.retryDraftId = undefined
       tasks.value.splice(index, 1)
       observations.delete(taskId)
       historyPersistence.delete(taskId)
@@ -565,12 +601,15 @@ export const useTaskStore = defineStore('task', () => {
     }
   }
 
-  const clearFinishedTasks = (type?: TaskType) => {
+  const clearFinishedTasks = (type?: TaskType, completedOnly = false) => {
     const retainedTasks = tasks.value.filter(task => {
-      const isFinished = ['completed', 'failed', 'cancelled'].includes(task.status)
+      const isFinished = task.status === 'completed' || !!task.supersededByTaskId || (!completedOnly && ['failed', 'cancelled'].includes(task.status))
       return !isFinished || task.historySaving || task.historySaveError || (type !== undefined && task.type !== type)
     })
     const retainedTaskIds = new Set(retainedTasks.map(task => task.id))
+    for (const task of retainedTasks) {
+      if (task.retryDraftId && !retainedTaskIds.has(task.retryDraftId)) task.retryDraftId = undefined
+    }
     for (const taskId of historyPersistence.keys()) {
       if (!retainedTaskIds.has(taskId)) historyPersistence.delete(taskId)
     }

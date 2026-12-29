@@ -36,6 +36,9 @@ const sliding = ref('')
 const selectedImages = ref<string[]>([])
 const applySelection = ref(false)
 watch(() => store.imageItems.map(item => item.id), ids => {
+  if (!ids.length && !imageBatch.isRunning.value) {
+    imageBatch.batchTotal.value = imageBatch.batchSettled.value = imageBatch.batchPercentage.value = 0
+  }
   const valid = new Set(ids)
   selectedImages.value = selectedImages.value.filter(id => valid.has(id))
 })
@@ -272,7 +275,7 @@ const cancelImageCompression = async () => {
       </div>
     </div></Teleport>
 
-    <div v-if="batchTotal" class="batch-progress"><i class="pi pi-spin pi-spinner"></i><span>已完成 {{ batchSettled }}/{{ batchTotal }}</span><strong>{{ batchPercentage.toFixed(2) }}%</strong></div>
+    <div v-if="isRunning && batchTotal" class="batch-progress"><i class="pi pi-spin pi-spinner"></i><span>已完成 {{ batchSettled }}/{{ batchTotal }}</span><strong>{{ batchPercentage.toFixed(2) }}%</strong></div>
 
     <div v-if="store.imageItems.length === 0" class="image-empty">
       <EnhancedFileDropzone

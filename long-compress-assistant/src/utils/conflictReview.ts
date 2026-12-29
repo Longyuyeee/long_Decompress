@@ -2,7 +2,7 @@ import type { FileConflictResolution } from '@/composables/useTauriCommands'
 import type { ConflictInfo, Task } from '@/stores/task'
 
 export type Decision = FileConflictResolution['action']
-export type ReviewResult = 'same' | 'different' | 'unknown' | 'failed' | 'changed' | 'protected' | 'duplicate'
+export type ReviewResult = 'same' | 'different' | 'unknown' | 'failed' | 'changed' | 'protected' | 'directory' | 'duplicate'
 export type ReviewFilter = 'all' | 'same' | 'different' | 'unknown' | 'overwrite'
 export interface ReviewRow {
   conflict: ConflictInfo
@@ -11,6 +11,10 @@ export interface ReviewRow {
   action: Decision
   result: ReviewResult
 }
+
+// Avoid a restore request on first open. Only the backend holds actual
+// results, scoped to one pending extraction and both observed file identities.
+export const previouslyChecked = new WeakSet<ConflictInfo>()
 
 type ReviewTask = Pick<Task, 'id' | 'conflicts' | 'conflictSelections'>
 const pathKey = (path: string) => path.replace(/\\/g, '/').toLowerCase()
@@ -36,10 +40,11 @@ export function reviewRows(task: ReviewTask): ReviewRow[] {
     // The extraction engine resolves by destination. Multiple sources with
     // one destination must never inherit an overwrite meant for just one.
     const result = repeated.has(pathKey(conflict.destPath)) ? 'duplicate'
+      : conflict.destIsDir ? 'directory'
       : conflict.protectedInput ? 'protected'
       : conflict.sourceSize !== conflict.destSize ? 'different' : 'unknown'
     const prior = previous[index]?.action
-    const action = !prior || result === 'duplicate' || (prior === 'overwrite' && conflict.protectedInput)
+    const action = !prior || result === 'duplicate' || (prior === 'overwrite' && (conflict.protectedInput || conflict.destIsDir))
       ? 'rename' : prior
     return { conflict, directory: parentOf(conflict), index, result, action }
   })
@@ -52,7 +57,7 @@ export const groupOf = (row: ReviewRow) =>
 export function canChoose(row: ReviewRow, action: Decision) {
   if (action === 'rename') return true
   if (row.result === 'duplicate') return false
-  return action === 'skip' || (action === 'overwrite' && !row.conflict.protectedInput && row.result !== 'changed')
+  return action === 'skip' || (action === 'overwrite' && !row.conflict.protectedInput && !row.conflict.destIsDir && row.result !== 'changed')
 }
 
 export function validateReview(task: ReviewTask, decisions: FileConflictResolution[]) {

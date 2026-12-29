@@ -61,6 +61,7 @@ export interface CompressionOptions {
 }
 
 export interface CompressionGroup {
+  requireEncryption?: boolean
   id: string
   retryOfTaskId?: string
   name: string
@@ -485,6 +486,10 @@ export const useCompressionStore = defineStore('compression', () => {
     const drafts = [...selectedFiles.value.map(file => ({ id: file.path, draft: file })),
       ...groups.value.map(group => ({ id: group.id, draft: group }))]
     const targets = drafts.filter(({id,draft}) => selected.has(id) && !draft.taskId)
+    if (patch.format && !supportsNativePassword(patch.format) &&
+        targets.some(({ draft }) => 'requireEncryption' in draft && draft.requireEncryption)) {
+      throw new Error('所选任务需要加密，请选择支持密码的格式，或先在单条配置中改为普通压缩。')
+    }
     if (patch.format !== undefined || patch.splitArchive !== undefined || patch.splitSize !== undefined || patch.zipSplitMode !== undefined) {
       for (const { draft } of targets) {
         const current = getEffectiveSettings(draft.settings)
@@ -641,7 +646,7 @@ export const useCompressionStore = defineStore('compression', () => {
   const addExplorerDraft = (files: FileObject[], name: string, outputPath: string, preset: 'custom' | 'encrypted' | 'split') => {
     groups.value.push({ id:`explorer-draft-${Date.now()}-${groups.value.length}`, name,
       files:files.map(file=>({...file,expanded:false})), themeColor:'#3b82f6', expanded:true, outputPath,
-      draftPasswordRequired:preset==='encrypted',
+      requireEncryption: preset === 'encrypted', draftPasswordRequired: false,
       settings:{...cloneSettings(globalSettings.value),format:preset==='custom'?globalSettings.value.format:'7z',
         filename:name,password:'',encryptFilenames:false,deleteAfter:false,splitArchive:preset==='split'} })
   }

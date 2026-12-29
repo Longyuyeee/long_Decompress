@@ -35,6 +35,22 @@ const settleSearch = async () => { await new Promise(resolve => setTimeout(resol
 const mountView = () => mount(HistoryView, { global: { plugins: [createPinia()], stubs: { Teleport: true } } })
 
 describe('HistoryView', () => {
+  it('shows zero delivered bytes rather than the original total when every file was skipped', async () => {
+    const record = { ...records[1], status: 'completed', errorMessage: null,
+      metrics: { schemaVersion: 1, inputBytes: 100, outputBytes: 0, savingsRatio: 1,
+        delivery: { written: 0, renamed: 0, overwritten: 0, skipped: 5 } } }
+    mocks.invoke.mockImplementation(async command => command === 'list_task_history_page' ? page([record]) : [])
+    const wrapper = mountView()
+    await flushPromises()
+    const row = wrapper.get('[data-testid="history-record-row"]')
+    expect(row.text()).toContain('未写入文件 · 跳过 5 项')
+    expect(row.text()).toContain('写入 0 B')
+    await row.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('实际写入0 B')
+    wrapper.unmount()
+  })
+
   it('loads logs only when I open a record, and does not put an old response into another record', async () => {
     let finishOld!: (logs: any[]) => void
     mocks.invoke.mockImplementation(async (command, args) => {

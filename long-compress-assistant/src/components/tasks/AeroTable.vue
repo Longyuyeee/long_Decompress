@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PasswordAttemptStatus from './PasswordAttemptStatus.vue'
+import { deliverySummary } from '@/types/taskMetrics'
 import ArchivePasswordLink from '@/components/passwords/ArchivePasswordLink.vue'
 import TaskLogLink from '@/components/tasks/TaskLogLink.vue'
 import {archiveSourceDirectory} from '@/utils/zpaqMultipart'
@@ -232,7 +233,20 @@ const getStatusText = (status: string) => {
   return appStore.t(`decompress.status.${status}`) || status
 }
 
+function fillRetryPassword(task: Task) {
+  const password = passwordStore.findCandidatePasswords(task.name || task.sourceFiles[0] || '')[0]
+  if (password) task.password = password
+  else appStore.setError(appStore.t('tasks.password.no_candidate'))
+}
+function submitPassword(task: Task) {
+  if (!task.password || task.passwordRetryBusy || task.retryDraftId) return
+  emit('retry-with-password', task.id)
+}
 function rowStatus(task: Task) {
+  if (task.status === 'completed' && task.metrics?.delivery) {
+    const summary = deliverySummary(task.metrics.delivery, appStore.language === 'en-US')
+    if (summary) return summary
+  }
   if (awaitingChoice(task)) return appStore.language === 'en-US' ? 'Review conflicts' : '待处理同名文件'
   if (task.status === 'pending' && task.zstdDictionaryRequired && !task.zstdDictionaryPath) return '请展开选择字典'
   if (task.sourceIssue || task.draftPasswordRequired) return '需要调整'
@@ -406,7 +420,7 @@ async (tasks, _, onCleanup) => {
                 <i class="pi shrink-0 text-sm" :class="[task.passwordRequired ? 'pi-key' : statusIcons[task.status] || 'pi-question-circle', getStatusColor(task.status)]" aria-hidden="true"></i>
                 <span
                   class="min-w-0 truncate text-xs font-black uppercase tracking-widest transition-all"
-                  :class="getStatusColor(task.status)"
+                  :class="[getStatusColor(task.status), { 'delivery-status': task.status === 'completed' && deliverySummary(task.metrics?.delivery) }]"
                   :title="rowStatus(task)"
                 >
                   {{ rowStatus(task) }}
@@ -442,22 +456,23 @@ async (tasks, _, onCleanup) => {
             </div>
 
             <!-- 密码内联输入 (自动破解失败时在行内显示) -->
-            <div v-if="task.passwordRequired" class="task-password-cell flex items-center gap-1 shrink-0 px-2" @click.stop>
+            <div v-if="task.passwordRequired && !task.retryDraftId" class="task-password-cell flex items-center gap-1 shrink-0 px-2" @click.stop>
               <input
                 :type="showPasswordInput === task.id ? 'text' : 'password'"
-                :value="task.password || ''"
+                :value="task.password || ''" autocomplete="off" :disabled="task.passwordRetryBusy"
+                @keydown.enter.stop="!$event.isComposing && submitPassword(task)"
                 @input="(e: Event) => { task.password = (e.target as HTMLInputElement).value }"
                 :placeholder="appStore.t('tasks.password.placeholder')"
                 class="h-7 w-36 rounded-lg bg-yellow-500/5 border border-yellow-500/50 text-xs px-2 font-mono outline-none focus:border-yellow-400 text-yellow-400 placeholder:text-yellow-500/50"
               />
-              <button @click.stop="() => { const candidates = passwordStore.findCandidatePasswords(task.name || task.sourceFiles[0]?.split(/[\\/]/).pop() || ''); if (candidates.length > 0) { task.password = candidates[0] } }"
+              <button @click.stop="fillRetryPassword(task)" :disabled="task.passwordRetryBusy"
                 class="h-7 w-7 rounded-lg border border-yellow-500/50 bg-yellow-500/10 flex items-center justify-center text-yellow-400 hover:bg-yellow-500/20 transition-colors shrink-0"
                 :title="appStore.t('tasks.password.fill_vault')">
                 <i class="pi pi-key text-xs"></i>
               </button>
               <button
-                @click.stop="expandedTasks.clear(); emit('retry-with-password', task.id)"
-                :disabled="!task.password"
+                @click.stop="submitPassword(task)"
+                :disabled="!task.password || task.passwordRetryBusy"
                 class="h-7 w-7 rounded-lg bg-yellow-500 text-white flex items-center justify-center hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                 :title="appStore.t('tasks.password.retry')"
               ><i class="pi pi-play text-xs"></i></button>
@@ -467,8 +482,9 @@ async (tasks, _, onCleanup) => {
             <div class="task-action-cell" data-testid="task-action-cell" @click.stop>
               <TaskLogLink v-if="task.status !== 'pending'" @expand="expandedTasks.add(task.id)" />
               <button
-                v-if="task.status === 'pending'"
+                v-if="task.status === 'pending' || (task.type === 'decompression' && ['failed','cancelled'].includes(task.status))"
                 type="button"
+                :disabled="task.historySaving || !!task.historySaveError || task.passwordRetryBusy"
                 @click="task.type === 'compression' ? emit('cancel-task', task.id) : handleRemoveTask(task.id)"
                 class="task-row-action text-dim hover:text-red-400 hover:bg-red-500/10"
                 :data-testid="`remove-archive-task-${task.id}`"
@@ -595,6 +611,7 @@ async (tasks, _, onCleanup) => {
                       <ExtractionOutputPreview v-if="!task.zpaqRetrieval && task.status === 'pending' && (!task.workloadKind || task.workloadKind === 'archive')"
                         :source="task.sourceFiles[0] || ''" :output="task.outputPath" :subfolder="task.comparisonSelection?false:task.extractToSubfolder ?? false"
                         :conflict-policy="task.zstdDictionaryRequired ? 'rename' : undefined" :shared-count="sharedDestinations.get(task.id) || 0" @change-output="handleSelectOutputDir(task)" />
+                      <p v-if="task.status === 'completed' && deliverySummary(task.metrics?.delivery)" class="text-sm font-semibold text-content">{{ rowStatus(task) }}</p>
                       <CompletedExtractionOutput v-if="task.status === 'completed' && (!task.workloadKind || task.workloadKind === 'archive')" :path="task.outputPath" :retrieval="task.zpaqRetrieval" />
                       <ZipPasswordEncodingField v-if="!task.zstdDictionaryRequired && !task.comparisonSelection && task.status === 'pending' && (supportsZipPasswordEncoding(task.sourceFiles[0] || '', task.format) || (!task.format && task.zipPasswordEncoding !== undefined))"
                         v-model="task.zipPasswordEncoding" :source-path="task.sourceFiles[0]" :source-format="task.format" test-id="task-zip-password-encoding" />
@@ -627,21 +644,22 @@ async (tasks, _, onCleanup) => {
                         <div class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
                           <input
                             :type="showPasswordInput === task.id ? 'text' : 'password'"
-                            :value="task.password || ''"
+                            :value="task.password || ''" autocomplete="off" :disabled="task.passwordRetryBusy"
+                @keydown.enter.stop="!$event.isComposing && submitPassword(task)"
                             @input="(e: Event) => { task.password = (e.target as HTMLInputElement).value }"
                             @click.stop
                             :placeholder="appStore.t('tasks.password.placeholder')"
                             class="col-span-2 h-7 w-full min-w-0 rounded-lg bg-input/50 border border-yellow-500/50 text-sm px-3 font-mono outline-none focus:border-yellow-400 text-yellow-400 placeholder:text-yellow-500/50"
                           />
                           <button
-                            @click.stop="() => { const candidates = passwordStore.findCandidatePasswords(task.name || task.sourceFiles[0]?.split(/[\\/]/).pop() || ''); if (candidates.length > 0) { task.password = candidates[0] } }"
+                            @click.stop="fillRetryPassword(task)" :disabled="task.passwordRetryBusy"
                             class="h-7 w-7 justify-self-start rounded-lg border border-yellow-500/50 bg-yellow-500/10 flex items-center justify-center text-yellow-400 hover:bg-yellow-500/20 transition-colors shrink-0"
                             :title="appStore.t('tasks.password.fill_vault')">
                             <i class="pi pi-key text-xs"></i>
                           </button>
                           <button
-                            @click.stop="expandedTasks.clear(); emit('retry-with-password', task.id)"
-                            :disabled="!task.password"
+                            @click.stop="submitPassword(task)"
+                            :disabled="!task.password || task.passwordRetryBusy"
                             class="h-7 px-3 rounded-lg bg-yellow-500 text-white text-xs font-bold hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
                           >{{ appStore.t('tasks.password.retry') }}</button>
                         </div>
@@ -1015,6 +1033,7 @@ async (tasks, _, onCleanup) => {
   grid-row: 1;
 }
 
+.delivery-status { white-space: normal; overflow-wrap: anywhere; letter-spacing: normal; }
 .task-runtime-stage {
   min-width: 0;
   flex: 0 1 auto;

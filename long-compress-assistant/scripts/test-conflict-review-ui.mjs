@@ -97,21 +97,27 @@ await launch(['--open',sample], async page => {
     assert.equal(await rows.count(),5)
     await group.selectOption('overwrite')
     const [path] = changed ? cases[1] : cases.at(-1)
-    if (changed) cases[1][1] = 'edited in another program'
+    const removed = changed ? cases[0][0] : null
+    if (changed) {
+      await row(removed).locator('select').selectOption('skip')
+      unlinkSync(join(work,removed))
+      cases[1][1] = 'edited in another program'
+    }
+    const refreshed = cases.filter(([name]) => name !== removed)
     writeFileSync(join(work,path),changed ? cases[1][1] : 'late arrival')
     await confirm.click()
-    await open.filter({hasText:String(cases.length)}).waitFor()
-    for (const [name,old] of cases) assert.equal(readFileSync(join(work,name),'utf8'),old)
+    await open.filter({hasText:String(refreshed.length)}).waitFor()
+    for (const [name,old] of refreshed) assert.equal(readFileSync(join(work,name),'utf8'),old)
     await open.click()
     await review.waitFor()
-    assert.equal(await rows.count(),cases.length)
-    assert.deepEqual(await rows.locator('select').evaluateAll(items=>items.map(i=>i.value)),cases.map(()=>'rename'))
+    assert.equal(await rows.count(),refreshed.length)
+    assert.deepEqual(await rows.locator('select').evaluateAll(items=>items.map(i=>i.value)),refreshed.map(()=>'rename'))
     await group.selectOption('skip')
     if (changed) unlinkSync(join(work,path))
     await confirm.click()
     await task.locator('[data-status="completed"]').waitFor()
     for (const [name,old] of cases) {
-      if (changed && name===path) assert(!existsSync(join(work,name)))
+      if (changed && (name===path || name===removed)) assert(!existsSync(join(work,name)))
       else assert.equal(readFileSync(join(work,name),'utf8'),old)
     }
     console.log(changed ? 'External edit re-prompted, no stale overwrite. Skipped deletion stayed deleted.'
@@ -127,6 +133,10 @@ await launch(['--open',sample], async page => {
     assert.match(await get('review-summary').innerText(),/保留两份\s*5/)
     await get('review-check').click()
     await get('review-tab-same').filter({hasText:'2'}).waitFor({state:'attached'})
+    await page.keyboard.press('Escape')
+    await open.click()
+    await get('review-tab-same').filter({hasText:'2'}).waitFor({state:'attached'})
+    await get('review-tab-different').filter({hasText:'3'}).waitFor({state:'attached'})
     await page.waitForFunction(()=>document.querySelector('[data-testid="review-confirm"]')?.disabled === false)
     await show('same')
     assert.equal(await rows.count(),2)

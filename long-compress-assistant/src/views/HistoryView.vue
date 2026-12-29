@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { deliverySummary } from '@/types/taskMetrics'
 import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
 import ArchivePasswordLink from '@/components/passwords/ArchivePasswordLink.vue'
 import {recoveryTimeDescription} from '@/types/lzopRecovery'
@@ -230,6 +231,9 @@ const formatDateTime = (value?: string | null) => {
 }
 
 const typeLabel = (record: TaskHistoryRecord) => isRecovery(record) ? `${record.format||'LZOP'} 部分提取` : isEdit(record) ? 'ZIP 编辑另存' : isConversion(record) ? (record.executionConfig?.kind === 'archive-conversion' && record.executionConfig.operation === 'zpaq-update' ? 'ZPAQ 增量更新' : '归档转换') : appStore.t(`history.type.${record.taskType}`)
+const deliveredBytes = (record: TaskHistoryRecord) => record.metrics?.delivery
+  ? record.metrics.outputBytes === 0 ? '0 B' : formatBytes(record.metrics.outputBytes)
+  : formatBytes(Math.max(record.processedBytes, record.totalBytes))
 const statusLabel = (record: TaskHistoryRecord) => isRecovery(record) && record.status==='completed' ? '已提取' : appStore.t(`history.status.${record.status}`)
 
 const refresh = async () => {
@@ -413,10 +417,11 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
               <div class="flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><i :class="record.taskType === 'compression' ? 'pi pi-box' : 'pi pi-folder-open'"></i></div>
                 <div class="min-w-0"><h3 class="font-black text-content truncate">{{ record.name }}</h3><p class="text-xs text-muted truncate mt-0.5">{{ record.outputPath || record.sourcePaths[0] }}</p>
+                <p v-if="record.status === 'completed' && deliverySummary(record.metrics?.delivery)" class="text-xs text-content font-bold mt-1">{{ deliverySummary(record.metrics?.delivery, appStore.language === 'en-US') }}</p>
                 </div>
               </div>
               <div class="history-type flex items-center gap-2 text-xs text-muted"><span class="history-chip">{{ typeLabel(record) }}</span><span v-if="record.format" class="history-chip uppercase">{{ record.format }}</span></div>
-              <div class="history-size text-xs text-muted"><strong class="block text-content">{{ formatBytes(Math.max(record.processedBytes, record.totalBytes)) }}</strong><span>{{ formatDuration(record.durationMs) }}</span></div>
+              <div class="history-size text-xs text-muted"><strong class="block text-content">{{ record.metrics?.delivery ? (appStore.language === 'en-US' ? 'Written ' : '写入 ') : '' }}{{ deliveredBytes(record) }}</strong><span>{{ formatDuration(record.durationMs) }}</span></div>
               <div class="history-status-cluster">
                 <span data-testid="history-status-badge" class="history-status-badge px-2.5 py-1 rounded-full border text-xs font-black" :class="isRecovery(record) && record.status==='completed' ? 'text-amber-600 border-amber-500/30 bg-amber-500/10' : terminalColor[record.status]">{{ statusLabel(record) }}</span>
                 <time class="history-completed-at text-xs text-dim hidden sm:block">{{ formatDateTime(record.completedAt) }}</time>
@@ -458,9 +463,10 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
               <p class="text-sm text-red-500 font-bold mt-2">{{ selectedFailure.categoryLabel }} · {{ selectedFailure.stageLabel }}</p>
               <p class="text-sm text-red-500/90 break-words mt-3">{{ archiveInspectionMessageForDisplay(selectedFailure.message) }}</p>
             </section>
-            <div class="grid grid-cols-2 gap-3 mb-5"><div class="detail-metric"><span>{{ appStore.t('history.detail.status') }}</span><strong :class="isRecovery(selectedRecord) && selectedRecord.status==='completed' ? 'text-amber-600' : terminalColor[selectedRecord.status].split(' ')[0]">{{ statusLabel(selectedRecord) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.duration') }}</span><strong>{{ formatDuration(selectedRecord.durationMs) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.volume') }}</span><strong>{{ formatBytes(Math.max(selectedRecord.processedBytes, selectedRecord.totalBytes)) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.completed_at') }}</span><strong>{{ formatDateTime(selectedRecord.completedAt) }}</strong></div></div>
+            <div class="grid grid-cols-2 gap-3 mb-5"><div class="detail-metric"><span>{{ appStore.t('history.detail.status') }}</span><strong :class="isRecovery(selectedRecord) && selectedRecord.status==='completed' ? 'text-amber-600' : terminalColor[selectedRecord.status].split(' ')[0]">{{ statusLabel(selectedRecord) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.duration') }}</span><strong>{{ formatDuration(selectedRecord.durationMs) }}</strong></div><div class="detail-metric"><span>{{ selectedRecord.metrics?.delivery ? (appStore.language === 'en-US' ? 'Written' : '实际写入') : appStore.t('history.detail.volume') }}</span><strong>{{ deliveredBytes(selectedRecord) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.completed_at') }}</span><strong>{{ formatDateTime(selectedRecord.completedAt) }}</strong></div></div>
             <section class="detail-section"><h3><i class="pi pi-sign-in"></i>{{ appStore.t('history.detail.sources') }}</h3><div class="space-y-2 mt-3"><code v-for="source in selectedRecord.sourcePaths" :key="source" class="detail-path">{{ source }}</code><p v-if="!selectedRecord.sourcePaths.length" class="text-sm text-dim">—</p></div></section>
             <section v-if="selectedRecord.executionConfig?.kind==='archive-recovery'" class="detail-section" data-testid="history-recovery-details"><h3 class="text-amber-600">部分提取记录</h3><p class="mt-2 text-sm">已提取 {{selectedRecord.executionConfig.recoveredFiles}} 个完整文件<template v-if="selectedRecord.executionConfig.recoveredDirectories">、{{selectedRecord.executionConfig.recoveredDirectories}} 个目录</template>；后续内容未确认。</p><p v-if="selectedRecord.executionConfig.timePreservation&&(selectedRecord.executionConfig.recoveredFiles||selectedRecord.executionConfig.recoveredDirectories)" class="mt-2 text-xs text-muted" data-testid="history-recovery-time">{{recoveryTimeDescription(selectedRecord.executionConfig.timePreservation)}}</p><p class="mt-2 break-words text-xs text-muted">{{archiveInspectionMessageForDisplay(selectedRecord.executionConfig.stopReason)}}</p><button class="history-chip text-primary mt-3" @click="inspectRecovery(selectedRecord)">重新检查原包</button></section>
+            <p v-if="selectedRecord.status === 'completed' && deliverySummary(selectedRecord.metrics?.delivery)" class="text-sm font-semibold mb-3">{{ deliverySummary(selectedRecord.metrics?.delivery, appStore.language === 'en-US') }}</p>
             <section v-if="selectedRecord.retryOfTaskId" class="detail-section" data-testid="history-retry-origin"><h3>从失败任务重新创建</h3><p class="text-xs text-muted mt-2">这是独立的新任务，原失败记录保持不变。原任务编号：</p><code class="detail-path mt-2">{{ selectedRecord.retryOfTaskId }}</code></section>
             <section v-if="!isRecovery(selectedRecord) && selectedRecord.status === 'completed' && selectedRecord.taskType === 'decompression' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive')" class="detail-section"><CompletedExtractionOutput :path="selectedRecord.outputPath" :retrieval="selectedRecord.executionConfig?.kind==='archive-extraction'?selectedRecord.executionConfig.zpaqRetrieval:undefined" /></section>
             <section v-else class="detail-section"><h3><i class="pi pi-sign-out"></i>{{ appStore.t('history.detail.output') }}</h3><code class="detail-path mt-3">{{ selectedRecord.outputPath || '—' }}</code><ArchiveOutputSummary v-if="selectedRecord.status === 'completed' && selectedRecord.archiveOutput" :output="selectedRecord.archiveOutput" /><ResultActions v-else-if="resultLocation(selectedRecord)" class="mt-3" :path="selectedRecord.outputPath" /></section>

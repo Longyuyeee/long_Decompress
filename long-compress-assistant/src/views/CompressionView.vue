@@ -15,7 +15,7 @@ import { extractErrorMessage, generateId } from '@/utils'
 import { appendResourcePreflightFallback, attachResourcePreflight } from '@/utils/resourcePreflight'
 import { runArchiveTasks } from '@/utils/taskConcurrency'
 import { splitSizeBytes, standardSizeError } from '@/utils/archiveSizeUnits'
-import { effectiveFormatForPassword, extensionForFormat, isPasswordSupportedFormat, isSingleFileStreamFormat, supportsFilenameEncryption, supportsSolidCompression } from '@/utils/compressionFormat'
+import { supportsNativePassword, effectiveFormatForPassword, extensionForFormat, isPasswordSupportedFormat, isSingleFileStreamFormat, supportsFilenameEncryption, supportsSolidCompression } from '@/utils/compressionFormat'
 import {
   compressionStatusClass,
   compressionStatusIcon,
@@ -36,6 +36,7 @@ import { resultLocation } from '@/utils/resultLocation'
 import GlobalSettingsModal from '@/components/compression/GlobalSettingsModal.vue'
 import EnhancedFileDropzone from '@/components/ui/EnhancedFileDropzone.vue'
 import Modal from '@/components/ui/Modal.vue'
+import { useUIStore } from '@/stores/ui'
 import { ask } from '@tauri-apps/api/dialog'
 
 const appStore = useAppStore()
@@ -122,7 +123,7 @@ const selectedSubjects = computed(() => [
   ...compressionStore.selectedFiles.filter(job => !job.taskId && selectedRows.value.has(job.path)).map(job => ({ job, path: job.path })),
 ].map(({ job, path }) => {
   const settings = compressionStore.getEffectiveSettings(job.settings)
-  return { name: job.name, path, format: settings.format, encrypted: !!settings.password || !!job.draftPasswordRequired, split: settings.splitArchive }
+  return { name: job.name, path, format: settings.format, encrypted: !!settings.password || !!job.draftPasswordRequired || ('requireEncryption' in job && !!job.requireEncryption), split: settings.splitArchive }
 }))
 function changeScope(value: TaskScope) { scope.value = value }
 watch(selectableJobIds, (ids, previous) => { if (scope.value !== 'all' && ids.some(id => !previous.includes(id))) scope.value = 'pending' })
@@ -337,6 +338,27 @@ const runCompressionResourcePreflight = async (
   return true
 }
 
+function disableEncryption(id: string) {
+  const group = compressionStore.groups.find(item => item.id === id)
+  if (!group?.requireEncryption || group.taskId) return
+  const settings = compressionStore.getEffectiveSettings(group.settings)
+  compressionStore.updateGroupSettings(id, {
+    ...settings, format: settings.format.endsWith('.aes') ? '7z' : settings.format, password: '', encryptFilenames: false,
+  })
+  group.requireEncryption = false
+  group.draftPasswordRequired = false
+  if (appStore.error === group.name + ' · ' + appStore.t('compress.require_password')) appStore.clearError()
+}
+
+const dissolveDraft = async (id: string) => {
+  const group = compressionStore.groups.find(item => item.id === id)
+  if (group?.requireEncryption && !await requestConfirmation(appStore.t('compress.dissolve_encrypted'), { type: 'warning' })) return
+  compressionStore.dissolveGroup(id)
+}
+
+const draftPanel = (id: string) => Array.from(document.querySelectorAll<HTMLElement>('[data-draft-id]'))
+  .find(panel => panel.dataset.draftId === id)
+
 const runCompression = async (jobIds?: string[]) => {
   if (compressionStore.groups.length === 0 && compressionStore.selectedFiles.length === 0) return
   scope.value = 'all'
@@ -348,6 +370,7 @@ const runCompression = async (jobIds?: string[]) => {
       return {
         id: group.id,
         retryOfTaskId: group.retryOfTaskId,
+        requireEncryption: group.requireEncryption,
         draftPasswordRequired: group.draftPasswordRequired,
         name: group.name,
         files: group.files,
@@ -366,6 +389,7 @@ const runCompression = async (jobIds?: string[]) => {
       return {
         id: file.path,
         retryOfTaskId: undefined as string | undefined,
+        requireEncryption: false,
         draftPasswordRequired: file.draftPasswordRequired,
         name: file.name,
         files: [file],
@@ -383,13 +407,24 @@ const runCompression = async (jobIds?: string[]) => {
 
   if (jobs.length === 0) return
   for (const job of jobs) {
+    if (job.requireEncryption && (!job.settings.password || !supportsNativePassword(job.settings.format) || !isPasswordSupportedFormat(job.settings.format))) {
+      const group = compressionStore.groups.find(group => group.id === job.id)
+      if (group) group.expanded = true
+      await nextTick()
+      const field = draftPanel(job.id)?.querySelector<HTMLInputElement>('[data-testid="compression-password-input"]')
+      field?.focus({ preventScroll: true })
+      field?.scrollIntoView?.({ block: 'nearest' })
+      appStore.setError(job.name + ' · ' + appStore.t('compress.require_password'))
+      return
+    }
+    if (appStore.error === job.name + ' · ' + appStore.t('compress.require_password')) appStore.clearError()
     const error = standardSizeError(job.settings, appStore.language === 'en-US')
     if (!error) continue
     const draft = compressionStore.groups.find(group => group.id === job.id)
       ?? compressionStore.selectedFiles.find(file => file.path === job.id)
     if (draft) draft.expanded = true
     await nextTick()
-    const panel = document.querySelector(`[data-draft-id="${CSS.escape(job.id)}"]`)
+    const panel = draftPanel(job.id)
     const field = panel?.querySelector<HTMLInputElement>('[data-testid="compression-split-size"]')
     if (!field) appStore.setError(`${job.name} · ${error}`)
     else {
@@ -638,9 +673,9 @@ const runCompression = async (jobIds?: string[]) => {
   })
 
   if (succeeded > 0 && failed === 0) {
-    appStore.setSuccess(appStore.t('compress.status_success').replace('{0}', String(succeeded)).replace('{1}', ''))
+    useUIStore().recordEvent('success', appStore.t('nav.compress'), appStore.t('compress.status_success').replace('{0}', String(succeeded)).replace('{1}', ''))
   } else if (succeeded > 0) {
-    appStore.setSuccess(appStore.t('compress.status_result').replace('{0}', String(succeeded)).replace('{1}', String(failed)))
+    useUIStore().recordEvent('warning', appStore.t('nav.compress'), appStore.t('compress.status_result').replace('{0}', String(succeeded)).replace('{1}', String(failed)))
   }
 }
 
@@ -873,13 +908,13 @@ const drawerTransition = useDrawerTransition()
               <span v-if="group.files.length > 1" class="shrink-0 text-primary font-bold">+{{ group.files.length - 1 }}</span>
             </div>
 
-            <span v-if="group.files.some(file => file.sourceIssue) || group.draftPasswordRequired" class="shrink-0 text-xs text-amber-600">需要调整</span>
+            <span v-if="group.files.some(file => file.sourceIssue) || group.draftPasswordRequired || (group.requireEncryption && !compressionStore.getEffectiveSettings(group.settings).password)" class="shrink-0 text-xs text-amber-600">需要调整</span>
             <CompressionStatusCell v-else :task="taskForJob(group.taskId)" />
 
             <div class="compression-row-actions min-w-20 shrink-0 flex items-center justify-end gap-2">
               <button
                 v-if="!group.taskId"
-                @click.stop="compressionStore.dissolveGroup(group.id)"
+                @click.stop="dissolveDraft(group.id)"
                 class="text-muted hover:text-red-500 transition-colors"
                 title="解散分组"
               >
@@ -947,7 +982,7 @@ const drawerTransition = useDrawerTransition()
 
                   <Transition name="aero-drawer">
                     <div class="compression-settings-stack">
-                    <DraftRecoveryNotice :sources="group.files.map(file => ({ path: file.path, issue: file.sourceIssue, isDirectory: file.isDirectory }))" :needs-password="group.draftPasswordRequired"
+                    <DraftRecoveryNotice :sources="group.files.map(file => ({ path: file.path, issue: file.sourceIssue, isDirectory: file.isDirectory }))" :needs-password="!group.requireEncryption && group.draftPasswordRequired"
                       @replace="(index, path, metadata) => Object.assign(group.files[index], { path, name: metadata.name, size: metadata.size, isDirectory: metadata.is_dir, sourceIssue: undefined })"
                       @password="compressionStore.updateGroupSettings(group.id, { ...compressionStore.getEffectiveSettings(group.settings), password: $event, encryptFilenames: $event ? compressionStore.getEffectiveSettings(group.settings).encryptFilenames : false }); group.draftPasswordRequired = false" />
                     <CompressionAnalysisCard
@@ -960,6 +995,8 @@ const drawerTransition = useDrawerTransition()
                     />
                     <CompressionSettingsPanel
                       compact
+                      :require-encryption="group.requireEncryption"
+                      @disable-encryption="disableEncryption(group.id)"
                       :modelValue="compressionStore.getEffectiveSettings(group.settings)"
                       :outputPath="compressionStore.getEffectiveOutputPath(group.outputPath)"
                       :allow-single-file-formats="canUseSingleFileFormats(group.files)"

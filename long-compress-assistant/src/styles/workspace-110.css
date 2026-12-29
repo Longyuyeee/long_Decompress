@@ -476,13 +476,26 @@
 .app-main .comparison-page .comparison-summary-controls { gap: 8px; margin: 0; }
 .app-main .comparison-page .comparison-summary-controls > .content-check:not([open]) { margin: 0; flex: none; }
 .app-main .comparison-page .comparison-summary-controls > .content-check[open] { flex-basis: 100%; }
-.app-main .comparison-page .content-check:not([open]) .check-summary .muted { display: none; }
+.app-main .comparison-page .content-check:not([open]):not(.has-results) .check-summary .muted { display: none; }
+.app-main .comparison-page .comparison-summary-controls > .content-check.has-results:not([open]) {
+  flex: 1 1 260px;
+  max-width: 100%;
+}
+.app-main .comparison-page .content-check.has-results .check-summary {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.app-main .comparison-page .content-check.has-results .muted {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .app-main .comparison-page :is(.comparison-stats > summary, .check-summary, .source-picker > summary) {
   min-height: var(--work-button); padding: 6px 11px; font-size: clamp(12px, .82rem, 16px);
 }
 .app-main .comparison-page .source-picker { min-width: 0; }
 @media (min-width: 741px) {
-  #app .tools-stage > .comparison-page:has(.row-list):not(:has(.source-picker[open], .content-check[open])) {
+  #app .tools-stage > .comparison-page:has(.row-list):not(:has(.source-picker[open], .content-check[open], .content-check.has-results)) {
     display: grid;
     grid-template-columns: minmax(0,1fr) auto;
     grid-auto-rows: max-content;

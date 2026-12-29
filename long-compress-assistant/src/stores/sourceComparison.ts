@@ -32,18 +32,20 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
   if(current!==epoch)stops.forEach(stop=>stop());else unlisteners=stops
  }
  async function stopVerification(){if(!verifyJob.value)return;stopping.value=true;await invoke('library_cancel',{jobId:verifyJob.value})}
+ const verificationComplete = ref(false)
  async function verify(paths?:string[],force=false){
   if(!ready.value||busy.value||verifyJob.value)return
   const scope=rows.value.filter(row=>hasPair(row)&&(!paths||paths.includes(row.path))&&(force||!verdicts.value[row.path]||row.kind==='unreadable')).map(row=>row.path)
   if(!scope.length){verifyNote.value='当前范围没有待核对的双方文件；已确认项可在单条展开中重新核对。';return}
   if(scope.length>2000||JSON.stringify(scope).length>60000){error.value='每次最多核对 2000 项，请缩小筛选或所选范围';return}
-  const jobId=crypto.randomUUID();verifyJob.value=jobId;stopping.value=false;error.value='';verifyNote.value='正在读取双方实际内容…';verifyProgress.value={processedBytes:0,totalBytes:0,completed:0,total:scope.length,path:'',side:''}
+  verificationComplete.value=false;const jobId=crypto.randomUUID();verifyJob.value=jobId;stopping.value=false;error.value='';verifyNote.value='正在读取双方实际内容…';verifyProgress.value={processedBytes:0,totalBytes:0,completed:0,total:scope.length,path:'',side:''}
   const left=sides.value.left.source!.source,right=sides.value.right.source!.source
   try{
    const batch=await invoke<{entries:ContentVerdict[];stopped:boolean}>('comparison_verify',{jobId,request:{left,right,paths:scope,leftCredentials:{password:sides.value.left.password,encoding:sides.value.left.encoding},rightCredentials:{password:sides.value.right.password,encoding:sides.value.right.encoding}}})
    if(verifyJob.value!==jobId)return
    for(const entry of batch.entries)verdicts.value[entry.path]=entry
    const failed=batch.entries.filter(entry=>entry.kind==='unreadable').length
+   verificationComplete.value=!batch.stopped && !failed && batch.entries.length===scope.length
    verifyNote.value=`${batch.stopped?'已停止，保留已完成项':'本次核对完成'} · ${batch.entries.length} / ${scope.length} 项`+(failed?`，${failed} 项需补密码或处理来源后继续`:'')
   }catch(cause){if(verifyJob.value===jobId){const reason=String(cause);if(reason.includes('已停止')&&!reason.includes('[comparison:changed]'))verifyNote.value='已停止，保留已完成项；可继续核对剩余项。';else{verdicts.value={};error.value=reason;verifyNote.value='本次来源未能完成确认，旧内容结论已撤销；请处理来源后重新读取。'}}}
   finally{if(verifyJob.value===jobId){verifyJob.value='';stopping.value=false}}
@@ -98,5 +100,5 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
    notice.value = queueNotice(admitted.value, already.value, revised.value, selectedCount.value)
   }catch(cause){error.value=String(cause)}finally{busy.value=false}
  }
- return {changes,already,revised,packageSource,unverifiedCount,changedCount,verdicts,verifyJob,verifyProgress,verifyNote,stopping,verify,verifySelected,verifyFiltered,stopVerification,sides,selected,query,filter,page,expanded,busy,error,notice,issues,admitted,options,ready,rows,counts,filtered,pages,visible,selectedCount,attach,detach,cancel,read,toggle,clear,togglePage,request,queue,editPath}
+ return {verificationComplete,changes,already,revised,packageSource,unverifiedCount,changedCount,verdicts,verifyJob,verifyProgress,verifyNote,stopping,verify,verifySelected,verifyFiltered,stopVerification,sides,selected,query,filter,page,expanded,busy,error,notice,issues,admitted,options,ready,rows,counts,filtered,pages,visible,selectedCount,attach,detach,cancel,read,toggle,clear,togglePage,request,queue,editPath}
 })

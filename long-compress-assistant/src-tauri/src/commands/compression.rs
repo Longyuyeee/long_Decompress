@@ -346,6 +346,12 @@ pub async fn compare_extraction_conflict(
 }
 
 #[command]
+pub async fn restore_conflict_comparisons(task_id: String, paths: Vec<PathBuf>) -> Result<Vec<Option<bool>>, String> {
+    crate::services::compression_service::conflict_content::restore(task_id, paths)
+        .await.map_err(|error| error.to_string())
+}
+
+#[command]
 pub fn cancel_conflict_comparison(task_id: String, request_id: String) {
     crate::services::compression_service::conflict_content::cancel(&task_id, &request_id)
 }

@@ -301,6 +301,7 @@ pub(crate) struct FileConflict {
     pub staged_path: PathBuf,
     pub staged_stamp: Option<super::compression_service::ConflictTargetSnapshot>,
     pub protected_input: bool,
+    pub dest_is_dir: bool,
     pub file_name: String,
     pub source_path: String,
     pub dest_path: String,
@@ -312,6 +313,9 @@ pub(crate) struct FileConflict {
 
 #[derive(Debug, Default)]
 pub(crate) struct DeliveryReport {
+    pub written: usize,
+    pub renamed: usize,
+    pub overwritten: usize,
     pub protected_copies: Vec<PathBuf>,
     pub skipped: usize,
 }
@@ -901,7 +905,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     };
     let mut report = DeliveryReport::default();
 
-    if options.conflict_policy == "ask" && !options.overwrite_existing && fallback_action.is_none() {
+    if options.conflict_policy == "ask" && !options.overwrite_existing && matches!(fallback_action, None | Some("overwrite")) {
         // A new target can appear while the user reviews a batch. If even one
         // decision is missing, the UI replaces its queue. Send the complete
         // current set so the next confirmation cannot alternate between subsets.
@@ -917,7 +921,9 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             {
                 continue;
             }
-            unresolved |= !resolutions.contains_key(destination.to_string_lossy().as_ref());
+            let choice = resolutions.get(destination.to_string_lossy().as_ref())
+                .map(String::as_str).or(fallback_action);
+            unresolved |= choice.is_none() || (choice == Some("overwrite") && destination.is_dir());
             conflicts.push((relative, destination));
         }
         if unresolved {
@@ -929,6 +935,7 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 let staged = std::fs::symlink_metadata(&staged_path).ok();
                 on_conflict(FileConflict {
                     protected_input: protects(&destination)?,
+                    dest_is_dir: metadata.as_ref().is_some_and(|m| m.is_dir()),
                     file_name: destination
                         .file_name()
                         .and_then(|name| name.to_str())
@@ -1052,6 +1059,9 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 created_files.push(destination.clone());
             }
             published_bytes = published_bytes.saturating_add(file_bytes);
+            report.written += 1;
+            report.renamed += usize::from(keep_both);
+            report.overwritten += usize::from(replaced);
             moved_files.push((source, published));
         }
         Ok(())
@@ -1336,6 +1346,27 @@ mod tests {
         std::fs::write(staging.join("a/b/file.txt"), b"payload").expect("file");
 
         assert_eq!(inspect_staged_resources(&staging).unwrap(), (3, 7));
+    }
+
+    #[test]
+    fn directory_conflict_rejects_blanket_overwrite_and_can_keep_both() {
+        let temp = tempfile::tempdir().unwrap();
+        let staging = temp.path().join("staging");
+        let output = temp.path().join("output");
+        std::fs::create_dir_all(&staging).unwrap();
+        std::fs::create_dir_all(output.join("contract")).unwrap();
+        std::fs::write(output.join("contract/old"), b"old").unwrap();
+        std::fs::write(staging.join("contract"), b"new").unwrap();
+        let options = DecompressOptions { conflict_policy: "ask".into(), ..Default::default() };
+        let mut conflicts = vec![];
+        let result = commit_staged_extraction_with_resolutions("archive.zip", &staging, &output,
+            &options, &HashMap::new(), Some("overwrite"), |item| conflicts.push(item));
+        assert!(result.is_err());
+        assert!(conflicts[0].dest_is_dir);
+        assert_eq!(commit_staged_extraction_with_resolutions("archive.zip", &staging, &output,
+            &options, &HashMap::new(), Some("rename"), |_| panic!()).unwrap(), 3);
+        assert_eq!(std::fs::read(output.join("contract/old")).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(output).unwrap().count(), 2);
     }
 
     #[test]

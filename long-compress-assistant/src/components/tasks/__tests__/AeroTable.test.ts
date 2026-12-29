@@ -96,6 +96,11 @@ describe('AeroTable', () => {
         expect(row.attributes('aria-expanded')).toBe('false')
       }
     }
+    const field = wrapper.get('.task-password-cell input')
+    await field.setValue('test only')
+    await field.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('retry-with-password')).toEqual([['password-space']])
+    expect(row.attributes('aria-expanded')).toBe('false')
     await row.trigger('keydown', { key: ' ' })
     expect(row.attributes('aria-expanded')).toBe('true')
     await row.trigger('keydown', { key: 'Enter' })

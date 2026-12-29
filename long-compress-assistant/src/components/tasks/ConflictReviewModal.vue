@@ -5,7 +5,7 @@ import Modal from '@/components/ui/Modal.vue'
 import { useAppStore } from '@/stores/app'
 import type { Task } from '@/stores/task'
 import type { FileConflictResolution } from '@/composables/useTauriCommands'
-import { reviewRows, checkable, canChoose, groupOf, type Decision, type ReviewFilter, type ReviewRow } from '@/utils/conflictReview'
+import { previouslyChecked, reviewRows, checkable, canChoose, groupOf, type Decision, type ReviewFilter, type ReviewRow } from '@/utils/conflictReview'
 
 const props = defineProps<{ task: Task; busy: boolean }>()
 const emit = defineEmits<{ close: []; confirm: [decisions: FileConflictResolution[]] }>()
@@ -15,6 +15,13 @@ const actions: Decision[] = ['rename', 'skip', 'overwrite']
 const actionText = (action: Decision) => app.t('conflict.' + action + '_action')
 const tabs = ['all', 'same', 'different', 'unknown'] as const
 const rows = reviewRows(props.task).map(row => shallowReactive(row))
+const expandedPath = ref<number>()
+function nameParts(name: string) {
+  const chars = Array.from(name)
+  const extension = name.lastIndexOf('.')
+  const tail = extension < 0 ? 10 : Math.max(10, Math.min(16, name.length - extension + 5))
+  return [chars.slice(0, -tail).join(''), chars.slice(-tail).join('')]
+}
 const filter = ref<ReviewFilter>('all')
 const page = ref(0)
 const pageSize = 80
@@ -32,7 +39,7 @@ for (const row of rows) {
 }
 
 const icons = { same:'pi-check-circle', different:'pi-arrow-right-arrow-left', unknown:'pi-circle',
-  failed:'pi-exclamation-circle', changed:'pi-exclamation-triangle', protected:'pi-lock', duplicate:'pi-copy' }
+  failed:'pi-exclamation-circle', changed:'pi-exclamation-triangle', protected:'pi-lock', directory:'pi-folder', duplicate:'pi-copy' }
 function fileIcon(name: string) {
   if (/\.pdf$/i.test(name)) return 'pi-file-pdf pdf'
   if (/\.(xlsx?|csv|ods)$/i.test(name)) return 'pi-file-excel excel'
@@ -96,6 +103,35 @@ function close() {
 onBeforeUnmount(stop)
 watch(() => props.busy, busy => { if (busy) stop() })
 
+function showResult(row: ReviewRow, result: ReviewRow['result']) {
+  tally.value[groupOf(row)]--
+  row.result = result
+  tally.value[groupOf(row)]++
+  if (!canChoose(row, row.action)) invalid.value++
+  if (!checkable(row)) remaining.value--
+}
+
+async function restoreChecks() {
+  const cached = rows.filter(row => checkable(row) && previouslyChecked.has(row.conflict))
+  const run = generation
+  for (let offset = 0; offset < cached.length; offset += 128) {
+    const chunk = cached.slice(offset, offset + 128)
+    try {
+      const results = await invoke<(boolean | null)[]>('restore_conflict_comparisons', {
+        taskId: props.task.id, paths: chunk.map(row => row.conflict.destPath),
+      })
+      if (run !== generation || !Array.isArray(results) || results.length !== chunk.length) return
+      chunk.forEach((row, index) => {
+        const value = results[index]
+        if (value === true || value === false) showResult(row, value ? 'same' : 'different')
+        else if (value === null) showResult(row, 'changed')
+      })
+      selectFilter(filter.value, false)
+    } catch { return } // User may still run a fresh comparison.
+  }
+}
+void restoreChecks()
+
 async function checkRemaining() {
   if (props.busy) return
   if (checking.value >= 0) {
@@ -117,11 +153,8 @@ async function checkRemaining() {
     }
     if (run !== generation) return
     request = undefined
-    tally.value[groupOf(row)]--
-    row.result = result
-    tally.value[groupOf(row)]++
-    if (!canChoose(row, row.action)) invalid.value++
-    if (!checkable(row)) remaining.value--
+    if (result === 'same' || result === 'different') previouslyChecked.add(row.conflict)
+    showResult(row, result)
   }
   checking.value = -1
   selectFilter(filter.value, false)
@@ -168,10 +201,18 @@ function confirm() {
         <div ref="list" class="rows custom-scrollbar" data-testid="review-list" tabindex="0">
           <div v-if="!activePage.length" class="empty">{{ label('empty') }}</div>
           <div v-for="row in activePage" :key="row.index" class="review-grid entry" :data-testid="'review-row-'+row.index">
-            <div class="file-info" :title="row.conflict.destPath">
+            <button type="button" class="file-info" :title="row.conflict.destPath"
+              :aria-label="row.conflict.destPath" :aria-expanded="expandedPath === row.index"
+              @click="expandedPath = expandedPath === row.index ? undefined : row.index">
               <i class="pi" :class="fileIcon(row.conflict.fileName)" aria-hidden="true" />
-              <div><bdi>{{ row.conflict.fileName }}</bdi><small>{{ row.directory || label('root') }}</small></div>
-            </div>
+              <span>
+                <bdi v-if="expandedPath === row.index" class="full-path">{{ row.conflict.destPath }}</bdi>
+                <template v-else>
+                  <bdi class="split-name"><span v-for="(part,i) of nameParts(row.conflict.fileName)" :key="i">{{ part }}</span></bdi>
+                  <small>{{ row.directory || label('root') }}</small>
+                </template>
+              </span>
+            </button>
             <div class="result" :class="row.result">
               <i class="pi" :class="checking === row.index ? 'pi-spinner pi-spin' : icons[row.result]" aria-hidden="true" />
               {{ label(checking === row.index ? 'checking' : row.result) }}
@@ -260,7 +301,12 @@ html.mode-twilight .review, html.mode-twilight .review-footer { --work-danger: #
 .file-info .pdf { color: var(--work-danger); }
 .file-info .excel, .result.same { color: var(--work-success); }
 .file-info .image { color: var(--work-violet); }
-.file-info > div { min-width: 0; }
+.review button.file-info { min-width: 0; width: 100%; height: auto; padding: 0; justify-content: start; text-align: start; color: inherit; border: 0; background: none; font-size: inherit; }
+.file-info > span { min-width: 0; }
+.file-info bdi.full-path { white-space: normal; overflow-wrap: anywhere; user-select: text; }
+.file-info bdi.split-name { display: flex; }
+.split-name > span { overflow: hidden; text-overflow: ellipsis; }
+.split-name > span:last-child { flex-shrink: 0; max-width: 100%; direction: rtl; unicode-bidi: plaintext; }
 .file-info bdi, .file-info small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-info bdi { font-weight: 650; }
 .file-info small { color: var(--text-muted); font-size: var(--sheet-small); direction: rtl; text-align: left; unicode-bidi: plaintext; }

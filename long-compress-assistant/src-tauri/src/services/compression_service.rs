@@ -127,6 +127,7 @@ pub struct PasswordRequiredPayload {
 pub struct FileConflictPayload {
     pub output_directory: String,
     pub protected_input: bool,
+    pub dest_is_dir: bool,
     pub task_id: String,
     pub file_name: String,
     pub source_path: String,
@@ -160,6 +161,7 @@ struct PendingExtraction {
     options: DecompressOptions,
     expected_expanded_bytes: Option<u64>,
     observed_conflicts: conflict_content::Observations,
+    skipped_targets: HashSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +182,24 @@ impl ConflictTargetSnapshot {
 
     fn read(path: &Path) -> Option<Self> {
         std::fs::symlink_metadata(path).ok().map(|metadata| Self::from_metadata(&metadata))
+    }
+}
+
+// A refresh lists only existing conflicts. Keep explicit skips for names
+// that disappeared, but never carry overwrite permission into a new review.
+fn reconcile_choices(
+    choices: &mut HashMap<String, String>,
+    skipped: &mut HashSet<String>,
+    changed: bool,
+) {
+    for name in skipped.drain() {
+        if matches!(Path::new(&name).try_exists(), Ok(false)) {
+            choices.entry(name).or_insert_with(|| "skip".into());
+        }
+    }
+    skipped.extend(choices.iter().filter(|(_, action)| *action == "skip").map(|(key, _)| key.clone()));
+    if changed {
+        choices.retain(|path, action| action == "skip" && matches!(Path::new(path).try_exists(), Ok(false)));
     }
 }
 
@@ -430,6 +450,17 @@ impl CompressionService {
         let report = options.delivery.as_ref().map(|guard| {
             std::mem::take(&mut *guard.report.lock().unwrap_or_else(|e| e.into_inner()))
         }).unwrap_or_default();
+        if let Some(guard) = &options.delivery {
+            let _ = window.emit("extraction-delivered", serde_json::json!({
+                "taskId": task_id,
+                "inputBytes": guard.original.members.iter().map(|part| part.1).sum::<u64>(),
+                "outputBytes": published_bytes,
+                "delivery": {
+                    "written": report.written, "renamed": report.renamed,
+                    "overwritten": report.overwritten, "skipped": report.skipped,
+                }
+            }));
+        }
         for path in &report.protected_copies {
             self.emit_log(window, task_id, &format!("已保留原包或分卷，新文件另存为 {}", path.display()), TaskLogSeverity::Warning);
         }
@@ -551,17 +582,22 @@ impl CompressionService {
             }
         }
         let targets_changed = conflict_targets_changed(&pending.observed_conflicts);
-        let resolution_map = resolutions.into_iter()
+        let mut resolution_map = resolutions.into_iter()
             .map(|item| (item.dest_path, item.action))
             .collect::<HashMap<_, _>>();
-        let empty_resolutions = HashMap::new();
+        if fallback_action.as_deref() == Some("skip") {
+            for path in pending.observed_conflicts.keys() {
+                resolution_map.entry(path.to_string_lossy().into_owned()).or_insert_with(|| "skip".into());
+            }
+        }
+        reconcile_choices(&mut resolution_map, &mut pending.skipped_targets, targets_changed);
         let mut refreshed_conflicts = HashMap::new();
         let commit_result = extraction_transaction::commit_staged_extraction_with_resolutions(
             pending.source_archive.to_string_lossy().as_ref(),
             pending.staging.path(),
             &pending.final_output,
             &pending.options,
-            if targets_changed { &empty_resolutions } else { &resolution_map },
+            &resolution_map,
             if targets_changed { None } else { fallback_action.as_deref() },
             |conflict| {
                 let path = PathBuf::from(&conflict.dest_path);
@@ -569,6 +605,7 @@ impl CompressionService {
                 let _ = window.emit("file-conflict", FileConflictPayload {
                     output_directory: pending.final_output.to_string_lossy().into_owned(),
                     protected_input: conflict.protected_input,
+                    dest_is_dir: conflict.dest_is_dir,
                     task_id: task_id.to_string(),
                     file_name: conflict.file_name,
                     source_path: conflict.source_path,
@@ -583,6 +620,7 @@ impl CompressionService {
         if let Err(error) = commit_result {
             let needs_confirmation = Self::is_conflict_resolution_required(&error);
             if needs_confirmation {
+                pending.skipped_targets.retain(|key| !refreshed_conflicts.contains_key(Path::new(key)));
                 pending.observed_conflicts = refreshed_conflicts;
             }
             if let Some(warning) = Self::retain_pending_after_commit_error(task_id, pending, &error) {
@@ -3127,6 +3165,7 @@ impl CompressionService {
                         options,
                         expected_expanded_bytes,
                         observed_conflicts,
+                        skipped_targets: HashSet::new(),
                     },
                 );
                 return Err(error);
@@ -4282,7 +4321,7 @@ mod tests {
             directory_times: vec![], source_times: HashMap::new(), staging,
             source_archive: temp.path().join("source.zip"), final_output: output,
             options: DecompressOptions::default(), expected_expanded_bytes: None,
-            observed_conflicts: HashMap::new(),
+            skipped_targets: HashSet::new(), observed_conflicts: HashMap::new(),
         });
         tauri::async_runtime::block_on(crate::commands::compression::cancel_tasks_and_wait(vec![id.clone()])).unwrap();
         let stopped = !path.exists() && !CompressionService::has_pending_extraction(&id);
@@ -4305,7 +4344,7 @@ mod tests {
             final_output: output,
             options: DecompressOptions::default(),
             expected_expanded_bytes: Some(7),
-            observed_conflicts: HashMap::new(),
+            skipped_targets: HashSet::new(), observed_conflicts: HashMap::new(),
         });
 
         #[cfg(windows)]
@@ -5032,7 +5071,7 @@ mod tests {
             std::fs::write(stage.join("not-published.bin"), b"decoded new output").unwrap();
             let id = uuid::Uuid::new_v4().to_string();
             let pending = PendingExtraction { directory_times:Vec::new(), source_times: HashMap::new(), staging, source_archive: temp.path().join("source.zip"),
-                final_output: output.clone(), options: DecompressOptions::default(), expected_expanded_bytes: None, observed_conflicts: HashMap::new() };
+                final_output: output.clone(), options: DecompressOptions::default(), expected_expanded_bytes: None, skipped_targets: HashSet::new(), observed_conflicts: HashMap::new() };
             let error = anyhow::Error::new(std::io::Error::new(kind, "actual commit route"));
             assert!(CompressionService::retain_pending_after_commit_error(&id, pending, &error).is_none());
             assert!(!PENDING_EXTRACTIONS.contains_key(&id));
@@ -5050,7 +5089,7 @@ mod tests {
         std::fs::write(path.join("backup"), b"original data").unwrap();
         let id = uuid::Uuid::new_v4().to_string();
         let pending = PendingExtraction { directory_times:Vec::new(), source_times: HashMap::new(), staging, source_archive: temp.path().join("source.zip"), final_output: output,
-            options: DecompressOptions::default(), expected_expanded_bytes: None, observed_conflicts: HashMap::new() };
+            options: DecompressOptions::default(), expected_expanded_bytes: None, skipped_targets: HashSet::new(), observed_conflicts: HashMap::new() };
         let error = CompressionError::RollbackIncomplete(format!("恢复目录：{}", path.display())).into();
         let _ = CompressionService::retain_pending_after_commit_error(&id, pending, &error);
         assert!(!PENDING_EXTRACTIONS.contains_key(&id));
@@ -5059,7 +5098,7 @@ mod tests {
         let ordinary_staging = ExtractionStaging::create_for(&temp.path().join("other-output")).unwrap();
         let ordinary_path = ordinary_staging.path().to_path_buf();
         let pending = PendingExtraction { directory_times:Vec::new(), source_times: HashMap::new(), staging: ordinary_staging, source_archive: temp.path().join("source.zip"),
-            final_output: temp.path().join("other-output"), options: DecompressOptions::default(), expected_expanded_bytes: None, observed_conflicts: HashMap::new() };
+            final_output: temp.path().join("other-output"), options: DecompressOptions::default(), expected_expanded_bytes: None, skipped_targets: HashSet::new(), observed_conflicts: HashMap::new() };
         let _ = CompressionService::retain_pending_after_commit_error(&id, pending, &anyhow::anyhow!("ordinary commit failure"));
         assert!(PENDING_EXTRACTIONS.contains_key(&id));
         assert!(CompressionService::discard_pending_extraction(&id));
@@ -5093,12 +5132,31 @@ mod conflict_confirmation_tests {
     use super::*;
 
     #[test]
+    fn absent_skips_survive_repeated_reviews_without_reusing_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let absent = dir.path().join("a").to_string_lossy().into_owned();
+        let changed = dir.path().join("b").to_string_lossy().into_owned();
+        std::fs::write(&changed, "edited").unwrap();
+        let mut skipped = HashSet::new();
+        let mut choices = HashMap::from([(absent.clone(), "skip".into()), (changed.clone(), "overwrite".into())]);
+        for _ in 0..2 {
+            reconcile_choices(&mut choices, &mut skipped, true);
+            assert_eq!(choices.get(&absent).unwrap(), "skip");
+            assert!(!choices.contains_key(&changed));
+            choices.clear();
+        }
+        std::fs::write(&absent, "recreated").unwrap();
+        reconcile_choices(&mut choices, &mut skipped, false);
+        assert!(choices.is_empty());
+    }
+
+    #[test]
     fn conflict_confirmation_detects_modified_and_replaced_targets() {
         let temp = tempfile::tempdir().unwrap();
         let target = temp.path().join("same.txt");
         std::fs::write(&target, b"old").unwrap();
         let observed = HashMap::from([(target.clone(), Arc::new(conflict_content::Observed {
-            target: ConflictTargetSnapshot::read(&target).unwrap(), origin: None,
+            target: ConflictTargetSnapshot::read(&target).unwrap(), origin: None, comparison: Default::default(),
         }))]);
         assert!(!conflict_targets_changed(&observed));
         std::fs::write(&target, b"a different file edited while the dialog is open").unwrap();
@@ -5190,6 +5248,7 @@ impl CompressionService {
                         FileConflictPayload {
                             output_directory: output.to_string_lossy().into_owned(),
                             protected_input: conflict.protected_input,
+                            dest_is_dir: conflict.dest_is_dir,
                             task_id: task_id.to_string(),
                             file_name: conflict.file_name,
                             source_path: conflict.source_path,

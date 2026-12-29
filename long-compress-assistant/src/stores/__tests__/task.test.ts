@@ -196,6 +196,21 @@ describe('task progress state machine', () => {
     expect(store.tasks[0].logs.at(-1)?.message).toContain('最终失败原因：')
   })
 
+  it('clears only successfully saved completions and retires resolved failures', async () => {
+    const store = useTaskStore()
+    const add = (id: string, retryOfTaskId?: string) => store.addTask({ id, retryOfTaskId,
+      name: 'a.zip', type:'decompression', sourceFiles:[], outputPath:'D:/out' })
+    for (const status of ['failed', 'cancelled', 'completed'] as const) {
+      store.updateTaskStatus(add(status), status)
+      await store.waitForHistoryPersistence(status)
+    }
+    store.clearFinishedTasks('decompression', true)
+    expect(store.tasks.map(t => t.id)).toEqual(['failed','cancelled'])
+    store.updateTaskStatus(add('retry','failed'), 'completed')
+    await store.waitForHistoryPersistence('retry')
+    expect(store.tasks.map(t => t.id)).toEqual(['cancelled','retry'])
+  })
+
   it('serializes final-reason snapshots so older writes cannot overwrite newer ones', async () => {
     let finishFirst!: () => void
     mocks.invoke.mockImplementationOnce(() => new Promise<void>(resolve => { finishFirst = resolve }))

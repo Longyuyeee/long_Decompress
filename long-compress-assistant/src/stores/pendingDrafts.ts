@@ -89,7 +89,7 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
       compression: { defaults: withoutPasswords(compression.globalSettings), outputDirectory: compression.globalOutputPath,
         files: compression.selectedFiles.filter(file => !file.taskId).map(cleanFile),
         groups: compression.groups.filter(group => !group.taskId).map(group => ({ id: group.id, name: group.name,
-          themeColor: group.themeColor, expanded: group.expanded, retryOfTaskId: group.retryOfTaskId,
+          requireEncryption: group.requireEncryption, themeColor: group.themeColor, expanded: group.expanded, retryOfTaskId: group.retryOfTaskId,
           files: group.files.map(cleanFile), outputPath: group.outputPath,
           settings: group.settings ? withoutPasswords(group.settings) : undefined,
           draftPasswordRequired: group.draftPasswordRequired || !!compression.getEffectiveSettings(group.settings).password })) },
