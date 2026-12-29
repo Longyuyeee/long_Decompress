@@ -901,10 +901,11 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
     };
     let mut report = DeliveryReport::default();
 
-    if options.conflict_policy == "ask" && !options.overwrite_existing {
-        // Read ZIP header dates, never treat the staging file's creation time
-        // as the archived modification time. Other/unknown formats stay unknown.
-        let source_times = zip_source_times(source_archive, options);
+    if options.conflict_policy == "ask" && !options.overwrite_existing && fallback_action.is_none() {
+        // A new target can appear while the user reviews a batch. If even one
+        // decision is missing, the UI replaces its queue. Send the complete
+        // current set so the next confirmation cannot alternate between subsets.
+        let mut conflicts = Vec::new();
         let mut unresolved = false;
         for relative in &files {
             let target = pane_target(relative, &pane_roots)
@@ -916,36 +917,37 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
             {
                 continue;
             }
-            let destination_key = destination.to_string_lossy().into_owned();
-            if resolutions.contains_key(&destination_key) || fallback_action.is_some() {
-                continue;
-            }
-            unresolved = true;
-            let metadata = std::fs::metadata(&destination).ok();
-            let staged_path = staging.join(relative);
-            let staged = std::fs::symlink_metadata(&staged_path).ok();
-            on_conflict(FileConflict {
-                protected_input: protects(&destination)?,
-                file_name: destination
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("file")
-                    .to_string(),
-                source_path: source_archive.to_string(),
-                dest_path: destination.to_string_lossy().into_owned(),
-                source_size: staged.as_ref().map_or(0, std::fs::Metadata::len),
-                staged_path,
-                staged_stamp: staged.as_ref().map(super::compression_service::ConflictTargetSnapshot::from_metadata),
-                dest_size: metadata.as_ref().map(|value| value.len()).unwrap_or(0),
-                source_modified: source_times.get(relative).copied().unwrap_or(0),
-                dest_modified: metadata
-                    .and_then(|value| value.modified().ok())
-                    .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|value| value.as_millis() as u64)
-                    .unwrap_or(0),
-            });
+            unresolved |= !resolutions.contains_key(destination.to_string_lossy().as_ref());
+            conflicts.push((relative, destination));
         }
         if unresolved {
+            // Use the dates from archive headers, never staging creation times.
+            let source_times = zip_source_times(source_archive, options);
+            for (relative, destination) in conflicts {
+                let metadata = std::fs::metadata(&destination).ok();
+                let staged_path = staging.join(relative);
+                let staged = std::fs::symlink_metadata(&staged_path).ok();
+                on_conflict(FileConflict {
+                    protected_input: protects(&destination)?,
+                    file_name: destination
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("file")
+                        .to_string(),
+                    source_path: source_archive.to_string(),
+                    dest_path: destination.to_string_lossy().into_owned(),
+                    source_size: staged.as_ref().map_or(0, std::fs::Metadata::len),
+                    staged_path,
+                    staged_stamp: staged.as_ref().map(super::compression_service::ConflictTargetSnapshot::from_metadata),
+                    dest_size: metadata.as_ref().map(|value| value.len()).unwrap_or(0),
+                    source_modified: source_times.get(relative).copied().unwrap_or(0),
+                    dest_modified: metadata
+                        .and_then(|value| value.modified().ok())
+                        .and_then(|value| value.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|value| value.as_millis() as u64)
+                        .unwrap_or(0),
+                });
+            }
             return Err(CompressionError::ExtractionFailed(
                 "File conflict requires resolution".to_string(),
             )
@@ -996,7 +998,9 @@ pub(crate) fn commit_staged_extraction_with_resolutions(
                 report.skipped += 1;
                 continue;
             }
-            if existed && conflict_action == "skip" {
+            // An explicitly skipped item stays skipped even if the existing
+            // file was deleted between the preview and the final confirmation.
+            if conflict_action == "skip" && (existed || resolutions.contains_key(&requested_key)) {
                 report.skipped += 1;
                 continue;
             }
@@ -1445,6 +1449,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn batch_review_reprompts_every_conflict_after_a_late_arrival() {
+        let root = tempfile::tempdir().unwrap();
+        let output = root.path().join("out");
+        let stage = root.path().join("staged");
+        std::fs::create_dir_all(&output).unwrap();
+        std::fs::create_dir_all(&stage).unwrap();
+        let options = DecompressOptions { conflict_policy: "ask".into(), ..Default::default() };
+        for name in ["first.txt", "late.txt", "skip.txt"] {
+            std::fs::write(stage.join(name), b"new").unwrap();
+            std::fs::write(output.join(name), b"old").unwrap();
+        }
+        let key = |name: &str| output.join(name).to_string_lossy().into_owned();
+        let mut decisions = HashMap::from([
+            (key("first.txt"), "overwrite".to_string()),
+            (key("skip.txt"), "skip".to_string()),
+        ]);
+        let mut seen = Vec::new();
+        let result = commit_staged_extraction_with_resolutions("archive.zip", &stage, &output,
+            &options, &decisions, None, |conflict| seen.push(conflict.file_name));
+        assert!(result.is_err());
+        assert_eq!(seen, ["first.txt", "late.txt", "skip.txt"]);
+        assert_eq!(std::fs::read(output.join("first.txt")).unwrap(), b"old");
+        std::fs::remove_file(output.join("skip.txt")).unwrap();
+        decisions.insert(key("late.txt"), "rename".into());
+        commit_staged_extraction_with_resolutions("archive.zip", &stage, &output,
+            &options, &decisions, None, |_| panic!("all items reviewed")).unwrap();
+        assert_eq!(std::fs::read(output.join("first.txt")).unwrap(), b"new");
+        assert_eq!(std::fs::read(output.join("late (1).txt")).unwrap(), b"new");
+        assert_eq!(std::fs::read(output.join("late.txt")).unwrap(), b"old");
+        assert!(!output.join("skip.txt").exists());
     }
 
     #[test]

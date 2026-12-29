@@ -313,6 +313,28 @@ describe('DecompressView', () => {
     return task
   }
 
+  it('reviews earlier choices and submits the full list once, without a fallback for late arrivals', async () => {
+    const wrapper = mountView()
+    const task = addConflictTask('review')
+    await flushPromises()
+    const modal = wrapper.findComponent({ name: 'ConflictResolutionModal' })
+    modal.vm.$emit('resolve', 'skip', false)
+    await flushPromises()
+    const full = [
+      { destPath: 'C:/out/first.txt', action: 'rename' },
+      { destPath: 'C:/out/second.txt', action: 'overwrite' },
+    ]
+    modal.vm.$emit('review', full.slice(1))
+    expect(mocks.resolveExtractionConflict).not.toHaveBeenCalled()
+    modal.vm.$emit('review', full)
+    modal.vm.$emit('review', full)
+    await flushPromises()
+    expect(mocks.resolveExtractionConflict).toHaveBeenCalledExactlyOnceWith('review', full, undefined)
+    expect(task.conflicts).toHaveLength(0)
+    expect(task.conflictSelections).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('collects my different per-file choices and commits the staged result only once', async () => {
     const wrapper = mountView()
     const task = addConflictTask('mixed')

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick, onDeactivated } from 'vue'
+import type { FileConflictResolution } from '@/composables/useTauriCommands'
+import ConflictReviewModal from './ConflictReviewModal.vue'
 import ConflictContentCheck from './ConflictContentCheck.vue'
 import Modal from '@/components/ui/Modal.vue'
 import { useTaskStore } from '@/stores/task'
@@ -13,6 +15,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void
+  (e: 'review', decisions: FileConflictResolution[]): void
   (e: 'resolve', action: 'overwrite' | 'skip' | 'rename', applyToAll: boolean): void
 }>()
 
@@ -21,7 +24,22 @@ const appStore = useAppStore()
 const task = computed(() => taskStore.tasks.find(t => t.id === props.taskId))
 const currentConflict = computed(() => task.value?.conflicts[0])
 const applyToRemaining = ref(false)
-watch(() => [props.taskId, props.visible], () => { applyToRemaining.value = false })
+const reviewOpen = ref(false)
+const reviewTrigger = ref<HTMLButtonElement>()
+const canReview = computed(() => (task.value?.conflicts.length ?? 0) + (task.value?.conflictSelections?.length ?? 0) > 1)
+watch(() => [props.taskId, props.visible], () => { applyToRemaining.value = false; reviewOpen.value = false })
+// A changed destination can reopen the same task with a new conflict list.
+watch(() => props.busy, (busy, wasBusy) => {
+  if (wasBusy && !busy) {
+    reviewOpen.value = false
+    applyToRemaining.value = false
+  }
+})
+onDeactivated(() => { reviewOpen.value = false })
+function closeReview() {
+  reviewOpen.value = false
+  nextTick(() => reviewTrigger.value?.focus({ preventScroll: true }))
+}
 
 const formatSize = (bytes: number) => {
   if (bytes === 0) return '0 B'
@@ -50,7 +68,9 @@ const choices = [
 </script>
 
 <template>
-  <Modal
+  <ConflictReviewModal v-if="reviewOpen && visible && task" :task="task" :busy="!!busy"
+    @close="closeReview" @confirm="emit('review', $event)" />
+  <Modal v-else
     :visible="visible"
     @update:visible="val => emit('update:visible', val)"
     :title="appStore.t(currentConflict?.protectedInput ? 'conflict.protected_input' : 'common.conflict_title')"
@@ -61,9 +81,16 @@ const choices = [
     :showCloseButton="!busy"
   >
     <section v-if="currentConflict" class="conflict-container">
+      <div class="conflict-heading">
       <div class="conflict-path" :title="currentConflict.destPath">
         <span class="sr-only">{{ appStore.t('conflict.target_path') }}</span>
         <bdi>{{ currentConflict.destPath }}</bdi>
+      </div>
+      <button v-if="canReview" ref="reviewTrigger" class="batch-open" type="button"
+        :disabled="busy || task?.status !== 'pending'" data-testid="conflict-review-open" @click="reviewOpen = true">
+        <i class="pi pi-list" aria-hidden="true" />{{ appStore.t('conflict.review_open') }}
+        <span>{{ (task?.conflicts.length ?? 0) + (task?.conflictSelections?.length ?? 0) }}</span>
+      </button>
       </div>
       <div class="conflict-comparison">
         <div>
@@ -103,6 +130,10 @@ const choices = [
 </template>
 
 <style scoped>
+.conflict-heading { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.batch-open { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--sheet-small); font-weight: 650; border: 1px solid var(--sheet-edge); border-radius: var(--field-radius); color: var(--text-content); background: var(--sheet-accent); }
+.batch-open:enabled:hover { border-color: var(--dynamic-accent); }
+.batch-open:disabled { opacity: .65; }
 .conflict-path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font-weight: 650; }
 .conflict-comparison, .conflict-actions { display: grid; width: 100%; gap: 8px; }
 .conflict-comparison { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 10px; }

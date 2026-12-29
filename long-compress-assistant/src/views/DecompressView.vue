@@ -14,7 +14,8 @@ import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { canConfigureTask, useTaskStore, type Task } from '@/stores/task'
 import { useAppStore } from '@/stores/app'
 import { usePasswordStore } from '@/stores/password'
-import { useTauriCommands } from '@/composables/useTauriCommands'
+import { validateReview } from '@/utils/conflictReview'
+import { useTauriCommands, type FileConflictResolution } from '@/composables/useTauriCommands'
 import { extractErrorMessage, generateId, isPasswordRelatedError } from '@/utils'
 import { open } from '@tauri-apps/api/dialog'
 import AeroTable from '@/components/tasks/AeroTable.vue'
@@ -767,7 +768,7 @@ const handleConflictResolve = async (action: 'overwrite' | 'skip' | 'rename', ap
   const currentConflict = task.conflicts[0]
   if (!currentConflict) return
   const selections = task.conflictSelections || []
-  selections.push({ destPath: currentConflict.destPath, action })
+  selections.push({ destPath: currentConflict.destPath, action, conflict: currentConflict })
   task.conflictSelections = selections
 
   // 未选择“应用全部”时，让弹窗继续处理剩余冲突，最后一次再提交。
@@ -776,7 +777,22 @@ const handleConflictResolve = async (action: 'overwrite' | 'skip' | 'rename', ap
     return
   }
 
-  // This choice belongs only to this task; never rewrite global defaults.
+  await commitConflictChoices(task, selections.map(({destPath, action}) => ({destPath, action})), applyToAll ? action : undefined)
+}
+
+const handleConflictReview = async (decisions: FileConflictResolution[]) => {
+  const task = taskStore.tasks.find(t => t.id === selectedConflictTaskId.value)
+  if (!task || resolvingConflictTaskId.value || task.status !== 'pending') return
+  // A batch is explicit. Never apply a blanket fallback to late arrivals.
+  if (!validateReview(task, decisions)) {
+    appStore.setError(appStore.t('conflict.review_stale'))
+    return
+  }
+  await commitConflictChoices(task, decisions)
+}
+
+const commitConflictChoices = async (task: Task, selections: FileConflictResolution[], fallback?: FileConflictResolution['action']) => {
+  const taskId = task.id
   task.conflictResolutionPending = true
 
   try {
@@ -784,7 +800,7 @@ const handleConflictResolve = async (action: 'overwrite' | 'skip' | 'rename', ap
     await tauriCommands.resolveExtractionConflict(
       taskId,
       selections,
-      applyToAll ? action : undefined,
+      fallback,
     )
     task.conflicts = []
     task.conflictSelections = undefined
@@ -1015,6 +1031,7 @@ watch(() => taskStore.recoveryTaskId, id => {
       :taskId="selectedConflictTaskId"
       :busy="resolvingConflictTaskId !== null"
       @resolve="handleConflictResolve"
+      @review="handleConflictReview"
     />
   </div>
     <BatchExtractionPreview v-if="showBatchPreview"
