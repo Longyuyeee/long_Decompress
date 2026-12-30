@@ -111,6 +111,10 @@ await launch([], async page => {
       if (idx === 0) {
         assert.match(content, /CRC 校验/)
         assert.doesNotMatch(content, /Invalid checksum/)
+      } else {
+        assert.match(content, /ZIP 目录结束标记/)
+        assert.match(content, /重新获取完整文件/)
+        assert.doesNotMatch(content, /invalid Zip archive|EOCD|解压失败.*归档检测失败/)
       }
       assert.doesNotMatch(content, /密码错误|输入密码|重试密码|archive-extraction:/)
       await page.keyboard.press('Escape')

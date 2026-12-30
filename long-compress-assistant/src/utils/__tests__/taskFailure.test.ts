@@ -42,6 +42,15 @@ describe('task failure evidence', () => {
     expect(archiveInspectionMessageForDisplay(errorMessage + ': another cause')).toContain('another cause')
     expect(taskErrorToastForDisplay('[archive-inspection:damaged] invalid Zip archive: Could not find EOCD')).toContain('下载完整')
   })
+  it('explains a missing ZIP end record without discarding the raw error or other causes', () => {
+    const cause = 'invalid Zip archive: Could not find EOCD'
+    const errorMessage = '解压失败: 归档检测失败：[archive-inspection:damaged] ZIP 归档结构损坏或不完整，请确认下载完整后重试：' + cause
+    expect(archiveInspectionMessageForDisplay(errorMessage)).toBe('未找到 ZIP 目录结束标记，文件可能损坏或下载不完整。请重新获取完整文件。')
+    expect(describeTaskFailure({status:'failed', errorMessage})).toMatchObject({category:'damaged', stage:'inspection', message:errorMessage})
+    expect(archiveInspectionMessageForDisplay(cause)).toBe(cause)
+    expect(archiveInspectionMessageForDisplay(errorMessage + ': [archive-source:Extracting:source-changed] 来源已变化')).toContain('来源已变化')
+    expect(archiveInspectionMessageForDisplay('其他记录：' + errorMessage)).toContain('其他记录')
+  })
   it('keeps an exact native missing RAR name in the recovery evidence', () => {
     const record = { status: 'failed' as const, errorMessage: '[archive-inspection:missing-volume] 缺少 RAR 分卷：password.part6.rar。请补回同组原卷' }
     expect(describeTaskFailure(record)?.category).toBe('missing-volume')

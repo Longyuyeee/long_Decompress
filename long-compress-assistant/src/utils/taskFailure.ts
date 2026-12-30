@@ -33,6 +33,11 @@ export type FailureCategory = keyof typeof failureCategories
 // Only the ordinary toast/log presentation removes them; never mutate records.
 export function archiveInspectionMessageForDisplay(message: string): string {
   const readable = message.replace(/\[(?:archive-(?:inspection|extraction|io|output|source):[^\]]+|alz-(?:encoding|password-encoding|io|password)|egg-(?:password-encoding|io|password))\]\s*/g, '').trim()
+  // Only translate the engine's known ZIP inspection cause. Leave legacy
+  // unclassified text, compound failures and diagnostic exports intact.
+  if (/^(?:解压失败: )?(?:归档检测失败：)?\[archive-inspection:damaged\]\s*ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD$/i.test(message.trim())) {
+    return '未找到 ZIP 目录结束标记，文件可能损坏或下载不完整。请重新获取完整文件。'
+  }
   if (readable && message.includes('[archive-extraction:')) {
     return readable.replace(/。: (?:Invalid checksum|corrupt deflate stream|Invalid authentication code, this could be due to an invalid password or errors in the data)$/, '。')
   }
