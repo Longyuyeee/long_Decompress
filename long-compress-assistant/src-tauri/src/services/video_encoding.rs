@@ -470,7 +470,7 @@ where
         &destination,
         &[source],
         None,
-        Some(plan.estimated_output.high_bytes),
+        Some(plan.estimated_output.reservation_bytes()),
         false,
     )
     .await

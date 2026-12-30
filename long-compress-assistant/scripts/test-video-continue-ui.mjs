@@ -58,7 +58,10 @@ await launch([],async page=>{
       assert((await identity.innerText()).includes(i===0?'相机A / 周末郊游.mp4':'相机B / 周末郊游.mp4'))
       assert(await identity.isVisible())
     }
-    assert.match(await get('video-size-warning').innerText(),/可能比原片大/)
+    const warning = await get('video-size-warning').innerText()
+    assert.match(warning,/可能比原片大/)
+    const range = warning.match(/预计 ([\d.]+) KiB–([\d.]+) KiB/)
+    assert(range,warning)
     assert.equal(await get('video-size-result').innerText(),label)
     assert.equal(readdirSync(files[1].dir).length,1)
     await go.click()
@@ -68,6 +71,8 @@ await launch([],async page=>{
     assert.deepEqual(result(files[0]),first)
     const second=result(files[1])
     assert(second.length>0 && second.length!==first.length)
+    assert(second.length >= Number(range[1])*1024 && second.length <= Number(range[2])*1024,
+      'Quality '+q+' produced '+second.length+' bytes outside '+range[0])
     assert(await go.isDisabled())
     for(const item of files) assert.deepEqual(readFileSync(item.path),original)
     await get('nav-History').click()

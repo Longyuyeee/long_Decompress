@@ -175,9 +175,11 @@ function sizeSummary(item: VideoCompressionItem) {
   }
   if (!item.plan?.canEncode || item.status !== 'ready' || !canRetryTask(task)) return
   const { inputBytes } = item.plan.probe
-  const { lowBytes, highBytes } = item.plan.estimatedOutput
+  const { lowBytes, highBytes, nominalBytes } = item.plan.estimatedOutput
   if (inputBytes <= 0 || highBytes <= inputBytes) return
-  return { measured: false, larger: true, label: lowBytes > inputBytes ? '预计比原片大' : '可能比原片大',
+  // If only the short-clip correction predicts growth, keep the warning tentative.
+  const likely = lowBytes > inputBytes && (nominalBytes === undefined || nominalBytes > inputBytes)
+  return { measured: false, larger: true, label: likely ? '预计比原片大' : '可能比原片大',
     sizes: '预计 ' + formatBytes(lowBytes) + '–' + formatBytes(highBytes) }
 }
 const sizeSummaries = computed(() => new Map(store.videoItems.map(item => [item.id, sizeSummary(item)])))

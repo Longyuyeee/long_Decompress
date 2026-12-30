@@ -96,9 +96,10 @@ export interface VideoPresetFacts {
 
 export interface VideoSizeEstimate {
   isEstimate: true
+  nominalBytes?: number
   lowBytes: number
   highBytes: number
-  basis: 'duration-output-pixels-average-frame-rate-and-quality-bitrate-envelope'
+  basis: 'duration-output-pixels-average-frame-rate-and-quality-bitrate-envelope' | 'short-clip-stream-startup-and-target-bitrate'
   disclaimer: string
 }
 

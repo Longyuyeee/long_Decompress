@@ -1345,6 +1345,12 @@ describe('CompressionView', () => {
     const warning = '[data-testid="video-size-warning"]'
     const item = store.videoItems[0]
     expect(card.get('.file-identity').text()).toContain('22.2 KiB')
+    item.plan!.estimatedOutput.nominalBytes = 20_000
+    await nextTick()
+    expect(card.get(warning).text()).toContain('可能比原片大')
+    item.plan!.estimatedOutput.nominalBytes = 48_000
+    await nextTick()
+    expect(card.get(warning).text()).toContain('预计比原片大')
     item.plan!.estimatedOutput.lowBytes = 12_000
     await nextTick()
     expect(card.get(warning).text()).toContain('可能比原片大')
