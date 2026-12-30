@@ -138,6 +138,9 @@ await launch(['--open',sample], async page => {
     assert.match(await get('review-summary').innerText(),/保留两份\s*5/)
     await get('review-check').click()
     await get('review-tab-same').filter({hasText:'2'}).waitFor({state:'attached'})
+    // The last equal-sized pair can still be reading after both matches are found.
+    await get('review-tab-different').filter({hasText:'3'}).waitFor({state:'attached'})
+    await get('review-check').locator('i.pi-sync').waitFor()
     await page.keyboard.press('Escape')
     await open.click()
     await get('review-tab-same').filter({hasText:'2'}).waitFor({state:'attached'})
@@ -197,4 +200,34 @@ await launch(['--open',sample], async page => {
     console.log('Five files, two skips, two renamed copies and one replacement verified')
   }
   assert.deepEqual(readFileSync(sample),original)
+  if (!changed) {
+    await get('nav-History').click()
+    const history = get('history-record-row').filter({hasText:'项目资料.zip'})
+    await history.waitFor()
+    if (paged) {
+      // Below 25rem the list deliberately hides its size column. Open the record
+      // before resizing and verify the actual bytes in both layouts.
+      assert.match(await history.innerText(), /未写入文件 · 跳过 86 项/)
+      await history.click()
+      const detail = get('history-detail')
+      await detail.waitFor()
+      assert.match(await detail.locator('.detail-metric').filter({hasText:'实际写入'}).innerText(), /^实际写入\s*0 B$/)
+      await page.screenshot({path:join(work,'history-narrow.png'),scale:'css',animations:'disabled'})
+      await page.keyboard.press('Escape')
+      await detail.waitFor({state:'hidden'})
+      await setView(page,session,['twilight','#b4befe',1240,760,1.25,110])
+    }
+    const summary = await history.innerText()
+    if (late || paged) {
+      assert.match(summary, /未写入文件/)
+      assert(summary.includes('跳过 ' + cases.length + ' 项'))
+      assert.match(summary, /写入 0 B/)
+    } else {
+      assert.match(summary, /写入 3 项 · 改名 2 项 · 覆盖 1 项 · 跳过 2 项/)
+      const bytes = cases.reduce((n,[,,text,choice])=>n+(choice==='skip'?0:Buffer.byteLength(text)),0)
+      assert(summary.includes('写入 ' + bytes + ' B'), summary)
+    }
+    await page.screenshot({path:join(work,'history.png'),scale:'css',animations:'disabled'})
+    console.log('Verified published byte and action totals in History')
+  }
 })
