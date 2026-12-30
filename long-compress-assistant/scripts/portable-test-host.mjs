@@ -17,7 +17,9 @@ export const seven=join(dir,'resources/archive-engine/7z.exe')
 const exe=join(dir,'Long解压.exe')
 
 export const launch=async(args,action,afterCloseRequest)=>{
-  const child=spawn(exe,args,{cwd:work,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0'},stdio:'ignore'})
+  // Keep emulated ratios exact even on hosts with fractional Windows display scaling.
+  const scale = process.argv.includes('--fixed-scale') ? ' --force-device-scale-factor=1' : ''
+  const child=spawn(exe,args,{cwd:work,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0'+scale},stdio:'ignore'})
   let browser
   try{
     const portPaths=['EBWebView',''].map(t=>join(dir,'Data/WebView2',t,'DevToolsActivePort'))
