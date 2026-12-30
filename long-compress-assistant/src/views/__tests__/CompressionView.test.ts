@@ -1220,6 +1220,8 @@ describe('CompressionView', () => {
       record: expect.objectContaining({ workloadKind: 'pdf', status: 'completed' }),
     }))
 
+    expect(useAppStore().successMessage).toBeNull()
+    expect(useUIStore().notifications.some(n => n.type === 'success' && n.message.includes('PDF 处理结束：1 个完成'))).toBe(true)
     await workspace.get('[data-testid="pdf-open-default-app"]').trigger('click')
     expect(mocks.openPdfOutputWithDefaultApplication).toHaveBeenCalledWith('C:/output/form.organized.pdf')
   })

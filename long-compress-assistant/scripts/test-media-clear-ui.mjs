@@ -3,6 +3,7 @@ import { launch, work, setView, themes } from './portable-test-host.mjs'
 import { join, extname } from 'node:path'
 import { copyFileSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 
 // A plain single-page PDF with compressible vector content.
 function pdf() {
@@ -77,6 +78,12 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     else await start.click()
     await get('special-compression-center').getByText('已完成', {exact:true}).first().waitFor({timeout:30000})
     await page.getByRole('button', {name:'全部完成', exact:true}).waitFor()
+    if (mode === 'pdf') {
+      assert.equal(await page.locator('.toast-item').count(), 0, 'Success notice overlaps PDF result operations')
+      const actions = get('pdf-compression-workspace')
+      await actions.getByRole('button', { name: '复制路径' }).click({ trial: true })
+      await actions.getByTestId('result-generate-checksums').click({ trial: true })
+    }
     await capture('completed')
     assert.doesNotMatch(await page.locator('body').innerText(), /解压中心只接收|已忽略.*不受支持/)
     const files = () => readdirSync(work).filter(file => join(work,file)!==source && ['.mp4','.webp','.pdf'].includes(extname(file)))
@@ -84,6 +91,22 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     const path = join(work, files()[0])
     const result = readFileSync(path)
     assert(result.length > 0)
+    if (mode === 'pdf' && process.argv.includes('--checksum')) {
+      await get('pdf-compression-workspace').getByTestId('result-generate-checksums').click()
+      await get('checksum-source-summary').waitFor()
+      assert((await get('checksum-source-summary').innerText()).includes(files()[0]))
+      await get('checksum-calculate-start').click()
+      const row = get('checksum-calculation-entry')
+      await page.locator('[data-testid="checksum-calculation-entry"][data-status="success"]').waitFor()
+      await row.getByTestId('checksum-calculation-toggle').click()
+      const details = await row.getByTestId('checksum-calculation-details').innerText()
+      assert(details.includes(path), details)
+      assert(details.toLowerCase().includes(createHash('sha256').update(result).digest('hex')), details)
+      await capture('checksum')
+      await get('nav-SpecialCompression').click()
+      await get('compression-mode-pdf').click()
+      await get('pdf-open-default-app').waitFor()
+    }
     if (mode === 'image') {
       const preview = page.locator('.preview-card.result-ready img')
       await preview.waitFor()
@@ -130,6 +153,10 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
       const messages = await get('event-center-list').innerText()
       assert.match(messages,/已带入图片/)
       assert.match(messages,/图片处理完成：1 个结果/)
+    }
+    if (mode === 'pdf') {
+      assert.match(await get('event-center-list').innerText(), /PDF 处理结束：1 个完成，0 个失败，0 个取消/)
+      await capture('event')
     }
     assert.doesNotMatch(await get('event-center-list').innerText(), /解压中心只接收|已忽略.*不受支持/)
     await page.keyboard.press('Escape')

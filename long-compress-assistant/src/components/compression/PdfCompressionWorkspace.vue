@@ -160,7 +160,7 @@ const startPdfOptimization = async (selected?: PdfWorkspaceItem, directory?: str
     const summary = `PDF 处理结束：${published} 个完成，${failed} 个失败，${cancelled} 个取消`
     if (failed) appStore.setError(summary)
     else if (cancelled) ui.recordEvent('info', 'PDF 压缩', summary)
-    else appStore.setSuccess(summary)
+    else ui.recordEvent('success', 'PDF 压缩', summary)
   } catch (error) {
     appStore.setError(`PDF 批量处理失败：${String(error)}`)
   }
