@@ -28,6 +28,10 @@ const cases = ['坏掉的照片', '下载到一半', '完整资料'].map((name, 
 console.log('Evidence', work)
 await launch([], async page => {
   const get = id => page.getByTestId(id)
+  const session = await page.context().newCDPSession(page)
+  const [width,height] = process.argv.includes('--compact') ? [580,400] : [1240,750]
+  await session.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})
+  assert.deepEqual(await page.evaluate(()=>[innerWidth,innerHeight]),[width,height])
   const snap = id => page.screenshot({path:join(work, id + '.png'), scale:'css', animations:'disabled'})
   await get('dropzone-file').waitFor()
   await page.evaluate(payload => new Promise((resolve, reject) => {
@@ -44,6 +48,12 @@ await launch([], async page => {
     await row(cases[2].name).locator('[data-status=completed]').waitFor()
     for (const c of cases.slice(0, 2)) await row(c.name).locator('[data-status=failed]').waitFor()
     await snap('queue')
+    const alerts = page.locator('.toast-item[role=alert]')
+    await alerts.nth(1).waitFor()
+    const notifications = await alerts.allInnerTexts()
+    assert(notifications.some(t=>t.includes('坏掉的照片.zip') && t.includes('ZIP 文件损坏或不完整')))
+    assert(notifications.some(t=>t.includes('下载到一半.zip') && t.includes('归档损坏或不完整')))
+    assert.doesNotMatch(notifications.join(' '), /Invalid checksum|EOCD/)
     assert.equal(await page.locator('.task-password-cell input').count(), 0)
     for (const [idx, c] of cases.entries()) {
       assert.deepEqual(readFileSync(c.path), c.data)
@@ -71,8 +81,18 @@ await launch([], async page => {
       await snap('reason' + idx)
       const content = await failure.innerText()
       console.log(c.name, content)
+      if (idx === 0) assert(await alerts.count() > 0, 'Verify the drawer while a previous alert is still visible')
+      assert(await failure.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        const stack = document.querySelector('.toast-stack')?.getBoundingClientRect()
+        return !stack || !stack.height || stack.right <= rect.left || stack.left >= rect.right ||
+          stack.bottom <= rect.top || stack.top >= rect.bottom
+      }), 'Notifications overlap the final reason')
       assert.match(content, idx === 0 ? /文件损坏或不完整 · 解压/ : /文件损坏或不完整 · 归档检测/)
-      if (idx === 0) assert.match(content, /CRC 校验/)
+      if (idx === 0) {
+        assert.match(content, /CRC 校验/)
+        assert.doesNotMatch(content, /Invalid checksum/)
+      }
       assert.doesNotMatch(content, /密码错误|输入密码|重试密码|archive-extraction:/)
       await page.keyboard.press('Escape')
       await failure.waitFor({state:'hidden'})

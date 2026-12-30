@@ -35,6 +35,13 @@ describe('task failure evidence', () => {
     expect(describeTaskFailure({status:'failed',errorMessage:'Invalid checksum'}))
       .toMatchObject({category:'unknown',stage:'unknown'})
   })
+  it('keeps technical ZIP causes in the record without repeating them after the guidance', () => {
+    const errorMessage = '[archive-extraction:damaged] ZIP 内容未通过 CRC 校验。: Invalid checksum'
+    expect(archiveInspectionMessageForDisplay(errorMessage)).toBe('ZIP 内容未通过 CRC 校验。')
+    expect(describeTaskFailure({status:'failed', errorMessage})?.message).toBe(errorMessage)
+    expect(archiveInspectionMessageForDisplay(errorMessage + ': another cause')).toContain('another cause')
+    expect(taskErrorToastForDisplay('[archive-inspection:damaged] invalid Zip archive: Could not find EOCD')).toContain('下载完整')
+  })
   it('keeps an exact native missing RAR name in the recovery evidence', () => {
     const record = { status: 'failed' as const, errorMessage: '[archive-inspection:missing-volume] 缺少 RAR 分卷：password.part6.rar。请补回同组原卷' }
     expect(describeTaskFailure(record)?.category).toBe('missing-volume')

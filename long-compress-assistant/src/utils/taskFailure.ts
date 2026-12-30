@@ -33,11 +33,15 @@ export type FailureCategory = keyof typeof failureCategories
 // Only the ordinary toast/log presentation removes them; never mutate records.
 export function archiveInspectionMessageForDisplay(message: string): string {
   const readable = message.replace(/\[(?:archive-(?:inspection|extraction|io|output|source):[^\]]+|alz-(?:encoding|password-encoding|io|password)|egg-(?:password-encoding|io|password))\]\s*/g, '').trim()
+  if (readable && message.includes('[archive-extraction:')) {
+    return readable.replace(/。: (?:Invalid checksum|corrupt deflate stream|Invalid authentication code, this could be due to an invalid password or errors in the data)$/, '。')
+  }
   return readable || (message ? '归档检测未通过，未提供具体原因。' : '')
 }
 
 /** Keep notifications brief; the task still carries the complete original error. */
 export function taskErrorToastForDisplay(message: string): string {
+  if (message.includes('[archive-inspection:damaged]') && !message.includes('[archive-source:')) return '归档损坏或不完整，请确认下载完整后重试。'
   if (message.includes('[archive-extraction:damaged]') && !message.includes('[archive-source:')) return 'ZIP 文件损坏或不完整，请重新获取完整文件。'
   if (message.includes('[archive-extraction:ambiguous-data]') && !message.includes('[archive-source:')) return 'ZIP 加密内容校验失败，请核对密码和文件完整性。'
   if (/\[archive-output:(?:Pre-checking|Publishing):output-conflict\]/.test(message)) return '输出位置已有文件，请修改名称或保存位置后继续。原文件已保留。'

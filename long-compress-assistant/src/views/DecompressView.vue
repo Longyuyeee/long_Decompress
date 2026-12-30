@@ -29,7 +29,7 @@ import BatchExtractionPreview from '@/components/tasks/BatchExtractionPreview.vu
 import { appendResourcePreflightFallback, attachResourcePreflight } from '@/utils/resourcePreflight'
 import { runArchiveTasks } from '@/utils/taskConcurrency'
 import { sortTasksByName } from '@/utils/taskOrdering'
-import { archiveInspectionMessageForDisplay } from '@/utils/taskFailure'
+import { archiveInspectionMessageForDisplay, taskErrorToastForDisplay } from '@/utils/taskFailure'
 import { useDecompressionBatchStore } from '@/stores/decompressionBatch'
 import DecompressionBatchSummary from '@/components/tasks/DecompressionBatchSummary.vue'
 import { extractionRetryPolicy, validateExtractionRetry } from '@/utils/extractionRetry'
@@ -702,7 +702,7 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
       } else {
         // 非密码错误，直接失败
         if (task.status !== 'failed' || !task.error) taskStore.failTask(task.id, errorMsg)
-        appStore.setError(`${appStore.t('common.error')}: ${archiveInspectionMessageForDisplay(errorMsg)}`)
+        appStore.setError(`${task.name || appStore.t('common.error')}：${taskErrorToastForDisplay(errorMsg)}`)
       }
     }
       },

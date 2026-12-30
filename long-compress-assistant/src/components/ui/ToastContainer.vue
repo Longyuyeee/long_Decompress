@@ -95,6 +95,25 @@ const getTypeTextColor = (type: string) => {
   .toast-item { min-width: 0; }
 }
 
+/* The history drawer is up to 520px wide on the right. Keep its heading,
+   close button and final failure visible even when several jobs just ended. */
+:global(body:has(.history-detail) .toast-stack) {
+  left: .75rem;
+  right: auto;
+}
+@media (min-width: 961px) {
+  :global(body:has(.history-detail) .toast-stack) { width: min(24rem, calc(100vw - 520px - 2rem)); }
+  :global(body:has(.history-detail) .toast-item) { min-width: 0; }
+}
+@media (max-width: 960px) {
+  :global(body:has(.history-detail) .toast-stack) {
+    top: auto;
+    bottom: .75rem;
+    max-height: 30dvh;
+    overflow-y: auto;
+  }
+}
+
 .aero-toast-enter-active,
 .aero-toast-leave-active {
   transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
