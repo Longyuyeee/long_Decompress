@@ -485,7 +485,7 @@ onMounted(async () => {
       if (request.action === 'context-image-resize') result.accepted.forEach(item => { item.settings = { ...compressionStore.imageGlobalSettings, resizeMode: 'limit' } })
       void router.push({path:'/special-compression',query:{mode:'image'}})
       if (result.rejected.length || candidates.length !== files.length) appStore.setError('部分项目不是可读取的 JPG、PNG 或 WebP 图片，已跳过')
-      else appStore.setSuccess('已带入图片，确认压缩选项后开始')
+      else uiStore.recordEvent('info', '图片压缩', '已带入图片，确认压缩选项后开始')
       return
     }
     if (request.action === 'context-quick-pack' || request.action.startsWith('context-compress-')) {

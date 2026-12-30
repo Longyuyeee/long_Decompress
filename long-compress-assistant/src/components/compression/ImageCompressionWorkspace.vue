@@ -39,7 +39,9 @@ const compareAt = ref(50)
 const sliding = ref('')
 const { selectedImageIds: selectedImages } = storeToRefs(store)
 const applySelection = ref(false)
+const batchSummary = ref('')
 watch(() => store.imageItems.map(item => item.id), ids => {
+  batchSummary.value = ''
   if (!ids.length && !imageBatch.isRunning.value) {
     imageBatch.batchTotal.value = imageBatch.batchSettled.value = imageBatch.batchPercentage.value = 0
   }
@@ -276,6 +278,7 @@ const startImageCompression = async (selected?: ImageCompressionItem, directory?
     if (await refreshChangedPictures(items)) return
     if (items.some(item => !runnableImageIds.value.has(item.id))) return
     checkingInputs.value = false
+    batchSummary.value = ''
     const results = await imageBatch.runImageBatch(
       items.map(item => ({
         id: item.id,
@@ -322,7 +325,15 @@ const startImageCompression = async (selected?: ImageCompressionItem, directory?
       })
     } else if (failed > 0) appStore.setError(summary)
     else if (cancelled > 0) ui.recordEvent('info', '图片压缩', summary)
-    else appStore.setSuccess(summary)
+    else {
+      ui.recordEvent('success', '图片压缩', summary)
+      // A single row already shows the outcome beside its preview. Keep the
+      // aggregate for multi-image runs until the list changes or a new run starts.
+      if (items.length > 1) {
+        const visibleTasks = new Set(store.imageItems.map(item => item.taskId))
+        if (results.every(result => visibleTasks.has(result.taskId))) batchSummary.value = summary
+      }
+    }
   } catch (error) {
     appStore.setError(`图片批量处理失败：${String(error)}`)
   } finally { checkingInputs.value = false }
@@ -348,7 +359,12 @@ const cancelImageCompression = async () => {
       </div>
     </div></Teleport>
 
-    <div v-if="isRunning && batchTotal" class="batch-progress"><i class="pi pi-spin pi-spinner"></i><span>已完成 {{ batchSettled }}/{{ batchTotal }}</span><strong>{{ batchPercentage.toFixed(2) }}%</strong></div>
+    <div v-if="batchTotal && (isRunning || batchSummary)" class="batch-progress" role="status">
+      <i :class="isRunning ? 'pi pi-spin pi-spinner' : 'pi pi-check-circle'" aria-hidden="true"></i>
+      <span>已完成 {{ batchSettled }}/{{ batchTotal }}</span>
+      <strong>{{ batchPercentage.toFixed(2) }}%</strong>
+      <span v-if="batchSummary" class="batch-summary" :title="batchSummary">{{ batchSummary }}</span>
+    </div>
 
     <div v-if="store.imageItems.length === 0" class="image-empty">
       <EnhancedFileDropzone
@@ -380,7 +396,11 @@ const cancelImageCompression = async () => {
             <span class="image-dimensions">{{ resultFacts(item) ? `${resultFacts(item)!.visibleWidth} × ${resultFacts(item)!.visibleHeight}` : item.width && item.height ? `${item.width} × ${item.height}` : item.status === 'rejected' ? '—' : '读取中…' }}</span>
             <span class="image-size">{{ taskForItem(item)?.metrics ? formatBytes(taskForItem(item)!.metrics!.outputBytes) : formatBytes(item.inputSize) }}</span>
             <span class="image-format">{{ (resultFacts(item)?.format || targetFormat(item)).toUpperCase() }}</span>
-            <span class="image-status" :class="imageStatusClass(item)"><strong>{{ imageStatus(item) }}</strong><small v-if="!item.error && taskForItem(item)?.status !== 'failed'">{{ taskForItem(item)?.logs.at(-1)?.message || (item.status === 'ready' ? '等待开始' : `${item.progress.toFixed(2)}%`) }}</small></span>
+            <span class="image-status" :class="imageStatusClass(item)">
+              <strong>{{ imageStatus(item) }}</strong>
+              <small v-if="taskForItem(item)?.status === 'completed' && actualSaving(item) !== null" class="compact-saving">{{ savingLabel(item) }}</small>
+              <small v-if="!item.error && taskForItem(item)?.status !== 'failed'">{{ taskForItem(item)?.logs.at(-1)?.message || (item.status === 'ready' ? '等待开始' : `${item.progress.toFixed(2)}%`) }}</small>
+            </span>
             <span class="image-saving"><strong>{{ savingLabel(item) }}</strong><small>体积变化</small></span>
             <span class="row-actions"><i class="pi" :class="item.expanded ? 'pi-chevron-up' : 'pi-chevron-down'"></i></span>
           </button>
@@ -476,6 +496,9 @@ const cancelImageCompression = async () => {
 </template>
 
 <style scoped>
+.batch-progress { min-width:0; flex-shrink:0; }
+.batch-progress > :not(.batch-summary) { flex-shrink:0; }
+.batch-summary { margin-left:.35rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .image-workspace{display:flex;min-width:0;min-height:0;flex:1;flex-direction:column;gap:.75rem;overflow:hidden}
 .workspace-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:1rem}.toolbar-actions{display:flex;flex-shrink:0;align-items:center;gap:.5rem}.toolbar-actions button,.output-directory button{display:flex;align-items:center;justify-content:center;gap:.4rem;height:2.75rem;border-radius:.8rem;padding:0 .9rem;font-size:.7rem;font-weight:900;white-space:nowrap;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}.toolbar-actions .secondary-action{width:7.25rem}.toolbar-actions .primary-action,.toolbar-actions .danger-action{width:9.5rem}.toolbar-actions button i{width:1rem;flex:0 0 1rem;text-align:center}.toolbar-actions button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 22px -17px var(--dynamic-accent)}.toolbar-actions button:active:not(:disabled){transform:scale(.97)}.secondary-action,.output-directory button{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.primary-action{border:0;background:var(--dynamic-accent);color:var(--accent-ink, white)}.primary-action:disabled{cursor:not-allowed;filter:saturate(.25);opacity:.5}.batch-progress{display:flex;align-items:center;gap:.5rem;border-radius:.8rem;background:color-mix(in srgb,var(--dynamic-accent) 8%,transparent);padding:.55rem .75rem;color:var(--text-muted);font-size:.68rem;font-weight:800}.batch-progress i,.batch-progress strong{color:var(--dynamic-accent)}.batch-progress strong{margin-left:auto}
 .special-settings-dialog{min-width:0}.settings-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.7rem;color:var(--text-content);font-size:.73rem;font-weight:900}.settings-heading span{display:flex;align-items:center;gap:.45rem}.settings-heading i{color:var(--dynamic-accent)}.settings-heading small,.settings-heading label{color:var(--text-muted);font-size:.65rem;font-weight:750}.settings-heading label{display:flex;align-items:center;gap:.35rem}.settings-heading input{accent-color:var(--dynamic-accent)}.output-directory{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-top:.7rem;border:1px solid var(--border-subtle);border-radius:.8rem;background:color-mix(in srgb,var(--bg-input) 65%,transparent);padding:.55rem .65rem}.output-directory>div{display:flex;min-width:0;flex-direction:column;gap:.15rem}.output-directory span{color:var(--text-muted);font-size:.62rem;font-weight:800}.output-directory strong{overflow:hidden;color:var(--text-content);font-size:.72rem;text-overflow:ellipsis;white-space:nowrap}.output-directory button{height:2.1rem;flex-shrink:0}.dialog-cancel,.dialog-save{border-radius:.75rem;padding:.65rem 1rem;font-size:.7rem;font-weight:900}.dialog-cancel{border:1px solid var(--border-subtle);background:var(--bg-input);color:var(--text-content)}.dialog-save{background:var(--dynamic-accent);color:var(--accent-ink, white);box-shadow:0 10px 24px -15px var(--dynamic-accent)}
@@ -484,8 +507,14 @@ const cancelImageCompression = async () => {
 .image-details{display:grid;min-width:0;height:clamp(20rem,48vh,29rem);grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);overflow:hidden;border-top:1px solid var(--border-subtle)}.item-config,.comparison-panel{min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;padding:1rem}.item-config{border-right:1px solid var(--border-subtle)}.comparison-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}.preview-card{display:flex;min-width:0;flex-direction:column;gap:.45rem;border:1px solid var(--border-subtle);border-radius:.85rem;background:var(--bg-input);padding:.55rem}.preview-card>span{color:var(--text-content);font-size:.67rem;font-weight:900}.preview-card img,.preview-placeholder{width:100%;height:8rem;border-radius:.65rem;background:color-mix(in srgb,var(--bg-base) 65%,transparent);object-fit:contain}.preview-placeholder{display:flex;align-items:center;justify-content:center;gap:.4rem;color:var(--text-muted);font-size:.65rem;font-weight:750}.preview-card small{overflow:hidden;color:var(--text-muted);font-size:.6rem;text-overflow:ellipsis;white-space:nowrap}.result-pending{border-style:dashed}.estimate-card{display:flex;flex-direction:column;gap:.35rem;margin-top:.75rem;border:1px solid color-mix(in srgb,var(--dynamic-accent) 24%,transparent);border-radius:.85rem;background:color-mix(in srgb,var(--dynamic-accent) 6%,transparent);padding:.75rem}.estimate-card span{color:var(--text-content);font-size:.67rem;font-weight:900}.estimate-card strong{color:var(--dynamic-accent);font-size:1rem}.estimate-card small{color:var(--text-muted);font-size:.62rem;font-weight:650;line-height:1.5}.remove-item{margin-top:.7rem;color:#ef4444;font-size:.67rem;font-weight:850}.remove-item i{margin-right:.35rem}
 .danger-action{border:1px solid color-mix(in srgb,#ef4444 45%,transparent);background:color-mix(in srgb,#ef4444 14%,var(--bg-input));color:#ef4444}.locked{pointer-events:none;opacity:.68}.image-status.completed strong{color:var(--dynamic-accent)}.image-status.failed strong{color:#ef4444}.image-status.cancelled strong{color:#f59e0b}.image-status small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.image-saving strong{font-size:.68rem}.result-ready{border-color:color-mix(in srgb,var(--dynamic-accent) 35%,transparent)}.result-path{direction:ltr;text-align:left}.open-result{display:flex;align-items:center;justify-content:center;gap:.35rem;border:1px solid var(--border-subtle);border-radius:.55rem;background:var(--bg-card);padding:.35rem;color:var(--text-content);font-size:.62rem;font-weight:850}
 @media(max-width:900px){.image-row{grid-template-columns:minmax(8rem,1fr) minmax(5.5rem,.5fr) minmax(4.5rem,.4fr) minmax(5rem,.45fr) 1.5rem}.image-size,.image-format{display:none}}
-@media(max-width:620px){.workspace-toolbar{align-items:flex-start;flex-direction:column}.toolbar-actions,.toolbar-actions button{width:100%}.image-row{grid-template-columns:minmax(0,1fr) minmax(4.5rem,.42fr) 1.5rem}.image-dimensions,.image-saving{display:none}.image-details{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.comparison-grid{grid-template-columns:minmax(0,1fr)}.preview-card img,.preview-placeholder{height:6rem}.item-config,.comparison-panel{padding:.7rem}}
+@media(max-width:620px){.workspace-toolbar{align-items:flex-start;flex-direction:column}.toolbar-actions,.toolbar-actions button{width:100%}.image-dimensions,.image-saving{display:none}.image-details{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.comparison-grid{grid-template-columns:minmax(0,1fr)}.preview-card img,.preview-placeholder{height:6rem}.item-config,.comparison-panel{padding:.7rem}}
 .image-list-shell { container: image-queue / inline-size; }
+.compact-saving { display: none; }
+@media (max-width: 620px) {
+  .image-row { grid-template-columns: minmax(0,1fr) minmax(6.25rem,.52fr) 1.5rem; }
+  .image-status .compact-saving { display: block; white-space: normal; }
+  .compact-saving + small { display: none; }
+}
 .item-config:disabled { opacity: .7; }
 @container image-queue (max-width: 560px) {
   .image-list-summary:has([data-testid="image-selection-settings"]) { font-size: clamp(13px, 3.25cqw, 16px) !important; }

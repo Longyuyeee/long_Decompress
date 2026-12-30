@@ -58,6 +58,11 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     }
     if (mode === 'pdf') await get('pdf-freeze-configuration').click()
     const start = mode === 'video' ? page.getByRole('button',{name:'开始视频压缩'}) : get(mode === 'pdf' ? 'pdf-start-batch' : 'image-start')
+    if (mode === 'image') {
+      await page.locator('.image-row').filter({hasText:'等待开始'}).waitFor()
+      await capture('ready')
+      assert.equal(await page.locator('.toast-item').count(),0,'Import notice overlaps the preview')
+    }
     if (mode === 'video') {
       await get('video-draft-card').filter({hasText:'规划就绪'}).waitFor()
       await capture('plan')
@@ -78,6 +83,19 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     const path = join(work, files()[0])
     const result = readFileSync(path)
     assert(result.length > 0)
+    if (mode === 'image') {
+      const preview = page.locator('.preview-card.result-ready img')
+      await preview.waitFor()
+      await preview.evaluate(image=>image.decode())
+      assert.equal(await page.locator('.toast-item').count(),0,'Success notice overlaps the comparison')
+      const slider = page.getByRole('button',{name:'滑动对比'})
+      await slider.click()
+      const handle = page.getByRole('slider',{name:'左侧原图与右侧结果图的分界'})
+      await handle.press('ArrowRight')
+      assert.equal(await handle.inputValue(),'51')
+      await capture('comparison')
+      assert.match(await page.locator('.image-row').innerText(),/节省/)
+    }
     if (mode === 'video') {
       assert(result.length > original.length, 'The real transcode must exercise an increase')
       const kib = bytes => (bytes/1024).toFixed(1) + ' KiB'
@@ -107,6 +125,11 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     assert.deepEqual(readFileSync(source), original)
     await get('event-center-open').click()
     await get('event-center-messages-tab').click()
+    if (mode === 'image') {
+      const messages = await get('event-center-list').innerText()
+      assert.match(messages,/已带入图片/)
+      assert.match(messages,/图片处理完成：1 个结果/)
+    }
     assert.doesNotMatch(await get('event-center-list').innerText(), /解压中心只接收|已忽略.*不受支持/)
     await page.keyboard.press('Escape')
     await get('nav-History').click()

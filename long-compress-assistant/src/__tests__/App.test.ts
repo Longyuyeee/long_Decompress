@@ -85,6 +85,19 @@ const modalStub = {
 }
 
 describe('App orchestration', () => {
+  it('adds a single Explorer image to the queue without covering its preview', async () => {
+    mocks.contextActions = [{ action:'context-image-webp', files:['C:/封面.png'] }]
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}})
+    try {
+      await flushPromises()
+      expect(useCompressionStore().imageItems[0].settings?.outputFormat).toBe('webp')
+      expect(useUIStore().toasts).toHaveLength(0)
+      expect(useUIStore().notifications.some(n => n.message.includes('已带入图片'))).toBe(true)
+      expect(useTaskStore().tasks).toHaveLength(0)
+    } finally { wrapper.unmount() }
+  })
   it.each(['compress','webp','resize'])('explorer1740 routes image %s to the existing image workspace without auto starting',async mode=>{
     mocks.contextActions=[{action:`context-image-${mode}`,files:['C:/照片 A.PNG','C:/照片 B.webp','C:/普通.txt']}]
     const pinia=createPinia();setActivePinia(pinia);const store=useCompressionStore();store.globalSettings.format='tar'

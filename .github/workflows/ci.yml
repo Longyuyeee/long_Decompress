@@ -89,10 +89,15 @@ jobs:
           workspaces: long-compress-assistant/src-tauri -> target
           key: archive-regressions
       - run: npm ci
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm run test:fixtures:media:images
       - name: Queue, recovery, split settings and library
         run: >-
             npx vitest run
             tests/integration/compression_integration.test.ts
+            src/__tests__/App.test.ts
             src/components/compression/__tests__/CompressionPurpose1541.test.ts
             src/components/tasks/__tests__/ConflictReviewModal.test.ts
             src/components/tasks/__tests__/ConflictResolutionModal.test.ts
