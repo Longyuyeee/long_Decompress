@@ -106,6 +106,7 @@ jobs:
             src/components/archive/__tests__/LzopRecovery174.test.ts
             src/components/compression/__tests__/CompressionPurpose1541.test.ts
             src/components/tasks/__tests__/ConflictReviewModal.test.ts
+            src/components/tasks/__tests__/ResultLibrary1549.test.ts
             src/components/tasks/__tests__/ConflictResolutionModal.test.ts
             src/components/ui/__tests__/GlobalProgressBar.test.ts
             src/components/ui/__tests__/EnhancedFileDropzone.test.ts
@@ -118,6 +119,7 @@ jobs:
             src/stores/__tests__/videoCompression.test.ts
             src/views/__tests__/CompressionView.test.ts
             src/views/__tests__/ExplorerChecksums1528.test.ts
+            src/views/__tests__/ResultChecksums1525.test.ts
             src/views/__tests__/HistoryView.test.ts
             src/stores/__tests__/waitingVolumes.test.ts
             src/stores/__tests__/workflowAutomation1553.test.ts

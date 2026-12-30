@@ -2,6 +2,7 @@
 import { launch,work, setView, themes } from './portable-test-host.mjs'
 import { readFileSync,writeFileSync,readdirSync,mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 
 const original=readFileSync('tests/fixtures/media/videos/h265.mp4')
@@ -90,6 +91,43 @@ await launch([],async page=>{
       assert((await get('history-detail').innerText()).includes(path))
       await page.keyboard.press('Escape')
       await get('history-detail').waitFor({state:'hidden'})
+    }
+    if (process.argv.includes('--checksums')) {
+      const handoff=async folder=>{
+        await get('nav-History').click()
+        const row=rows.filter({hasText:folder+' / 周末郊游.compressed.mp4'})
+        await row.getByRole('button',{name:'更多结果操作'}).click()
+        await page.getByRole('menuitem',{name:'生成校验清单'}).click()
+      }
+      const compute=async (folder,bytes)=>{
+        await get('checksum-calculate-start').click()
+        const row=page.locator('[data-testid="checksum-calculation-entry"][data-status="success"]')
+        await row.waitFor()
+        assert.equal(await row.count(),1)
+        await get('checksum-calculation-toggle').click()
+        const details=await get('checksum-calculation-details').innerText()
+        assert(details.includes(join(work,folder,'周末郊游.compressed.mp4')),details)
+        assert(details.toLowerCase().includes(createHash('sha256').update(bytes).digest('hex')))
+        await snap(folder==='相机A'?'digest-a':'digest-b')
+      }
+      await handoff('相机A')
+      await compute('相机A',first)
+      await handoff('相机B')
+      const panel=get('checksum-pending-sources')
+      await panel.waitFor()
+      assert((await panel.innerText()).includes('相机B / 周末郊游.compressed.mp4'))
+      assert((await panel.innerText()).includes('相机A / 周末郊游.compressed.mp4'))
+      assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+      await snap('keep-first')
+      await panel.getByRole('button',{name:'保留当前列表'}).click()
+      assert.equal(await get('checksum-calculation-entry').count(),1)
+      assert((await get('checksum-calculation-entry').innerText()).toLowerCase().includes(createHash('sha256').update(first).digest('hex')))
+      await handoff('相机B')
+      await panel.getByRole('button',{name:'使用这组文件'}).click()
+      await get('checksum-calculation-entry').waitFor({state:'detached'})
+      await compute('相机B',second)
+      assert.deepEqual(result(files[0]),first)
+      assert.deepEqual(result(files[1]),second)
     }
     console.log('Two videos with same name in different folders: original and result 1 unchanged after mode change, quality',q, 'first',first.length,'second',second.length,'history 2')
   }catch(e){await snap('video-error').catch(()=>{});throw e}

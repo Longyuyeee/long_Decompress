@@ -24,6 +24,24 @@ beforeEach(()=>{
   mocks.invoke.mockImplementation(async(cmd:string)=>cmd==='calculate_checksum_batch'?entries():undefined)
   mocks.save.mockResolvedValue('C:/分享/checksums.sha256')
 })
+it('shows the incoming and current folders before replacing same-name checksum sources', async () => {
+  const app = useAppStore()
+  const label = '同名.zip.001'
+  app.pendingChecksumSources = { paths: [paths[0]], label }
+  const w = mount(FileIntegrityView, { global: { plugins: [pinia] } })
+  await flushPromises()
+  app.pendingChecksumSources = { paths: [paths[1]], label }
+  await flushPromises()
+  const pending = w.get('[data-testid="checksum-pending-sources"]')
+  expect(pending.text()).toContain('乙 / 同名.zip.001')
+  expect(pending.text()).toContain('甲 / 同名.zip.001')
+  expect(pending.findAll('[title]').map(e => e.attributes('title'))).toEqual(expect.arrayContaining(paths))
+  await pending.findAll('button')[1].trigger('click')
+  await w.get('[data-testid="checksum-source-toggle"]').trigger('click')
+  expect(w.get('[data-testid="checksum-source-summary"]').text()).toContain(paths[0])
+  w.unmount()
+})
+
 const view=async()=>{
   useAppStore().pendingChecksumSources={paths:[...paths],label:'同名.zip.001'}
   const w=mount(FileIntegrityView,{global:{plugins:[pinia]}});await flushPromises();return w

@@ -58,6 +58,18 @@ const { progress: checksumProgress, stopping: stoppingChecksum, run: runChecksum
 const checksumSession = useChecksumSession()
 const { selectedFiles, selectedAlgorithm, checksumResults, sourceLabel, calculatedAt } = storeToRefs(checksumSession)
 const calculationLabels = computed(() => distinctPaths(selectedFiles.value))
+const checksumHandoff = computed(() => {
+  const incoming = appStore.pendingChecksumSources
+  if (!incoming) return
+  const current = selectedFiles.value
+  const names = distinctPaths([...current, ...incoming.paths])
+  const describe = (paths: string[], fallback: string) => {
+    if (paths.length !== 1) return { text: `${paths.length} 个文件`, title: fallback }
+    const path = paths[0]
+    return { text: names.get(path) || path.split(/[\\/]/).pop() || fallback, title: path }
+  }
+  return { incoming: describe(incoming.paths, incoming.label), current: describe(current, sourceLabel.value) }
+})
 const isCalculating = ref(false)
 const isExporting = ref(false), exportError = ref(''), exportedManifest = ref(''), exportedCount = ref(0)
 usePageEvent(exportError, 'error', '导出校验清单')
@@ -615,8 +627,11 @@ onUnmounted(() => {
           <button v-if="explorerRequest.kind === 'calculate' && selectedFiles.length" class="integrity-secondary" :disabled="integrityBusy" data-testid="checksum-explorer-append" @click="acceptExplorerRequest(true)">合并到当前列表</button>
           <button class="integrity-secondary" @click="appStore.pendingExplorerChecksums.shift()">忽略这次请求</button>
         </div>
-        <div v-if="appStore.pendingChecksumSources" class="checksum-handoff" data-testid="checksum-pending-sources">
-          <span>已收到 {{ appStore.pendingChecksumSources.paths.length }} 个结果文件。使用后会替换当前计算列表。</span>
+        <div v-if="checksumHandoff" class="checksum-handoff" data-testid="checksum-pending-sources">
+          <span>
+            <strong :title="checksumHandoff.incoming.title">待带入 {{ checksumHandoff.incoming.text }}</strong>
+            <span v-if="selectedFiles.length" class="block" :title="checksumHandoff.current.title">将替换当前列表（{{ checksumHandoff.current.text }}）</span>
+          </span>
           <button class="integrity-secondary" :disabled="isCalculating || isExporting || isVerifying || isDiagnosing || isRepairing || batchBusy" @click="acceptChecksumSources">使用这组文件</button>
           <button class="integrity-secondary" @click="appStore.pendingChecksumSources = null">保留当前列表</button>
         </div>
