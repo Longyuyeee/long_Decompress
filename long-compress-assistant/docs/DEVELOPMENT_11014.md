@@ -1,10 +1,15 @@
 # v1.10.14 开发进度
 
-**v1.10.14 第十一轮复测中。** [PR #389](https://github.com/Longyuyeee/long_Decompress/pull/389) 汇总了[批量处理同名文件](CONFLICT_REVIEW_11014.md)和后续修复。合并前以 [PR 最新提交的检查](https://github.com/Longyuyeee/long_Decompress/pull/389/checks)为准。当前正式版仍为 [v1.10.13](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.13)。
+**v1.10.14 第十一轮封板候选。** [PR #389](https://github.com/Longyuyeee/long_Decompress/pull/389) 汇总了[批量处理同名文件](CONFLICT_REVIEW_11014.md)和后续修复。封板提交、桌面复测结果见 PR 顶部，合并前核对[最新提交的检查](https://github.com/Longyuyeee/long_Decompress/pull/389/checks)。当前正式版仍为 [v1.10.13](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.13)。
 
 ## 第十一轮 · 体积变化与通知遮挡
 
-从未合并的第十轮候选 `7cce8efd` 继续。按体验复查顺序处理三项问题，前几轮便携包校验值仅供对应轮次追溯。
+从第十轮候选 `7cce8efd` 继续。按体验复查顺序处理三项问题，再修复实测时发现的两项问题。前几轮便携包校验值仅供对应轮次追溯。
+
+- 修复顺序为视频体积 `3084573d`、图片预览 `dda83cdb`、历史统计 `f8ffff31`、ZIP 目录错误 `d918eb11`、未读取图片定位 `47150854`。
+- 本地 Windows x64 便携候选包基于 `47150854` 的应用代码，SHA-256 为 `653B9F04B1E1336B7158104A17B63A8F59188D7FB69E3B01F513B48F5C6D982D`。七组引擎资源、PDF、视频及 ZIP 往返自检通过。不同构建产物各自核验。
+- 类型和版本一致性检查通过。前端全量 188 个文件共 1,745 项通过。Rust 定向 156 项通过，原设置忽略 5 项，另有 1,527 项未选。忽略项为两项性能对比及三项外部 RAR、分卷样本测试，未计入通过数。
+- 使用 Windows 隔离桌面运行真实便携版和 WebView2。每组使用独立数据目录，文件拖入通过 Tauri 事件模拟，快捷入口使用对应启动参数。尺寸、缩放和主题通过 WebView2 与应用设置模拟。安装升级、回退及共存由 GitHub 的 Windows 临时环境验证，手动磁盘故障专项不在常规 CI 内。
 
 ### 1. 视频预计变大与实际结果
 
