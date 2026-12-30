@@ -15,6 +15,34 @@ const catalog:ZipEditCatalog={revision:'source-revision',methods:['Deflated'],en
 const draft=(targetPath:string,extra:Partial<ZipEditDraft>={}):ZipEditDraft=>({id:targetPath,batch:'batch',sourcePath:'C:/'+targetPath,targetPath,isDir:targetPath.endsWith('/'),size:targetPath.endsWith('/')?0:4,sourceRevision:'input-revision',choice:'choose',...extra})
 beforeEach(()=>{setActivePinia(createPinia());mocks.invoke.mockReset();mocks.invoke.mockImplementation(async command=>command==='inspect_zip_edit'?structuredClone(catalog):command==='load_app_settings'?'{}':undefined)})
 describe('zipEdit1544',()=>{
+  it('selects only the conflicting output stem for a correction and retains the changes', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useZipEditStore()
+    const sourcePath = 'C:/source.zip'
+    await store.begin(sourcePath)
+    const session = store.sessionFor(sourcePath)!
+    session.drafts = [draft('new.txt')]
+    session.outputPath = 'D:\\交付\\第一次.报价.zipx'
+    mocks.invoke.mockImplementation(async cmd => {
+      if (cmd === 'save_zip_edit') throw new Error('[archive-output:Pre-checking:output-conflict] 输出文件已存在')
+      if (cmd === 'check_zip_edit_inputs') return []
+    })
+    const wrapper = mount(ZipEditBar, { props: {sourcePath, directory: ''},
+      global: { plugins: [pinia], stubs: {Teleport: true, Transition: false} } })
+    await wrapper.get('[data-testid="zip-edit-review"]').trigger('click')
+    await wrapper.get('[data-testid="zip-edit-save"]').trigger('click')
+    await flushPromises()
+    const field = wrapper.get<HTMLInputElement>('[data-testid="zip-edit-output"]')
+    expect(field.attributes('aria-invalid')).toBe('true')
+    expect(field.element.value.slice(field.element.selectionStart!, field.element.selectionEnd!)).toBe('第一次.报价')
+    expect(wrapper.get('#zip-output-conflict').text()).toContain('已有文件')
+    await field.setValue('D:/交付/第二次.zipx')
+    expect(wrapper.find('#zip-output-conflict').exists()).toBe(false)
+    expect(session.drafts).toHaveLength(1)
+    expect(store.taskFor(session)?.status).toBe('failed')
+    wrapper.unmount()
+  })
   it('requires explicit decisions for collisions and keeps unchosen entries out of save',()=>{
     const rows=[draft('docs/a.txt'),draft('docs/new.txt')];let result=resolveZipEdits(catalog,rows)
     expect(result.unresolved).toBe(1);expect(result.changes.map(c=>c.targetPath)).toEqual(['docs/new.txt'])
