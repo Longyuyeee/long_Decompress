@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import View from '../FileIntegrityView.vue'
 import Panel from '@/components/integrity/ChecksumVerificationPanel.vue'
 import { useAppStore } from '@/stores/app'
+import { useUIStore } from '@/stores/ui'
 const mocks=vi.hoisted(()=>({invoke:vi.fn(),listen:vi.fn()}))
 vi.mock('@tauri-apps/api/tauri',()=>({invoke:mocks.invoke}))
 vi.mock('@tauri-apps/api/event',()=>({listen:mocks.listen}))
@@ -14,6 +15,24 @@ let pinia:ReturnType<typeof createPinia>
 const report=(path:string)=>({checksumPath:path,manifestId:path,valid:true,message:'一致',entries:[],cancelled:false})
 beforeEach(()=>{vi.clearAllMocks();localStorage.clear();pinia=createPinia();setActivePinia(pinia);mocks.listen.mockResolvedValue(()=>{});mocks.invoke.mockImplementation(async(cmd:string,args:any)=>cmd==='verify_checksum_file'?report(args.checksumPath):[])})
 describe('explorer checksum 1528',()=>{
+  it('keeps the calculated digest visible and records a completion event', async () => {
+    const app = useAppStore()
+    const path = 'C:/输出/图稿.organized.pdf'
+    const checksum = 'a'.repeat(64)
+    app.pendingChecksumSources = { paths: [path], label: '图稿.organized.pdf' }
+    mocks.invoke.mockImplementation(async (cmd: string) => cmd === 'calculate_checksum_batch'
+      ? [{ path, fileName: '图稿.organized.pdf', algorithm: 'SHA256', checksum, status: 'success' }]
+      : undefined)
+    const w = mount(View, { global: { plugins: [pinia] } })
+    await flushPromises()
+    await w.get('[data-testid="checksum-calculate-start"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[data-testid="checksum-calculation-entry"]').text()).toContain(checksum)
+    expect(app.successMessage).toBeNull()
+    expect(useUIStore().notifications.some(n => n.type === 'success' && n.message.includes('已计算 1 个文件'))).toBe(true)
+    w.unmount()
+  })
+
   it('reports an actual read failure without a green success notification',async()=>{
     const app=useAppStore();app.enqueueExplorerChecksums({kind:'calculate',paths:['C:/已移动.bin']})
     mocks.invoke.mockImplementation(async(cmd:string)=>cmd==='calculate_checksum_batch'?[{path:'C:/已移动.bin',fileName:'已移动.bin',algorithm:'SHA256',checksum:'',status:'error',error:'找不到文件'}]:undefined)

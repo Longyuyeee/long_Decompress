@@ -102,7 +102,12 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
       const details = await row.getByTestId('checksum-calculation-details').innerText()
       assert(details.includes(path), details)
       assert(details.toLowerCase().includes(createHash('sha256').update(result).digest('hex')), details)
+      assert.equal(await page.locator('.toast-item').count(), 0, 'Success notice overlaps checksum details')
       await capture('checksum')
+      const expanded = row.getByTestId('checksum-calculation-details')
+      await expanded.locator('code').last().scrollIntoViewIfNeeded()
+      assert(await expanded.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Expanded digest must wrap')
+      await capture('checksum-details')
       await get('nav-SpecialCompression').click()
       await get('compression-mode-pdf').click()
       await get('pdf-open-default-app').waitFor()
@@ -156,6 +161,9 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     }
     if (mode === 'pdf') {
       assert.match(await get('event-center-list').innerText(), /PDF 处理结束：1 个完成，0 个失败，0 个取消/)
+      if (process.argv.includes('--checksum')) {
+        assert.match(await get('event-center-list').innerText(), /已计算 1 个文件的 SHA256 校验和/)
+      }
       await capture('event')
     }
     assert.doesNotMatch(await get('event-center-list').innerText(), /解压中心只接收|已忽略.*不受支持/)
