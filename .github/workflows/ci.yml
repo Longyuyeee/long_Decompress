@@ -120,6 +120,7 @@ jobs:
             src/views/__tests__/CompressionView.test.ts
             src/views/__tests__/ExplorerChecksums1528.test.ts
             src/views/__tests__/ResultChecksums1525.test.ts
+            src/views/__tests__/FileIntegrityView.test.ts
             src/views/__tests__/HistoryView.test.ts
             src/stores/__tests__/waitingVolumes.test.ts
             src/stores/__tests__/workflowAutomation1553.test.ts

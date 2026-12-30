@@ -272,7 +272,15 @@ describe('FileIntegrityView', () => {
     for (const id of ['calculate-start', 'export', 'calculate-continue']) {
       await view.get('[data-testid=checksum-' + id + ']').trigger('click')
       await flushPromises()
+      if (id === 'export') {
+        const guidance = view.get('[data-testid=checksum-source-changed]')
+        expect(guidance.text()).toContain('来源文件已变化')
+        expect(guidance.attributes('role')).toBe('alert')
+        expect(useUIStore().notifications.some(n => n.message.includes('来源文件已变化'))).toBe(true)
+        expect(useUIStore().toasts).toHaveLength(0)
+      }
     }
+    expect(view.find('[data-testid=checksum-source-changed]').exists()).toBe(false)
     expect(calls).toEqual([paths, [paths[0]]])
     expect(mocks.invoke.mock.calls.some(([command]) => command === 'export_checksum_file')).toBe(false)
     view.unmount()

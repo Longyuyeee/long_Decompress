@@ -208,6 +208,15 @@ const copyChecksum = async (checksum: string) => {
   }
 }
 
+const changedSourceMessage = '来源文件已变化。请重新计算后再导出清单。'
+const retryGroup = ref<HTMLElement>()
+
+async function showChangedSource() {
+  exportError.value = changedSourceMessage
+  await nextTick()
+  retryGroup.value?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+}
+
 const exportChecksumFile = async () => {
   if (isCalculating.value || isExporting.value) return
   if (!successfulChecksums.value.length) {
@@ -218,7 +227,7 @@ const exportChecksumFile = async () => {
   isExporting.value = true; exportError.value = ''
   try {
     if (await invalidateChangedChecksums()) {
-      appStore.setError('来源文件已变化。请点击「继续未完成项」重新计算，再导出清单。')
+      await showChangedSource()
       return
     }
     if (!calculationActive) return
@@ -250,7 +259,12 @@ const exportChecksumFile = async () => {
     }
   } catch (error) {
     if (calculationActive) {
-      await invalidateChangedChecksums().catch(() => {})
+      const changed = await invalidateChangedChecksums().catch(() => 0)
+      if (!calculationActive) return
+      if (changed && String(error).includes('文件已更改或无法读取')) {
+        await showChangedSource()
+        return
+      }
       exportError.value = '导出未完成：' + String(error)
       appStore.setError(exportError.value)
     }
@@ -700,7 +714,10 @@ onUnmounted(() => {
             <ChecksumProgressCard v-if="isCalculating" :progress="checksumProgress" :stopping="stoppingChecksum" @stop="stopChecksum" />
             <!-- 操作按钮 -->
             <div class="integrity-actions">
-              <button v-if="calculationUnfinished.length" :disabled="isCalculating || isExporting" class="integrity-secondary" data-testid="checksum-calculate-continue" @click="calculateChecksums(true)">继续未完成项（{{ calculationUnfinished.length }}）</button>
+              <div v-if="calculationUnfinished.length" ref="retryGroup" :class="{ 'checksum-retry': exportError === changedSourceMessage }">
+                <p v-if="exportError === changedSourceMessage" role="alert" data-testid="checksum-source-changed">{{ exportError }}</p>
+                <button :disabled="isCalculating || isExporting" class="integrity-secondary" data-testid="checksum-calculate-continue" @click="calculateChecksums(true)">继续未完成项（{{ calculationUnfinished.length }}）</button>
+              </div>
               <button
                 @click="calculateChecksums(false)"
                 data-testid="checksum-calculate-start"
@@ -980,6 +997,18 @@ onUnmounted(() => {
 
 .file-panel.has-results{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}.file-panel.has-results>.integrity-dropzone{width:auto;flex:1 1 165px;min-height:36px;padding:5px 8px;grid-template-columns:24px minmax(0,1fr) 14px}.file-panel.has-results .dropzone-icon{width:24px;height:24px;font-size:12px}.file-panel.has-results .checksum-source-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}.file-panel.has-results .checksum-source-summary>ul{flex-basis:100%}.file-panel.has-results>.integrity-actions{margin:0 0 0 auto;flex-wrap:wrap}.file-panel.has-results>.checksum-export-receipt,.file-panel.has-results>[role=alert]{flex-basis:100%}
 
+.checksum-retry {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  border-left: 3px solid var(--work-error, #dc2626);
+  padding: 4px 8px;
+  scroll-margin-block: 8px;
+}
+.checksum-retry p { flex: 1 1 220px; font-size: 14px; font-weight: 650; }
+.checksum-retry .integrity-secondary { min-height: 36px; font-size: 14px; }
 @container tools (max-width: 520px) {
   .integrity-mode-switch { width: 100%; }
   .integrity-mode-switch button { flex: 1 1 auto; justify-content: center; padding-inline: 5px; gap: 4px; }

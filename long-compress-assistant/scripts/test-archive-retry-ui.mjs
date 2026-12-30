@@ -1,8 +1,9 @@
 // Run on scripts/private_desktop.py with the Windows portable ZIP as argument.
-import { launch, seven, work } from './portable-test-host.mjs'
+import { launch, seven, work, setView, themes, fullyVisible } from './portable-test-host.mjs'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 
 const edit = process.argv.includes('--edit')
@@ -37,6 +38,7 @@ await launch(args, async page => {
   }
   try {
     if (pack) {
+      if (process.argv.includes('--compact')) await setView(page, await page.context().newCDPSession(page), themes[4])
       const center = get('compression-center')
       await center.getByTestId('task-scope-completed').locator('span').filter({hasText: '1'}).waitFor()
       const packed = join(source, '报价.zip')
@@ -50,6 +52,46 @@ await launch(args, async page => {
       await get('history-record-row').filter({hasText:'报价'}).waitFor()
       assert.equal(archive('e', '-so', packed, '报价.txt').toString(), '报价原文')
       console.log('Verified global clear removes the packed row, keeps history and ZIP')
+      if (process.argv.includes('--checksum-change')) {
+        await get('history-record-row').getByRole('button',{name:'更多结果操作'}).click()
+        await page.getByRole('menuitem',{name:'生成校验清单'}).click()
+        await get('checksum-calculate-start').click()
+        const row = page.locator('[data-testid="checksum-calculation-entry"][data-status="success"]')
+        const expectBytes = async algorithm => {
+          await row.waitFor()
+          const digest=createHash(algorithm).update(readFileSync(packed)).digest('hex')
+          assert((await row.innerText()).toLowerCase().includes(digest))
+          await capture(algorithm+'-ready')
+          return digest
+        }
+        const old = await expectBytes('sha256')
+        archive('a', '-tzip', packed, '旧版.txt')
+        assert.equal(archive('e','-so',packed,'旧版.txt').toString(),'待移除')
+        await get('checksum-export').click()
+        const retry=get('checksum-calculate-continue')
+        await retry.waitFor()
+        assert.equal(await row.count(),0)
+        assert.equal(existsSync(join(source,'checksums.sha256')),false)
+        await capture('need-retry')
+        assert.equal(await page.locator('.toast-item').count(),0,'Error covers the recovery action')
+        const guidance = get('checksum-source-changed')
+        assert(await fullyVisible(guidance))
+        assert(await fullyVisible(retry))
+        await retry.click()
+        const updated=await expectBytes('sha256')
+        assert.notEqual(updated,old)
+        assert.equal(await guidance.count(),0)
+        assert.equal(await page.locator('.toast-item').count(),0)
+        await page.getByRole('button',{name:'MD5',exact:true}).click()
+        assert.equal(await get('checksum-calculation-entry').count(),0)
+        await get('checksum-calculate-start').click()
+        await expectBytes('md5')
+        await get('checksum-calculation-toggle').click()
+        await capture('md5-expanded')
+        assert(await fullyVisible(get('checksum-calculation-details').locator('code').last()))
+        assertOriginals()
+        console.log('ZIP externally updated, stale export stopped, rechecked and switched algorithm')
+      }
       return
     }
     if (edit) {

@@ -98,6 +98,29 @@ describe('result checksums v1.5.25',()=>{
     await w.get('[data-testid="checksum-verify-exported"]').trigger('click');await flushPromises()
     expect(mocks.invoke).toHaveBeenCalledWith('verify_checksum_file',expect.objectContaining({checksumPath:'C:/分享/checksums.sha256'}));w.unmount()
   })
+  it('offers a local retry when a source changes while choosing a save path', async () => {
+    const w = await view()
+    let changed = false
+    mocks.invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === 'calculate_checksum_batch') return entries().map(row => ({ ...row, revision: 'v1' }))
+      if (cmd === 'changed_input_paths') return changed ? [paths[0]] : []
+      if (cmd === 'export_checksum_file') {
+        changed = true
+        throw Error('文件已更改或无法读取，请重新计算：' + paths[0])
+      }
+    })
+    await w.get('[data-testid="checksum-calculate-start"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-testid="checksum-export"]').trigger('click')
+    await flushPromises()
+    expect(mocks.save).toHaveBeenCalledOnce()
+    expect(w.get('[data-testid="checksum-source-changed"]').text()).toContain('重新计算')
+    expect(w.get('[data-testid="checksum-calculate-continue"]').text()).toContain('（1）')
+    expect(w.findAll('[data-status="success"][data-testid="checksum-calculation-entry"]')).toHaveLength(1)
+    expect(useUIStore().toasts).toHaveLength(0)
+    expect(w.find('[data-testid="checksum-export-receipt"]').exists()).toBe(false)
+    w.unmount()
+  })
   it('keeps export failure guidance visible and preserves calculated results',async()=>{
     const w=await view();await w.get('[data-testid="checksum-calculate-start"]').trigger('click');await flushPromises()
     mocks.invoke.mockImplementation(async(cmd:string)=>{if(cmd==='export_checksum_file')throw Error('请保存到共同上级目录')})
