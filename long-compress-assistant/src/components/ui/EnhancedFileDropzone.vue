@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onActivated, onDeactivated, onMounted, onUnmounted } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { open } from '@tauri-apps/api/dialog'
 import { listen } from '@tauri-apps/api/event'
@@ -51,6 +51,13 @@ let unlistenHover: any = null
 let unlistenDrop: any = null
 let unlistenCancel: any = null
 let isUnmounted = false
+// Native drops are broadcast to the window, including the cached extraction page.
+let active = true
+onActivated(() => { active = true })
+onDeactivated(() => {
+  active = false
+  isDragging.value = false
+})
 
 const keepListener = (unlisten: () => void, target: 'hover' | 'drop' | 'cancel') => {
   if (isUnmounted) {
@@ -66,9 +73,10 @@ onMounted(() => {
   if (!props.nativeDrop) return
   void Promise.all([
     listen('tauri://file-drop-hover', () => {
-      isDragging.value = true
+      if (active) isDragging.value = true
     }).then(unlisten => keepListener(unlisten, 'hover')),
     listen<string[]>('tauri://file-drop', (event) => {
+      if (!active) return
       isDragging.value = false
       const paths = event.payload
       if (paths && paths.length > 0) void handleRawPaths(paths, true)
@@ -82,6 +90,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  active = false
   isUnmounted = true
   if (unlistenHover) unlistenHover()
   if (unlistenDrop) unlistenDrop()
