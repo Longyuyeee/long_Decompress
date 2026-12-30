@@ -40,8 +40,10 @@ const sliding = ref('')
 const { selectedImageIds: selectedImages } = storeToRefs(store)
 const applySelection = ref(false)
 const batchSummary = ref('')
+const partialSummary = ref('')
 watch(() => store.imageItems.map(item => item.id), ids => {
   batchSummary.value = ''
+  partialSummary.value = ''
   if (!ids.length && !imageBatch.isRunning.value) {
     imageBatch.batchTotal.value = imageBatch.batchSettled.value = imageBatch.batchPercentage.value = 0
   }
@@ -174,6 +176,15 @@ const estimateFor = (item: ImageCompressionItem) => {
 }
 const imageLabels = computed(() => distinctPaths(store.imageItems.map(item => item.path)))
 const unreadable = computed(() => store.imageItems.filter(item => item.status === 'rejected'))
+watch(() => unreadable.value.map(item => item.id).join('|'), () => { partialSummary.value = '' })
+function locateUnreadable(item = unreadable.value[0]) {
+  if (!item) return
+  const row = document.getElementById(item.id)
+  const action = row?.querySelector<HTMLButtonElement>('.media-failure-link')
+  action?.focus({ preventScroll: true })
+  const target = action ?? row
+  target?.scrollIntoView({ block: 'center' })
+}
 const inspecting = computed(() => store.imageItems.some(item => item.status === 'inspecting'))
 const readyItems = computed(() => store.imageItems.filter(item => item.status === 'ready'))
 const taskForItem = (item: ImageCompressionItem): Task | undefined =>
@@ -279,6 +290,7 @@ const startImageCompression = async (selected?: ImageCompressionItem, directory?
     if (items.some(item => !runnableImageIds.value.has(item.id))) return
     checkingInputs.value = false
     batchSummary.value = ''
+    partialSummary.value = ''
     const results = await imageBatch.runImageBatch(
       items.map(item => ({
         id: item.id,
@@ -312,7 +324,7 @@ const startImageCompression = async (selected?: ImageCompressionItem, directory?
       const message = '已完成 ' + completed + '/' + (items.length + rejected.length) + '，' + rejected.length + ' 张无法读取'
         + (failed ? '，' + failed + ' 张失败' : '') + (skipped ? '，跳过 ' + skipped + ' 张' : '')
         + (cancelled ? '，已取消 ' + cancelled + ' 张' : '')
-      ui.showToast('warning', message, 5000, false)
+      partialSummary.value = message
       ui.recordEvent('warning', '图片压缩', message, {
         label: '查看未读取图片',
         run: async () => {
@@ -320,7 +332,7 @@ const startImageCompression = async (selected?: ImageCompressionItem, directory?
           if (!target) { ui.showToast('info', '这些图片已处理或已移除', 3000, false); return }
           await router.push({ name: 'SpecialCompression', query: { mode: 'image', focus: target.id } })
           await nextTick()
-          document.getElementById(target.id)?.scrollIntoView({ block: 'center' })
+          locateUnreadable(target)
         },
       })
     } else if (failed > 0) appStore.setError(summary)
@@ -381,7 +393,11 @@ const cancelImageCompression = async () => {
     <div v-else class="image-list-shell">
       <div class="image-list-summary"><span>图片任务 <strong>{{ store.imageItems.length }}</strong></span>
         <button v-if="selectedImages.length" type="button" data-testid="image-selection-settings" :disabled="isRunning || checkingInputs || !selectedRunnable.length" @click="openSelectedSettings">设置体积（{{ selectedRunnable.length }}）</button>
-        <span v-else-if="unreadable.length" class="text-[var(--work-warning)]" data-testid="image-unreadable-count">{{ unreadable.length }} 张无法读取</span>
+        <button v-else-if="unreadable.length" type="button" class="unreadable-link"
+          data-testid="image-unreadable-count" title="定位到无法读取的图片" @click="locateUnreadable()">
+          <span role="status">{{ partialSummary || unreadable.length + ' 张无法读取' }}</span>
+          <i class="pi pi-arrow-down" aria-hidden="true"></i>
+        </button>
         <span v-else>已读取 <strong>{{ readyItems.length }}</strong></span>
         <button v-if="selectedImages.length && runnableItems.length > selectedRunnable.length" type="button" data-testid="image-start-all" :disabled="!canStart" @click="startImageCompression(undefined, undefined, 'all')">压缩全部 {{ runnableItems.length }} 张</button>
         <button type="button" aria-label="清空图片任务" title="清空图片任务" :disabled="isRunning || checkingInputs" @click="store.clearImageDrafts"><i class="pi pi-trash"></i><span>清空</span></button></div>
@@ -509,6 +525,16 @@ const cancelImageCompression = async () => {
 @media(max-width:900px){.image-row{grid-template-columns:minmax(8rem,1fr) minmax(5.5rem,.5fr) minmax(4.5rem,.4fr) minmax(5rem,.45fr) 1.5rem}.image-size,.image-format{display:none}}
 @media(max-width:620px){.workspace-toolbar{align-items:flex-start;flex-direction:column}.toolbar-actions,.toolbar-actions button{width:100%}.image-dimensions,.image-saving{display:none}.image-details{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.comparison-grid{grid-template-columns:minmax(0,1fr)}.preview-card img,.preview-placeholder{height:6rem}.item-config,.comparison-panel{padding:.7rem}}
 .image-list-shell { container: image-queue / inline-size; }
+.image-list-summary button.unreadable-link:not(:last-child) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 0;
+  font-size: clamp(12px, 3.3cqw, 15px);
+  color: var(--work-warning);
+  background: color-mix(in srgb, var(--work-warning) 9%, transparent);
+}
+.unreadable-link i { font-size: .8em; }
 .compact-saving { display: none; }
 @media (max-width: 620px) {
   .image-row { grid-template-columns: minmax(0,1fr) minmax(6.25rem,.52fr) 1.5rem; }
@@ -517,6 +543,8 @@ const cancelImageCompression = async () => {
 }
 .item-config:disabled { opacity: .7; }
 @container image-queue (max-width: 560px) {
+  .image-list-summary:has(.unreadable-link) { font-size: clamp(13px, 3.25cqw, 16px) !important; }
+  .image-list-summary:has(.unreadable-link) button { padding: 5px 7px !important; }
   .image-list-summary:has([data-testid="image-selection-settings"]) { font-size: clamp(13px, 3.25cqw, 16px) !important; }
   .image-list-summary:has([data-testid="image-selection-settings"]) button { padding: 5px 7px !important; white-space: nowrap; }
   .image-list-summary:has([data-testid="image-selection-settings"]) button:last-child span { display: none; }

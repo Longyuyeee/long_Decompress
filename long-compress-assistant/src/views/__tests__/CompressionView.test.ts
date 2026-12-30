@@ -1660,6 +1660,29 @@ describe('CompressionView', () => {
     expect(useAppStore().successMessage).toBeNull()
   })
 
+  it('keeps a partial image warning actionable without covering the preview or carrying it into a new batch', async () => {
+    const workspace = mountSpecialView()
+    const compression = useCompressionStore()
+    const [good,broken] = compression.addImageCandidates(['good','broken'].map(id => ({
+      name: id + '.png', path: 'C:/input/' + id + '.png', size: 1000, isDirectory: false,
+    }))).accepted
+    compression.completeImageInspection(good.id, { width: 256, height: 256, previewUrl: 'asset://localhost/source' })
+    compression.failImageInspection(broken.id, '图片无法解码')
+    const facts = { format: 'png', encodedBytes: 1000, encodedWidth: 256, encodedHeight: 256,
+      visibleWidth: 256, visibleHeight: 256, orientation: 1, frameCount: 1, hasAlpha: true }
+    mocks.compressImageFile.mockResolvedValueOnce({ status: 'published', input: facts, output: facts })
+    await nextTick()
+    await workspace.get('[data-testid="image-start"]').trigger('click')
+    await flushPromises()
+    const warning = workspace.get('button[data-testid="image-unreadable-count"]')
+    expect(warning.text()).toContain('已完成 1/2，1 张无法读取')
+    expect(useUIStore().toasts).toHaveLength(0)
+    expect(useUIStore().notifications).toContainEqual(expect.objectContaining({type:'warning',message:warning.text()}))
+    compression.removeImageItem(broken.id)
+    await nextTick()
+    expect(workspace.find('[data-testid="image-unreadable-count"]').exists()).toBe(false)
+  })
+
   it('retries only the failed image with a new directory and retains the first attempt', async () => {
     const fixture = resolve(process.cwd(), 'test-results/media-fixture-audit/fixtures/images/transparent.png')
     const workspace = mountSpecialView()
