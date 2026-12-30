@@ -10,12 +10,12 @@
         <!-- 侧边指示条 -->
         <div class="absolute left-0 top-0 bottom-0 w-1.5" :class="getTypeColor(toast.type)"></div>
         
-        <div class="w-10 h-10 rounded-2xl flex items-center justify-center mr-4" :class="getTypeBg(toast.type)">
+        <div class="toast-symbol w-10 h-10 rounded-2xl flex items-center justify-center mr-4" :class="getTypeBg(toast.type)">
           <i :class="[getIcon(toast.type), getTypeTextColor(toast.type)]" class="text-lg"></i>
         </div>
         
         <div class="flex-1 min-w-0 pr-8">
-          <div class="text-xs font-black tracking-widest opacity-75 mb-1">{{ getTypeLabel(toast.type) }}</div>
+          <div class="toast-label text-xs font-black tracking-widest opacity-75 mb-1">{{ getTypeLabel(toast.type) }}</div>
           <p class="text-xs font-bold leading-relaxed break-words [overflow-wrap:anywhere]">{{ toast.type === 'error' ? taskErrorToastForDisplay(toast.message) : toast.message }}</p>
         </div>
 
@@ -101,16 +101,49 @@ const getTypeTextColor = (type: string) => {
   left: .75rem;
   right: auto;
 }
-@media (min-width: 961px) {
+@media (min-width: 841px) {
   :global(body:has(.history-detail) .toast-stack) { width: min(24rem, calc(100vw - 520px - 2rem)); }
   :global(body:has(.history-detail) .toast-item) { min-width: 0; }
 }
-@media (max-width: 960px) {
+@media (max-width: 840px) {
+  /* Reserve space below the scrollable drawer. Dismissing a notice must
+     not move the close button or the failure reason under the pointer. */
+  :global(body:has(.history-detail):has(.toast-stack .toast-item)) {
+    --history-notices: 36px;
+  }
+  :global(body:has(.history-detail):has(.toast-stack .toast-item + .toast-item)) {
+    --history-notices: 72px;
+  }
+  :global(.history-overlay) { padding-bottom: var(--history-notices, 0px); }
   :global(body:has(.history-detail) .toast-stack) {
+    z-index: 9999;
     top: auto;
-    bottom: .75rem;
-    max-height: 30dvh;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    max-height: var(--history-notices, 0px);
+    gap: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+  }
+  :global(body:has(.history-detail) .toast-item) {
+    min-height: 36px;
+    padding: 4px 10px 4px 14px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  :global(body:has(.history-detail) .toast-symbol) {
+    width: 22px;
+    height: 22px;
+    margin-right: 8px;
+  }
+  :global(body:has(.history-detail) .toast-label) { display: none; }
+  :global(body:has(.history-detail) .toast-item button) {
+    width: 32px;
+    height: 32px;
+    right: 4px;
   }
 }
 

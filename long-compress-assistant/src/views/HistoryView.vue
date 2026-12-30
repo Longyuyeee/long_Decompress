@@ -486,7 +486,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 
     <Teleport to="body">
       <transition name="history-drawer" :css="canAnimateDrawer()" @after-leave="restoreDrawerTrigger">
-        <div v-if="selectedRecord" class="fixed inset-0 z-[360] bg-slate-950/35 backdrop-blur-sm flex justify-end" @click.self="requestClose()">
+        <div v-if="selectedRecord" class="history-overlay fixed inset-0 z-[360] bg-slate-950/35 backdrop-blur-sm flex justify-end" @click.self="requestClose()">
           <aside ref="drawer" role="dialog" aria-modal="true" :aria-label="selectedRecord.name" class="history-detail history-detail-solid h-full w-full max-w-[520px] overflow-y-auto overflow-x-hidden custom-scrollbar p-5 sm:p-7" data-testid="history-detail">
             <header class="history-detail-heading flex items-start justify-between gap-4 mb-6"><div class="min-w-0"><h2 class="text-2xl font-black text-content truncate mt-2">{{ selectedRecord.name }}</h2><p class="text-sm text-muted mt-1">{{ typeLabel(selectedRecord) }} · {{ selectedRecord.format?.toUpperCase() || '—' }}</p></div><button class="history-icon-button" :aria-label="appStore.t('common.close')" @click="requestClose()"><i class="pi pi-times"></i></button></header>
             <section v-if="selectedFailure" class="detail-section border-red-500/20 bg-red-500/5 mb-5" data-testid="history-final-failure" aria-label="最终失败原因">

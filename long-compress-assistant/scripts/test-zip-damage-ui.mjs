@@ -88,6 +88,25 @@ await launch([], async page => {
         return !stack || !stack.height || stack.right <= rect.left || stack.left >= rect.right ||
           stack.bottom <= rect.top || stack.top >= rect.bottom
       }), 'Notifications overlap the final reason')
+      const drawer = get('history-detail')
+      assert(await drawer.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        const stack = document.querySelector('.toast-stack')?.getBoundingClientRect()
+        return !stack || !stack.height || stack.right <= rect.left || stack.left >= rect.right ||
+          stack.bottom <= rect.top || stack.top >= rect.bottom
+      }), 'Notifications cover the details or statistics')
+      assert.equal(await drawer.locator('.detail-metric').count(),4)
+      assert(await drawer.evaluate(el=>el.scrollWidth <= el.clientWidth))
+      if (idx === 0) {
+        const notice = alerts.first()
+        assert(await notice.isVisible())
+        assert.match(await notice.innerText(),/损坏或不完整/)
+        await notice.getByRole('button',{name:'关闭错误提示'}).click()
+        await drawer.locator('.detail-metric').last().scrollIntoViewIfNeeded()
+        await snap('statistics')
+        await page.locator('.toast-item').last().waitFor({state:'hidden'})
+        assert(await drawer.evaluate(el => el.getBoundingClientRect().bottom === window.innerHeight))
+      }
       assert.match(content, idx === 0 ? /文件损坏或不完整 · 解压/ : /文件损坏或不完整 · 归档检测/)
       if (idx === 0) {
         assert.match(content, /CRC 校验/)
