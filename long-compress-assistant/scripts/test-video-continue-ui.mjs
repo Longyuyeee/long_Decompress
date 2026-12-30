@@ -1,5 +1,5 @@
 // Change the quality only after the first same-name clip has finished.
-import { launch,work, setView, themes } from './portable-test-host.mjs'
+import { launch,work, setView, themes, fullyVisible } from './portable-test-host.mjs'
 import { readFileSync,writeFileSync,readdirSync,mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -109,6 +109,7 @@ await launch([],async page=>{
         assert(details.includes(join(work,folder,'周末郊游.compressed.mp4')),details)
         assert(details.toLowerCase().includes(createHash('sha256').update(bytes).digest('hex')))
         await snap(folder==='相机A'?'digest-a':'digest-b')
+        assert(await fullyVisible(get('checksum-calculation-details').locator('code').last()), '应显示完整摘要')
       }
       await handoff('相机A')
       await compute('相机A',first)
@@ -119,6 +120,9 @@ await launch([],async page=>{
       assert((await panel.innerText()).includes('相机A / 周末郊游.compressed.mp4'))
       assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
       await snap('keep-first')
+      for (const name of ['使用这组文件', '保留当前列表']) {
+        assert(await fullyVisible(panel.getByRole('button', { name })), name + ' 应无需滚动即可点击')
+      }
       await panel.getByRole('button',{name:'保留当前列表'}).click()
       assert.equal(await get('checksum-calculation-entry').count(),1)
       assert((await get('checksum-calculation-entry').innerText()).toLowerCase().includes(createHash('sha256').update(first).digest('hex')))

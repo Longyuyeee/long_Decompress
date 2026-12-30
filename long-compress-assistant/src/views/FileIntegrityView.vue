@@ -74,6 +74,19 @@ const isCalculating = ref(false)
 const isExporting = ref(false), exportError = ref(''), exportedManifest = ref(''), exportedCount = ref(0)
 usePageEvent(exportError, 'error', '导出校验清单')
 const expandedCalculation = ref<string[]>([]), showSources = ref(false)
+async function toggleCalculation(path: string, event: MouseEvent) {
+  if (expandedCalculation.value.includes(path)) {
+    expandedCalculation.value = expandedCalculation.value.filter(item => item !== path)
+    return
+  }
+  const row = (event.currentTarget as HTMLElement).closest('.checksum-row')
+  expandedCalculation.value = [...expandedCalculation.value, path]
+  await nextTick()
+  // Only reveal the requested digest. Long paths can fill a compact viewport.
+  row?.querySelector('.checksum-calculation-details code:last-child')
+    ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+}
+
 const verificationPanel = ref<InstanceType<typeof ChecksumVerificationPanel> | null>(null)
 function resetExport() { calculatedAt.value = ''; exportError.value = ''; exportedManifest.value = ''; exportedCount.value = 0 }
 const calculationUnfinished = computed(() => checksumResults.value.filter(row => ['pending', 'interrupted'].includes(row.status)))
@@ -627,10 +640,10 @@ onUnmounted(() => {
           <button v-if="explorerRequest.kind === 'calculate' && selectedFiles.length" class="integrity-secondary" :disabled="integrityBusy" data-testid="checksum-explorer-append" @click="acceptExplorerRequest(true)">合并到当前列表</button>
           <button class="integrity-secondary" @click="appStore.pendingExplorerChecksums.shift()">忽略这次请求</button>
         </div>
-        <div v-if="checksumHandoff" class="checksum-handoff" data-testid="checksum-pending-sources">
+        <div v-if="checksumHandoff" class="checksum-handoff pending-sources" data-testid="checksum-pending-sources">
           <span>
             <strong :title="checksumHandoff.incoming.title">待带入 {{ checksumHandoff.incoming.text }}</strong>
-            <span v-if="selectedFiles.length" class="block" :title="checksumHandoff.current.title">将替换当前列表（{{ checksumHandoff.current.text }}）</span>
+            <span v-if="selectedFiles.length" class="block" :title="checksumHandoff.current.title">将替换 {{ checksumHandoff.current.text }}</span>
           </span>
           <button class="integrity-secondary" :disabled="isCalculating || isExporting || isVerifying || isDiagnosing || isRepairing || batchBusy" @click="acceptChecksumSources">使用这组文件</button>
           <button class="integrity-secondary" @click="appStore.pendingChecksumSources = null">保留当前列表</button>
@@ -727,7 +740,7 @@ onUnmounted(() => {
                 class="checksum-row"
               >
                 <span class="checksum-status" :data-status="result.status"><i :class="result.status === 'success' ? 'pi pi-check' : result.status === 'error' ? 'pi pi-times' : 'pi pi-pause'"></i></span>
-                <div class="checksum-main"><button class="checksum-calculation-toggle" :aria-expanded="expandedCalculation.includes(result.path)" data-testid="checksum-calculation-toggle" @click="expandedCalculation = expandedCalculation.includes(result.path) ? expandedCalculation.filter(path => path !== result.path) : [...expandedCalculation, result.path]"><strong :title="result.path">{{ result.fileName }}</strong><i :class="expandedCalculation.includes(result.path) ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"></i></button><small :title="result.path">{{ calculationLabels.get(result.path) || result.path }}</small><code :title="result.checksum">{{ result.error || result.checksum || '尚未读取' }}</code></div>
+                <div class="checksum-main"><button class="checksum-calculation-toggle" :aria-expanded="expandedCalculation.includes(result.path)" data-testid="checksum-calculation-toggle" @click="toggleCalculation(result.path, $event)"><strong :title="result.path">{{ result.fileName }}</strong><i :class="expandedCalculation.includes(result.path) ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"></i></button><small :title="result.path">{{ calculationLabels.get(result.path) || result.path }}</small><code :title="result.checksum">{{ result.error || result.checksum || '尚未读取' }}</code></div>
                 <span class="checksum-algorithm">{{ result.algorithm }}</span>
                     <button
                       v-if="result.status === 'success'"
@@ -966,4 +979,26 @@ onUnmounted(() => {
 .integrity-header{gap:10px;flex-wrap:wrap;padding-bottom:10px}.integrity-mode-switch{display:flex;gap:4px;padding:3px;flex-wrap:wrap}.integrity-mode-switch button{display:flex;gap:7px;min-height:32px;padding:5px 10px}.integrity-mode-switch button>span:first-child{width:auto;height:auto;background:transparent}.integrity-mode-switch strong{font-size:12px}.integrity-header h1{font-size:23px}.integrity-calculate-grid{grid-template-columns:minmax(0,1fr)}.algorithm-panel{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.algorithm-panel .panel-heading{margin:0}.algorithm-options{display:flex;gap:6px;flex:1;flex-wrap:wrap}.algorithm-options button{min-height:30px;padding:5px 12px;gap:10px}.algorithm-options strong{font-size:12px}.integrity-dropzone{padding:8px 10px}.integrity-workspace{gap:10px}.integrity-source-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.result-panel{grid-column:1/-1}@media(max-width:620px){.integrity-mode-switch{display:flex;flex-wrap:wrap}.integrity-mode-switch button{min-height:32px}}
 
 .file-panel.has-results{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}.file-panel.has-results>.integrity-dropzone{width:auto;flex:1 1 165px;min-height:36px;padding:5px 8px;grid-template-columns:24px minmax(0,1fr) 14px}.file-panel.has-results .dropzone-icon{width:24px;height:24px;font-size:12px}.file-panel.has-results .checksum-source-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}.file-panel.has-results .checksum-source-summary>ul{flex-basis:100%}.file-panel.has-results>.integrity-actions{margin:0 0 0 auto;flex-wrap:wrap}.file-panel.has-results>.checksum-export-receipt,.file-panel.has-results>[role=alert]{flex-basis:100%}
+
+@container tools (max-width: 520px) {
+  .integrity-mode-switch { width: 100%; }
+  .integrity-mode-switch button { flex: 1 1 auto; justify-content: center; padding-inline: 5px; gap: 4px; }
+  .integrity-mode-switch .mode-arrow { display: none; }
+  .pending-sources {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .pending-sources > span { grid-column: 1 / -1; }
+  .pending-sources .integrity-secondary { min-height: 36px; padding-inline: 6px; font-size: 14px; }
+  .result-panel { padding: 10px; }
+  .checksum-calculation-details { gap: 5px; padding: 8px 0 4px; font-size: 14px; }
+  .checksum-calculation-details code:last-child { scroll-margin-bottom: 10px; }
+}
+@container tools (max-width: 390px) {
+  .integrity-mode-switch button > .mode-icon { display: none; }
+}
 </style>

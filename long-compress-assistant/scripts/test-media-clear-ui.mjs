@@ -1,5 +1,5 @@
 // Run with scripts/private_desktop.py and the Windows portable ZIP. No installed data.
-import { launch, work, setView, themes } from './portable-test-host.mjs'
+import { launch, work, setView, themes, fullyVisible } from './portable-test-host.mjs'
 import { join, extname } from 'node:path'
 import { copyFileSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -105,6 +105,7 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
       assert.equal(await page.locator('.toast-item').count(), 0, 'Success notice overlaps checksum details')
       await capture('checksum')
       const expanded = row.getByTestId('checksum-calculation-details')
+      assert(await fullyVisible(expanded.locator('code').last()), '展开后无需滚动即可核对完整摘要')
       await expanded.locator('code').last().scrollIntoViewIfNeeded()
       assert(await expanded.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'Expanded digest must wrap')
       await capture('checksum-details')
