@@ -432,9 +432,10 @@ export const useTaskStore = defineStore('task', () => {
     return newTask.id
   }
 
-  // A completed retry or another failed extraction replaces its own attempts in the live
-  // queue. Never remove an attempt whose history has not been saved.
+  // Conversion, ZIP editing and compression rows still reference their original
+  // task. Only extraction owns replaceable queue rows. Media keeps attempt details.
   const retireFailures = async (task: Task) => {
+    if (task.type === 'compression' && (!task.workloadKind || task.workloadKind === 'archive')) return
     let parentId = task.retryOfTaskId
     while (parentId) {
       const previous = tasks.value.find(item => item.id === parentId)
