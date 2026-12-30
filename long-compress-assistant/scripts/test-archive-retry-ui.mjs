@@ -1,0 +1,128 @@
+// Run on scripts/private_desktop.py with the Windows portable ZIP as argument.
+import { launch, seven, work } from './portable-test-host.mjs'
+import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+
+const edit = process.argv.includes('--edit')
+const pack = process.argv.includes('--pack')
+const input = join(work, '报价.zip')
+const occupied = join(work, edit ? '已交付.zip' : '报价_转换.7z')
+const source = join(work, 'source')
+mkdirSync(source)
+writeFileSync(join(source, '报价.txt'), '报价原文')
+writeFileSync(join(source, '旧版.txt'), '待移除')
+const archive = (...args) => execFileSync(seven, args, { cwd: source, windowsHide: true })
+archive('a', '-tzip', input, '报价.txt', '旧版.txt')
+const original = readFileSync(input)
+writeFileSync(occupied, '不要覆盖')
+console.log('Evidence', work)
+const args = pack ? ['--compress-zip', join(source, '报价.txt')] : [edit ? '--browse-archive' : '--convert-archive', input]
+await launch(args, async page => {
+  const get = id => page.getByTestId(id)
+  const capture = name => page.screenshot({ path: join(work, name + '.png'), scale: 'css', animations: 'disabled' })
+  const assertOriginals = () => {
+    assert.deepEqual(readFileSync(input), original)
+    assert.equal(readFileSync(occupied, 'utf8'), '不要覆盖')
+  }
+  const checkHistory = async () => {
+    await get('nav-History').click()
+    const records = get('history-record-row').filter({ hasText: '报价' })
+    await records.nth(1).waitFor()
+    assert.equal(await records.count(), 2)
+    await capture('history')
+    assert.match(await records.first().innerText(), /完成|成功/)
+    assert.match(await records.last().innerText(), /失败/)
+  }
+  try {
+    if (pack) {
+      const center = get('compression-center')
+      await center.getByTestId('task-scope-completed').locator('span').filter({hasText: '1'}).waitFor()
+      const packed = join(source, '报价.zip')
+      assert.equal(archive('e', '-so', packed, '报价.txt').toString(), '报价原文')
+      await get('global-progress-summary').click()
+      await get('global-progress-bar').getByRole('button', {name:'清理已完成'}).click()
+      await get('global-progress-bar').waitFor({state:'hidden'})
+      await capture('pack-cleared')
+      assert.equal(await center.getByTestId('compression-group-row').count(), 0)
+      await get('nav-History').click()
+      await get('history-record-row').filter({hasText:'报价'}).waitFor()
+      assert.equal(archive('e', '-so', packed, '报价.txt').toString(), '报价原文')
+      console.log('Verified global clear removes the packed row, keeps history and ZIP')
+      return
+    }
+    if (edit) {
+      const browser = get('archive-pane-browser')
+      const entry = name => browser.locator('.file-row').filter({hasText:name})
+      await entry('旧版.txt').click({button:'right'})
+      await get('archive-context-edit-delete').click()
+      await get('zip-organize-apply').click()
+      await get('zip-organize-review').click()
+      await get('zip-edit-output').fill(occupied)
+      await get('zip-edit-save').click()
+      await get('zip-edit-refresh').waitFor()
+      await capture('edit-failed')
+      assertOriginals()
+      assert.match(await get('zip-edit-change-list').innerText(), /旧版.txt/)
+      const output = join(work, '修订报价.zip')
+      await get('zip-edit-output').fill(output)
+      await get('zip-edit-save').click()
+      await get('zip-edit-browse-result').waitFor()
+      await capture('edit-saved')
+      assertOriginals()
+      assert.equal(archive('e', '-so', output, '报价.txt').toString(), '报价原文')
+      assert.doesNotMatch(archive('l', '-sccUTF-8', output).toString(), /旧版.txt/)
+      await get('zip-edit-browse-result').click()
+      await entry('报价.txt').waitFor()
+      assert.equal(await entry('旧版.txt').count(), 0)
+      await checkHistory()
+      console.log('Verified failed ZIP save, retained deletion, corrected ZIP and both history entries')
+      return
+    }
+
+    const panel = get('archive-conversion')
+    const scope = name => panel.getByTestId('task-scope-' + name)
+    const count = async name => Number(await scope(name).locator('span').innerText())
+    await get('conversion-start').click()
+    await get('conversion-prepare-retry').click()
+    await get('conversion-retry-notice').waitFor()
+    assertOriginals()
+    const output = await get('conversion-output').inputValue()
+    assert.match(output, /_重试\.7z$/)
+    assert(!existsSync(output))
+    await get('conversion-start').click()
+    await get('conversion-result').waitFor()
+    assertOriginals()
+    assert.equal(archive('e', '-so', output, '报价.txt').toString(), '报价原文')
+    assert.equal(archive('e', '-so', output, '旧版.txt').toString(), '待移除')
+    await capture('converted')
+    assert.equal(await count('attention'), 1)
+    assert.equal(await count('completed'), 1)
+    assert.equal(await count('pending'), 0)
+    await scope('pending').click()
+    await panel.getByTestId('task-scope-empty').waitFor()
+    assert(await get('conversion-start').isDisabled())
+    await scope('attention').click()
+    await get('conversion-prepare-retry').waitFor()
+    await page.locator('.dialog-footer').getByText('关闭', { exact: true }).click()
+    await get('global-progress-summary').click()
+    await get('global-progress-bar').getByRole('button', { name: '清理已完成' }).click()
+    await get('global-progress-summary').click()
+    await get('nav-Compress').click()
+    await get('open-archive-conversion').click()
+    await panel.waitFor()
+    await capture('after-clear')
+    assert.equal(await count('pending'), 0)
+    assert.equal(await count('completed'), 0)
+    assert.equal(await count('attention'), 1)
+    assert.equal(await panel.getByTestId('conversion-item').count(), 1)
+    await page.locator('.dialog-footer').getByText('关闭', { exact: true }).click()
+    await checkHistory()
+    assertOriginals()
+    console.log('Verified conversion retry, result cleanup and both history entries')
+  } catch (error) {
+    await capture('unexpected')
+    throw error
+  }
+})

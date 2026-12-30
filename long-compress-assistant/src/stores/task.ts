@@ -614,9 +614,12 @@ export const useTaskStore = defineStore('task', () => {
   }
 
   const clearFinishedTasks = (type?: TaskType, completedOnly = false) => {
+    const removed = new Set<string>()
     const retainedTasks = tasks.value.filter(task => {
       const isFinished = task.status === 'completed' || !!task.supersededByTaskId || (!completedOnly && ['failed', 'cancelled'].includes(task.status))
-      return !isFinished || task.historySaving || task.historySaveError || (type !== undefined && task.type !== type)
+      if (!isFinished || task.historySaving || task.historySaveError || (type !== undefined && task.type !== type)) return true
+      removed.add(task.id)
+      return false
     })
     const retainedTaskIds = new Set(retainedTasks.map(task => task.id))
     for (const task of retainedTasks) {
@@ -626,6 +629,7 @@ export const useTaskStore = defineStore('task', () => {
       if (!retainedTaskIds.has(taskId)) historyPersistence.delete(taskId)
     }
     tasks.value = retainedTasks
+    return removed
   }
 
   return {

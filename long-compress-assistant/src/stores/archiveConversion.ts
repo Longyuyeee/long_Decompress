@@ -346,6 +346,11 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     if (removed && !removed.taskId && !pending.value.length) releaseUsedPasswords()
     if (!active.value) activeId.value = items.value[0]?.id || ''
   }
+  function removeResults(taskIds: ReadonlySet<string>) {
+    // Another batch may be running. Never touch unsubmitted rows or their shared passwords.
+    items.value = items.value.filter(item => !item.taskId || !taskIds.has(item.taskId))
+    if (!active.value) activeId.value = items.value[0]?.id || ''
+  }
   function replaceSource(id: string, path: string) {
     const item = items.value.find(item => item.id === id)
     if (!item || busy.value || preparing.value || item.taskId) return
@@ -604,5 +609,5 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     format, zipEncryption, zipPasswordEncoding, sourceZipPasswordEncoding, level, splitMiB, encryptFilenames, error, busy, task, phase,
     supportsPassword, contextIntent, contextSources, stopRequested, preparing, batchNotice, rarSupport, refreshRarSupport, effectiveSettings, outputFor, taskFor, passwordRequirements, passwordConflict, suffixError,
     addSources, chooseContextSource, selectSource, openFromExplorer, show, restore, start, cancel,
-    prepareRetry, updateItem, applySelected, updateDefaults, remove, replaceSource, refreshPendingSources }
+    prepareRetry, updateItem, applySelected, updateDefaults, remove, removeResults, replaceSource, refreshPendingSources }
 })

@@ -8,6 +8,7 @@ import { extractErrorMessage } from '@/utils'
 import { formatProgressPercent } from '@/utils/progress'
 import SmoothProgressValue from '@/components/ui/SmoothProgressValue.vue'
 import { useArchiveConversionStore } from '@/stores/archiveConversion'
+import { usePdfWorkspaceStore } from '@/stores/pdfWorkspace'
 import { prepareCompressionRetryDraft } from '@/utils/compressionRetry'
 import { createTaskHistoryRecord } from '@/types/taskHistory'
 import ResultActions from '@/components/tasks/ResultActions.vue'
@@ -79,6 +80,22 @@ const hasActiveTasks = computed(() => hasRunningTasks.value || hasPausedTasks.va
 const failedCount = computed(() => taskStats.value.failedCount)
 const cancelledCount = computed(() => taskStats.value.cancelledCount)
 const compression = useCompressionStore()
+function clearCompleted() {
+  // A missing task is interpreted as a new job by workspace filters and batch start.
+  // Only discard rows whose history was saved and whose task was actually cleared.
+  const removed = taskStore.clearFinishedTasks(undefined, true)
+  if (!removed.size) return
+  compression.removeJobsByTaskIds([...removed])
+  useArchiveConversionStore().removeResults(removed)
+  const keep = (item: { taskId?: string | null }) => !item.taskId || !removed.has(item.taskId)
+  compression.imageItems = compression.imageItems.filter(keep)
+  const images = new Set(compression.imageItems.map(item => item.id))
+  compression.selectedImageIds = compression.selectedImageIds.filter(id => images.has(id))
+  compression.videoItems = compression.videoItems.filter(keep)
+  const pdf = usePdfWorkspaceStore()
+  pdf.items = pdf.items.filter(keep)
+  if (!currentTasks.value.length) isExpanded.value = false
+}
 const unreadableImages = computed(() => {
   const items = compression.imageItems
   const unreadable = items.filter(item => item.status === 'rejected').length
@@ -309,7 +326,7 @@ const copyToClipboard = async (text: string) => {
                 <span class="text-sm font-mono text-primary font-black">{{ completedCount }}/{{ totalCount }}</span>
                 <button
                   v-if="currentTasks.some(t => t.status === 'completed' && !t.historySaving && !t.historySaveError)"
-                  @click.stop="taskStore.clearFinishedTasks(undefined, true)"
+                  @click.stop="clearCompleted"
                   class="text-sm text-dim hover:text-red-400 transition-colors font-bold uppercase tracking-wider">
                   {{ appStore.t('tasks.clear_done') }}
                 </button>

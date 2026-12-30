@@ -94,6 +94,7 @@ jobs:
             npx vitest run
             tests/integration/compression_integration.test.ts
             src/components/compression/__tests__/CompressionPurpose1541.test.ts
+            src/components/ui/__tests__/GlobalProgressBar.test.ts
             src/stores/__tests__/archiveConversion.test.ts
             src/stores/__tests__/archiveLibrary1548.test.ts
             src/stores/__tests__/archiveLibrary1549.test.ts
