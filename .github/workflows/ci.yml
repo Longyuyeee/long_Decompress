@@ -47,6 +47,9 @@ jobs:
       - run: npm ci
       - name: Verify version identity
         run: npm run test:release-identity
+      - name: Exercise isolated user data restore
+        shell: pwsh
+        run: ./scripts/test-installed-restore.ps1
       - name: Build unsigned NSIS installer
         run: npm run tauri build -- --bundles nsis
       - uses: actions/upload-artifact@v6
