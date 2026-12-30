@@ -5,7 +5,7 @@ import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { ResourcePreflightReport } from '@/types/resourcePreflight'
 import { createMeasuredTaskMetricsV1, type DeliveryCounts, type TaskMetrics, type WorkloadKind } from '@/types/taskMetrics'
-import { createTaskHistoryRecord } from '@/types/taskHistory'
+import { createTaskHistoryRecord, type TaskHistoryRecord } from '@/types/taskHistory'
 import type { ExecutionConfigV1 } from '@/types/executionConfig'
 import { normalizeProgressPercent } from '@/utils/progress'
 
@@ -168,11 +168,15 @@ export const useTaskStore = defineStore('task', () => {
   }
   const missingFailureReason = '任务失败：执行流程未返回具体错误原因'
 
+  // Recovery operations also have terminal records, without a live queue task.
+  // Let the caller retain the same record on failure for a write-only retry.
+  const saveHistoryRecord = (record: TaskHistoryRecord) => invoke('save_task_history', { record })
+
   const persistTerminalHistory = (task: Task) => {
     const historyRecord = createTaskHistoryRecord(task)
     const previous = historyPersistence.get(task.id)
     task.historySaving = true
-    const save = () => invoke('save_task_history', { record: historyRecord })
+    const save = () => saveHistoryRecord(historyRecord)
     const pending = (previous ? previous.then(save) : save())
       .then(() => {
         if (historyPersistence.get(task.id) === pending) task.historySaveError = undefined
@@ -642,6 +646,7 @@ export const useTaskStore = defineStore('task', () => {
     replaceExtractionSource,
     updateTaskStatus,
     failTask,
+    saveHistoryRecord,
     waitForHistoryPersistence,
     retryHistoryPersistence,
     removeTask,

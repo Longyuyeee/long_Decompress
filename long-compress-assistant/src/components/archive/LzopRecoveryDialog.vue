@@ -9,12 +9,15 @@ import ResultActions from '@/components/tasks/ResultActions.vue'
 import {parentDirectory} from '@/utils/resultLocation'
 import {archiveInspectionMessageForDisplay} from '@/utils/taskFailure'
 import type {ZipPasswordEncoding} from '@/types/zipPassword'
+import { useTaskStore } from '@/stores/task'
 import type {TaskHistoryRecord} from '@/types/taskHistory'
 import {recoveryTimeDescription,type LzopRecoveryReport,type LzopRecoveryOutcome,type LzopRecoveryEntry} from '@/types/lzopRecovery'
 const props=defineProps<{path:string;encoding?:ZipPasswordEncoding;initial?:LzopRecoveryReport;originTaskId?:string}>()
 const emit=defineEmits<{close:[]}>()
 const report=ref<LzopRecoveryReport|undefined>(props.initial),result=ref<LzopRecoveryOutcome>(),selected=ref(new Set<number>(props.initial?.entries.map(e=>e.id)||[]))
 const query=ref(''),page=ref(0),output=ref(parentDirectory(props.path)),busy=ref(false),cancelling=ref(false),error=ref(''),operation=ref(''),phase=ref('checking'),bytes=ref(0),total=ref(0)
+const taskStore = useTaskStore()
+const historySaving = ref(false)
 const history=ref<TaskHistoryRecord>(),historyError=ref('')
 let unlisten:(()=>void)|undefined;let disposed=false
 const filtered=computed(()=>report.value?.entries.filter(e=>e.name.toLowerCase().includes(query.value.trim().toLowerCase()))||[])
@@ -33,8 +36,19 @@ function toggleAll(){const next=new Set(selected.value);const all=filtered.value
 function begin(){operation.value=`lzop-recovery-${crypto.randomUUID()}`;busy.value=true;cancelling.value=false;error.value='';bytes.value=total.value=0;phase.value='checking'}
 async function scan(){begin();try{report.value=await invoke<LzopRecoveryReport>('scan_lzop_recovery',{operationId:operation.value,filePath:props.path,zipPasswordEncoding:props.encoding||null});selected.value=new Set(report.value.entries.map(e=>e.id));page.value=0}catch(e){if(!/cancel|已取消/i.test(String(e)))error.value=readable(String(e))}finally{busy.value=false;operation.value=''}}
 async function chooseOutput(){const queued=import.meta.env.VITE_DESKTOP_E2E==='1'?window.__LONG_DECOMPRESS_DESKTOP_E2E__?.takeDesktopDialogSelection():undefined;const dir=queued===undefined?await open({directory:true,multiple:false,title:'选择部分提取保存目录'}):queued;if(typeof dir==='string')output.value=dir}
-async function saveHistory(){if(!history.value)return;try{await invoke('save_task_history',{record:history.value});historyError.value=''}catch{historyError.value='历史记录未能保存，提取结果仍保留。'}}
-async function recover(){if(!report.value||!selected.value.size||!output.value.trim()||busy.value)return;const checked=report.value;begin();const started=new Date()
+async function saveHistory() {
+  if (!history.value || historySaving.value) return
+  historySaving.value = true
+  try {
+    await taskStore.saveHistoryRecord(history.value)
+    historyError.value = ''
+  } catch {
+    historyError.value = result.value ? '历史记录未能保存，提取结果仍保留。' : '历史记录未能保存。'
+  } finally {
+    historySaving.value = false
+  }
+}
+async function recover(){if(!report.value||!selected.value.size||!output.value.trim()||busy.value||historySaving.value)return;const checked=report.value;begin();const started=new Date()
  let status:TaskHistoryRecord['status']='completed',failure=''
  try{result.value=await invoke<LzopRecoveryOutcome>('recover_lzop_members',{operationId:operation.value,filePath:props.path,outputDirectory:output.value.trim(),revision:checked.revision,selected:[...selected.value],zipPasswordEncoding:props.encoding||null})}
  catch(e){failure=readable(String(e));status=/cancel|已取消/i.test(failure)?'cancelled':'failed';error.value=status==='cancelled'?'已停止提取，本次暂存已清理。':failure}
@@ -66,9 +80,9 @@ onUnmounted(()=>{disposed=true;unlisten?.();if(operation.value)void cancel()})
    </template>
    <div v-if="busy" class="recovery-progress" data-testid="lzop-recovery-progress"><span>{{phase==='checking'?'正在核对可提取内容…':'正在提取所选文件…'}}</span><progress :value="total?bytes:undefined" :max="total||1"/><small v-if="total">{{Math.min(100,Math.round(bytes/total*100))}}%</small></div>
    <p v-if="error" role="alert" data-testid="lzop-recovery-error" class="text-red-500">{{error}}</p>
-   <p v-if="historyError" class="text-amber-600">{{historyError}} <button class="text-primary" data-testid="lzop-recovery-save-history" @click="saveHistory">重试保存记录</button></p>
+   <p v-if="historyError" class="text-amber-600">{{historyError}} <button class="text-primary" data-testid="lzop-recovery-save-history" :disabled="historySaving" @click="saveHistory">{{ historySaving ? '正在保存…' : '重试保存记录' }}</button></p>
   </div>
-  <template #footer><button class="recovery-button" :disabled="busy" @click="emit('close')">关闭</button><button v-if="busy" class="recovery-button" :disabled="cancelling" data-testid="lzop-recovery-cancel" @click="cancel">{{cancelling?'正在停止…':'停止'}}</button><button v-else-if="!result" class="recovery-button primary" :disabled="!report||report.complete||!selected.size||!output.trim()" data-testid="lzop-recovery-confirm" @click="recover">提取所选{{selected.size?`（${selected.size}）`:''}}</button></template>
+  <template #footer><button class="recovery-button" :disabled="busy" @click="emit('close')">关闭</button><button v-if="busy" class="recovery-button" :disabled="cancelling" data-testid="lzop-recovery-cancel" @click="cancel">{{cancelling?'正在停止…':'停止'}}</button><button v-else-if="!result" class="recovery-button primary" :disabled="historySaving||!report||report.complete||!selected.size||!output.trim()" data-testid="lzop-recovery-confirm" @click="recover">提取所选{{selected.size?`（${selected.size}）`:''}}</button></template>
  </Modal>
 </template>
 <style scoped>

@@ -830,7 +830,7 @@ export const installDesktopE2EBridge = () => {
     },
 
     async seedHistoryRecords(records) {
-      for (const record of records) await invoke('save_task_history', { record })
+      for (const record of records) await taskStore.saveHistoryRecord(record)
     },
 
     async startZipTelemetryCompression(sourcePath, archivePath, password, format = 'zip') {
