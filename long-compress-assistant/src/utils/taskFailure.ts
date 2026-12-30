@@ -32,12 +32,14 @@ export type FailureCategory = keyof typeof failureCategories
 // Classification markers remain in task/history evidence for recovery routing.
 // Only the ordinary toast/log presentation removes them; never mutate records.
 export function archiveInspectionMessageForDisplay(message: string): string {
-  const readable = message.replace(/\[(?:archive-inspection:[^\]]+|archive-io:[^\]]+|archive-output:[^\]]+|archive-source:[^\]]+|alz-(?:encoding|password-encoding|io|password)|egg-(?:password-encoding|io|password))\]\s*/g, '').trim()
+  const readable = message.replace(/\[(?:archive-(?:inspection|extraction|io|output|source):[^\]]+|alz-(?:encoding|password-encoding|io|password)|egg-(?:password-encoding|io|password))\]\s*/g, '').trim()
   return readable || (message ? '归档检测未通过，未提供具体原因。' : '')
 }
 
 /** Keep notifications brief; the task still carries the complete original error. */
 export function taskErrorToastForDisplay(message: string): string {
+  if (message.includes('[archive-extraction:damaged]') && !message.includes('[archive-source:')) return 'ZIP 文件损坏或不完整，请重新获取完整文件。'
+  if (message.includes('[archive-extraction:ambiguous-data]') && !message.includes('[archive-source:')) return 'ZIP 加密内容校验失败，请核对密码和文件完整性。'
   if (/\[archive-output:(?:Pre-checking|Publishing):output-conflict\]/.test(message)) return '输出位置已有文件，请修改名称或保存位置后继续。原文件已保留。'
   return archiveInspectionMessageForDisplay(message)
 }
@@ -57,6 +59,7 @@ export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | '
   if (record.status !== 'failed') return null
   const message = record.errorMessage?.trim() || '原记录未保存具体失败原因'
   const marker = message.match(/\[archive-inspection:([a-z-]+)\]/)?.[1]
+  const extraction = message.match(/\[archive-extraction:(damaged|ambiguous-data)\]/)?.[1] as FailureCategory | undefined
   const sourceMarker = message.match(/\[archive-source:(Pre-checking|Extracting):(source-changed|source-missing|source-unavailable|source-invalid)\]/)
   const ioMarker = message.match(/\[archive-io:(disk-full|target-busy|permission|io)\]/)?.[1] as FailureCategory | undefined
   const sourceStage = sourceMarker?.[1]
@@ -69,10 +72,10 @@ export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | '
   const persisted = record.failure?.schemaVersion === 1 ? record.failure : null
   // A live snapshot only knows "unknown" plus the last observed stage.
   // It must not hide an explicit reason subsequently supplied by the engine.
-  const explicitCategory = publication || (verification ? 'verification-failed' : sourceMarker ? sourceMarker[2] as FailureCategory : ioMarker || category)
+  const explicitCategory = publication || (verification ? 'verification-failed' : sourceMarker ? sourceMarker[2] as FailureCategory : ioMarker || extraction || category)
   const savedCategory = persisted && persisted.category !== 'unknown' && Object.hasOwn(failureCategories, persisted.category)
     ? persisted.category as FailureCategory : explicitCategory
-  const markedStage = publication ? publicationMarker?.[1] : verification ? 'Verifying' : sourceStage || (inspection ? 'inspection' : undefined)
+  const markedStage = publication ? publicationMarker?.[1] : verification ? 'Verifying' : sourceStage || (extraction ? 'Extracting' : inspection ? 'inspection' : undefined)
   const stage = markedStage || (persisted && Object.hasOwn(stageLabels, persisted.stage) ? persisted.stage : 'unknown')
   const stageEvidence = markedStage ? 'recorded-marker' : persisted?.evidence || 'unknown'
 
@@ -82,7 +85,7 @@ export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | '
     stage,
     stageLabel: stageLabels[stage] + (stageEvidence === 'observed-stage' ? '（最后观测阶段）' : ''),
     stageEvidence,
-    evidence: marker || sourceStage || verification || publication || ioMarker ? 'recorded-marker' : persisted?.evidence || 'legacy-message',
+    evidence: marker || extraction || sourceStage || verification || publication || ioMarker ? 'recorded-marker' : persisted?.evidence || 'legacy-message',
     message,
   }
 }

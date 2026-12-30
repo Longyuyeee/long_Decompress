@@ -45,6 +45,13 @@ fn classify_failure(record: &TaskHistoryRecord) -> Option<TaskFailureV1> {
             }
         }
     }
+    if let Some(category) = ["damaged", "ambiguous-data"].into_iter()
+        .find(|code| message.contains(&format!("[archive-extraction:{code}]"))) {
+        return Some(TaskFailureV1 {
+            schema_version: 1, category: category.into(),
+            stage: "Extracting".into(), evidence: "recorded-marker".into(),
+        });
+    }
     let marker = message.split_once("[archive-inspection:")
         .and_then(|(_, tail)| tail.split_once(']').map(|(code, _)| code));
     let io_category = message.split_once("[archive-io:").and_then(|(_, tail)| tail.split_once(']').map(|(code, _)| code))
@@ -511,6 +518,7 @@ fn history_failure_category_sql() -> String {
             "source-changed" | "source-missing" | "source-unavailable" | "source-invalid" => vec![format!("[archive-source:Pre-checking:{category}]"), format!("[archive-source:Extracting:{category}]")],
             "disk-full" | "target-busy" => vec![format!("[archive-io:{category}]")],
             "permission" | "io" => vec![format!("[archive-io:{category}]"), format!("[archive-inspection:{category}]")],
+            "damaged" | "ambiguous-data" => vec![format!("[archive-extraction:{category}]"), format!("[archive-inspection:{category}]")],
             _ => vec![format!("[archive-inspection:{category}]")],
         };
         for marker in markers { fallback.push_str(&format!("WHEN instr(COALESCE(error_message, ''), '{marker}') > 0 THEN '{category}' ")); }
@@ -690,6 +698,32 @@ mod tests {
         assert_eq!(page.records.len(),1);let saved=page.records[0].failure.as_ref().unwrap();assert_eq!(saved.stage,"Pre-checking");assert_eq!(saved.evidence,"recorded-marker");assert_eq!(page.records[0].error_message.as_deref(),Some(message));
     }
 
+
+    #[tokio::test]
+    async fn zip_member_failure_is_filterable_at_the_extraction_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::database::connection::DatabaseConnection::new(&dir.path().join("zip.db"), None).await.unwrap();
+        for category in ["damaged", "ambiguous-data"] {
+            let message = format!("[archive-extraction:{category}] ZIP 校验失败: Invalid checksum");
+            let record = serde_json::from_value(serde_json::json!({
+                "id":category, "name":"资料.zip", "taskType":"decompression", "workloadKind":"archive",
+                "status":"failed", "sourcePaths":["D:/资料.zip"], "outputPath":"D:/out",
+                "completedAt":"2026-10-19T00:00:00Z", "durationMs":1, "processedBytes":0,
+                "totalBytes":4096, "logs":[], "errorMessage":message,
+                "failure":{"schemaVersion":1,"category":"unknown","stage":"Pre-checking","evidence":"observed-stage"}
+            })).unwrap();
+            save_task_history_to_pool(db.pool(), record).await.unwrap();
+            let page = history_query_from_pool(db.pool(), 100, None, HistoryQuery {
+                failure_category: Some(category.into()), ..Default::default()
+            }).await.unwrap();
+            assert_eq!(page.records.len(), 1);
+            assert_eq!(page.records[0].error_message.as_deref(), Some(message.as_str()));
+            let saved = page.records[0].failure.as_ref().unwrap();
+            assert_eq!(saved.category, category);
+            assert_eq!(saved.stage, "Extracting");
+            assert_eq!(saved.evidence, "recorded-marker");
+        }
+    }
 
     #[tokio::test]
     async fn io1516_categories_survive_persistence_filters_and_observed_stages() {

@@ -6,7 +6,8 @@ it('keeps unsupported EGG methods explicit without guessing damage or passwords'
   expect(getTaskRecoveryGuidance(record)?.title).toContain('暂不支持')
   expect(archiveInspectionMessageForDisplay(record.errorMessage)).toBe('EGG AZO 尚不在本版读取范围')
 })
-import { archiveInspectionMessageForDisplay, createTaskDiagnosticReport, describeTaskFailure, getTaskRecoveryGuidance } from '../taskFailure'
+import { archiveInspectionMessageForDisplay, createTaskDiagnosticReport, describeTaskFailure, getTaskRecoveryGuidance, taskErrorToastForDisplay } from '../taskFailure'
+import { isPasswordRelatedError } from '../index'
 import type { TaskHistoryRecord } from '@/types/taskHistory'
 
 it('round6 shows the missing source even when the task only recorded an unknown category', () => {
@@ -16,6 +17,24 @@ it('round6 shows the missing source even when the task only recorded an unknown 
 })
 
 describe('task failure evidence', () => {
+  it.each(['damaged', 'ambiguous-data'])('distinguishes ZIP member %s from inspection and password prompts', category => {
+    const raw = category === 'damaged' ? 'Invalid checksum' : 'Invalid authentication code, this could be due to an invalid password or errors in the data'
+    const message = '[archive-extraction:' + category + '] ZIP 校验失败: ' + raw
+    expect(isPasswordRelatedError(message)).toBe(false)
+    expect(archiveInspectionMessageForDisplay(message)).toBe('ZIP 校验失败: ' + raw)
+    expect(taskErrorToastForDisplay(message)).toContain(category === 'damaged' ? '文件损坏或不完整' : '加密内容校验失败')
+    const record = { status:'failed' as const, errorMessage:message, failure:{
+      schemaVersion:1 as const, category:'unknown', stage:'Pre-checking', evidence:'observed-stage' as const,
+    }}
+    expect(describeTaskFailure(record)).toMatchObject({ category, stage:'Extracting', stageLabel:'解压', evidence:'recorded-marker' })
+    const changed = message + ': [archive-source:Extracting:source-changed] 来源已变化'
+    expect(describeTaskFailure({ ...record, errorMessage:changed })?.category).toBe('source-changed')
+    expect(taskErrorToastForDisplay(changed)).toContain('来源已变化')
+  })
+  it('does not turn an unmarked legacy checksum message into a confirmed ZIP failure', () => {
+    expect(describeTaskFailure({status:'failed',errorMessage:'Invalid checksum'}))
+      .toMatchObject({category:'unknown',stage:'unknown'})
+  })
   it('keeps an exact native missing RAR name in the recovery evidence', () => {
     const record = { status: 'failed' as const, errorMessage: '[archive-inspection:missing-volume] 缺少 RAR 分卷：password.part6.rar。请补回同组原卷' }
     expect(describeTaskFailure(record)?.category).toBe('missing-volume')

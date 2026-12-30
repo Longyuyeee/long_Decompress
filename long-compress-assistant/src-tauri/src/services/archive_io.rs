@@ -51,7 +51,8 @@ pub(crate) fn message(error: &anyhow::Error) -> String {
     let original = format!("{error:#}");
     // These markers confirm a source or transaction boundary; retain priority.
     if original.contains("[archive-source:") || original.contains("[archive-output:")
-        || original.contains("[archive-io:") || original.contains("[archive-inspection:") {
+        || original.contains("[archive-io:") || original.contains("[archive-inspection:")
+        || original.contains("[archive-extraction:") {
         return original;
     }
     if ["[egg-io]", "[alz-io]", "[zpaq-io]"].iter().any(|tag| original.contains(tag)) {
