@@ -14,6 +14,7 @@ import { useTauriCommands } from '@/composables/useTauriCommands'
 import { useVideoCompressionBatch } from '@/composables/useVideoCompressionBatch'
 import type { VideoCompressionSettings } from '@/types/video'
 import type { VideoCandidate } from '@/utils/videoCompressionWorkspace'
+import { distinctPaths } from '@/utils/distinctPaths'
 import { VIDEO_STREAM_CONFIRMATION_REQUIRED } from '@/utils/mediaFailure'
 import EnhancedFileDropzone from '@/components/ui/EnhancedFileDropzone.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -160,6 +161,7 @@ function executedGoal(item: VideoCompressionItem) {
   const config = taskForItem(item)?.executionConfig
   return config?.kind === 'video-compression' ? config.settings.targetMiB : undefined
 }
+const videoLabels = computed(() => distinctPaths(store.videoItems.map(item => item.path)))
 const tasksById = computed(() => new Map(taskStore.tasks.map(task => [task.id, task])))
 const taskForItem = (item: VideoCompressionItem): Task | undefined =>
   item.taskId ? tasksById.value.get(item.taskId) : undefined
@@ -339,7 +341,10 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
       <article v-for="item in store.videoItems" :key="item.id" class="video-card" :data-status="videoStatusClass(item)" data-testid="video-draft-card">
         <header>
           <button type="button" class="expand" :aria-label="(item.expanded ? '收起' : '展开') + item.name" :aria-expanded="item.expanded" @click="item.expanded = !item.expanded"><i :class="item.expanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i></button>
-          <div class="file-identity"><strong :title="item.path">{{ item.name }}</strong><small>{{ formatBytes(taskForItem(item)?.metrics?.inputBytes ?? item.plan?.probe.inputBytes ?? item.inputSize) }} · {{ item.path }}</small></div>
+          <div class="file-identity">
+            <strong :title="item.path">{{ item.name }}</strong>
+            <small :title="item.path">{{ formatBytes(taskForItem(item)?.metrics?.inputBytes ?? item.plan?.probe.inputBytes ?? item.inputSize) }} · {{ videoLabels.get(item.path) || item.path }}</small>
+          </div>
           <div v-if="item.plan && item.status === 'ready' && !item.expanded && videoStatusClass(item) !== 'completed'" class="video-essentials">
             <strong>{{ item.plan.probe.primaryVideo.visibleWidth }}×{{ item.plan.probe.primaryVideo.visibleHeight }} · {{ formatDuration(item.plan.probe.durationMs) }}</strong>
             <small>质量 {{ store.getEffectiveVideoSettings(item).quality }}<template v-if="!sizeSummaries.get(item.id)"> · 预计 {{ formatBytes(item.plan.estimatedOutput.lowBytes) }}—{{ formatBytes(item.plan.estimatedOutput.highBytes) }}</template></small>

@@ -27,6 +27,7 @@ const openEditSource = (record: TaskHistoryRecord) => { selectedRecord.value = n
 const isConversion = (record: TaskHistoryRecord) => record.executionConfig?.kind === 'archive-conversion'
 const retryConversion = (record: TaskHistoryRecord) => { selectedRecord.value = null; conversion.restore(record) }
 import HistoryMediaDraft from '@/components/tasks/HistoryMediaDraft.vue'
+import { distinctPaths } from '@/utils/distinctPaths'
 import { save } from '@tauri-apps/api/dialog'
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -178,6 +179,8 @@ const pendingRemovals = ref(new Set<string>())
 const committing = ref(new Set<string>())
 const filteredRecords = computed(() => historyStore.sortedRecords.filter(record =>
   !pendingRemovals.value.has(record.id) && !committing.value.has(record.id)))
+const recordPath = (record: TaskHistoryRecord) => record.outputPath || record.sourcePaths[0] || ''
+const historyLabels = computed(() => distinctPaths(filteredRecords.value.map(recordPath)))
 
 const stats = computed(() => {
   const records = filteredRecords.value
@@ -446,7 +449,8 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
             <article v-for="record in group.records" :key="record.id" class="history-row grid gap-3 p-4 cursor-pointer hover:bg-primary/5 transition-colors" tabindex="0" data-testid="history-record-row" @click="openDetail(record, $event)" @keydown.enter.self.prevent="openDetail(record, $event)">
               <div class="flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><i :class="record.taskType === 'compression' ? 'pi pi-box' : 'pi pi-folder-open'"></i></div>
-                <div class="min-w-0"><h3 class="font-black text-content truncate">{{ record.name }}</h3><p class="text-xs text-muted truncate mt-0.5">{{ record.outputPath || record.sourcePaths[0] }}</p>
+                <div class="min-w-0"><h3 class="font-black text-content truncate">{{ record.name }}</h3>
+                <p class="text-xs text-muted truncate mt-0.5" :title="recordPath(record)">{{ historyLabels.get(recordPath(record)) || recordPath(record) }}</p>
                 <p v-if="record.status === 'completed' && deliverySummary(record.metrics?.delivery)" class="text-xs text-content font-bold mt-1">{{ deliverySummary(record.metrics?.delivery, appStore.language === 'en-US') }}</p>
                 </div>
               </div>

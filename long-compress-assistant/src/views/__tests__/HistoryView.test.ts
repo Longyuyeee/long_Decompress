@@ -36,6 +36,20 @@ const settleSearch = async () => { await new Promise(resolve => setTimeout(resol
 const mountView = () => mount(HistoryView, { global: { plugins: [createPinia()], stubs: { Teleport: true } } })
 
 describe('HistoryView', () => {
+  it('shows the distinct folders of same-name results and retains their full paths', async () => {
+    const pair = ['相机A','相机B'].map(dir => ({ ...records[0], id:dir, outputPath:'E:/项目/拍摄素材/' + dir + '/photos.zip' }))
+    mocks.invoke.mockImplementation(async command => command === 'list_task_history_page' ? page(pair) : [])
+    const wrapper = mountView()
+    try {
+      await flushPromises()
+      for (const record of pair) {
+        const path = wrapper.get('p[title="' + record.outputPath + '"]')
+        expect(path.text()).toBe(record.id + ' / photos.zip')
+      }
+    } finally {
+      wrapper.unmount()
+    }
+  })
   it('shows zero delivered bytes rather than the original total when every file was skipped', async () => {
     const record = { ...records[1], status: 'completed', errorMessage: null,
       metrics: { schemaVersion: 1, inputBytes: 100, outputBytes: 0, savingsRatio: 1,
