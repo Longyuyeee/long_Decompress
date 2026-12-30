@@ -96,11 +96,14 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm run test:fixtures:media:images
+      - name: Check media boundaries and task history writes
+        run: npm run test:media-architecture
       - name: Queue, recovery, split settings and library
         run: >-
             npx vitest run
             tests/integration/compression_integration.test.ts
             src/__tests__/App.test.ts
+            src/components/archive/__tests__/LzopRecovery174.test.ts
             src/components/compression/__tests__/CompressionPurpose1541.test.ts
             src/components/tasks/__tests__/ConflictReviewModal.test.ts
             src/components/tasks/__tests__/ConflictResolutionModal.test.ts

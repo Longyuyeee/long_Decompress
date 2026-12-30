@@ -73,7 +73,8 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
       assert.equal(await get('video-size-result').count(),0)
       assert.equal(readdirSync(work).filter(name=>name.endsWith('.mp4')).length,1)
     }
-    await start.click()
+    if (process.argv.includes('--double-click')) await start.dblclick()
+    else await start.click()
     await get('special-compression-center').getByText('已完成', {exact:true}).first().waitFor({timeout:30000})
     await page.getByRole('button', {name:'全部完成', exact:true}).waitFor()
     await capture('completed')

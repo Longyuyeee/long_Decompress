@@ -322,7 +322,7 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
         <button type="button" class="secondary-action" :aria-expanded="showGlobalSettings" data-testid="video-toggle-global-settings" @click="openGlobalSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
         <button v-if="!isRunning && failedItems.length" type="button" class="secondary-action" :disabled="!canStart"
           @click="startVideoCompression(undefined, undefined, true)"><i class="pi pi-replay"></i>仅重试失败项（{{ failedItems.length }}）</button>
-        <button v-if="isRunning" type="button" class="danger-action" @click="cancelVideoCompression"><i class="pi pi-stop-circle"></i>取消视频压缩</button>
+        <button v-if="isRunning" type="button" class="danger-action" @click="$event.detail <= 1 && cancelVideoCompression()"><i class="pi pi-stop-circle"></i>取消视频压缩</button>
         <button v-else type="button" class="primary-action" :disabled="!canStart" @click="startVideoCompression()"><i class="pi pi-play-circle"></i>开始视频压缩</button>
       </div>
     </div></Teleport>

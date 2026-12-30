@@ -1482,7 +1482,12 @@ describe('CompressionView', () => {
     void wrapper.get('[data-testid="video-compression-workspace"] .primary-action').trigger('click')
     await flushPromises()
     expect(useTaskStore().tasks[0].status).toBe('compressing')
-    await wrapper.get('[data-testid="video-compression-workspace"] .danger-action').trigger('click')
+    const stop = wrapper.get('[data-testid="video-compression-workspace"] .danger-action')
+    stop.element.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+    await flushPromises()
+    expect(mocks.invoke).not.toHaveBeenCalledWith('cancel_compression', expect.anything())
+    expect(useTaskStore().tasks[0].status).toBe('compressing')
+    await stop.trigger('click')
     rejectEncoding(new Error('VIDEO_COMPRESSION_CANCELLED'))
     await flushPromises()
 

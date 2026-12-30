@@ -364,7 +364,7 @@ const cancelImageCompression = async () => {
         <button type="button" class="secondary-action" :disabled="isRunning || checkingInputs" :aria-expanded="showGlobalSettings" data-testid="image-toggle-global-settings" @click="openGlobalSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
         <button v-if="!isRunning && failedItems.length" type="button" class="secondary-action" :disabled="!canStart"
           @click="startImageCompression(undefined, undefined, 'failed')"><i class="pi pi-replay"></i>仅重试失败项（{{ failedItems.length }}）</button>
-        <button v-if="isRunning" type="button" class="danger-action" @click="cancelImageCompression"><i class="pi pi-stop-circle"></i>取消图片压缩</button>
+        <button v-if="isRunning" type="button" class="danger-action" @click="$event.detail <= 1 && cancelImageCompression()"><i class="pi pi-stop-circle"></i>取消图片压缩</button>
         <button v-else type="button" class="primary-action" data-testid="image-start" :disabled="!canStart || (!!selectedImages.length && !selectedRunnable.length)" @click="startImageCompression()">
           <i class="pi pi-play-circle"></i>{{ selectedImages.length ? '压缩已选 ' + selectedRunnable.length + ' 张' : runnableItems.length ? '压缩全部 ' + runnableItems.length + ' 张' : '开始图片压缩' }}
         </button>

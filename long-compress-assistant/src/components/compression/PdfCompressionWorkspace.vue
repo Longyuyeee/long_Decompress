@@ -186,7 +186,7 @@ const openPublishedPdf = async (item: PdfWorkspaceItem) => {
         <button type="button" class="secondary-action" :aria-expanded="showBatchSettings" data-testid="pdf-toggle-batch-settings" @click="openBatchSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
         <button v-if="!isRunning && failedItems.length" type="button" class="secondary-action" :disabled="!canStart"
           @click="startPdfOptimization(undefined, undefined, true)"><i class="pi pi-replay"></i>仅重试失败项（{{ failedItems.length }}）</button>
-        <button v-if="isRunning" type="button" class="danger-action" data-testid="pdf-cancel-batch" @click="pdfBatch.cancelPdfBatch()"><i class="pi pi-stop-circle"></i>取消 PDF 压缩</button>
+        <button v-if="isRunning" type="button" class="danger-action" data-testid="pdf-cancel-batch" @click="$event.detail <= 1 && pdfBatch.cancelPdfBatch()"><i class="pi pi-stop-circle"></i>取消 PDF 压缩</button>
         <button v-else type="button" class="primary-action" data-testid="pdf-start-batch" :disabled="!canStart" @click="startPdfOptimization()"><i class="pi pi-play-circle"></i>开始 PDF 压缩</button>
       </div>
     </header></Teleport>
