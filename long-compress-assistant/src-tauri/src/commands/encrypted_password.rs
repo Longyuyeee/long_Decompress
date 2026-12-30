@@ -173,6 +173,11 @@ pub async fn add_encrypted_password(
     app: AppHandle,
     entry: ArchivePasswordEntryRequest,
 ) -> Result<ArchivePasswordEntry, String> {
+    let mut entry = entry;
+    entry.name = entry.name.trim().to_owned();
+    if entry.name.is_empty() {
+        return Err("请输入密码名称".into());
+    }
     let state: State<'_, EncryptedPasswordServiceState> = app.state();
 
     let service_lock = state.service.lock().await;
@@ -218,6 +223,11 @@ pub async fn update_encrypted_password(
     entry: ArchivePasswordEntryRequest,
     keep_previous: Option<bool>,
 ) -> Result<UpdatedArchivePassword, String> {
+    let mut entry = entry;
+    entry.name = entry.name.trim().to_owned();
+    if entry.name.is_empty() {
+        return Err("请输入密码名称".into());
+    }
     let state: State<'_, EncryptedPasswordServiceState> = app.state();
 
     let service_lock = state.service.lock().await;

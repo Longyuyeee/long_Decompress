@@ -9,6 +9,12 @@ it('keeps unsupported EGG methods explicit without guessing damage or passwords'
 import { archiveInspectionMessageForDisplay, createTaskDiagnosticReport, describeTaskFailure, getTaskRecoveryGuidance } from '../taskFailure'
 import type { TaskHistoryRecord } from '@/types/taskHistory'
 
+it('round6 shows the missing source even when the task only recorded an unknown category', () => {
+  const record = { status: 'failed' as const, errorMessage: '压缩失败: 文件不存在: D:/资料/协议.txt' }
+  expect(describeTaskFailure(record)?.category).toBe('source-missing')
+  expect(getTaskRecoveryGuidance(record)?.steps).toContain('D:/资料/协议.txt')
+})
+
 describe('task failure evidence', () => {
   it('keeps an exact native missing RAR name in the recovery evidence', () => {
     const record = { status: 'failed' as const, errorMessage: '[archive-inspection:missing-volume] 缺少 RAR 分卷：password.part6.rar。请补回同组原卷' }

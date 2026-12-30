@@ -253,6 +253,53 @@ describe('FileIntegrityView', () => {
     })
   })
 
+  it('rejects export after a source changes and recalculates only invalidated rows', async () => {
+    const paths = ['D:/report.txt', 'D:/archive.zip']
+    const calls: string[][] = []
+    mocks.open.mockResolvedValue(paths)
+    mocks.invoke.mockImplementation(async (command: string, args: any) => {
+      if (command === 'load_app_settings') return '{}'
+      if (command === 'changed_input_paths') return args.revisions[paths[0]] ? [paths[0]] : []
+      if (command === 'calculate_checksum_batch') {
+        calls.push(args.paths)
+        return args.paths.map((path: string) => ({ path, fileName: path.slice(3), checksum: 'a'.repeat(64),
+          algorithm: 'SHA256', revision: 'snapshot', status: 'success' }))
+      }
+    })
+    const view = mount(FileIntegrityView, { global: { plugins: [createPinia()] } })
+    await view.findAll('button').find(b => b.text().includes(useAppStore().t('integrity.select_files')))!.trigger('click')
+    await flushPromises()
+    for (const id of ['calculate-start', 'export', 'calculate-continue']) {
+      await view.get('[data-testid=checksum-' + id + ']').trigger('click')
+      await flushPromises()
+    }
+    expect(calls).toEqual([paths, [paths[0]]])
+    expect(mocks.invoke.mock.calls.some(([command]) => command === 'export_checksum_file')).toBe(false)
+    view.unmount()
+  })
+
+  it('retains calculated hashes and disambiguates identical filenames across navigation', async () => {
+    const pinia = createPinia()
+    const paths = ['C:/甲/共享/报告.txt', 'D:/乙/共享/报告.txt']
+    mocks.open.mockResolvedValue(paths)
+    mocks.invoke.mockImplementation(async (command: string) => command === 'calculate_checksum_batch'
+      ? paths.map((path, index) => ({ path, fileName: '报告.txt', checksum: String(index).repeat(64), algorithm: 'SHA256', status: 'success' }))
+      : command === 'load_app_settings' ? '{}' : undefined)
+    const w = mount(FileIntegrityView, { global: { plugins: [pinia] } })
+    await w.findAll('button').find(button => button.text().includes(useAppStore().t('integrity.select_files')))!.trigger('click')
+    await flushPromises()
+    await w.get('[data-testid=checksum-calculate-start]').trigger('click')
+    await flushPromises()
+    w.unmount()
+    const restored = mount(FileIntegrityView, { global: { plugins: [pinia] } })
+    expect(restored.text()).toContain('甲 / 共享 / 报告.txt')
+    expect(restored.text()).toContain('乙 / 共享 / 报告.txt')
+    expect(restored.text()).toContain('1'.repeat(64))
+    await restored.findAll('.algorithm-options button').find(row => row.text().includes('MD5'))!.trigger('click')
+    expect(restored.findAll('[data-testid=checksum-calculation-entry]')).toHaveLength(0)
+    restored.unmount()
+  })
+
   it('calculates mixed results, copies successful checksums, and exports them', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -348,8 +395,7 @@ describe('FileIntegrityView', () => {
     await wrapper.get('[data-testid="checksum-verify-mode"]').trigger('click');await flushPromises()
     expect(wrapper.get('[data-testid="checksum-entry"]').text()).toContain('内容不符')
     expect(mocks.invoke.mock.calls.filter(call=>call[0]==='verify_checksum_file')).toHaveLength(1)
-    await wrapper.get('[data-testid="checksum-go-tasks"]').trigger('click')
-    expect(mocks.routerPush).toHaveBeenCalledWith('/decompress')
+    expect(wrapper.find('[data-testid="checksum-go-tasks"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

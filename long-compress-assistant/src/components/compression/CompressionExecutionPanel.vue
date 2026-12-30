@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { prepareCompressionRetryDraft } from '@/utils/compressionRetry'
+import { open } from '@tauri-apps/api/dialog'
+import { missingCompressionSource } from '@/utils/taskFailure'
 import ArchivePasswordLink from '@/components/passwords/ArchivePasswordLink.vue'
 import { useCompressionStore } from '@/stores/compression'
 import TaskFailureHint from '@/components/tasks/TaskFailureHint.vue'
@@ -33,11 +35,27 @@ function returnToBrowser(outputPath?: string) {
 }
 const retryBusy = ref(false), retryError = ref('')
 const retryCreated = computed(()=>compression.groups.some(group=>group.retryOfTaskId===props.task?.id))
-async function prepareRetry() {
+const missingInput = computed(() => {
+  const task = props.task
+  const path = missingCompressionSource(task?.error)
+  if (!path || !task?.sourceFiles?.includes(path)) return
+  return compression.groups.find(group => group.taskId === task.id)?.files.find(file => file.path === path)
+    ?? compression.selectedFiles.find(file => file.taskId === task.id && file.path === path)
+})
+async function prepareRetry(action?: 'replace' | 'omit') {
   if (!props.task || retryBusy.value) return
   retryBusy.value = true; retryError.value = ''
   try {
-    await prepareCompressionRetryDraft(props.task)
+    const task = props.task
+    const file = missingInput.value
+    if (action && !file) return
+    const replacement = action === 'replace'
+      ? await open({ multiple: false, directory: file?.isDirectory, title: '重新选择来源' }) : undefined
+    if (action === 'replace' && typeof replacement !== 'string') return
+    if (props.task !== task) return
+    await prepareCompressionRetryDraft(task, action && file ? {
+      source: file.path, replacement: typeof replacement === 'string' ? replacement : undefined,
+    } : undefined)
     emit('retry-prepared')
     await nextTick()
     Array.from(document.querySelectorAll<HTMLElement>('[data-retry-of]')).find(row=>row.dataset.retryOf===props.task?.id)?.scrollIntoView?.({block:'start',behavior:'smooth'})
@@ -64,7 +82,11 @@ const savedRatio = computed(() => liveRatio.value === undefined ? undefined : 10
     class="pending-execution-panel compression-execution-panel custom-scrollbar"
   >
     <TaskFailureHint :task="task">
-      <button v-if="task?.executionConfig?.kind==='archive-compression'" type="button" data-testid="compression-prepare-retry" class="retry-action" :disabled="retryBusy || retryCreated" @click="prepareRetry">{{ retryCreated ? '已创建待处理项，请在配置区确认并启动' : retryBusy ? '正在带入配置…' : '带入配置，创建待处理项' }}</button>
+      <div v-if="missingInput && !retryCreated" class="flex flex-wrap gap-2">
+        <button type="button" class="retry-action" :disabled="retryBusy" @click="prepareRetry('replace')">{{ missingInput.isDirectory ? '重新选择文件夹' : '重新选择文件' }}</button>
+        <button v-if="(task?.sourceFiles.length || 0) > 1" type="button" data-testid="omit-missing-source" class="retry-action" :disabled="retryBusy" @click="prepareRetry('omit')">移除此项并创建待处理项</button>
+      </div>
+      <button v-if="task?.executionConfig?.kind==='archive-compression'" type="button" data-testid="compression-prepare-retry" class="retry-action" :disabled="retryBusy || retryCreated" @click="prepareRetry()">{{ retryCreated ? '已创建待处理项，请在配置区确认并启动' : retryBusy ? '正在带入配置…' : missingInput ? '文件已恢复，重新检查' : '带入配置，创建待处理项' }}</button>
       <p v-if="retryError" role="alert" class="text-red-500">{{ retryError }}</p>
     </TaskFailureHint>
     <component

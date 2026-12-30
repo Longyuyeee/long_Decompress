@@ -225,13 +225,13 @@ describe('ArchiveBrowserView', () => {
   it('sevenz1626 encrypted shared prefix keeps exact selection and existing full-open flow',async()=>{
     mocks.browseArchive.mockResolvedValueOnce({format:'7Z',revision:'6'.repeat(64),totalFiles:1,totalDirectories:0,totalUncompressedSize:2097152,encrypted:true,entries:[{path:'logs/readme.txt',name:'readme.txt',size:2097152,isDir:false,compressedSize:null,encrypted:true}]})
     mocks.previewArchiveText.mockResolvedValueOnce({entryPath:'logs/readme.txt',content:'INFO 密码固实开头',encoding:'UTF-8',byteSize:1048576,totalSize:2097152,truncated:true,lineCount:1});mocks.openArchiveEntry.mockResolvedValueOnce({status:'opened',path:'D:/temp/readme.txt'})
-    const w=mount(ArchiveBrowserView,{props:{embedded:true,source:{id:1626,path:'C:/encrypted-solid.7z'}},global:{stubs:{Teleport:true}}});await flushPromises();await w.get('[data-entry-path="logs/"]').trigger('dblclick');await w.get('[data-entry-path="logs/readme.txt"]').trigger('dblclick');await flushPromises();expect(w.get('.preview-meta').text()).toContain('部分内容 · 未校验整文件');expect(mocks.previewArchiveText.mock.calls.at(-1)![5]).toEqual({previewId:expect.stringMatching(/^7z-text-/),sourceRevision:'6'.repeat(64)});await w.get('[data-testid="archive-prefix-open-full"]').trigger('click');await flushPromises();expect(mocks.openArchiveEntry).toHaveBeenCalledWith('C:/encrypted-solid.7z','logs/readme.txt','',false);expect(w.find('[data-testid="archive-entry-preview"]').exists()).toBe(false);w.unmount()
+    const w=mount(ArchiveBrowserView,{props:{embedded:true,source:{id:1626,path:'C:/encrypted-solid.7z'}},global:{stubs:{Teleport:true}}});await flushPromises();await w.get('[data-entry-path="logs/"]').trigger('dblclick');await w.get('[data-entry-path="logs/readme.txt"]').trigger('dblclick');await flushPromises();expect(w.get('.preview-meta').text()).toContain('部分内容 · 未校验整文件');expect(mocks.previewArchiveText.mock.calls.at(-1)![5]).toEqual({previewId:expect.stringMatching(/^7z-text-/),sourceRevision:'6'.repeat(64)});await w.get('[data-testid="archive-prefix-open-full"]').trigger('click');await flushPromises();expect(mocks.openArchiveEntry).toHaveBeenCalledWith('C:/encrypted-solid.7z','logs/readme.txt','',false,undefined,undefined,undefined,'6'.repeat(64));expect(w.find('[data-testid="archive-entry-preview"]').exists()).toBe(false);w.unmount()
   })
   it('sevenz1625 shared prefix stays in its original pane with exact source and full-open action',async()=>{
     mocks.browseArchive.mockResolvedValueOnce({format:'7Z',revision:'5'.repeat(64),totalFiles:1,totalDirectories:0,totalUncompressedSize:2097152,encrypted:false,entries:[{path:'logs/readme.txt',name:'readme.txt',size:2097152,isDir:false,compressedSize:null}]})
     mocks.previewArchiveText.mockResolvedValueOnce({entryPath:'logs/readme.txt',content:'INFO 固实开头',encoding:'UTF-8',byteSize:1048576,totalSize:2097152,truncated:true,lineCount:1});mocks.openArchiveEntry.mockResolvedValueOnce({status:'opened',path:'D:/temp/readme.txt'})
     const w=mount(ArchiveBrowserView,{props:{embedded:true,source:{id:1625,path:'C:/solid.7z'}},global:{stubs:{Teleport:true}}});await flushPromises();await w.get('[data-entry-path="logs/"]').trigger('dblclick');await w.get('[data-entry-path="logs/readme.txt"]').trigger('dblclick');await flushPromises()
-    expect(w.get('.preview-meta').text()).toContain('部分内容 · 未校验整文件');expect(mocks.previewArchiveText.mock.calls.at(-1)![5]).toEqual({previewId:expect.stringMatching(/^7z-text-/),sourceRevision:'5'.repeat(64)});await w.get('[data-testid="archive-prefix-open-full"]').trigger('click');await flushPromises();expect(mocks.openArchiveEntry).toHaveBeenCalledWith('C:/solid.7z','logs/readme.txt','',false);expect(w.find('[data-testid="archive-entry-preview"]').exists()).toBe(false);w.unmount()
+    expect(w.get('.preview-meta').text()).toContain('部分内容 · 未校验整文件');expect(mocks.previewArchiveText.mock.calls.at(-1)![5]).toEqual({previewId:expect.stringMatching(/^7z-text-/),sourceRevision:'5'.repeat(64)});await w.get('[data-testid="archive-prefix-open-full"]').trigger('click');await flushPromises();expect(mocks.openArchiveEntry).toHaveBeenCalledWith('C:/solid.7z','logs/readme.txt','',false,undefined,undefined,undefined,'5'.repeat(64));expect(w.find('[data-testid="archive-entry-preview"]').exists()).toBe(false);w.unmount()
   })
   it('sevenz1624 encrypted prefix uses existing password and selected revision with partial-only label',async()=>{
     mocks.browseArchive.mockResolvedValueOnce({format:'7Z',revision:'4'.repeat(64),totalFiles:1,totalDirectories:0,totalUncompressedSize:2097152,encrypted:true,entries:[{path:'readme.txt',name:'readme.txt',size:2097152,isDir:false,compressedSize:1200000,encrypted:true}]})
@@ -243,7 +243,7 @@ describe('ArchiveBrowserView', () => {
     mocks.browseArchive.mockResolvedValueOnce({format:'7Z',revision:'3'.repeat(64),totalFiles:1,totalDirectories:0,totalUncompressedSize:2097152,encrypted:false,entries:[{path:'readme.txt',name:'readme.txt',size:2097152,isDir:false,compressedSize:1200000}]})
     mocks.previewArchiveText.mockResolvedValueOnce({entryPath:'readme.txt',content:'INFO 开头',encoding:'UTF-8',byteSize:1048575,totalSize:2097152,truncated:true,lineCount:1});mocks.openArchiveEntry.mockResolvedValueOnce({status:'opened',path:'D:/temp/readme.txt'})
     const w=mount(ArchiveBrowserView,{props:{embedded:true,source:{id:1623,path:'C:/logs.7z'}},global:{stubs:{Teleport:true}}});await flushPromises();await w.get('[data-entry-path="readme.txt"]').trigger('dblclick');await flushPromises();await w.get('[data-testid="archive-prefix-open-full"]').trigger('click');await flushPromises()
-    expect(mocks.openArchiveEntry).toHaveBeenCalledWith('C:/logs.7z','readme.txt','',false);expect(w.find('[data-testid="archive-entry-preview"]').exists()).toBe(false);w.unmount()
+    expect(mocks.openArchiveEntry).toHaveBeenCalledWith('C:/logs.7z','readme.txt','',false,undefined,undefined,undefined,'3'.repeat(64));expect(w.find('[data-testid="archive-entry-preview"]').exists()).toBe(false);w.unmount()
   })
   it('sevenz1626 prefix stays in the original pane with explicit partial bytes and contextual scope',async()=>{
     mocks.browseArchive.mockResolvedValueOnce({format:'7Z',revision:'3'.repeat(64),totalFiles:1,totalDirectories:0,totalUncompressedSize:2097152,encrypted:false,entries:[{path:'readme.txt',name:'readme.txt',size:2097152,isDir:false,compressedSize:1200000}]})
@@ -689,8 +689,9 @@ describe('ArchiveBrowserView', () => {
     mocks.previewArchiveText.mockRejectedValueOnce(new Error('IMAGE_READER_CHANGED|来源无法确认'))
     const wrapper=mount(ArchiveBrowserView,{props:{embedded:true,source:{id:169,path:'C:/sample.alz'}},global:{stubs:{Teleport:true,RouterLink:true}}});await flushPromises()
     await wrapper.get('[data-entry-path="readme.txt"]').trigger('dblclick');await flushPromises()
-    expect(wrapper.get('.preview-stage').text()).toContain('刷新此栏后重试')
-    expect(wrapper.get('.preview-stage').text()).not.toContain('IMAGE_READER_CHANGED')
+    expect(wrapper.get('[data-testid="archive-changed"]').text()).toContain('刷新后重新选择')
+    expect(wrapper.get('.dialog-footer').text()).toContain('刷新列表')
+    expect(wrapper.text()).not.toContain('IMAGE_READER_CHANGED')
     expect(wrapper.find('[data-testid="archive-text-preview"]').exists()).toBe(false);wrapper.unmount()
   })
 
@@ -1234,6 +1235,74 @@ describe('ArchiveBrowserView', () => {
   it('reader1558 current single image keeps its exact reference in the original immediate extraction flow',async()=>{
     const revision='a'.repeat(64);mocks.browseArchive.mockResolvedValueOnce({revision,format:'ZIP',totalFiles:1,totalDirectories:0,totalUncompressedSize:10,totalCompressedSize:8,encrypted:false,entries:[{path:'image.png',name:'image.png',size:10,compressedSize:8,modified:null,crc:null,encrypted:false,isDir:false}]});mocks.selectDirectory.mockResolvedValue('D:/out')
     const wrapper=mount(ArchiveBrowserView,{global:{stubs:{ArchiveImageReader:{emits:['extract'],template:`<button data-testid="single-image-take" @click="$emit('extract','image.png')"/>`}}}});await wrapper.get('header .browser-primary').trigger('click');await flushPromises();await wrapper.get('[data-testid="archive-reader-open"]').trigger('click');await wrapper.get('[data-testid="single-image-take"]').trigger('click');await flushPromises();expect(mocks.decompressFile).toHaveBeenCalledWith('C:/archives/demo.zip',expect.objectContaining({selectedEntries:['image.png'],readerSelection:{revision,paths:['image.png'],keepStructure:true,conflictPolicy:'rename'}}));wrapper.unmount()
+  })
+
+  it('round7 finds across the archive, exits search on directory activation and leaves Backspace in the original folder', async () => {
+    const view = mount(ArchiveBrowserView, {
+      attachTo: document.body,
+      props: { embedded: true, active: true, source: { id: 1, path: 'C:/test.zip' }, destination: 'D:/target' },
+      global: { stubs: { Teleport: true, RouterLink: true } },
+    })
+    try {
+      await flushPromises()
+      const root = view.get('.browser-page')
+      const folder = '[data-entry-path="docs/"]'
+      await view.get(folder).trigger('dblclick')
+      await root.trigger('keydown', { key: 'f', ctrlKey: true })
+      await flushPromises()
+      const field = view.get('[aria-label="搜索包内文件"]')
+      expect(document.activeElement).toBe(field.element)
+      await field.setValue('docs')
+      await field.trigger('keydown', { key: 'Escape' })
+      expect(view.get('[data-testid="archive-clear-filter"]').text()).toContain('全包 · docs')
+      await view.get(folder).trigger('dblclick')
+      expect(view.find(folder).exists()).toBe(false)
+      expect(view.find('[data-testid="archive-clear-filter"]').exists()).toBe(false)
+      await field.setValue('png')
+      await root.trigger('keydown', { key: 'Backspace' })
+      expect(view.find('[data-entry-path="image.png"]').exists()).toBe(false)
+      expect(view.get('[data-entry-path="docs/readme.txt"]').text()).toContain('readme.txt')
+    } finally { view.unmount() }
+  })
+
+  it('round6 clears invisible selections on a new search or type filter', async () => {
+    const view = mount(ArchiveBrowserView, { props: { embedded:true, active:true, source:{id:1,path:'C:/test.zip'}, destination:'D:/target' },
+      global:{stubs:{Teleport:true,RouterLink:true}} })
+    await flushPromises()
+    await view.get('[data-entry-path="image.png"]').trigger('click')
+    await view.get('[data-testid="archive-pane-tools"]').trigger('click')
+    await view.get('[aria-label="搜索包内文件"]').setValue('readme')
+    expect(view.get('footer').text()).not.toContain('已选择')
+    expect(view.text()).toContain('docs/readme.txt')
+    await view.vm.extractToDestination('D:/target')
+    expect(mocks.decompressFile).not.toHaveBeenCalled()
+    await view.get('[data-entry-path="docs/readme.txt"]').trigger('click')
+    await view.get('[aria-label="包内文件类型"]').setValue('image')
+    expect(view.get('footer').text()).not.toContain('已选择')
+  })
+
+  it('round6 uses the current peer directory after returning from a nested archive', async () => {
+    const listing = (names: string[]) => ({
+      format: 'ZIP', totalFiles: names.length, totalDirectories: 0, totalUncompressedSize: 8,
+      entries: names.map(name => ({ name, path:name, size:4, isDir:false })),
+    })
+    mocks.browseArchive.mockResolvedValueOnce(listing(['inner.zip','report.txt'])).mockResolvedValueOnce(listing(['test.txt']))
+    mocks.materializeNestedArchive.mockResolvedValueOnce({entryPath:'inner.zip',cachePath:'C:/cache/inner.zip',parentSha256:'outer-hash',contentSha256:'inner-hash',depth:2})
+    const view = mount(ArchiveBrowserView, { props:{ embedded:true, active:true, source:{id:1,path:'C:/test.zip'}, destination:'D:/old' },
+      global:{stubs:{Teleport:true,RouterLink:true}} })
+    await flushPromises()
+    await view.get('[data-entry-path="inner.zip"]').trigger('dblclick')
+    await flushPromises()
+    expect(view.get('[data-entry-path="test.txt"]').exists()).toBe(true)
+    await view.setProps({destination:'D:/delivery'})
+    await view.get('[data-testid="archive-nav-up"]').trigger('click')
+    await flushPromises()
+    await view.get('[data-entry-path="report.txt"]').trigger('contextmenu')
+    await view.get('[data-testid="archive-context-extract-current"]').trigger('click')
+    await flushPromises()
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/test.zip',expect.objectContaining({
+      outputPath:'D:/delivery', selectedEntries:['report.txt'],
+    }))
   })
 
   it('dual panes use independent sources, passwords and selections and extract to the opposite directory', async () => {

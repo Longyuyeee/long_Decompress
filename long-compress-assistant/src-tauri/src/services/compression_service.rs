@@ -170,18 +170,40 @@ pub(crate) struct ConflictTargetSnapshot {
     modified: Option<SystemTime>,
     created: Option<SystemTime>,
     is_dir: bool,
+    // File identity and change time survive a writer restoring the last-write time.
+    version: Option<((u64, u64), i64)>,
 }
 
 impl ConflictTargetSnapshot {
     pub(crate) fn from_metadata(metadata: &std::fs::Metadata) -> Self {
         Self {
             len: metadata.len(), modified: metadata.modified().ok(),
-            created: metadata.created().ok(), is_dir: metadata.is_dir(),
+            created: metadata.created().ok(), is_dir: metadata.is_dir(), version: None,
         }
     }
 
+    fn version(file: &std::fs::File) -> Option<((u64, u64), i64)> {
+        Some((super::delivery_inputs::identity(file).ok()?, super::file_change::stamp(file)?))
+    }
+
     fn read(path: &Path) -> Option<Self> {
-        std::fs::symlink_metadata(path).ok().map(|metadata| Self::from_metadata(&metadata))
+        let metadata = std::fs::symlink_metadata(path).ok()?;
+        let mut snapshot = Self::from_metadata(&metadata);
+        if metadata.is_file() && !extraction_transaction::is_link_or_reparse(&metadata) {
+            let mut options = std::fs::OpenOptions::new();
+            options.read(true);
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                use windows_sys::Win32::Storage::FileSystem::{FILE_READ_ATTRIBUTES, FILE_FLAG_OPEN_REPARSE_POINT};
+                options.access_mode(FILE_READ_ATTRIBUTES).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+            }
+            if let Ok(file) = options.open(path) {
+                snapshot = Self::from_metadata(&file.metadata().ok()?);
+                snapshot.version = Self::version(&file);
+            }
+        }
+        Some(snapshot)
     }
 }
 
@@ -199,7 +221,9 @@ fn reconcile_choices(
     }
     skipped.extend(choices.iter().filter(|(_, action)| *action == "skip").map(|(key, _)| key.clone()));
     if changed {
-        choices.retain(|path, action| action == "skip" && matches!(Path::new(path).try_exists(), Ok(false)));
+        // Skips never write to the destination. Retain explicit skips even
+        // when the file still exists but changed after comparison.
+        choices.retain(|_, action| action == "skip");
     }
 }
 
@@ -581,15 +605,21 @@ impl CompressionService {
                 return Err(CompressionError::SourceChangedDuringExtraction.into());
             }
         }
-        let targets_changed = conflict_targets_changed(&pending.observed_conflicts);
         let mut resolution_map = resolutions.into_iter()
             .map(|item| (item.dest_path, item.action))
             .collect::<HashMap<_, _>>();
-        if fallback_action.as_deref() == Some("skip") {
+        // A blanket choice is scoped to the names shown in this review. A
+        // newly arrived file must trigger the same preflight as an explicit list.
+        if let Some(action) = fallback_action {
             for path in pending.observed_conflicts.keys() {
-                resolution_map.entry(path.to_string_lossy().into_owned()).or_insert_with(|| "skip".into());
+                resolution_map.entry(path.to_string_lossy().into_owned()).or_insert_with(|| action.clone());
             }
         }
+        let unverifiable = resolution_map.iter().any(|(name, action)| {
+            action == "overwrite" && Path::new(name).exists() && pending.observed_conflicts
+                .get(Path::new(name)).is_none_or(|entry| !entry.target.is_dir && entry.target.version.is_none())
+        });
+        let targets_changed = unverifiable || conflict_targets_changed(&pending.observed_conflicts);
         reconcile_choices(&mut resolution_map, &mut pending.skipped_targets, targets_changed);
         let mut refreshed_conflicts = HashMap::new();
         let commit_result = extraction_transaction::commit_staged_extraction_with_resolutions(
@@ -598,7 +628,7 @@ impl CompressionService {
             &pending.final_output,
             &pending.options,
             &resolution_map,
-            if targets_changed { None } else { fallback_action.as_deref() },
+            None,
             |conflict| {
                 let path = PathBuf::from(&conflict.dest_path);
                 conflict_content::remember(&mut refreshed_conflicts, &path, &conflict);
@@ -626,6 +656,9 @@ impl CompressionService {
             if let Some(warning) = Self::retain_pending_after_commit_error(task_id, pending, &error) {
                 self.emit_log(window, task_id, &warning, TaskLogSeverity::Warning);
                 return Err(error.context(warning));
+            }
+            if unverifiable && needs_confirmation {
+                anyhow::bail!("File conflict requires resolution：无法核实目标文件是否变化，请跳过或自动重命名。");
             }
             if targets_changed && needs_confirmation {
                 anyhow::bail!("File conflict requires resolution：目标文件在确认期间发生变化，请重新比较并选择；尚未覆盖任何文件。");
@@ -2389,6 +2422,10 @@ impl CompressionService {
         anyhow::ensure!(!options.delete_after || crate::services::zpaq_multipart::details(Path::new(&file_path))?.is_none(),"解压分卷备份时需要保留原文件，请关闭解压后删除选项");
         let file_path = Self::resolve_extraction_source(Path::new(&file_path))?;
         let snapshot = Self::source_file_snapshot(Path::new(&file_path), "Pre-checking")?;
+        if let Some(expected) = options.browse_revision.as_deref() {
+            crate::services::image_reader::check_source(Path::new(&file_path), expected)
+                .map_err(|_| anyhow::anyhow!("压缩包已变化，请刷新列表后重新选择文件。"))?;
+        }
         if let Some(expected) = options.queued_revision.take() {
             let observed = super::delivery_inputs::observe(snapshot.members.iter().map(|m| m.0.clone()).collect())?;
             anyhow::ensure!(expected == observed.revision, "源压缩包或分卷在排队后已更换，未解压。请核对后重新添加任务。");
@@ -5132,6 +5169,17 @@ mod conflict_confirmation_tests {
     use super::*;
 
     #[test]
+    fn changed_existing_file_can_still_be_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("changed.txt");
+        std::fs::write(&file, "new").unwrap();
+        let path = file.to_string_lossy().into_owned();
+        let mut choices = HashMap::from([(path.clone(), "skip".into())]);
+        reconcile_choices(&mut choices, &mut HashSet::new(), true);
+        assert_eq!(choices[&path], "skip");
+    }
+
+    #[test]
     fn absent_skips_survive_repeated_reviews_without_reusing_overwrites() {
         let dir = tempfile::tempdir().unwrap();
         let absent = dir.path().join("a").to_string_lossy().into_owned();
@@ -5159,6 +5207,11 @@ mod conflict_confirmation_tests {
             target: ConflictTargetSnapshot::read(&target).unwrap(), origin: None, comparison: Default::default(),
         }))]);
         assert!(!conflict_targets_changed(&observed));
+        let modified = std::fs::metadata(&target).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        std::fs::write(&target, b"new").unwrap();
+        std::fs::OpenOptions::new().write(true).open(&target).unwrap().set_modified(modified).unwrap();
+        assert!(conflict_targets_changed(&observed), "same size and restored modification time");
         std::fs::write(&target, b"a different file edited while the dialog is open").unwrap();
         assert!(conflict_targets_changed(&observed));
         std::fs::remove_file(&target).unwrap();

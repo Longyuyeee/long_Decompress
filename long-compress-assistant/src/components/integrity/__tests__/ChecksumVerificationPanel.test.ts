@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { useTaskStore } from '@/stores/task'
 import { useUIStore } from '@/stores/ui'
 import Panel from '../ChecksumVerificationPanel.vue'
 import type { ChecksumEntryStatus, ChecksumVerificationReport } from '@/types/checksum'
@@ -50,12 +51,45 @@ describe('per-file checksum workspace',()=>{
     expect(w.get('[data-testid="checksum-heading"]').text()).toBe('还有项目未检查')
     expect(useUIStore().notifications[0]?.message).toContain('旧结果已作废');w.unmount()
   })
+  it('invalidates the previous report when switching lists and keeps the workspace on return', async () => {
+    const pinia = createPinia()
+    const w = mount(Panel, { global: { plugins: [pinia] } })
+    w.vm.stage(['C:/校验.sha256', 'D:/校验.sha256'])
+    mocks.invoke.mockResolvedValueOnce(result(['matched']))
+    await w.vm.verify('C:/校验.sha256')
+    expect(w.get('[data-testid="checksum-heading"]').text()).toContain('均匹配')
+    await w.get('[data-testid="checksum-staged-path"]').setValue('D:/校验.sha256')
+    expect(w.find('[data-testid="checksum-recheck-all"]').exists()).toBe(false)
+    mocks.invoke.mockResolvedValueOnce({ ...result(['mismatch']), checksumPath:'D:/校验.sha256' })
+    await w.get('[data-testid="checksum-staged-start"]').trigger('click')
+    await flushPromises()
+    w.unmount()
+    const back = mount(Panel, { global: { plugins: [pinia] } })
+    expect(back.get('[data-testid="checksum-heading"]').text()).toContain('需要处理')
+    expect(back.findAll('option')).toHaveLength(2)
+    expect(mocks.invoke).toHaveBeenCalledTimes(2)
+    back.unmount()
+  })
+  it('keeps a manually opened report selectable when Explorer adds a list', async () => {
+    const w = await start(['matched'])
+    w.vm.stage(['D:/下一份.md5'])
+    await w.vm.$nextTick()
+    expect(w.findAll('option')).toHaveLength(2)
+    expect(w.get<HTMLSelectElement>('[data-testid="checksum-staged-path"]').element.value).toBe('C:/校验.sha256')
+    expect(w.get('[data-testid="checksum-heading"]').text()).toContain('均匹配')
+    w.unmount()
+  })
   it('copies only downloadable problems and hands off diagnosis/queue without starting tasks',async()=>{
     const w=await start(['missing','mismatch','unreadable'])
     await w.get('[data-testid="checksum-copy-pending"]').trigger('click');await flushPromises()
     expect(mocks.copy).toHaveBeenCalledWith('资料.zip.001\n资料.zip.002')
     await w.findAll('[data-testid="checksum-row"]')[1].trigger('click');await w.get('[data-testid="checksum-diagnose"]').trigger('click')
     expect(w.emitted('diagnose')).toEqual([['C:/资料.zip.002']])
+    expect(w.find('[data-testid="checksum-go-tasks"]').exists()).toBe(false)
+    const tasks = useTaskStore()
+    tasks.addTask({ id:'failed', type:'decompression', name:'资料', sourceFiles:['C:/资料.zip.002'], outputPath:'C:/out' })
+    tasks.tasks[0].status = 'failed'
+    await w.vm.$nextTick()
     await w.get('[data-testid="checksum-go-tasks"]').trigger('click');expect(w.emitted('tasks')).toHaveLength(1)
     expect(mocks.invoke).toHaveBeenCalledTimes(1);w.unmount()
   })

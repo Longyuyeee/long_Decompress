@@ -49,6 +49,10 @@ const stageLabels: Record<string, string> = {
   Compressing: '压缩', Publishing: '发布输出', 'still-encoding': '编码',
 }
 
+export function missingCompressionSource(message = '') {
+  return message.match(/(?:^|[：:]\s*)文件不存在[：:]\s*(.+)$/u)?.[1]?.trim()
+}
+
 export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | 'errorMessage' | 'failure'>) {
   if (record.status !== 'failed') return null
   const message = record.errorMessage?.trim() || '原记录未保存具体失败原因'
@@ -60,7 +64,7 @@ export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | '
   const publicationMarker = message.match(/\[archive-output:(Pre-checking|Publishing):(output-conflict|publication-failed|rollback-incomplete)\]/)
   const publication = publicationMarker?.[2] as FailureCategory | undefined
   const category: FailureCategory = marker && Object.hasOwn(failureCategories, marker)
-    ? marker as FailureCategory : 'unknown'
+    ? marker as FailureCategory : missingCompressionSource(message) ? 'source-missing' : 'unknown'
   const inspection = Boolean(marker) || message.includes('归档检测失败：')
   const persisted = record.failure?.schemaVersion === 1 ? record.failure : null
   // A live snapshot only knows "unknown" plus the last observed stage.
@@ -97,6 +101,8 @@ export function getTaskRecoveryGuidance(record: Pick<TaskHistoryRecord, 'status'
     ],
   }
   const report = '可通过下方“导出诊断报告”保留本任务的最终原因、原始错误和路径；旧记录不会因查看指引而改变。'
+  const missing = failure.category === 'source-missing' && missingCompressionSource(failure.message)
+  if (missing) return { title: '找不到源文件', steps: [missing, '请恢复原文件，或更换来源后再试。', report] }
   switch (failure.category) {
     case 'zstd-dictionary':
       return { title: '需要匹配的 Zstandard 字典', steps: [

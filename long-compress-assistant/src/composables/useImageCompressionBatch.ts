@@ -135,6 +135,7 @@ export const useImageCompressionBatch = () => {
       onTaskRegistered?.(source.id, taskId)
     }
 
+    const versions = new Map(sources.map((source, index) => [taskIds[index], source.revision]))
     const runner = new ImageCompressionBatchRunner({
       planDestination: commands.planImageCompressionDestination,
       compress: async (taskId, request) => {
@@ -144,7 +145,7 @@ export const useImageCompressionBatch = () => {
           task.format = request.targetFormat
         }
         taskStore.updateTaskStatus(taskId, 'compressing')
-        return commands.compressImageFile(taskId, request)
+        return commands.compressImageFile(taskId, request, versions.get(taskId))
       },
       cancel: async taskId => {
         await taskStore.cancelTask(taskId)

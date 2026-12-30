@@ -63,9 +63,9 @@ describe('image compression workspace store', () => {
     const store = useCompressionStore()
     const [item] = store.addImageCandidates([fixtureCandidate('photo.webp')]).accepted
     let rejectRead!: (error: Error) => void
-    const read = vi.fn<() => Promise<{ width: number; height: number; previewUrl: string }>>()
+    const read = vi.fn<() => Promise<{ width: number; height: number; previewUrl: string; bytes?: number }>>()
       .mockImplementationOnce(() => new Promise((_, reject) => { rejectRead = reject }))
-      .mockResolvedValue({ width: 256, height: 256, previewUrl: 'asset://result' })
+      .mockResolvedValue({ width: 256, height: 256, previewUrl: 'asset://result', bytes: 1713 })
     const first = store.inspectImageCandidate(item.id, read)
     await store.inspectImageCandidate(item.id, read)
     expect(read).toHaveBeenCalledTimes(1)
@@ -74,6 +74,6 @@ describe('image compression workspace store', () => {
     expect(store.imageItems[0]).toMatchObject({ status: 'rejected', error: 'file unavailable' })
     store.retryImageInspection(item.id)
     await store.inspectImageCandidate(item.id, read)
-    expect(store.imageItems[0]).toMatchObject({ status: 'ready', previewUrl: 'asset://result' })
+    expect(store.imageItems[0]).toMatchObject({ status: 'ready', previewUrl: 'asset://result', inputSize: 1713 })
   })
 })

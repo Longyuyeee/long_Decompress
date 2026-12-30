@@ -24,6 +24,8 @@ export interface ChecksumCalculationEntry {
   fileName: string
   algorithm: string
   checksum: string
+  revision?: string | null
+  computedAt?: string
   status: 'success' | 'pending' | 'error' | 'interrupted'
   error?: string | null
 }

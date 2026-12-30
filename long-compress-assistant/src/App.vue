@@ -33,6 +33,38 @@
         </button>
       </template>
     </Modal>
+    <Modal v-if="missingPack" :visible="true" size="sm" title="有文件无法打包"
+      icon="pi pi-exclamation-triangle" :close-on-backdrop="false" :show-footer="true" @close="resolvePack('cancel')">
+      <div data-testid="missing-pack" class="space-y-3 text-sm">
+        <strong>已选 {{ missingPack.total }} 项，{{ missingPack.paths.length }} 项无法读取</strong>
+        <ul class="max-h-[32vh] overflow-auto custom-scrollbar rounded-xl bg-input p-3 text-xs">
+          <li v-for="path in missingPack.paths" :key="path" class="break-all py-1 select-text">{{ path }}</li>
+        </ul>
+        <p class="text-muted">请检查文件是否已移动，或所在磁盘是否可用。</p>
+      </div>
+      <template #footer>
+        <div class="flex flex-wrap gap-2 justify-end text-xs font-bold">
+          <button class="px-3 py-2" @click="resolvePack('cancel')">取消</button>
+          <button v-if="missingPack.total > missingPack.paths.length" data-testid="pack-available"
+            class="rounded-xl px-3 py-2 bg-input border border-subtle" @click="resolvePack('available')">只打包可用的 {{ missingPack.total - missingPack.paths.length }} 项</button>
+          <button autofocus class="rounded-xl px-3 py-2 bg-primary text-white" data-testid="pack-retry" @click="resolvePack('retry')">重试</button>
+        </div>
+      </template>
+    </Modal>
+    <Modal :visible="workflowExitOpen" layer="exit" size="sm" :show-footer="true"
+      :title="exitLabel('退出前保存工作流？', 'Save workflow before exiting?')"
+      icon="pi pi-sitemap" :close-on-backdrop="false" @update:visible="finishWorkflowExit(false)">
+      <p v-if="workflowExitOpen" class="break-all text-sm font-bold" data-testid="exit-workflow-name">{{ workflows.draft.name }}</p>
+      <p v-if="workflows.hasTemporaryPassword" class="mt-2 text-xs text-muted">{{ exitLabel('临时密码不会保存。', 'Temporary passwords will not be saved.') }}</p>
+      <p v-if="workflowExitError" class="mt-2 text-sm break-words" role="alert">{{ workflowExitError }}</p>
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2 text-xs font-bold">
+          <button class="rounded-xl px-3 py-2 text-muted" data-testid="exit-workflow-discard" :disabled="workflows.saving" @click="finishWorkflowExit(true)">{{ exitLabel('放弃修改并退出', 'Discard and exit') }}</button>
+          <button autofocus class="rounded-xl px-3 py-2 bg-input border border-subtle" data-testid="exit-workflow-cancel" :disabled="workflows.saving" @click="finishWorkflowExit(false)">{{ exitLabel('取消', 'Cancel') }}</button>
+          <button class="rounded-xl px-3 py-2 bg-primary text-white disabled:opacity-60" data-testid="exit-workflow-save" :disabled="workflows.saving || workflows.busy" @click="saveWorkflowAndExit">{{ exitLabel('保存并退出', 'Save and exit') }}</button>
+        </div>
+      </template>
+    </Modal>
   </div>
 </template>
 
@@ -150,13 +182,44 @@ let isUnmounted = false
 const showExitConfirmation = ref(false)
 const exitInProgress = ref(false)
 
+type PackChoice = 'cancel' | 'available' | 'retry'
+const missingPack = ref<{ total: number; paths: string[]; resolve: (choice: PackChoice) => void }>()
+function resolvePack(choice: PackChoice) {
+  missingPack.value?.resolve(choice)
+  missingPack.value = undefined
+}
+const workflowExitOpen = ref(false)
+const workflowExitError = ref('')
+const exitLabel = (zh: string, en: string) => appStore.language === 'en-US' ? en : zh
+let workflowExitDecision: ((proceed: boolean) => void) | undefined
+function confirmWorkflowExit() {
+  if (workflowExitDecision) return false
+  if (!workflows.dirty && !workflows.hasTemporaryPassword) return true
+  workflowExitError.value = ''
+  workflowExitOpen.value = true
+  return new Promise<boolean>(resolve => { workflowExitDecision = resolve })
+}
+function finishWorkflowExit(proceed: boolean) {
+  if (workflows.saving) return
+  workflowExitOpen.value = false
+  workflowExitDecision?.(proceed)
+  workflowExitDecision = undefined
+}
+async function saveWorkflowAndExit() {
+  if (!await workflows.savePlan() || workflows.dirty) {
+    workflowExitError.value = workflows.error || exitLabel('方案尚未保存，请检查后重试。', 'Check the workflow and try saving again.')
+    return
+  }
+  finishWorkflowExit(true)
+}
+
 const continueInBackground = async () => {
   showExitConfirmation.value = false
   await invoke('hide_to_tray')
 }
 
 const cancelTasksAndExit = async () => {
-  if (exitInProgress.value) return
+  if (exitInProgress.value || !await confirmWorkflowExit()) return
   exitInProgress.value = true
   if(!await zipEdit.flush()){exitInProgress.value=false;appStore.setError(zipEdit.saveError);return}
   const unfinished = taskStore.tasks.filter(
@@ -218,7 +281,7 @@ const conversion = useArchiveConversionStore()
 watch(() => {
   if (!pageHidden.value || !templateMonitorOff.value || receivingContext.value || receivingDrafts.value) return false
   if (!['/decompress', '/compress'].includes(router.currentRoute.value.path)) return false
-  return appStore.settingsLoaded && !exitInProgress.value && !showExitConfirmation.value
+  return appStore.settingsLoaded && !exitInProgress.value && !showExitConfirmation.value && !workflowExitOpen.value
     && !appStore.pendingArchiveOpenFiles.length && !appStore.pendingContextActions.length
     && !updateStore.busy && !workflowAutomation.needsPolling && !workflowAutomation.polling
     && !workflowAutomation.saving && !workflowAutomation.closing && !workflowAutomation.error
@@ -347,6 +410,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 
 onMounted(async () => {
   keepAppListener(await listen('exit-drafts-requested',async()=>{
+    if (exitInProgress.value || !await confirmWorkflowExit()) return
     pendingDrafts.flush()
     workflowAutomation.prepareExit()
     await workflows.stop()
@@ -425,14 +489,25 @@ onMounted(async () => {
       return
     }
     if (request.action === 'context-quick-pack' || request.action.startsWith('context-compress-')) {
-      const metadata = await Promise.all(files.map(path =>
+      const readEntries = () => Promise.all(files.map(path =>
         invoke<{ size: number; is_dir: boolean }>('get_file_info', { path }).catch(() => null)
       ))
+      let metadata = await readEntries()
+      let missing = files.filter((_, i) => !metadata[i])
+      while (missing.length) {
+        if (isUnmounted) return
+        const choice = await new Promise<PackChoice>(resolve => {
+          missingPack.value = { total: files.length, paths: missing, resolve }
+        })
+        if (choice === 'cancel') return
+        if (choice === 'available') break
+        metadata = await readEntries()
+        missing = files.filter((_, i) => !metadata[i])
+      }
       const entries = files.flatMap((path,index) => metadata[index] ? [createContextCompressionEntry(path,metadata[index])] : [])
       const acceptedCount = entries.length
-      if (!acceptedCount) { appStore.setError('所选文件无法读取，请刷新文件夹后重试'); return }
+      if (!acceptedCount) return
       const acceptedPaths = entries.map(entry=>entry.path)
-      if (acceptedCount !== files.length) appStore.setError('部分所选文件无法读取，已跳过')
       if (['context-quick-pack','context-compress-zip','context-compress-7z'].includes(request.action)) {
         const plan = createQuickPackPlan(acceptedPaths)
         const format = request.action === 'context-compress-7z' ? '7z' : 'zip'
@@ -451,6 +526,11 @@ onMounted(async () => {
         const plan = createQuickPackPlan(acceptedPaths)
         compressionStore.addExplorerDraft(entries, plan.archiveName, plan.outputDirectory,
           request.action === 'context-compress-encrypted' ? 'encrypted' : request.action === 'context-compress-split' ? 'split' : 'custom')
+      }
+      if (missing.length) {
+        const group = compressionStore.groups[compressionStore.groups.length - 1]
+        if (group) group.omittedSources = missing
+        uiStore.recordEvent('warning', '压缩中心', '按选择只打包 ' + acceptedCount + ' 项，已跳过 ' + missing.length + ' 项：' + missing.join('、'))
       }
       void router.push('/compress')
       // Quick packs start immediately and report the final result once.
@@ -587,6 +667,7 @@ onUnmounted(() => {
   pendingDrafts.dispose()
   workflowAutomation.dispose()
   zipEdit.dispose()
+  resolvePack("cancel")
   isUnmounted = true
   window.removeEventListener('keydown', handleKeydown)
   if (saveWindowTimer) clearTimeout(saveWindowTimer)

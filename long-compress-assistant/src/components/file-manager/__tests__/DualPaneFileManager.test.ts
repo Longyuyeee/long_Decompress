@@ -101,6 +101,32 @@ describe('DualPaneFileManager', () => {
     wrapper.unmount()
   })
 
+  it('blocks both directions during failed navigation and clears only the failed selection', async () => {
+    const original = invoke.getMockImplementation()!
+    invoke.mockImplementation((cmd, args) => cmd === 'list_files' && args.path === 'Z:/missing'
+      ? Promise.reject(new Error('离线')) : original(cmd, args))
+    const w = mount(DualPaneFileManager)
+    await flushPromises()
+    const fail = async (side: string) => {
+      const input = w.get('[data-testid=file-manager-path-input-' + side + ']')
+      await input.setValue('Z:/missing')
+      await input.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(w.findAll('[data-file-pane=' + side + '] .file-row')).toHaveLength(0)
+      expect(w.findAll('.transfer-bar button:enabled')).toHaveLength(0)
+    }
+    await w.get('[data-file-pane=left] .file-row').trigger('click')
+    await fail('right')
+    await w.get('[data-testid=pane-return-right]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-file-pane=left] .file-row.selected')).toHaveLength(1)
+    await fail('left')
+    await w.get('[data-testid=pane-return-left]').trigger('click')
+    await flushPromises()
+    expect(w.findAll('.file-row.selected')).toHaveLength(0)
+    w.unmount()
+  })
+
   it('lets me remove an unavailable bookmark without deleting files or changing the other pane', async () => {
     localStorage.setItem('long-saved-locations-v1', JSON.stringify({ bookmarks: ['Z:/missing'], recent: [] }))
     const original = invoke.getMockImplementation()!
@@ -396,6 +422,27 @@ describe('DualPaneFileManager', () => {
     expect(pane.findAll('[data-testid="pane-archive-stub"]').filter(row => row.isVisible()).map(row => row.text())).toEqual(['D:\\books.zip返回文件夹'])
     await pane.get('[aria-label="关闭 books.zip"]').trigger('click')
     expect(pane.findAll('.pane-tabs [aria-pressed]')).toHaveLength(2)
+    expect(wrapper.get('[data-file-pane="right"]').text()).toContain('Target')
+    wrapper.unmount()
+  })
+
+  it('round8 moves focus from search without opening files and restores the list with Escape', async () => {
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    await flushPromises()
+    const pane = wrapper.get('[data-file-pane="left"]')
+    await pane.get('.file-row').trigger('keydown', { key: 'f', ctrlKey: true })
+    const field = pane.get('[data-find="left"]')
+    await field.setValue('NOTES')
+    await field.trigger('keydown', { key: 'Enter', isComposing: true })
+    expect(document.activeElement).toBe(field.element)
+    await field.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const match = pane.get('.file-row')
+    expect(document.activeElement).toBe(match.element)
+    await match.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(pane.find('[data-find="left"]').exists()).toBe(false)
+    expect(pane.findAll('.file-row')).toHaveLength(3)
     expect(wrapper.get('[data-file-pane="right"]').text()).toContain('Target')
     wrapper.unmount()
   })

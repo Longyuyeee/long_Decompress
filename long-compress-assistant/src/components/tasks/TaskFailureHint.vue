@@ -15,7 +15,7 @@ const steps=computed(()=>guidance.value?.steps.filter(step=>!step.startsWith('�
   <section v-if="failure" data-testid="task-failure-hint" class="failure-hint">
     <div class="failure-title"><i class="pi pi-exclamation-circle" aria-hidden="true"></i><strong>{{ password ? '需要确认密码后继续' : guidance?.title }}</strong><span v-if="failure.stage!=='unknown'" class="text-muted">{{ failure.stageLabel }}</span></div>
     <p v-if="password">重新确认密码；转换时请分别填写原包密码和新包密码，或明确选择新包不加密。</p>
-    <p v-else v-for="step in steps" :key="step" class="text-muted">{{ step }}</p>
+    <p v-else v-for="step in steps" :key="step" class="text-muted break-all">{{ step }}</p>
     <details><summary>查看原始错误</summary><p class="failure-error">{{ archiveInspectionMessageForDisplay(failure.message) }}</p></details>
     <slot />
   </section>

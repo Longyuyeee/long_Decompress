@@ -320,6 +320,109 @@ describe('Compression Store', () => {
     expect(store.getEffectiveSettings(store.groups[0].settings)).toEqual(store.globalSettings)
   })
 
+  it('round8 keeps the delivery folder, shared options and exact selection when regrouping', () => {
+    const store = useCompressionStore()
+    const files = ['a.txt', 'b.txt', 'later.txt'].map(name => mockFile(name, 1))
+    for (const file of files) store.addFile(file)
+    const paths = files.slice(0, 2).map(file => file.path)
+    for (const path of paths) {
+      store.updateFileSettings(path, { ...defaultOptions(), format: '7z', filename: path.slice(-5), deleteAfter: true })
+      store.updateFileOutputPath(path, 'D:/deliver')
+      store.selectedArchiveIds.add(path)
+    }
+    const id = store.createGroup(paths)
+    expect([...store.selectedArchiveIds]).toEqual([id])
+    expect(store.groups[0]).toMatchObject({
+      outputPath: 'D:/deliver', settings: { format: '7z', filename: '', deleteAfter: false },
+    })
+    store.dissolveGroup(id)
+    expect(store.selectedArchiveIds).toEqual(new Set(paths))
+    expect(store.selectedFiles.find(file => file.path === paths[0])?.settings?.filename).toBe('a.txt')
+  })
+
+  it('round8 never transfers another group’s selection or merges different passwords', () => {
+    const store = useCompressionStore()
+    const paths = ['first.txt', 'a.txt', 'b.txt'].map(name => {
+      const file = mockFile(name, 1)
+      store.addFile(file)
+      return file.path
+    })
+    const first = store.createGroup([paths[0]])
+    store.selectedArchiveIds.add(first)
+    for (const path of paths.slice(1)) {
+      store.updateFileSettings(path, { ...defaultOptions(), password: path.slice(-5) })
+      store.selectedArchiveIds.add(path)
+    }
+    const second = store.createGroup(paths.slice(1))
+    expect(store.selectedArchiveIds).toEqual(new Set([first, second]))
+    expect(store.groups.find(group => group.id === second)).toMatchObject({ requireEncryption: true, settings: { password: '' } })
+    store.dissolveGroup(second)
+    expect(store.selectedArchiveIds).toEqual(new Set([first, ...paths.slice(1)]))
+    expect(store.selectedFiles.every(file => file.requireEncryption && file.draftPasswordRequired)).toBe(true)
+  })
+
+  it('round7 keeps the chosen output and format when splitting a plain Explorer draft', () => {
+    const store = useCompressionStore()
+    store.addExplorerDraft([mockFile('a.txt', 1), mockFile('b.txt', 2)], 'merged', 'D:/delivery', 'custom')
+    const id = store.groups[0].id
+    store.updateGroupSettings(id, { ...defaultOptions(), filename: 'merged', format: '7z', deleteAfter: true, splitArchive: true })
+    store.dissolveGroup(id)
+    expect(store.selectedFiles).toHaveLength(2)
+    for (const file of store.selectedFiles) {
+      expect(file.outputPath).toBe('D:/delivery')
+      expect(file.settings).toMatchObject({ filename: '', format: '7z', deleteAfter: false, splitArchive: true })
+      expect(file.requireEncryption).toBeFalsy()
+    }
+    store.selectedFiles[0].settings!.level = 1
+    expect(store.selectedFiles[1].settings!.level).toBe(6)
+  })
+
+  it('round7 restores independent options when the user undoes a temporary group', () => {
+    const store = useCompressionStore()
+    const files = [mockFile('a.txt', 1), mockFile('b.txt', 2)]
+    for (const file of files) store.addFile(file)
+    store.updateFileSettings(files[0].path, { ...defaultOptions(), filename: 'signed', format: '7z' })
+    store.updateFileOutputPath(files[0].path, 'D:/individual')
+    const id = store.createGroup(files.map(file => file.path))
+    store.updateGroupOutputPath(id, 'D:/group')
+    store.dissolveGroup(id)
+    expect(store.selectedFiles[0]).toMatchObject({ outputPath: 'D:/individual', settings: { filename: 'signed', format: '7z' } })
+    expect(store.selectedFiles[1].outputPath).toBe('D:/group')
+  })
+
+  it('preserves a manually set password on split without sharing the archive filename or deleting inputs', () => {
+    const store = useCompressionStore()
+    const files = [mockFile('a.txt', 1), mockFile('b.txt', 2)]
+    store.addExplorerDraft(files, 'report', 'D:/delivery', 'custom')
+    const id = store.groups[0].id
+    store.updateGroupSettings(id, { ...defaultOptions(), filename: 'report', password: 'sample', deleteAfter: true })
+    store.dissolveGroup(id)
+    expect(store.selectedFiles).toHaveLength(2)
+    for (const file of store.selectedFiles) {
+      expect(file).toMatchObject({ requireEncryption: true, outputPath: 'D:/delivery',
+        settings: { filename: '', password: 'sample', deleteAfter: false } })
+    }
+    store.updateFileSettings(files[0].path, { ...defaultOptions(), password: 'other' })
+    expect(store.selectedFiles[1].settings?.password).toBe('sample')
+    store.createGroup(files.map(file => file.path))
+    expect(store.groups[0]).toMatchObject({ requireEncryption: true, settings: { password: '' } })
+  })
+
+  it('does not let a stale action change a submitted group', () => {
+    const store = useCompressionStore()
+    const file = mockFile('receipt.txt', 50)
+    store.addExplorerDraft([file], 'receipt', 'D:/delivery', 'custom')
+    const group = store.groups[0]
+    group.taskId = 'finished'
+    const before = JSON.stringify(group)
+    store.removeFileFromGroup(group.id, file.path)
+    store.dissolveGroup(group.id)
+    store.updateGroupOutputPath(group.id, 'D:/other')
+    store.updateGroupSettings(group.id, { ...defaultOptions(), level: 2 })
+    expect(JSON.stringify(store.groups[0])).toBe(before)
+    expect(store.selectedFiles).toHaveLength(0)
+  })
+
   it('creates, updates, dissolves, and removes groups', () => {
     const store = useCompressionStore()
     const groupOptions = { ...defaultOptions(), format: 'tar.gz' as const, level: 9 }

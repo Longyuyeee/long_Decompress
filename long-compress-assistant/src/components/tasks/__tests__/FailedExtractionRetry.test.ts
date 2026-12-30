@@ -113,6 +113,35 @@ describe('failed extraction corrections', () => {
     reopened.unmount()
   })
 
+  it('fills only checked blanks at confirmation and preserves the individual password', async () => {
+    const { wrapper, store, ids } = setup(['密码错误', '密码错误', '密码错误'])
+    await flushPromises()
+    await wrapper.findAll('article > label input')[2].setValue(false)
+    await wrapper.findAll('[data-testid="retry-password"]')[1].setValue('manual')
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    await wrapper.get('input[aria-label="本次共用密码"]').setValue('shared')
+    await wrapper.get('[data-testid="create-retry-drafts"]').trigger('click')
+    await flushPromises()
+    expect(store.tasks.filter(task => task.status === 'pending').map(task => [task.retryOfTaskId,task.password]))
+      .toEqual([[ids[0],'shared'],[ids[1],'manual']])
+    wrapper.unmount()
+  })
+  it('keeps new passwords separate and clears the one whose source changes', async () => {
+    const { wrapper, store, ids, pinia } = setup(['密码错误','密码错误'])
+    wrapper.unmount()
+    store.tasks.forEach((task, i) => {
+      task.passwordRequired = task.retryPasswordEdited = true
+      task.password = 'fresh-' + i
+    })
+    const dialog = mount(FailedExtractionRetry, { props: { taskIds: ids }, global: { plugins: [pinia],
+      stubs: { ExtractionOutputPreview: true, Modal: { template: '<section><slot /><slot name="footer" /></section>' } } } })
+    const values = () => dialog.findAll<HTMLInputElement>('[data-testid="retry-password"]').map(w => w.element.value)
+    expect(values()).toEqual(['fresh-0','fresh-1'])
+    await dialog.get('[data-testid="retry-source"]').setValue('D:/other.zip')
+    expect(values()).toEqual(['','fresh-1'])
+    dialog.unmount()
+  })
+
   it('remembers a created retry when the correction window is reopened', async () => {
     const { wrapper, store, ids, pinia } = setup(['unknown'])
     await wrapper.get('[data-testid="create-retry-drafts"]').trigger('click')

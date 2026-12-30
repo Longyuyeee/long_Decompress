@@ -81,9 +81,24 @@ export const useWorkflowStore = defineStore('workflows', () => {
         return; const plan = plans.value.find(item => item.id === id); if (plan) {
         loadDraft(plan);
     } }
-    function copyPlan() { if (busy.value)
-        return; const plan = workflowClone(draft.value); plan.id = crypto.randomUUID(); plan.name = plan.name.slice(0, 56) + ' 副本'; plan.steps.forEach(step => step.id = crypto.randomUUID()); draft.value = plan; notice.value = '已复制为新方案，可调整后保存'; }
-    async function savePlan() { if (saving.value || busy.value)
+    function copyPlan() {
+        if (busy.value) return
+        const plan = workflowClone(draft.value)
+        plan.id = crypto.randomUUID()
+        const label = english.value ? 'Copy' : '副本'
+        const existing = new Set(plans.value.map(item => item.name.trim().toLowerCase()))
+        const original = plan.name.trim()
+        let index = 1
+        do {
+            const suffix = index === 1 ? ' ' + label : ' ' + label + ' ' + index
+            plan.name = original.slice(0, 60 - suffix.length).trimEnd() + suffix
+            index++
+        } while (existing.has(plan.name.toLowerCase()))
+        plan.steps.forEach(step => step.id = crypto.randomUUID())
+        draft.value = plan
+        notice.value = '已复制为新方案，可调整后保存'
+    }
+    async function savePlan() { if (saving.value || busy.value || !draft.value.name.trim())
         return false; saving.value = true; error.value = ''; try {
         const submitted = snapshot()
         const saved = await invoke<WorkflowPlan>('workflow_save_plan', { plan: cleanWorkflowPlan(draft.value) });

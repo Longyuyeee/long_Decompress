@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useCompressionStore } from '@/stores/compression'
 import { useTaskStore, type Task } from '@/stores/task'
 import { useAppStore } from '@/stores/app'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -77,7 +78,15 @@ const hasPausedTasks = computed(() => taskStats.value.pausedCount > 0)
 const hasActiveTasks = computed(() => hasRunningTasks.value || hasPausedTasks.value || taskStats.value.pendingCount > 0)
 const failedCount = computed(() => taskStats.value.failedCount)
 const cancelledCount = computed(() => taskStats.value.cancelledCount)
-const hasFinalIssue = computed(() => !hasActiveTasks.value && (failedCount.value > 0 || cancelledCount.value > 0))
+const compression = useCompressionStore()
+const unreadableImages = computed(() => {
+  const items = compression.imageItems
+  const unreadable = items.filter(item => item.status === 'rejected').length
+  if (!unreadable) return 0
+  const ids = new Set(currentTasks.value.map(task => task.id))
+  return items.some(item => item.taskId && ids.has(item.taskId)) ? unreadable : 0
+})
+const hasFinalIssue = computed(() => !hasActiveTasks.value && (failedCount.value > 0 || cancelledCount.value > 0 || unreadableImages.value > 0))
 const summaryLabel = computed(() => {
   const { runningCount, pausedCount, pendingCount } = taskStats.value
   if (runningCount) return runningCount + ' ' + appStore.t('tasks.active')
@@ -85,12 +94,15 @@ const summaryLabel = computed(() => {
   if (pendingCount) return pendingCount + ' ' + appStore.t('tasks.status.pending')
   if (failedCount.value) return appStore.t('tasks.finished_failed').replace('{count}', String(failedCount.value))
   if (cancelledCount.value) return appStore.t('tasks.finished_cancelled').replace('{count}', String(cancelledCount.value))
+  if (unreadableImages.value) return appStore.t('tasks.images_unreadable').replace('{count}', String(unreadableImages.value))
   return appStore.t('tasks.all_done')
 })
 const completedCount = computed(() => taskStats.value.completedCount)
 const totalCount = computed(() => taskStats.value.totalCount)
 const needsChoice = computed(() => taskStats.value.waitingForChoice && !hasRunningTasks.value)
-const overallProgress = computed(() => taskStats.value.overallProgress)
+const overallProgress = computed(() => unreadableImages.value
+  ? Math.round(taskStats.value.overallProgress * totalCount.value / (totalCount.value + unreadableImages.value))
+  : taskStats.value.overallProgress)
 const runningTask = computed(() => taskStats.value.runningTask)
 
 const currentTaskName = computed(() => runningTask.value?.name || '')
@@ -255,7 +267,7 @@ const copyToClipboard = async (text: string) => {
             <i v-if="hasRunningTasks" class="pi pi-spin pi-spinner text-[0.75rem] text-primary"></i>
             <i v-else-if="hasPausedTasks" class="pi pi-pause-circle text-[0.75rem] text-amber-400"></i>
             <i v-else-if="hasActiveTasks" class="pi pi-clock text-[0.75rem] text-muted"></i>
-            <i v-else-if="failedCount" data-testid="summary-failed-icon" class="pi pi-exclamation-circle text-[0.75rem] text-red-400"></i>
+            <i v-else-if="failedCount || unreadableImages" data-testid="summary-failed-icon" class="pi pi-exclamation-circle text-[0.75rem] text-red-400"></i>
             <i v-else-if="cancelledCount" data-testid="summary-cancelled-icon" class="pi pi-ban text-[0.75rem] text-muted"></i>
             <i v-else class="pi pi-check-circle text-[0.75rem] text-green-400"></i>
             <span data-testid="task-summary-label" class="truncate text-[0.75rem] font-bold text-content whitespace-nowrap">

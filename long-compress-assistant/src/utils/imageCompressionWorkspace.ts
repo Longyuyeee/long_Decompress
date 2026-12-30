@@ -70,6 +70,7 @@ export interface ImageDestinationPlanRequest {
 }
 
 export interface ImageBatchSource {
+  revision?: string
   id: string
   retryOfTaskId?: string
   name: string

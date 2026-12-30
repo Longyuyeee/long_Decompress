@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import HistoryView from '../HistoryView.vue'
 import { useAppStore } from '@/stores/app'
+import { useHistoryStore } from '@/stores/history'
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), save: vi.fn() }))
 vi.mock('@tauri-apps/api/tauri', () => ({ invoke: mocks.invoke }))
@@ -97,6 +98,29 @@ describe('HistoryView', () => {
     wrapper.unmount()
   })
 
+  it('history layout keeps a single newer-page control and docks undo outside the scroll area', async () => {
+    const pinia = createPinia()
+    const store = useHistoryStore(pinia)
+    Object.defineProperty(store, 'hasNewer', { configurable: true, get: () => true })
+    const loadNewer = vi.spyOn(store, 'loadNewer').mockResolvedValue(undefined)
+    const view = mount(HistoryView, { global: { plugins: [pinia], stubs: { Teleport: true } } })
+    try {
+      await flushPromises()
+      const controls = view.findAll('button').filter(button => button.text() === '查看较新的记录')
+      expect(controls).toHaveLength(1)
+      await controls[0].trigger('click')
+      expect(loadNewer).toHaveBeenCalledOnce()
+      await view.get('[data-testid="history-record-row"]').trigger('click')
+      await flushPromises()
+      await view.get('[data-testid="history-detail"] > button:last-child').trigger('click')
+      await flushPromises()
+      expect(view.get('.history-content > .undo-history').text()).toContain('撤销')
+      expect(view.find('.history-feed .undo-history').exists()).toBe(false)
+      await view.get('[data-testid="history-undo-remove"]').trigger('click')
+      expect(view.find('.undo-history').exists()).toBe(false)
+    } finally { view.unmount() }
+  })
+
   it('搜索直接返回更早的匹配记录，刷新失败仍保留当前结果', async () => {
     mocks.invoke.mockImplementation(async (command, args) => command === 'list_task_history_page'
       ? args.query.text ? page([records[1]], args.query) : { records: [records[0]], nextCursor: { completedAt: records[0].completedAt, id: records[0].id } } : undefined)
@@ -159,6 +183,55 @@ describe('HistoryView', () => {
   })
 
   afterEach(() => { vi.restoreAllMocks() })
+
+  it('round7 restarts the undo window and restores consecutive removals together', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const view = mount(HistoryView, { attachTo: document.body, global: { plugins: [createPinia()] } })
+    const row = '[data-testid="history-record-row"]'
+    const erase = async () => {
+      await view.get(row).trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLButtonElement>('[data-testid="history-detail"] > button:last-child')!.click()
+      await flushPromises()
+    }
+    try {
+      await flushPromises()
+      await erase()
+      await vi.advanceTimersByTimeAsync(5000)
+      await erase()
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(view.findAll(row)).toHaveLength(0)
+      const undo = document.querySelector<HTMLButtonElement>('[data-testid="history-undo-remove"]')!
+      expect(undo.textContent).toContain('撤销全部')
+      undo.click()
+      await vi.advanceTimersByTimeAsync(7000)
+      await flushPromises()
+      expect(view.findAll(row)).toHaveLength(2)
+      expect(mocks.invoke.mock.calls.some(([command]) => command === 'delete_task_history')).toBe(false)
+      await erase()
+      await erase()
+      await vi.advanceTimersByTimeAsync(6600)
+      expect(mocks.invoke.mock.calls.filter(([command]) => command === 'delete_task_history')).toHaveLength(2)
+    } finally { view.unmount(); vi.useRealTimers() }
+  })
+
+  it('round6 lets the user undo a deletion without deleting or recreating the stored record', async () => {
+    const view = mount(HistoryView, {attachTo:document.body, global:{plugins:[createPinia()]}})
+    try {
+      await flushPromises()
+      const row = '[data-testid="history-record-row"]'
+      const count = view.findAll(row).length
+      await view.get(row).trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLButtonElement>('[data-testid="history-detail"] > button:last-child')!.click()
+      await flushPromises()
+      expect(view.findAll(row)).toHaveLength(count - 1)
+      document.querySelector<HTMLButtonElement>('[data-testid="history-undo-remove"]')!.click()
+      await flushPromises()
+      expect(view.findAll(row)).toHaveLength(count)
+      expect(mocks.invoke.mock.calls.some(([command]) => command === 'delete_task_history')).toBe(false)
+    } finally { view.unmount() }
+  })
 
   it('keeps Enter from activating the new close button and contains keyboard focus in details', async () => {
     const wrapper = mount(HistoryView, { attachTo: document.body, global: { plugins: [createPinia()] } })

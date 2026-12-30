@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, shallowReactive, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowReactive, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/tauri'
+import DiscardEditsDialog from '@/components/ui/DiscardEditsDialog.vue'
 import Modal from '@/components/ui/Modal.vue'
 import { useAppStore } from '@/stores/app'
 import type { Task } from '@/stores/task'
@@ -15,6 +16,8 @@ const actions: Decision[] = ['rename', 'skip', 'overwrite']
 const actionText = (action: Decision) => app.t('conflict.' + action + '_action')
 const tabs = ['all', 'same', 'different', 'unknown'] as const
 const rows = reviewRows(props.task).map(row => shallowReactive(row))
+const initialActions = rows.map(row => row.action)
+const discardPrompt = ref(false)
 const expandedPath = ref<number>()
 function nameParts(name: string) {
   const chars = Array.from(name)
@@ -97,6 +100,11 @@ function stop() {
 }
 function close() {
   if (props.busy) return
+  if (rows.some((row, index) => row.action !== initialActions[index])) discardPrompt.value = true
+  else discard()
+}
+function discard() {
+  if (props.busy) return
   stop()
   emit('close')
 }
@@ -160,6 +168,16 @@ async function checkRemaining() {
   selectFilter(filter.value, false)
 }
 
+async function locateInvalid() {
+  const index = rows.findIndex(row => !canChoose(row, row.action))
+  if (index < 0) return
+  selectFilter('all')
+  page.value = Math.floor(index / pageSize)
+  await nextTick()
+  const select = list.value?.querySelectorAll('select')[index % pageSize]
+  select?.scrollIntoView?.({ block: 'nearest' })
+  select?.focus({ preventScroll: true })
+}
 function confirm() {
   if (checking.value >= 0 || props.busy || invalid.value) return
   emit('confirm', rows.map(row => ({ destPath: row.conflict.destPath, action: row.action })))
@@ -200,7 +218,7 @@ function confirm() {
         </div>
         <div ref="list" class="rows custom-scrollbar" data-testid="review-list" tabindex="0">
           <div v-if="!activePage.length" class="empty">{{ label('empty') }}</div>
-          <div v-for="row in activePage" :key="row.index" class="review-grid entry" :data-testid="'review-row-'+row.index">
+          <div v-for="row in activePage" :key="row.index" class="review-grid entry" :class="{ 'needs-choice': !canChoose(row, row.action) }" :data-testid="'review-row-'+row.index">
             <button type="button" class="file-info" :title="row.conflict.destPath"
               :aria-label="row.conflict.destPath" :aria-expanded="expandedPath === row.index"
               @click="expandedPath = expandedPath === row.index ? undefined : row.index">
@@ -250,9 +268,15 @@ function confirm() {
           </button>
         </div>
       </div>
-      <p v-if="invalid" class="invalid" role="alert">{{ label('invalid') }}</p>
+      <div v-if="invalid" class="invalid flex flex-wrap items-center justify-end gap-2" role="alert">
+        <span>{{ label('invalid') }}（{{ invalid }}）</span>
+        <button data-testid="review-locate" type="button" class="rounded-lg border border-current px-2 py-1" @click="locateInvalid">{{ app.language === 'en-US' ? 'Show file' : '查看文件' }}</button>
+      </div>
     </template>
   </Modal>
+  <DiscardEditsDialog v-if="discardPrompt" @resume="discardPrompt = false" @discard="discard">
+    关闭后需要重新选择跳过、覆盖或重命名。
+  </DiscardEditsDialog>
 </template>
 
 
@@ -324,6 +348,7 @@ html.mode-twilight .review, html.mode-twilight .review-footer { --work-danger: #
 .summary .marked, .invalid { color: var(--work-danger); font-weight: 650; }
 .summary button[aria-pressed=true], .summary button:hover { border-color: currentColor; }
 .invalid { font-size: var(--sheet-small); }
+.entry.needs-choice { box-shadow: inset 3px 0 var(--work-danger); background: color-mix(in srgb, var(--work-danger) 8%, transparent); }
 .decisions { flex: none; }
 .decisions button { padding: 8px 17px; font-size: var(--sheet-small); }
 .decisions button:last-child { color: var(--accent-ink,white); background: var(--dynamic-accent); font-weight: 750; }

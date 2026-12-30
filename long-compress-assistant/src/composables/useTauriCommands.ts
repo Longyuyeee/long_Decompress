@@ -68,6 +68,7 @@ export interface DecompressOptions {
   fileFilter?: string | null
   selectedEntries?: string[]
   paneRoots?: string[]
+  browseRevision?: string
   conflictPolicy?: 'ask' | 'overwrite' | 'skip' | 'rename'
 }
 
@@ -436,6 +437,7 @@ export const useTauriCommands = () => {
           preserve_mark_of_web: appStore.settings.preserveMarkOfWeb,
           file_filter: options.fileFilter || null,
           selected_entries: options.selectedEntries || [],
+          ...(options.browseRevision ? { browse_revision: options.browseRevision } : {}),
           ...(options.paneRoots?.length ? { pane_roots: options.paneRoots } : {}),
           conflict_policy: options.conflictPolicy || 'rename',
           enable_bruteforce: appStore.settings.enableBruteForce,
@@ -937,7 +939,8 @@ export const useTauriCommands = () => {
   const compressImageFile = async (
     taskId: string,
     request: ImageCompressionRequest,
-  ): Promise<ImageCompressionOutcome> => invoke<ImageCompressionOutcome>('compress_image_file', { taskId, request })
+    expectedRevision?: string,
+  ): Promise<ImageCompressionOutcome> => invoke<ImageCompressionOutcome>('compress_image_file', { taskId, request, expectedRevision })
 
   const cancelArchiveBrowse = async (browseId: string) => {
     await invoke('cancel_archive_browse', { browseId })
@@ -955,8 +958,9 @@ export const useTauriCommands = () => {
     })
   }
 
-  const openArchiveEntry = async (filePath: string, entryPath: string, password?: string, allowDangerous = false, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, zipNameChoice?: ZipNameChoice) => {
+  const openArchiveEntry = async (filePath: string, entryPath: string, password?: string, allowDangerous = false, zipPasswordEncoding?: ZipPasswordEncoding, zpaqSnapshot?: ZpaqSnapshot, zipNameChoice?: ZipNameChoice, sourceRevision?: string) => {
     return await invoke<ArchiveEntryOpenResult>('open_archive_entry', {
+      ...(sourceRevision ? { sourceRevision } : {}),
       filePath, entryPath, password: password || null, allowDangerous, ...zipPasswordArguments(zipPasswordEncoding), ...snapshotArguments(zpaqSnapshot), ...(zipNameChoice ? { zipNameChoice } : {}),
     })
   }

@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 
 defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
   text: string
   delay?: number
+  keepEnd?: number
 }>(), {
   delay: 220,
 })
 
+const parts = computed(() => {
+  if (!props.keepEnd) return null
+  const chars = Array.from(props.text)
+  if (chars.length <= props.keepEnd) return null
+  return [chars.slice(0, -props.keepEnd).join(''), chars.slice(-props.keepEnd).join('')]
+})
 const anchor = ref<HTMLElement | null>(null)
 const tooltip = ref<HTMLElement | null>(null)
 const visible = ref(false)
@@ -20,7 +27,10 @@ let showTimer: ReturnType<typeof setTimeout> | undefined
 
 const isOverflowing = () => {
   const element = anchor.value
-  return !!element && element.scrollWidth > element.clientWidth + 1
+  if (!element) return false
+  if (element.scrollWidth > element.clientWidth + 1) return true
+  return !!parts.value && Array.from(element.querySelectorAll<HTMLElement>('.overflow-name > span'))
+    .some(part => part.scrollWidth > part.clientWidth + 1)
 }
 
 const updatePosition = () => {
@@ -77,7 +87,8 @@ onBeforeUnmount(() => clearTimeout(showTimer))
     @focus="show"
     @blur="hide"
   >
-    <slot>{{ text }}</slot>
+    <span v-if="parts" class="overflow-name"><span>{{ parts[0] }}</span><span>{{ parts[1] }}</span></span>
+    <slot v-else>{{ text }}</slot>
   </span>
 
   <Teleport to="body">
@@ -103,6 +114,9 @@ onBeforeUnmount(() => clearTimeout(showTimer))
 </template>
 
 <style scoped>
+.overflow-name { display: flex; min-width: 0; }
+.overflow-name > span { overflow: hidden; text-overflow: ellipsis; }
+.overflow-name > span:last-child { flex: none; max-width: 86%; }
 .overflow-tooltip-anchor {
   display: block;
   min-width: 0;

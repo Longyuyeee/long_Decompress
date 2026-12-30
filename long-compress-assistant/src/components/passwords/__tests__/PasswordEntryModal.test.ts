@@ -21,6 +21,38 @@ describe('PasswordEntryModal', () => {
     })
   })
 
+  it('preserves the edit on cancel and ignores Enter while composing text', async () => {
+    const pinia = createPinia()
+    const add = vi.spyOn(usePasswordStore(pinia), 'addEntry').mockResolvedValue({ id: 'saved' } as PasswordEntry)
+    const w = mount(PasswordEntryModal, { props: { visible: true }, global: { plugins: [pinia],
+      stubs: { Modal: { template: '<div><slot/><slot name="footer"/></div>' } } } })
+    await w.get('#password-entry-name').setValue('项目')
+    const field = w.get('#password-entry-password')
+    await field.setValue('dummy')
+    await field.trigger('keydown.enter', { isComposing:true })
+    expect(add).not.toHaveBeenCalled()
+    await w.get('.sheet-cancel').trigger('click')
+    await w.get('[data-testid=discard-edits-resume]').trigger('click')
+    expect((field.element as HTMLInputElement).value).toBe('dummy')
+    await field.trigger('keydown.enter')
+    expect(add).toHaveBeenCalledOnce()
+    w.unmount()
+  })
+  it('rejects blank names and trims only the name', async () => {
+    const pinia = createPinia()
+    const add = vi.spyOn(usePasswordStore(pinia), 'addEntry').mockResolvedValue({ id: 'new' } as PasswordEntry)
+    const w = mount(PasswordEntryModal, { props: { visible: true }, global: { plugins: [pinia],
+      stubs: { Modal: { template: '<div><slot/><slot name="footer"/></div>' } } } })
+    const save = w.get('[data-testid=password-entry-save]')
+    await w.get('#password-entry-password').setValue(' keep spaces ')
+    await w.get('#password-entry-name').setValue(' 　')
+    expect(save.attributes('disabled')).toBeDefined()
+    await w.get('#password-entry-name').setValue(' name ')
+    await save.trigger('click')
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'name', password: ' keep spaces ' }))
+    w.unmount()
+  })
+
   it('uses clear password-oriented wording and starts with an empty name', () => {
     const wrapper = mount(PasswordEntryModal, {
       props: { visible: true },

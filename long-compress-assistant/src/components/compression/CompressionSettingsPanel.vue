@@ -56,6 +56,7 @@ interface Props {
   allowSplitArchive?: boolean
   suggestedFilename?: string
   requireEncryption?: boolean
+  lockEncryption?: boolean
   compact?: boolean
   showOutputPath?: boolean
   allowDeleteAfter?: boolean
@@ -426,7 +427,7 @@ const closeVaultPasswordsAfterFocus = () => {
             v-model="compressionOptions.filename" 
             data-testid="compression-filename-input" aria-label="压缩包名称"
             class="min-w-0 w-full px-3 py-2 bg-transparent text-sm text-content outline-none placeholder:text-dim"
-            placeholder="输入压缩包名称"
+            :placeholder="suggestedFilename || (english ? 'Archive name' : '输入压缩包名称')"
           />
           <span data-testid="compression-filename-extension" class="pr-3 text-xs font-mono text-dim whitespace-nowrap">.{{ effectiveOutputExtension }}</span>
         </div>
@@ -436,7 +437,7 @@ const closeVaultPasswordsAfterFocus = () => {
       <div v-if="requireEncryption || !isFixedLzopFormat(compressionOptions.format)" :class="{ 'order-first col-span-full': requireEncryption }" class="archive-password-card flex flex-col gap-1.5 min-w-0">
         <div class="flex flex-wrap items-center justify-between gap-1 text-xs font-bold">
           <label class="text-muted ml-1">{{ appStore.t(requireEncryption ? 'compress.password_required' : 'decompress.password') }}</label>
-          <button v-if="requireEncryption" type="button" class="text-primary hover:underline" data-testid="disable-encryption"
+          <button v-if="requireEncryption && !lockEncryption" type="button" class="text-primary hover:underline" data-testid="disable-encryption"
             @click="emit('disable-encryption')">{{ appStore.t('compress.switch_plain') }}</button>
         </div>
         <div ref="passwordField" class="password-field flex gap-1" @focusout="closeVaultPasswordsAfterFocus">

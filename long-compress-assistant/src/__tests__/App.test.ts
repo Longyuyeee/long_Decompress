@@ -674,6 +674,39 @@ it('workflow1551 failed workflow persistence preserves the open application',asy
  const view=mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}});await flushPromises();mocks.invoke.mockClear();await mocks.listeners.get('exit-drafts-requested')!({payload:null});expect(mocks.invoke.mock.calls.some(c=>c[0]==='exit_app')).toBe(false);expect(useAppStore().error).toBe('记录暂未保存');view.unmount();
 })
 
+it('keeps unsaved workflow edits when saving on exit fails and allows a deliberate discard', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const workflows = useWorkflowStore()
+  const view = mount(App, {global:{plugins:[pinia],stubs:{
+    MainLayout:true, ToastContainer:true, UpdateDialog:true,
+    Modal:{props:['visible'], template:'<section v-if="visible"><slot/><slot name="footer"/></section>'},
+  }}})
+  await flushPromises()
+  workflows.draft.name = '新修改的备份'
+  vi.spyOn(workflows, 'savePlan').mockImplementation(async () => {
+    workflows.error = '保存失败'
+    return false
+  })
+  const close = () => mocks.listeners.get('exit-drafts-requested')!({ payload:null })
+  mocks.invoke.mockClear()
+  const first = close()
+  await flushPromises()
+  await view.get('[data-testid="exit-workflow-save"]').trigger('click')
+  await flushPromises()
+  expect(view.get('[role="alert"]').text()).toContain('保存失败')
+  await view.get('[data-testid="exit-workflow-cancel"]').trigger('click')
+  await first
+  expect(workflows.draft.name).toBe('新修改的备份')
+  expect(mocks.invoke).not.toHaveBeenCalledWith('exit_app')
+  const second = close()
+  await flushPromises()
+  await view.get('[data-testid="exit-workflow-discard"]').trigger('click')
+  await second
+  expect(mocks.invoke).toHaveBeenCalledWith('exit_app')
+  view.unmount()
+})
+
 it('workflow1552 exit stops future dispatch and awaits the queue receipt',async()=>{
  const pinia=createPinia();setActivePinia(pinia);const automation=useWorkflowAutomationStore();let finish!:(value:boolean)=>void;vi.spyOn(automation,'flush').mockImplementation(()=>new Promise(resolve=>finish=resolve));
  const view=mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}});await flushPromises();mocks.invoke.mockClear();const exiting=mocks.listeners.get('exit-drafts-requested')!({payload:null});await flushPromises();expect(automation.closing).toBe(true);expect(mocks.invoke.mock.calls.some(c=>c[0]==='exit_app')).toBe(false);finish(true);await exiting;expect(mocks.invoke).toHaveBeenCalledWith('exit_app');view.unmount()

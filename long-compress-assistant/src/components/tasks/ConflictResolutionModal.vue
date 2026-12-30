@@ -11,6 +11,7 @@ const props = defineProps<{
   taskId: string
   visible: boolean
   busy?: boolean
+  warning?: string
 }>()
 
 const emit = defineEmits<{
@@ -81,6 +82,7 @@ const choices = [
     :showCloseButton="!busy"
   >
     <section v-if="currentConflict" class="conflict-container">
+      <p v-if="warning" data-testid="conflict-warning" role="alert" class="text-sm break-all font-semibold">{{ warning }}</p>
       <div class="conflict-heading">
       <div class="conflict-path" :title="currentConflict.destPath">
         <span class="sr-only">{{ appStore.t('conflict.target_path') }}</span>

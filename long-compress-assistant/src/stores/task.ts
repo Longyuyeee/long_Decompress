@@ -43,6 +43,7 @@ export interface Task {
   draftId?: string
   name: string
   sourceIssue?: string
+  missingSourceIndexes?: number[]
   draftPasswordRequired?: boolean
   /** Original failed task; persisted on the new task only. */
   retryOfTaskId?: string
@@ -116,6 +117,7 @@ export interface Task {
   zstdDictionaryRequired?: boolean
   password?: string
   passwordRequired?: boolean
+  retryPasswordEdited?: boolean
   compressionOptions?: {
     fast_pack?: boolean
     zip_password_encoding?: ZipPasswordEncoding
@@ -400,16 +402,20 @@ export const useTaskStore = defineStore('task', () => {
   const replaceExtractionSource = (task: Task, index: number, path: string) => {
     if (task.type !== 'decompression' || !canConfigureTask(task) || !task.sourceFiles[index]) return
     if (task.sourceFiles[index] !== path) {
+      delete task.zstdDictionaryPath
+      delete task.zstdAdditionalDictionaries
       delete task.zstdDictionaryRequired
       if (task.executionConfig?.kind === 'archive-extraction') delete task.executionConfig.zstdDictionaryRequired
     }
-    delete task.zstdDictionaryPath
-    delete task.zstdAdditionalDictionaries
     task.sourceFiles[index] = path
-    task.name = path.split(/[\\/]/).pop() || path
-    task.sourceIssue = undefined
-    task.format = undefined
-    observeSource(task)
+    const remaining = task.missingSourceIndexes?.filter(missing => missing !== index)
+    task.missingSourceIndexes = remaining?.length ? remaining : undefined
+    if (!task.missingSourceIndexes) task.sourceIssue = undefined
+    if (index === 0) {
+      task.name = path.split(/[\\/]/).pop() || path
+      task.format = undefined
+      observeSource(task)
+    }
   }
 
   const addTask = (task: Omit<Task, 'logs' | 'progress' | 'status' | 'conflicts'>) => {
@@ -426,13 +432,14 @@ export const useTaskStore = defineStore('task', () => {
     return newTask.id
   }
 
-  // A successful retry supersedes only its own failed attempts in the live
+  // A completed retry or another failed extraction replaces its own attempts in the live
   // queue. Never remove an attempt whose history has not been saved.
   const retireFailures = async (task: Task) => {
     let parentId = task.retryOfTaskId
     while (parentId) {
       const previous = tasks.value.find(item => item.id === parentId)
       if (!previous || previous.status !== 'failed' || previous.type !== task.type ||
+          (task.status === 'failed' && previous.retryDraftId !== task.id) ||
           (previous.workloadKind || 'archive') !== (task.workloadKind || 'archive')) return
       if (!await waitForHistoryPersistence(previous.id) || previous.historySaveError || previous.historySaving) return
       if (!tasks.value.includes(previous) || previous.status !== 'failed' || previous.conflictResolutionPending) return
@@ -475,7 +482,11 @@ export const useTaskStore = defineStore('task', () => {
         task.speed = undefined
         task.etaSeconds = undefined
         persistTerminalHistory(task)
-        if (status === 'completed' && task.retryOfTaskId) void retireFailures(task)
+        task.retryPasswordEdited = false
+        if (task.retryOfTaskId && (status === 'completed' ||
+          (status === 'failed' && task.type === 'decompression' && (!task.workloadKind || task.workloadKind === 'archive')))) {
+          void retireFailures(task)
+        }
       }
     }
   }

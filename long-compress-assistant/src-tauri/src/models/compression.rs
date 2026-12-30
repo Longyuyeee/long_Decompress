@@ -179,6 +179,9 @@ pub struct DecompressOptions {
     pub zpaq_retrieval: Option<crate::services::zpaq_engine::retrieval::Selection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reader_selection: Option<crate::services::image_reader::Selection>,
+    /// Revision of the directory listing used for a browser selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browse_revision: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_source_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -273,6 +276,7 @@ impl Default for DecompressOptions {
             nested_receipt: None,
             zpaq_retrieval: None,
             reader_selection: None,
+            browse_revision: None,
             library_source_id: None,
             library_revision: None,
             zpaq_snapshot: None,

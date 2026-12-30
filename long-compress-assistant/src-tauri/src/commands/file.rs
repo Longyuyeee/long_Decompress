@@ -12,6 +12,7 @@ const IMAGE_PREVIEW_LIMIT_BYTES: u64 = 128 * 1024 * 1024;
 pub struct ImagePreviewAuthorization {
     pub format: String,
     pub bytes: u64,
+    pub revision: String,
 }
 
 fn validate_image_preview_source(path: &Path) -> Result<ImagePreviewAuthorization, String> {
@@ -57,6 +58,7 @@ fn validate_image_preview_source(path: &Path) -> Result<ImagePreviewAuthorizatio
     Ok(ImagePreviewAuthorization {
         format: format.to_string(),
         bytes: metadata.len(),
+        revision: crate::services::file_change::revision(path).map_err(|e| e.to_string())?,
     })
 }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import HelpHint from '@/components/ui/HelpHint.vue'
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import ChecksumProgressCard from './ChecksumProgressCard.vue'
 import { useChecksumOperation } from '@/composables/useChecksumOperation'
 import { usePageEvent } from '@/composables/usePageEvent'
@@ -13,18 +13,31 @@ import { checksumPendingList, checksumProblem, checksumUnfinished, checksumStatu
 import { uniqueContextPaths } from '@/utils/contextActions'
 import type { ChecksumVerificationReport } from '@/types/checksum'
 
-const stagedManifests = ref<string[]>([]), stagedPath = ref('')
+import { storeToRefs } from 'pinia'
+import { useChecksumSession } from '@/stores/checksumSession'
+import { useTaskStore } from '@/stores/task'
+
+const tasks = useTaskStore()
+const { stagedManifests, stagedPath, report, selected, expanded, filter, error } = storeToRefs(useChecksumSession())
 function stage(paths: string[]) {
-  stagedManifests.value = uniqueContextPaths([...stagedManifests.value, ...paths])
+  // A manually opened report must stay selectable when Explorer adds a list.
+  const current = stagedPath.value && !stagedManifests.value.length ? [stagedPath.value] : []
+  stagedManifests.value = uniqueContextPaths([...stagedManifests.value, ...current, ...paths])
   if (!stagedPath.value) stagedPath.value = stagedManifests.value[0] || ''
 }
 const emit = defineEmits<{ busy: [value: boolean]; diagnose: [path: string]; tasks: [] }>()
 const app = useAppStore(), commands = useTauriCommands()
 const { progress, stopping, run, stop } = useChecksumOperation()
-const report = ref<ChecksumVerificationReport | null>(null), busy = ref(false), error = ref(''), notice = ref('')
+const busy = ref(false), notice = ref('')
 usePageEvent(notice, 'info', '校验清单')
 usePageEvent(error, 'error', '校验清单')
-const selected = ref<number[]>([]), expanded = ref<number[]>([]), filter = ref<'all' | 'problems' | 'unchecked'>('all')
+watch(stagedPath, () => {
+  report.value = null
+  selected.value = []
+  expanded.value = []
+  filter.value = 'all'
+  notice.value = error.value = ''
+}, { flush: 'sync' })
 let active = true
 onUnmounted(() => { active = false })
 const entries = computed(() => report.value?.entries || [])
@@ -37,8 +50,19 @@ const heading = computed(() => report.value?.valid ? '清单项目均匹配' : p
 const toggle = (list: number[], line: number) => list.includes(line) ? list.filter(value => value !== line) : [...list, line]
 const archiveCandidate = (path: string) => isDecompressArchivePath(path) || isPotentialSplitArchivePath(path) || isPotentialSfxPath(path)
 
+const pathKey = (path: string) => path.replace(/\\/g, '/').toLowerCase()
+const relatedFailure = computed(() => {
+  const paths = new Set(problems.value.flatMap(row => row.path && archiveCandidate(row.path) ? [pathKey(row.path)] : []))
+  return paths.size > 0 && tasks.tasks.some(task => task.type === 'decompression' && task.status === 'failed'
+    && task.sourceFiles.some(source => paths.has(pathKey(source))))
+})
+
 async function verify(path: string, lines?: number[]) {
   if (busy.value || (lines && !lines.length)) return
+  if (!lines && stagedPath.value !== path) {
+    if (stagedManifests.value.length) stage([path])
+    stagedPath.value = path
+  }
   busy.value = true; emit('busy', true); error.value = ''; notice.value = ''
   try {
     const previous = report.value
@@ -63,7 +87,10 @@ async function verify(path: string, lines?: number[]) {
     else if (lines) notice.value = '所选项目已复查，其他项目保留上次结果，未重复读取。'
     else { selected.value = []; expanded.value = []; filter.value = 'all' }
   } catch (cause) {
-    if (active) error.value = `本次未能完成检查：${String(cause)}。下方保留的是上次结果。`
+    if (active) {
+      const retained = report.value ? '。下方保留的是上次结果。' : ''
+      error.value = `本次未能完成检查：${String(cause)}${retained}`
+    }
   } finally { if (active) { busy.value = false; emit('busy', false) } }
 }
 async function choose() {
@@ -88,11 +115,11 @@ defineExpose({ verify, stage, hasWorkspace: () => !!report.value || stagedManife
 <template>
   <div class="checksum-verification" data-testid="checksum-verification" :aria-busy="busy">
     <section v-if="stagedManifests.length" class="checksum-panel" data-testid="checksum-explorer-manifests">
-      <h2 class="text-sm font-bold text-content">从资源管理器收到 {{ stagedManifests.length }} 份校验清单</h2>
+      <h2 class="text-sm font-bold text-content">校验清单 · {{ stagedManifests.length }} 份</h2>
       <span class="context-help"><HelpHint label="多份清单说明">选择一份后主动开始核对。其余清单保留在这里，打开入口不会自动读取文件。</HelpHint></span>
       <label class="checksum-staged-label">本次清单<select v-model="stagedPath" :disabled="busy" data-testid="checksum-staged-path"><option v-for="path in stagedManifests" :key="path" :value="path">{{ path.split(/[\\/]/).pop() }} · {{ path }}</option></select></label>
       <p class="checksum-note" :title="stagedPath" data-testid="checksum-staged-location">本次位置：{{ stagedPath }}</p>
-      <div class="checksum-actions"><button :disabled="busy || !stagedPath" data-testid="checksum-staged-start" @click="verify(stagedPath)"><i class="pi pi-play"></i>开始核对这份清单</button></div>
+      <div class="checksum-actions"><button :disabled="busy || !stagedPath" data-testid="checksum-staged-start" @click="verify(stagedPath)"><i class="pi pi-play"></i>开始核对这份清单</button><span v-if="!report && !busy && !error" class="checksum-note">尚未核对</span></div>
     </section>
     <section class="checksum-panel">
       <button class="checksum-picker" :disabled="busy" data-testid="checksum-choose" @click="choose">
@@ -145,7 +172,7 @@ defineExpose({ verify, stage, hasWorkspace: () => !!report.value || stagedManife
           </div>
         </div>
       </article>
-      <footer class="checksum-footer"><span>补齐来源后，可在解压中心通过失败任务纠正入口创建新任务。</span><button :disabled="busy" data-testid="checksum-go-tasks" @click="emit('tasks')">前往解压队列<i class="pi pi-arrow-right"></i></button></footer>
+      <footer v-if="relatedFailure" class="checksum-footer"><span>解压队列中有这份清单对应的失败任务。</span><button :disabled="busy" data-testid="checksum-go-tasks" @click="emit('tasks')">前往解压队列<i class="pi pi-arrow-right"></i></button></footer>
     </section>
   </div>
 </template>

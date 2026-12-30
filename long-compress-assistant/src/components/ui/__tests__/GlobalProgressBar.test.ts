@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import GlobalProgressBar from '../GlobalProgressBar.vue'
 import { useAppStore } from '@/stores/app'
+import { useCompressionStore } from '@/stores/compression'
 import { useTaskStore } from '@/stores/task'
 import { useArchiveConversionStore } from '@/stores/archiveConversion'
 
@@ -22,6 +23,24 @@ vi.mock('@/composables/useTauriCommands', () => ({
 vi.mock('@tauri-apps/api/tauri', () => tauriMocks)
 
 describe('GlobalProgressBar', () => {
+  it('counts unreadable images only in a batch with live tasks', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const jobs = useTaskStore()
+    const images = useCompressionStore()
+    const { accepted } = images.addImageCandidates(['ok.png','broken.png'].map(name => ({ name, path: 'C:/' + name, size: 20 })))
+    jobs.addTask({ id: 'photo', type: 'compression', name: 'ok.png', sourceFiles: ['C:/ok.png'], outputPath: 'C:/ok.webp' })
+    jobs.tasks[0].status = 'completed'
+    images.bindImageItemTask(accepted[0].id, 'photo')
+    images.failImageInspection(accepted[1].id, '无法读取')
+    const w = mount(GlobalProgressBar, { global: { plugins: [pinia] } })
+    expect(w.get('[data-testid=task-summary-label]').text()).toBe('1 张无法读取')
+    expect(w.find('[data-testid=summary-failed-icon]').exists()).toBe(true)
+    images.removeImageItem(accepted[1].id)
+    await nextTick()
+    expect(w.get('[data-testid=task-summary-label]').text()).toBe('全部完成')
+    w.unmount()
+  })
   it('restores a conversion draft instead of compressing the old archive as a file', async () => {
     const pinia = createPinia(); setActivePinia(pinia)
     const tasks = useTaskStore()

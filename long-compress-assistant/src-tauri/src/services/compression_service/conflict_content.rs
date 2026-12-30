@@ -132,6 +132,7 @@ impl Pair {
     }
 
     fn restore(&self) -> Result<Option<bool>> {
+        ensure!(self.observation.target.version.is_some(), CHANGED);
         let saved = *self.observation.comparison.lock().unwrap_or_else(|e| e.into_inner());
         let Some(saved) = saved else { return Ok(None) };
         let (path, stamp) = self.observation.origin.as_ref().context(MISSING)?;
@@ -164,10 +165,14 @@ fn checked_open(root: &Path, path: &Path, expected: &ConflictTargetSnapshot) -> 
     }
     let file = options.open(path).context("文件正被占用或无法读取。")?;
     let metadata = file.metadata()?;
+    let mut current = ConflictTargetSnapshot::from_metadata(&metadata);
+    if expected.version.is_some() {
+        current.version = ConflictTargetSnapshot::version(&file);
+    }
     ensure!(
         metadata.is_file()
             && !extraction_transaction::is_link_or_reparse(&metadata)
-            && &ConflictTargetSnapshot::from_metadata(&metadata) == expected,
+            && &current == expected,
         CHANGED
     );
     Ok(file)

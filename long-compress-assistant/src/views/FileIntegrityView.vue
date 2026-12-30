@@ -10,6 +10,9 @@ import { useChecksumOperation } from '@/composables/useChecksumOperation'
 import { usePageEvent } from '@/composables/usePageEvent'
 import ChecksumProgressCard from '@/components/integrity/ChecksumProgressCard.vue'
 import type { ChecksumCalculationEntry } from '@/types/checksum'
+import { storeToRefs } from 'pinia'
+import { distinctPaths } from '@/utils/distinctPaths'
+import { useChecksumSession } from '@/stores/checksumSession'
 import ChecksumVerificationPanel from '@/components/integrity/ChecksumVerificationPanel.vue'
 import ArchiveRecoveryDetails from '@/components/compression/ArchiveRecoveryDetails.vue'
 import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue'
@@ -52,20 +55,21 @@ const sourceEncoding = computed(() => sourceFormat.value
 const recoveryOptions = ref<{ outputPath?: string; extractToSubfolder?: boolean }>({})
 
 const { progress: checksumProgress, stopping: stoppingChecksum, run: runChecksum, stop: stopChecksum } = useChecksumOperation()
-const selectedFiles = ref<string[]>([])
-const selectedAlgorithm = ref<'crc32' | 'md5' | 'sha256'>('sha256')
-const checksumResults = ref<ChecksumCalculationEntry[]>([])
+const checksumSession = useChecksumSession()
+const { selectedFiles, selectedAlgorithm, checksumResults, sourceLabel, calculatedAt } = storeToRefs(checksumSession)
+const calculationLabels = computed(() => distinctPaths(selectedFiles.value))
 const isCalculating = ref(false)
 const isExporting = ref(false), exportError = ref(''), exportedManifest = ref(''), exportedCount = ref(0)
 usePageEvent(exportError, 'error', '导出校验清单')
-const sourceLabel = ref(''), expandedCalculation = ref<string[]>([]), showSources = ref(false)
+const expandedCalculation = ref<string[]>([]), showSources = ref(false)
 const verificationPanel = ref<InstanceType<typeof ChecksumVerificationPanel> | null>(null)
-function resetExport() { exportError.value = ''; exportedManifest.value = ''; exportedCount.value = 0 }
+function resetExport() { calculatedAt.value = ''; exportError.value = ''; exportedManifest.value = ''; exportedCount.value = 0 }
 const calculationUnfinished = computed(() => checksumResults.value.filter(row => ['pending', 'interrupted'].includes(row.status)))
 const successfulChecksums = computed(() => checksumResults.value.filter(row => row.status === 'success'))
 watch(selectedAlgorithm, () => { checksumResults.value = []; resetExport() })
 const recoveryWorkspace = useArchiveRecoveryStore()
-const activeMode = ref<'calculate' | 'verify' | 'archive'>(recoveryWorkspace.rows.length ? 'archive' : 'calculate')
+const activeMode = ref<'calculate' | 'verify' | 'archive'>(checksumSession.lastMode === 'calculate' && selectedFiles.value.length ? 'calculate' : checksumSession.report || checksumSession.stagedManifests.length
+  ? 'verify' : recoveryWorkspace.rows.length ? 'archive' : 'calculate')
 const isVerifying = ref(false)
 const archivePath = ref(recoveryWorkspace.sourcePaths[0] || '')
 const nativeZpaqSource=ref<ZpaqGroup|null>(null)
@@ -125,19 +129,38 @@ const selectFiles = async () => {
 }
 
 let calculationActive = true
+function observedVersions() {
+  return Object.fromEntries(successfulChecksums.value.flatMap(row =>
+    row.revision ? [[row.path, row.revision] as const] : []))
+}
+async function invalidateChangedChecksums() {
+  const revisions = observedVersions()
+  if (!Object.keys(revisions).length) return 0
+  const changes = new Set(await tauriCommands.invoke<string[]>('changed_input_paths', { revisions }))
+  if (!calculationActive || !changes.size) return 0
+  checksumResults.value = checksumResults.value.map(row => changes.has(row.path)
+    ? { ...row, status: 'interrupted', checksum: '', revision: null, computedAt: undefined, error: '文件已变化或无法读取，请重新计算' }
+    : row)
+  exportedManifest.value = ''
+  return changes.size
+}
 const calculateChecksums = async (resume = false) => {
   if (isCalculating.value || isExporting.value || !selectedFiles.value.length) return
-  const paths = resume ? calculationUnfinished.value.map(row => row.path) : [...selectedFiles.value]
-  if (!paths.length) return
   isCalculating.value = true
   resetExport()
-  if (!resume) checksumResults.value = paths.map(path => ({ path, fileName: path.split(/[\\/]/).pop() || path, algorithm: selectedAlgorithm.value.toUpperCase(), checksum: '', status: 'pending' }))
+  if (!resume) checksumResults.value = selectedFiles.value.map(path => ({ path, fileName: path.split(/[\\/]/).pop() || path, algorithm: selectedAlgorithm.value.toUpperCase(), checksum: '', status: 'pending' }))
   const accept = (rows: ChecksumCalculationEntry[]) => {
     if (!calculationActive) return
-    const updates = new Map(rows.map(row => [row.path, row]))
+    const now = new Date().toLocaleString()
+    const updates = new Map(rows.map(row => [row.path, row.status === 'success' ? { ...row, computedAt: now } : row]))
     checksumResults.value = checksumResults.value.map(row => updates.get(row.path) || row)
+    if (rows.some(row => row.status === 'success')) calculatedAt.value = new Date().toLocaleString()
   }
   try {
+    if (resume) await invalidateChangedChecksums()
+    if (!calculationActive) return
+    const paths = resume ? calculationUnfinished.value.map(row => row.path) : [...selectedFiles.value]
+    if (!paths.length) return
     accept(await runChecksum<ChecksumCalculationEntry[]>('calculate_checksum_batch', { paths, algorithm: selectedAlgorithm.value }, event => {
       if (event.calculationResults) accept(event.calculationResults)
     }))
@@ -168,6 +191,12 @@ const exportChecksumFile = async () => {
 
   isExporting.value = true; exportError.value = ''
   try {
+    if (await invalidateChangedChecksums()) {
+      appStore.setError('来源文件已变化。请点击「继续未完成项」重新计算，再导出清单。')
+      return
+    }
+    if (!calculationActive) return
+    const revisions = observedVersions()
     const rows = successfulChecksums.value.map(row => ({ path: row.path, checksum: row.checksum, status: row.status }))
     const dir = checksumBaseDirectory(selectedFiles.value)
     const ext = selectedAlgorithm.value === 'crc32' ? '.sfv' : `.${selectedAlgorithm.value}`
@@ -186,6 +215,7 @@ const exportChecksumFile = async () => {
       await tauriCommands.invoke('export_checksum_file', {
         path: savePath,
         results: rows,
+        ...(Object.keys(revisions).length ? { revisions } : {}),
         algorithm: selectedAlgorithm.value
       })
       if (!calculationActive) return
@@ -193,7 +223,11 @@ const exportChecksumFile = async () => {
       appStore.setSuccess(appStore.t('integrity.exported', '校验文件已导出'))
     }
   } catch (error) {
-    if (calculationActive) exportError.value = `导出未完成：${String(error)}`
+    if (calculationActive) {
+      await invalidateChangedChecksums().catch(() => {})
+      exportError.value = '导出未完成：' + String(error)
+      appStore.setError(exportError.value)
+    }
   } finally { if (calculationActive) isExporting.value = false }
 }
 
@@ -523,6 +557,7 @@ watch(() => recoveryWorkspace.restoreRequested, requested => {
 watch([archivePassword, archiveZipPasswordEncoding, recoveredPassword], rememberSingleResult, {flush:'post'})
 
 onUnmounted(() => {
+  checksumSession.lastMode = activeMode.value
   calculationActive = false
   void cancelDiagnosis()
   void cancelRepair()
@@ -667,7 +702,7 @@ onUnmounted(() => {
 
           <!-- 结果列表 -->
           <section v-if="checksumResults.length > 0" class="integrity-panel result-panel">
-            <header class="panel-heading"><span><i class="pi pi-list"></i>{{ appStore.t('integrity.results') }}</span><small>{{ checksumResults.filter(item => item.status === 'success').length }} / {{ checksumResults.length }} 完成</small></header>
+            <header class="panel-heading"><span><i class="pi pi-list"></i>{{ appStore.t('integrity.results') }}</span><small v-if="calculatedAt && !isCalculating" data-testid="checksum-last-calculation">上次计算 {{ calculatedAt }}</small><small>{{ checksumResults.filter(item => item.status === 'success').length }} / {{ checksumResults.length }} 完成</small></header>
             <div class="checksum-results custom-scrollbar">
               <div
                 v-for="result in checksumResults"
@@ -676,7 +711,7 @@ onUnmounted(() => {
                 class="checksum-row"
               >
                 <span class="checksum-status" :data-status="result.status"><i :class="result.status === 'success' ? 'pi pi-check' : result.status === 'error' ? 'pi pi-times' : 'pi pi-pause'"></i></span>
-                <div class="checksum-main"><button class="checksum-calculation-toggle" :aria-expanded="expandedCalculation.includes(result.path)" data-testid="checksum-calculation-toggle" @click="expandedCalculation = expandedCalculation.includes(result.path) ? expandedCalculation.filter(path => path !== result.path) : [...expandedCalculation, result.path]"><strong :title="result.path">{{ result.fileName }}</strong><i :class="expandedCalculation.includes(result.path) ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"></i></button><small :title="result.path">{{ result.path }}</small><code :title="result.checksum">{{ result.error || result.checksum || '尚未读取' }}</code></div>
+                <div class="checksum-main"><button class="checksum-calculation-toggle" :aria-expanded="expandedCalculation.includes(result.path)" data-testid="checksum-calculation-toggle" @click="expandedCalculation = expandedCalculation.includes(result.path) ? expandedCalculation.filter(path => path !== result.path) : [...expandedCalculation, result.path]"><strong :title="result.path">{{ result.fileName }}</strong><i :class="expandedCalculation.includes(result.path) ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"></i></button><small :title="result.path">{{ calculationLabels.get(result.path) || result.path }}</small><code :title="result.checksum">{{ result.error || result.checksum || '尚未读取' }}</code></div>
                 <span class="checksum-algorithm">{{ result.algorithm }}</span>
                     <button
                       v-if="result.status === 'success'"
@@ -686,7 +721,7 @@ onUnmounted(() => {
                     >
                   <i class="pi pi-copy"></i><span class="sr-only">{{ appStore.t('integrity.copy') }}</span>
                     </button>
-                <div v-if="expandedCalculation.includes(result.path)" class="checksum-calculation-details" data-testid="checksum-calculation-details"><span>来源路径</span><code>{{ result.path }}</code><span>{{ result.algorithm }} · {{ result.status === 'success' ? '已完成' : result.status === 'error' ? '读取失败' : result.status === 'interrupted' ? '已停止，可继续' : '尚未读取' }}</span><code>{{ result.error || result.checksum || '没有完整摘要，不会写入清单' }}</code></div>
+                <div v-if="expandedCalculation.includes(result.path)" class="checksum-calculation-details" data-testid="checksum-calculation-details"><span>来源路径</span><code>{{ result.path }}</code><span v-if="result.computedAt">计算时间 {{ result.computedAt }}</span><span>{{ result.algorithm }} · {{ result.status === 'success' ? '已完成' : result.status === 'error' ? '读取失败' : result.status === 'interrupted' ? '待重新计算' : '尚未读取' }}</span><code>{{ result.error || result.checksum || '没有完整摘要，不会写入清单' }}</code></div>
               </div>
             </div>
           </section>

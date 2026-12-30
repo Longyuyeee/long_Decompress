@@ -87,6 +87,37 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
   const pending = computed(() => items.value.filter(item => !item.taskId))
   const selected = computed(() => pending.value.filter(item => item.selected))
   const currentSettings = computed(() => active.value ? effectiveSettings(active.value) : defaults.value)
+  // Shared passwords still belong to pending rows that use the defaults.
+  // A separate run must never silently convert those rows without encryption.
+  function releaseUsedPasswords() {
+    const inheriting = pending.value.filter(item => !item.settings)
+    if (!inheriting.length) defaults.value.sourcePassword = ''
+    if (!inheriting.some(item => item.intent !== 'zpaq-update')) {
+      defaults.value.password = ''
+      defaults.value.encryptFilenames = false
+    }
+  }
+
+  function passwordConflict(patch: ConversionPatch, targets = selected.value) {
+    if (!patch.password && !patch.format) return
+    const incompatible = targets.filter(item => {
+      if (item.intent === 'zpaq-update' || supportsNativePassword(patch.format || effectiveSettings(item).format)) return false
+      if (patch.password !== undefined) return !!patch.password
+      return !!patch.format && (!!effectiveSettings(item).password || passwordRequirements(item).target)
+    })
+    if (!incompatible.length) return
+    const first = incompatible[0]
+    const name = first.sourcePath.split(/[\\/]/).pop()
+    const format = (patch.format || effectiveSettings(first).format).toUpperCase()
+    const subject = incompatible.length === 1 ? name + ' 的目标格式 ' + format : name + ' 等 ' + incompatible.length + ' 项的目标格式'
+    return { message: subject + ' 不支持新包密码。', canRemove: !patch.password }
+  }
+
+  const invalidBatch = '请先调整展开条目中的配置，再开始转换。'
+  function clearValidation(item: ConversionDraft) {
+    if (error.value === item.error || error.value === invalidBatch) error.value = ''
+    item.error = undefined
+  }
   function updateItem(id: string, patch: ConversionPatch) {
     const item = items.value.find(item => item.id === id)
     if (!item || item.taskId || busy.value || preparing.value) return
@@ -104,8 +135,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     item.sourcePasswordRequired = patch.sourcePassword !== undefined ? false : requirements.source
     item.targetPasswordRequired = patch.password !== undefined || !supportsNativePassword(item.settings.format) ? false : requirements.target
     item.passwordRequired = item.sourcePasswordRequired || item.targetPasswordRequired
-    if (error.value && error.value === item.error) error.value = ''
-    item.error = undefined
+    clearValidation(item)
     if (item.intent === 'zpaq-update' && patch.updateSources !== undefined) { item.sourceIssue = undefined; queueSourceResolution(item) }
   }
   function field<K extends keyof ConversionSettings>(key: K) {
@@ -252,6 +282,8 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
       } finally { preparing.value = false }
     }
     const targets = chosen.filter(item => items.value.includes(item) && item.selected && !item.taskId)
+    const conflict = passwordConflict(patch, targets)
+    if (conflict) return conflict.message
     const sevenOnly = !sourceEncodingChanged && (patch.sevenZipMethod !== undefined || patch.sevenZipFilter !== undefined || patch.sevenZipDeltaDistance !== undefined) && Object.entries(patch).every(([key,v]) => ['sevenZipMethod','sevenZipFilter','sevenZipDeltaDistance'].includes(key) || v === undefined)
     if (sevenOnly && !targets.some(item => effectiveSettings(item).format === '7z')) return '所选任务中没有 7Z 任务，请选择 7Z 格式或保持各自方法。'
     const methodOnly = !sourceEncodingChanged && patch.zipMethod !== undefined && Object.entries(patch).every(([field, value]) => field === 'zipMethod' || value === undefined)
@@ -304,10 +336,14 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     if (busy.value || preparing.value) return
     defaults.value = normalizeConversionSettings(defaults.value, patch)
     if (patch.format !== undefined) for (const item of pending.value) if (!item.settings) item.defaultFormat = undefined
+    for (const item of pending.value) if (!item.settings) clearValidation(item)
   }
   function remove(id: string) {
     if (busy.value || preparing.value) return
+    const removed = items.value.find(item => item.id === id)
+    if (removed) clearValidation(removed)
     items.value = items.value.filter(item => item.id !== id)
+    if (removed && !removed.taskId && !pending.value.length) releaseUsedPasswords()
     if (!active.value) activeId.value = items.value[0]?.id || ''
   }
   function replaceSource(id: string, path: string) {
@@ -315,7 +351,8 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     if (!item || busy.value || preparing.value || item.taskId) return
     if (item.settings) item.settings.sourceZpaqSnapshot = undefined
     item.sourceZipNameChoice = undefined
-    item.sourcePath = path; item.sourceIssue = undefined; item.error = undefined
+    clearValidation(item)
+    item.sourcePath = path; item.sourceIssue = undefined
     item.sourceParts = undefined
     item.sourceNativeParts = undefined
     item.sourceReference = undefined
@@ -356,6 +393,9 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     queueSourceResolution(item)
     activeId.value = item.id; error.value = ''; visible.value = true
   }
+  function suffixError(item: ConversionDraft) {
+    return '新包名称必须以 .' + effectiveSettings(item).format + ' 结尾'
+  }
   function validate(item: ConversionDraft) {
     const settings = effectiveSettings(item), output = outputFor(item)
     if (item.sourceIssue) return item.sourceIssue
@@ -379,7 +419,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
     if (settings.splitMiB > 0 && !supportsArchiveSplit(settings.format)) return '此格式暂不支持分卷'
     const splitError = conversionSizeError(settings)
     if (splitError) return splitError
-    if (!output.toLowerCase().endsWith('.' + settings.format)) return '新包名称必须以 .' + settings.format + ' 结尾'
+    if (!output.toLowerCase().endsWith('.' + settings.format)) return suffixError(item)
     if (pathKey(output) === pathKey(item.sourcePath)) return '请为新包设置不同的名称或保存位置'
     if (/[<>:"|?*]/.test(output.split(/[\\/]/).pop() || '')) return '新包名称包含不可用字符，请修改名称'
     return ''
@@ -419,6 +459,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
           if (payload.phase === 'updating') { current.processedBytes = payload.processedBytes || 0; current.totalBytes = payload.totalBytes || 0 }
         }
       })
+      item.selected = false
       item.taskId = id; runningTaskId.value = id
       tasks.addTask({ id, name: (updating ? 'ZPAQ 增量更新 · ' : '归档转换 · ') + item.sourcePath.split(/[\\/]/).pop(), type: 'compression', workloadKind: 'archive',
         sourceFiles: [item.sourcePath, ...(item.sourceParts || []).filter(path => pathKey(path) !== pathKey(item.sourcePath))], outputPath, format: config.format, executionConfig: config, retryOfTaskId: item.retryOfTaskId })
@@ -476,7 +517,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
       outputs.add(key)
       if (item.error) item.expanded = true
     }
-    if (targets.some(item => item.error)) { error.value = targets.length === 1 ? targets[0].error! : '请先调整展开条目中的配置，再开始转换。'; return }
+    if (targets.some(item => item.error)) { error.value = targets.length === 1 ? targets[0].error! : invalidBatch; return }
     let allowRarPasswordCli = false
     if (targets.some(item => effectiveSettings(item).format === 'rar')) {
       preparing.value = true
@@ -509,7 +550,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
       }
       error.value = targets.length === 1 ? targets[0].error || '' : ''
     } catch (failure) { error.value = String(failure) }
-    finally { busy.value = false; defaults.value.sourcePassword = ''; defaults.value.password = '' }
+    finally { busy.value = false; releaseUsedPasswords() }
   }
   async function prepareRetry(id: string) {
     if (busy.value || preparing.value) return
@@ -561,7 +602,7 @@ export const useArchiveConversionStore = defineStore('archiveConversion', () => 
   }
   return { showUpdate, openCorrectedZip, togglePause, openSnapshot, visible, items, defaults, pending, selected, activeId, sourcePath, sourcePassword, password, outputPath,
     format, zipEncryption, zipPasswordEncoding, sourceZipPasswordEncoding, level, splitMiB, encryptFilenames, error, busy, task, phase,
-    supportsPassword, contextIntent, contextSources, stopRequested, preparing, batchNotice, rarSupport, refreshRarSupport, effectiveSettings, outputFor, taskFor, passwordRequirements,
+    supportsPassword, contextIntent, contextSources, stopRequested, preparing, batchNotice, rarSupport, refreshRarSupport, effectiveSettings, outputFor, taskFor, passwordRequirements, passwordConflict, suffixError,
     addSources, chooseContextSource, selectSource, openFromExplorer, show, restore, start, cancel,
     prepareRetry, updateItem, applySelected, updateDefaults, remove, replaceSource, refreshPendingSources }
 })

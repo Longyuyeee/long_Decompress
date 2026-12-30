@@ -300,6 +300,43 @@ describe('CompressionView', () => {
     expect(taskStore.tasks).toHaveLength(0)
   })
 
+  it('round7 reserves typed names and resolves automatic collisions consistently through history', async () => {
+    const view = mountView()
+    try {
+      const store = useCompressionStore()
+      store.globalSettings.format = 'tar.gz'
+      store.addFile(source('C:/input/sample.txt'))
+      store.addFile(source('C:/input/Sample.md'))
+      store.addFile({ ...source('C:/input/notes.txt'), settings: { ...store.globalSettings, filename: 'sample (2)' } })
+      store.addFile(source('D:/other/sample.csv'))
+      await nextTick()
+      const rows = view.findAll('[data-testid="compression-draft-row"]')
+      expect(rows[1].text()).toContain('Sample (3).tar.gz')
+      expect(rows[3].text()).toContain('sample.tar.gz')
+      await view.get('[data-testid="start-compression"]').trigger('click')
+      await flushPromises()
+      const task = useTaskStore().tasks.find(item => item.outputPath === 'C:/input/Sample (3).tar.gz')
+      expect(task?.executionConfig).toMatchObject({ settings: { filename: 'Sample (3)' } })
+      expect(mocks.compressFiles).toHaveBeenCalledTimes(4)
+    } finally { view.unmount() }
+  })
+
+  it('round7 stops before the first write on two explicitly identical archive names', async () => {
+    const view = mountView()
+    try {
+      const store = useCompressionStore()
+      for (const name of ['a.txt', 'b.md']) {
+        store.addFile({ ...source('C:/input/' + name), settings: { ...store.globalSettings, filename: 'final' } })
+      }
+      await nextTick()
+      await view.get('[data-testid="start-compression"]').trigger('click')
+      await flushPromises()
+      expect(mocks.compressFiles).not.toHaveBeenCalled()
+      expect(useAppStore().error).toContain('final.zip')
+      expect(store.selectedFiles[1].expanded).toBe(true)
+    } finally { view.unmount() }
+  })
+
   it.each(['gz', 'bz2', 'xz', 'zst', 'lz4', 'br'])('preserves the source suffix in default single-stream names: %s', async format => {
     const wrapper = mountView()
     useCompressionStore().globalSettings.format = format as any
@@ -624,6 +661,25 @@ describe('CompressionView', () => {
     wrapper.unmount()
   })
 
+  it('round8 remembers a partial selection across navigation but not after a file is removed and added again', async () => {
+    const pinia = createPinia()
+    const view = mountView(pinia)
+    const files = [source('C:/one.txt'), source('C:/two.txt')]
+    view.findComponent(DropzoneStub).vm.$emit('files-selected', files)
+    await nextTick()
+    await view.get('[data-testid="compression-group-checkbox"]').trigger('click')
+    view.unmount()
+    const reopened = mountView(pinia)
+    await nextTick()
+    expect(reopened.get('[data-testid="compression-group-checkbox"]').attributes('aria-checked')).toBe('true')
+    expect(reopened.get('[data-testid="start-compression"]').text()).toContain('所选 1 项')
+    reopened.unmount()
+    const store = useCompressionStore(pinia)
+    store.removeFile(files[0].path)
+    store.addFile(files[0])
+    expect(store.selectedArchiveIds.size).toBe(0)
+  })
+
   it('keeps a magnetic group as one task row through compression and cleanup', async () => {
     const wrapper = mountView()
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [
@@ -903,7 +959,7 @@ describe('CompressionView', () => {
 
     expect(mocks.compressFiles).not.toHaveBeenCalled()
     expect(taskStore.tasks).toHaveLength(1)
-    expect(useAppStore().error).toContain('already writing this output')
+    expect(useAppStore().error).toContain(useAppStore().language === 'en-US' ? 'already writing this output' : '另一个任务正在写入')
   })
 
   it('starts a compression request that arrives after the view is already mounted', async () => {
@@ -1391,6 +1447,58 @@ describe('CompressionView', () => {
     expect(useTaskStore().tasks[0].status).toBe('cancelled')
   })
 
+  it('keeps the chosen images when remounting but forgets removed images while away', async () => {
+    const pinia = createPinia()
+    const view = mountSpecialView(pinia)
+    await view.get('[data-testid="compression-mode-image"]').trigger('click')
+    const store = useCompressionStore(pinia)
+    const { accepted } = store.addImageCandidates(['a.png', 'b.png', 'c.png'].map(name => ({
+      name, path: 'C:/pictures/' + name, size: 1200, isDirectory: false,
+    })))
+    for (const item of accepted) store.completeImageInspection(item.id, { width: 10, height: 20, previewUrl: 'asset://localhost/image' })
+    await nextTick()
+    await view.get('[aria-label="选择 a.png"]').setValue(true)
+    await view.get('[aria-label="选择 b.png"]').setValue(true)
+    view.unmount()
+    store.removeImageItem(accepted[1].id)
+    const reopened = mountSpecialView(pinia)
+    await reopened.get('[data-testid="compression-mode-image"]').trigger('click')
+    expect(reopened.get<HTMLInputElement>('[aria-label="选择 a.png"]').element.checked).toBe(true)
+    expect(reopened.get<HTMLInputElement>('[aria-label="选择 c.png"]').element.checked).toBe(false)
+    expect(reopened.get('[data-testid="image-start"]').text()).toContain('已选 1 张')
+    reopened.unmount()
+  })
+
+  it('round7 editing one image limit keeps the exact selection and warns before merging different limits', async () => {
+    const view = mountSpecialView()
+    try {
+      await view.get('[data-testid="compression-mode-image"]').trigger('click')
+      const store = useCompressionStore()
+      const { accepted } = store.addImageCandidates(['a.png', 'b.png'].map(name => ({
+        name, path: 'C:/pictures/' + name, size: 1200, isDirectory: false,
+      })))
+      for (const item of accepted) store.completeImageInspection(item.id, { width: 10, height: 20, previewUrl: 'asset://localhost/image' })
+      store.updateImageItemSettings(accepted[0].id, { ...store.imageGlobalSettings, targetKiB: 321, outputDirectory: 'D:/first' })
+      await nextTick()
+      await view.get('[aria-label="选择 a.png"]').setValue(true)
+      const open = () => view.get('[data-testid="image-selection-settings"]').trigger('click')
+      await open()
+      await flushPromises()
+      const target = view.get<HTMLInputElement>('[role="dialog"] input[type="number"]')
+      expect(target.element.value).toBe('321')
+      await target.setValue('217')
+      await view.get('[data-testid="image-save-global-settings"]').trigger('click')
+      await flushPromises()
+      expect(view.get('[data-testid="image-start"]').text()).toContain('已选 1 张')
+      expect(store.imageItems[0].settings).toMatchObject({ targetKiB: 217, outputDirectory: 'D:/first' })
+      expect(store.imageItems[1].settings).toBeFalsy()
+      await view.get('[aria-label="选择 b.png"]').setValue(true)
+      await open()
+      await flushPromises()
+      expect(view.get('[data-testid="image-mixed-targets"]').text()).toContain('保存后将统一')
+    } finally { view.unmount() }
+  })
+
   it('runs a ready real-fixture image through the unified batch and renders verified result facts', async () => {
     const fixturePath = resolve(process.cwd(), 'test-results/media-fixture-audit/fixtures/images/transparent.png')
     const inputBytes = statSync(fixturePath).size
@@ -1424,11 +1532,14 @@ describe('CompressionView', () => {
       width: 256,
       height: 256,
       previewUrl: 'asset://localhost/source',
+      revision: 'fixture-revision',
     })
     await nextTick()
 
     const start = wrapper.get('[data-testid="image-compression-workspace"] .primary-action')
     expect(start.attributes('disabled')).toBeUndefined()
+    mocks.invoke.mockImplementation(command => command === 'changed_input_paths'
+      ? Promise.resolve([]) : Promise.resolve('{}'))
     await start.trigger('click')
     await flushPromises()
 
@@ -1436,9 +1547,11 @@ describe('CompressionView', () => {
       source: fixturePath,
       targetFormat: 'png',
     }))
+    expect(mocks.invoke).toHaveBeenCalledWith('changed_input_paths', { revisions: { [fixturePath]: 'fixture-revision' } })
     expect(mocks.compressImageFile).toHaveBeenCalledWith(
       expect.stringContaining('image-'),
       expect.objectContaining({ source: fixturePath, destination: 'C:/output/transparent.compressed.png' }),
+      'fixture-revision',
     )
     expect(useTaskStore().tasks[0]).toMatchObject({
       workloadKind: 'image',

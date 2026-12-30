@@ -46,12 +46,20 @@ function fillPurpose(patch: PurposePatch) {
   if (next.zipSplitMode !== undefined) { changeSplitMode.value = true; zipSplitMode.value = next.zipSplitMode }
 }
 
-watch(format, () => { if (isFixedLzopFormat(format.value)) {level.value='keep';changePassword.value=false;changeSplitMode.value=false;hiddenNames.value=recovery.value=recoveryVolumes.value='keep'}; if (format.value === 'swm' && !['keep','store','xpress','lzx'].includes(wimMethod.value)) wimMethod.value = 'keep' })
+watch(format, () => { if (isFixedLzopFormat(format.value)) {level.value='keep';changeSplitMode.value=false;hiddenNames.value=recovery.value=recoveryVolumes.value='keep'}; if (format.value === 'swm' && !['keep','store','xpress','lzx'].includes(wimMethod.value)) wimMethod.value = 'keep' })
 const sourceEncoding = ref('keep'), targetEncoding = ref('keep')
 const defaults = ref({ ...store.defaults })
+const formatPending = ref(false)
+watch(visible, open => {
+  if (!open) {
+    password.value = sourcePassword.value = ''
+    defaults.value = { ...store.defaults, sourcePassword: '', password: '' }
+    formatPending.value = false
+  }
+})
 const keep = { value: 'keep', label: '保持各自设置' }
 const changed = computed(() => changeSplitMode.value || sevenZipMethod.value !== 'keep' || sevenZipFilter.value !== 'keep' || sevenZipDeltaDistance.value !== undefined || wimMethod.value !== 'keep' || sourceEncoding.value !== 'keep' || targetEncoding.value !== 'keep' || format.value !== 'keep' || zipMethod.value !== 'keep' || level.value !== 'keep' || destination.value !== 'keep' || changePassword.value || changeSourcePassword.value || changeSplit.value || hiddenNames.value !== 'keep' || recovery.value !== 'keep' || recoveryVolumes.value !== 'keep')
-const valid = computed(() => (mode.value === 'defaults' || changed.value) && (destination.value !== 'custom' || !!directory.value.trim()) && (!changeSplit.value || Number.isFinite(splitMiB.value) && splitMiB.value >= 0))
+const valid = computed(() => !formatPending.value && !conflict.value && (mode.value === 'defaults' || changed.value) && (destination.value !== 'custom' || !!directory.value.trim()) && (!changeSplit.value || Number.isFinite(splitMiB.value) && splitMiB.value >= 0))
 function show(nextMode: 'selected' | 'defaults') {
   changeSplitMode.value = false; zipSplitMode.value = 'numeric'
   mode.value = nextMode; format.value = level.value = destination.value = hiddenNames.value = recovery.value = 'keep'
@@ -90,6 +98,22 @@ const stagedPatch = computed<ConversionPatch>(() => ({
     ...(recoveryVolumes.value === 'keep' ? {} : { rarRecoveryVolumes: Number(recoveryVolumes.value) }),
   }))
 const changes = computed(() => batchConfigSummary(stagedPatch.value))
+const conflict = computed(() => mode.value === 'selected' && visible.value ? store.passwordConflict(stagedPatch.value) : undefined)
+const conflictHint = ref<HTMLElement>()
+watch(() => conflict.value?.message, message => {
+  if (message) conflictHint.value?.scrollIntoView?.({ block: 'nearest' })
+}, { flush: 'post' })
+function useEncryptedFormat() {
+  format.value = '7z'
+  recovery.value = recoveryVolumes.value = 'keep'
+  applyError.value = ''
+}
+function dropEncryption() {
+  changePassword.value = true
+  password.value = ''
+  hiddenNames.value = 'no'
+  applyError.value = ''
+}
 const subjects = computed(() => store.selected.map(item => ({ name: item.sourcePath.split(/[\\/]/).pop() || item.sourcePath, path: item.sourcePath })))
 async function apply() {
   if (!valid.value || store.busy || store.preparing || applying.value) return
@@ -105,27 +129,27 @@ async function apply() {
 }
 </script>
 <template>
-  <div class="flex flex-wrap items-center gap-2">
+  <slot name="toolbar" :open-defaults="() => show('defaults')">
     <button v-if="store.contextIntent !== 'zpaq-update'" type="button" class="conversion-button text-muted" :disabled="store.busy || store.preparing" @click="show('defaults')"><i class="pi pi-sliders-h" aria-hidden="true"></i>默认配置</button>
+  </slot>
     <div v-if="store.selected.length" class="flex flex-wrap items-center gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-1.5" data-testid="conversion-batch-bar">
       <span class="text-xs font-semibold text-primary">已选 {{ store.selected.length }} 项</span>
       <button type="button" class="conversion-button bg-primary text-white" :disabled="store.busy || store.preparing" data-testid="conversion-batch-config" @click="show('selected')">修改所选配置</button>
       <button type="button" class="conversion-button text-muted" :disabled="store.busy || store.preparing" @click="store.pending.forEach(item => item.selected = false)">取消选择</button>
     </div>
-  </div>
   <Modal v-model:visible="visible" :title="mode === 'selected' ? '修改所选转换配置' : '转换默认配置'" icon="pi pi-sliders-h" layer="nested" size="lg" :show-close-button="!applying" :close-on-escape="!applying" :close-on-backdrop="!applying">
     <fieldset :disabled="applying" class="space-y-4 min-w-0" data-testid="conversion-batch-fields">
       <p v-if="applyError" role="alert" class="text-xs text-red-500">{{ applyError }}</p>
       <template v-if="mode === 'defaults'">
         <span class="context-help"><HelpHint label="全局转换设置说明">应用到尚未单独编辑的任务；已编辑条目保留自己的配置。</HelpHint></span>
-        <ConversionSettingsFields :settings="defaults" @update="defaults = normalizeConversionSettings(defaults, $event)" />
+        <ConversionSettingsFields :settings="defaults" @format-pending="formatPending = $event" @update="defaults = normalizeConversionSettings(defaults, $event)" />
         <label class="block text-sm">输出目录<input v-model="defaults.outputDirectory" class="conversion-input mt-1 w-full" placeholder="留空放在各自源文件旁" /></label>
       </template>
       <template v-else>
         <CompressionPurposePicker v-if="!hasUpdates" staged :key="String(visible)" @apply="fillPurpose" />
         <p v-if="hasUpdates" class="rounded-lg bg-primary/5 p-3 text-xs leading-relaxed text-muted">ZPAQ 更新沿用原格式和原密码；添加内容和归档内位置在各条目展开编辑。原生多部分组按事务生成部分，不应用数字分卷大小。</p>
         <span class="context-help"><HelpHint label="多选转换设置说明">只修改指定参数；名称、目录、密码等未指定的配置保持各自原值。</HelpHint></span>
-        <p v-if="format !== 'keep' && (!supportsNativePassword(format) || !supportsArchiveSplit(format))" class="text-xs text-amber-600">此格式不支持的密码或分卷选项会关闭，其余配置保留。</p>
+        <p v-if="format !== 'keep' && !supportsArchiveSplit(format)" class="text-xs text-amber-700">所选格式不支持分卷，新包将合为一个文件。</p>
         <div class="grid min-w-0 gap-4 sm:grid-cols-2">
           <div v-if="!updatesOnly" class="min-w-0 space-y-1.5 text-sm">原包读取编码 <HelpHint label="批量原包编码说明">只修改检测确认的 ZIP/ZIPX、ALZ 或 EGG 原包，清除后使用各格式默认值。EGG 默认 UTF-8，只影响密码；ALZ 默认 CP949，同时影响文件名与密码。与新包编码无关。</HelpHint><ThemedSelect v-model="sourceEncoding" :options="[keep,{value:'auto',label:'使用原包格式默认值'},...ZIP_PASSWORD_ENCODING_OPTIONS]" :disabled="applying" test-id="conversion-batch-source-encoding" floating /></div>
           <div v-if="!updatesOnly" class="min-w-0 space-y-1.5 text-sm">新包 ZIP 密码编码 <HelpHint label="批量新包编码说明">只修改目标为 ZIP/ZIPX 的任务。保持各自设置不会覆盖已有值；UTF-8 是新包默认值。</HelpHint><ThemedSelect v-model="targetEncoding" :options="[keep,...ZIP_PASSWORD_ENCODING_OPTIONS]" :disabled="applying" test-id="conversion-batch-target-encoding" floating /></div>
@@ -141,7 +165,15 @@ async function apply() {
           <label v-if="changeSplitMode && ['keep','zip','zipx'].includes(format)" class="min-w-0 text-sm">ZIP 卷型<ThemedSelect v-model="zipSplitMode" :options="[{value:'numeric',label:'数字切卷'},{value:'standard',label:'标准 ZIP 分卷'}]" test-id="conversion-batch-zip-split-mode" floating /></label>
           <div class="space-y-2 text-sm"><label class="flex items-center gap-2"><input v-model="changeSplit" type="checkbox" data-testid="conversion-batch-change-split" />修改分卷大小<HelpHint v-if="isFixedLzopFormat(format)" label="LZOP 批量分卷说明">0 表示不分卷；数字切片需集齐整组，可从任意卷打开，分享给其他工具时先按序合并。</HelpHint></label><input v-if="changeSplit" v-model.number="splitMiB" data-testid="conversion-batch-split" type="number" min="0" step="any" class="conversion-input w-full" placeholder="0 表示不分卷" /></div>
           <div class="space-y-2 text-sm"><label class="flex items-center gap-2"><input v-model="changeSourcePassword" type="checkbox" />填写共用原包密码</label><input v-if="changeSourcePassword" v-model="sourcePassword" type="password" autocomplete="off" class="conversion-input w-full" placeholder="原包未加密可留空" /></div>
-          <div v-if="!updatesOnly && !isFixedLzopFormat(format)" class="space-y-2 text-sm"><label class="flex items-center gap-2"><input v-model="changePassword" type="checkbox" />修改新包密码</label><input v-if="changePassword" v-model="password" type="password" autocomplete="new-password" class="conversion-input w-full" placeholder="留空则新包不加密" /></div>
+          <div v-if="!updatesOnly && (!isFixedLzopFormat(format) || changePassword)" class="space-y-2 text-sm"><label class="flex items-center gap-2"><input v-model="changePassword" type="checkbox" />修改新包密码</label><input v-if="changePassword" v-model="password" type="password" autocomplete="new-password" class="conversion-input w-full" placeholder="留空则新包不加密" /></div>
+        </div>
+        <div v-if="conflict" ref="conflictHint" role="alert" data-testid="conversion-password-conflict" class="conversion-warning">
+          <strong>{{ conflict.message }}</strong>
+          <p v-if="!conflict.canRemove">请改用支持加密的格式，或取消勾选该任务。</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button type="button" class="conversion-button" data-testid="conversion-use-7z" @click="useEncryptedFormat">统一改用 7Z</button>
+            <button v-if="conflict.canRemove" type="button" class="conversion-button" @click="dropEncryption">移除所选新包密码</button>
+          </div>
         </div>
         <div class="space-y-2 text-sm">
           <label>输出目录<ThemedSelect v-model="destination" :options="[{ value: 'keep', label: '保持各自目录' }, { value: 'source', label: '各自源文件目录' }, { value: 'custom', label: '统一输出目录' }]" test-id="conversion-batch-destination" floating /></label>

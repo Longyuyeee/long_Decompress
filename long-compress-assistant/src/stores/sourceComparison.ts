@@ -55,9 +55,37 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
  async function cancel(side:ComparisonSide){const id=sides.value[side].jobId;if(!id)return;sides.value[side].jobId='';sides.value[side].error='读取已停止，请重新读取这一侧';await invoke('library_cancel',{jobId:id})}
  function detach(){epoch++;unlisteners.forEach(stop=>stop());unlisteners=[];void stopVerification();for(const side of ['left','right'] as ComparisonSide[])void cancel(side)}
  async function read(side:ComparisonSide,path:string){
-  if(busy.value||verifyJob.value)return;await cancel(side);const old=sides.value[side],same=old.path.replace(/\\/g,'/').toLowerCase()===path.replace(/\\/g,'/').toLowerCase();const retained=same?[...new Set([...(old.retained||[]),...selected.value[side]])]:[];const id=crypto.randomUUID();sides.value[side]={path,jobId:id,error:'',readCount:0,password:same?old.password:'',encoding:same?old.encoding:undefined,retained};selected.value[side]=new Set();verdicts.value={};verifyNote.value='';expanded.value='';page.value=1;issues.value={};error.value=''
-  try{const source=await invoke<ComparisonSource>('comparison_read',{path,jobId:id});if(sides.value[side].jobId===id){sides.value[side].source=source;sides.value[side].path=source.source.path;selected.value[side]=new Set(retained.filter(path=>source.entries.some(entry=>entry.path===path&&entry.selectable)));sides.value[side].retained=undefined}}
-  catch(cause){if(sides.value[side].jobId===id)sides.value[side].error=String(cause)}finally{if(sides.value[side].jobId===id)sides.value[side].jobId=''}
+  if (busy.value || verifyJob.value || !path.trim()) return
+  if (sides.value[side].jobId) await cancel(side)
+  const previous = sides.value[side]
+  const same = previous.path.replace(/\\/g,'/').toLowerCase() === path.replace(/\\/g,'/').toLowerCase()
+  const id = crypto.randomUUID()
+  previous.jobId = id
+  previous.error = ''
+  previous.readCount = 0
+  if (!previous.source) previous.path = path
+  try {
+    const source = await invoke<ComparisonSource>('comparison_read', { path, jobId:id })
+    if (sides.value[side].jobId !== id) return
+    // Commit the replacement only after the complete source is available.
+    const keep = same ? selected.value[side] : undefined
+    selected.value[side] = new Set(keep ? source.entries
+      .filter(entry => entry.selectable && keep.has(entry.path)).map(entry => entry.path) : [])
+    sides.value[side] = { ...initial(), source, path:source.source.path,
+      password:same ? previous.password : '', encoding:same ? previous.encoding : undefined }
+    verdicts.value = {}
+    verificationComplete.value = false
+    verifyNote.value = expanded.value = error.value = ''
+    page.value = 1
+    issues.value = {}
+    changes.value = {}
+    admitted.value = revised.value = already.value = 0
+    return true
+  } catch (cause) {
+    if (sides.value[side].jobId === id) previous.error = String(cause)
+  } finally {
+    if (sides.value[side].jobId === id) previous.jobId = ''
+  }
  }
  function editPath(side:ComparisonSide){verdicts.value={};verifyNote.value='';sides.value[side].password='';sides.value[side].retained=undefined;sides.value[side].source=undefined;selected.value[side]=new Set();page.value=1;expanded.value=''}
  function toggle(side:ComparisonSide,path:string){if(busy.value||!!verifyJob.value||!ready.value||!sides.value[side].source?.entries.some(e=>e.path===path&&e.selectable))return;const next=new Set(selected.value[side]);if(next.has(path))next.delete(path);else{if(selectedCount.value>=2000){error.value='每批最多选择 2000 项，请先提取这一批';return}next.add(path)}selected.value[side]=next;notice.value='';changes.value={};admitted.value=revised.value=already.value=0}

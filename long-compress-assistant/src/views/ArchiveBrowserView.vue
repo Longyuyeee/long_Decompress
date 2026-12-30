@@ -20,6 +20,8 @@ import { useArchiveLibraryStore } from '@/stores/archiveLibrary'
 import { invoke } from '@tauri-apps/api/tauri'
 import ZipEditBar from '@/components/archive/ZipEditBar.vue'
 import { useZipEditStore } from '@/stores/zipEdit'
+import Modal from '@/components/ui/Modal.vue'
+import { cycleDialogFocus } from '@/utils/dialogFocus'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { useAppStore, type ArchiveReadOptions } from '@/stores/app'
@@ -60,6 +62,7 @@ interface ArchiveWorkspaceFrame {
   zipPasswordEncoding?: ZipPasswordEncoding
   zipNameChoice?: ZipNameChoice
   outputPath: string
+  customOutput: boolean
   result: ArchiveBrowseResult
   selected: string[]
   paneSelected: string[]
@@ -88,6 +91,7 @@ const outputPath = ref('')
 const password = ref('')
 const zipPasswordEncoding = ref<ZipPasswordEncoding>()
 const usesPeerOutput = computed(() => props.embedded && !customOutput.value && !!props.destination)
+const extractionTarget = computed(() => props.embedded && !customOutput.value ? props.destination || '' : outputPath.value)
 const inputEncoding = computed(() => result.value
   ? zipPasswordEncodingForSource(archivePath.value, zipPasswordEncoding.value, result.value.format) : zipPasswordEncoding.value)
 const result = shallowRef<ArchiveBrowseResult | null>(null)
@@ -108,6 +112,35 @@ const selected = ref(new Set<string>())
 const paneSelection = ref(new Set<string>()), paneSelectionMode = ref(false)
 const query = ref('')
 const typeFilter = ref('all')
+const paneSearch = ref<HTMLInputElement>()
+const filterNames: Record<string, string> = { image: '图片', document: '文档', archive: '压缩包', other: '其他' }
+const filterLabel = computed(() => [
+  query.value.trim() && '全包', filterNames[typeFilter.value], query.value.trim(),
+].filter(Boolean).join(' · '))
+
+function clearPaneFilter() {
+  query.value = ''
+  typeFilter.value = 'all'
+}
+
+function openPaneDirectory(path: string) {
+  // Even a same-directory hit must exit the archive-wide result set.
+  if (props.embedded) clearPaneFilter()
+  navigateToDirectory(path)
+}
+
+function stepOut(direction: 'back' | 'up') {
+  if (filterLabel.value) { clearPaneFilter(); return }
+  if (direction === 'back' && canNavigateBack.value) goBack()
+  else if (direction === 'up' && canNavigateUp.value) goUp()
+  else if (parentFrames.value.length) restoreFrame(parentFrames.value.length - 1)
+  else leavePane()
+}
+
+function paneForward() {
+  clearPaneFilter()
+  goForward()
+}
 let selectionAnchorPath = ''
 const embeddedList = ref<InstanceType<typeof FilePaneList>>()
 const directoryScroll = new Map<string, number>()
@@ -401,6 +434,52 @@ const closePreview = () => {
   previewReturn = undefined
 }
 
+const changedArchive = ref(false)
+watch(archivePath, () => { changedArchive.value = false })
+function handleChangedSource(error: unknown) {
+  if (!/IMAGE_READER_CHANGED\||压缩包已变化，请刷新列表/.test(String(error))) return false
+  closePreview()
+  closeContextMenu()
+  dangerousOpenEntry.value = null
+  changedArchive.value = true
+  return true
+}
+async function refreshChangedSource() {
+  changedArchive.value = false
+  focusedEntryPath.value = ''
+  selectionAnchorPath = ''
+  paneSelection.value = new Set()
+  await loadArchive(requestedSnapshot.value, false)
+}
+
+const previewDialog = ref<HTMLElement>()
+const previewText = ref<HTMLElement>()
+watch(previewDialog, panel => panel?.focus({ preventScroll: true }), { flush: 'post' })
+watch(previewText, text => {
+  if (document.activeElement === previewDialog.value) text?.focus({ preventScroll: true })
+}, { flush: 'post' })
+
+function previewKeydown(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    void dismissPreview()
+  } else if (event.key === 'Tab' && previewDialog.value) {
+    cycleDialogFocus(previewDialog.value, event)
+  } else if (previewText.value && !event.altKey && !event.metaKey && !event.ctrlKey) {
+    const text = previewText.value
+    const page = Math.max(1, text.clientHeight - 24)
+    const offsets: Record<string, number> = {
+      PageDown: page, PageUp: -page, ArrowDown: 32, ArrowUp: -32,
+      Home: -text.scrollHeight, End: text.scrollHeight,
+    }
+    if (Object.hasOwn(offsets, event.key)) {
+      event.preventDefault()
+      text.scrollTop += offsets[event.key]
+    }
+  }
+}
+
 let previewReturn: { path: string; button: boolean } | undefined
 async function dismissPreview() {
   const origin = previewReturn
@@ -425,7 +504,7 @@ const openPreview = async (entry: ArchiveEntryInfo) => {
   previewLoading.value = true
   try {
     if (librarySourceId.value) await invoke('library_check', { sourceId: librarySourceId.value, entryPath: entry.path })
-    const context = zipNameChoice.value || ['ALZ','EGG','7Z','TAR.LZO'].includes(result.value?.format.toUpperCase() || '')
+    const context = result.value?.revision || zipNameChoice.value || ['ALZ','EGG','7Z','TAR.LZO'].includes(result.value?.format.toUpperCase() || '')
       ? { ...nameArgs.value, previewId: result.value?.format.toLowerCase()+'-'+previewKind(entry)+'-'+crypto.randomUUID(), sourceRevision: result.value?.revision } : undefined
     entryPreviewRequestId = context?.previewId
     if (previewKind(entry) === 'image') {
@@ -441,10 +520,10 @@ const openPreview = async (entry: ArchiveEntryInfo) => {
     }
   } catch (error) {
     if (sequence === previewSequence) {
+      if (handleChangedSource(error)) return
       const raw = String(error).replace(/^Error:\s*/i, '').trim()
       previewError.value = /ALZ|EGG/.test(result.value?.format || '') && raw.includes('文本前缀读取超过 64 MiB')
-        ? '读取这段文本需要扫描超过 64 MiB，已停止预览。请先提取后打开。' : raw.includes('IMAGE_READER_CHANGED|')
-        ? '来源已变化或无法确认，请关闭预览并刷新此栏后重试。' : /^provided password is incorrect$/i.test(raw)
+        ? '读取这段文本需要扫描超过 64 MiB，已停止预览。请先提取后打开。' : /^provided password is incorrect$/i.test(raw)
         ? '密码不正确，请修改密码后重试。' : ['EGG','7Z'].includes(result.value?.format || '')
         ? (/appears to be binary|supported text encoding/.test(raw) ? '这份文件不是可识别的文本，请先提取后打开。' : readerError(raw.replace('[sevenz-preview:password] ',''))) : String(error)
     }
@@ -525,7 +604,9 @@ const openWithDefaultApplication = async (entry: ArchiveEntryInfo, allowDangerou
   closeContextMenu()
   openingEntryPath.value = entry.path
   try {
-    const opened = zipNameChoice.value
+    const opened = result.value?.revision
+      ? await commands.openArchiveEntry(archivePath.value, entry.path, password.value, allowDangerous, inputEncoding.value, selectedSnapshot.value, zipNameChoice.value, result.value.revision)
+      : zipNameChoice.value
       ? await commands.openArchiveEntry(archivePath.value, entry.path, password.value, allowDangerous, inputEncoding.value, undefined, zipNameChoice.value)
       : await commands.openArchiveEntry(archivePath.value, entry.path, password.value, allowDangerous, ...snapshotReadArguments.value)
     if (opened.status === 'confirmationRequired') {
@@ -535,6 +616,7 @@ const openWithDefaultApplication = async (entry: ArchiveEntryInfo, allowDangerou
     dangerousOpenEntry.value = null
     appStore.setSuccess(`已使用默认应用打开：${entry.name}`)
   } catch (error) {
+    if (handleChangedSource(error)) return
     appStore.setError(`无法打开归档内文件：${String(error)}`)
   } finally {
     openingEntryPath.value = ''
@@ -556,6 +638,7 @@ const captureCurrentFrame = (contentSha256: string): ArchiveWorkspaceFrame | nul
     zipPasswordEncoding: zipPasswordEncoding.value,
     ...nameArgs.value,
     outputPath: outputPath.value,
+    customOutput: customOutput.value,
     result: result.value,
     selected: [...selected.value],
     paneSelected: [...paneSelection.value],
@@ -583,14 +666,15 @@ const restoreFrame = (index: number) => {
   password.value = frame.password
   zipPasswordEncoding.value = frame.zipPasswordEncoding
   zipNameChoice.value = frame.zipNameChoice
-  outputPath.value = frame.outputPath
+  customOutput.value = frame.customOutput
+  outputPath.value = props.embedded && !frame.customOutput ? props.destination || '' : frame.outputPath
   result.value = frame.result
   requestedSnapshot.value = frame.result.zpaqHistory?.selected
+  query.value = frame.query
+  typeFilter.value = frame.typeFilter
   selected.value = new Set(frame.selected)
   paneSelection.value = new Set(frame.paneSelected)
   paneSelectionMode.value = frame.paneSelectionMode
-  query.value = frame.query
-  typeFilter.value = frame.typeFilter
   activeDirectory.value = frame.activeDirectory
   focusedEntryPath.value = frame.focusedEntryPath
   navigationBack.value = [...frame.navigationBack]
@@ -655,7 +739,7 @@ const activateEntry = (entry: ArchiveEntryInfo) => {
   if(openingEntryPath.value)return
   if(entry.linkTarget&&!isNestedArchiveEntry(entry)){if(canPreviewEntry(entry)&&entryPreviewSupported(entry))void openPreview(entry);else appStore.setError('此链接可提取为独立文件，再用默认应用打开');return}
   focusedEntryPath.value = entry.path
-  if (entry.isDir) navigateToDirectory(entry.path.replace(/\/+$/, ''))
+  if (entry.isDir) openPaneDirectory(entry.path.replace(/\/+$/, ''))
   else if (isNestedArchiveEntry(entry)) void enterNestedArchive(entry)
   else if (props.embedded && canPreviewEntry(entry) && entryPreviewSupported(entry)) void openPreview(entry)
   else void openWithDefaultApplication(entry)
@@ -772,11 +856,13 @@ const extractPaths = async (paths: string[], destination: string, readerSelectio
       preserveTimestamps: true,
       selectedEntries: paths,
       ...(paneRoots ? { paneRoots } : {}),
+      ...(result.value?.revision ? { browseRevision: result.value.revision } : {}),
       conflictPolicy: 'rename'
     })
     appStore.setSuccess('已解压到 ' + destination)
     emit('extracted', destination)
   } catch (error) {
+    if (handleChangedSource(error)) return
     appStore.setError(String(error))
   } finally {
     extracting.value = false
@@ -789,7 +875,7 @@ const extractContextEntries = async (chooseDestination: boolean) => {
   if (chooseDestination) closeContextMenu()
   const destination = chooseDestination
     ? await requestOutputDirectory(outputPath.value)
-    : outputPath.value
+    : extractionTarget.value
   if (destination) await extractPaths(paths, destination)
 }
 
@@ -841,11 +927,21 @@ const handleWorkspaceKeydown = (event: KeyboardEvent) => {
     else if (dangerousOpenEntry.value) dangerousOpenEntry.value = null
     else if (contextMenu.value) closeContextMenu()
     else if (detailEntries.value.length > 0) closeDetails()
-    else if (paneToolsOpen.value) closePaneTools(true)
+    else if (paneToolsOpen.value) { event.preventDefault(); closePaneTools(true) }
+    else if (props.embedded && filterLabel.value) { event.preventDefault(); clearPaneFilter() }
     else if (props.embedded && paneSelectionMode.value) { paneSelectionMode.value=false;setPaneSelection(new Set()) }
     return
   }
   if (isEditableKeyboardTarget(event.target)) return
+  if (props.embedded && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+    if (inputBusy.value || previewEntry.value || dangerousOpenEntry.value || detailEntries.value.length) return
+    if (event.target instanceof Element && event.target !== document.body && !browserRoot.value?.contains(event.target)) return
+    event.preventDefault()
+    closeContextMenu()
+    paneToolsOpen.value = true
+    void nextTick(() => { paneSearch.value?.focus(); paneSearch.value?.select() })
+    return
+  }
   const focusedEntry = [...directoryEntries.value, ...files.value].find(entry => entry.path === focusedEntryPath.value) ?? null
   // Regular navigation keys do not need to expand the whole archive selection.
   let keyboardEntries: ArchiveEntryInfo[] | undefined
@@ -878,7 +974,7 @@ const handleWorkspaceKeydown = (event: KeyboardEvent) => {
     })()
   } else if (event.altKey && event.key.toLocaleLowerCase() === 'e' && entriesForAction().length > 0) {
     event.preventDefault()
-    void extractPaths(entriesForAction().map(entry => entry.path), outputPath.value)
+    void extractPaths(entriesForAction().map(entry => entry.path), extractionTarget.value)
   } else if (event.ctrlKey && event.shiftKey && event.key.toLocaleLowerCase() === 'c' && entriesForDisplay().length > 0) {
     event.preventDefault()
     void copyContextText('path', entriesForDisplay())
@@ -897,13 +993,15 @@ const handleWorkspaceKeydown = (event: KeyboardEvent) => {
     activateEntry(focusedEntry)
   } else if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
-    goBack()
+    if (props.embedded) stepOut('back')
+    else goBack()
   } else if (event.altKey && event.key === 'ArrowRight') {
     event.preventDefault()
-    goForward()
+    if (props.embedded) { if (canNavigateForward.value) paneForward() }
+    else goForward()
   } else if (event.key === 'Backspace') {
     event.preventDefault()
-    if (props.embedded && !canNavigateUp.value) { if (parentFrames.value.length) restoreFrame(parentFrames.value.length-1); else leavePane() }
+    if (props.embedded) stepOut('up')
     else goUp()
   }
 }
@@ -953,7 +1051,7 @@ watch(() => props.source, async source => {
   typeFilter.value = saved.filter
   paneSelectionMode.value = saved.selectionMode
   if (saved.selected.length) {
-    const paths = new Set([...files.value, ...directoryEntries.value].map(entry => entry.path))
+    const paths = new Set(filteredEntries.value.map(entry => entry.path))
     const valid = saved.selected.filter(path => paths.has(path))
     if (valid.length !== saved.selected.length) browseNotice.value = '部分文件已变更，请重新选择。'
     setPaneSelection(new Set(valid))
@@ -961,6 +1059,16 @@ watch(() => props.source, async source => {
   await nextTick()
   await embeddedList.value?.setScrollPosition(saved.scrollTop)
 }, { immediate: true })
+watch([query, typeFilter], () => {
+  if (!props.embedded) return
+  // Drop hidden roots and their descendant files together, before any shortcut can run.
+  selectionAnchorPath = ''
+  focusedEntryPath.value = ''
+  paneSelection.value = new Set()
+  selected.value = new Set()
+  closeContextMenu()
+  void embeddedList.value?.setScrollPosition(0)
+}, { flush: 'sync' })
 watch(() => props.destination, value => { if (props.embedded && !customOutput.value) outputPath.value = value || '' })
 watch(() => props.active, active => { if (!active) { closeContextMenu(); isDraggingArchive.value = false; paneToolsOpen.value = false } })
 watch([inputBusy, () => selected.value.size, () => paneSelection.value.size], () => emit('pane-state', { busy: inputBusy.value, selected: props.embedded ? paneSelection.value.size : selected.value.size }), { immediate: true })
@@ -1014,10 +1122,11 @@ const toggleVisible = () => {
 }
 
 const extractSelected = async () => {
-  await extractPaths([...selected.value], outputPath.value)
+  await extractPaths([...selected.value], extractionTarget.value)
 }
 const paneEntries = computed<FilePaneEntry[]>(() => filteredEntries.value.map(entry => ({
   ...entry, extension:entry.isDir?'':entry.name.split('.').pop(), icon:entry.isDir?'pi pi-folder':archiveCapabilities.entryCategory(entry.name)==='archive'?'pi pi-box':'pi pi-file',
+  searchPath: query.value.trim() ? entry.path : undefined,
   preview:canPreviewEntry(entry),previewDisabled:!entryPreviewSupported(entry),
 })))
 const paneCrumbs = computed(() => {
@@ -1033,15 +1142,15 @@ const paneVirtualPath = computed(() => paneVirtualRoot.value+(activeDirectory.va
 function paneBreadcrumb(index:number) {
   const crumb=paneCrumbs.value[index];if(!crumb||inputBusy.value)return
   if(crumb.kind==='disk')emit('navigate-disk',crumb.path)
-  else if(crumb.kind==='archive'){if(crumb.frame<parentFrames.value.length)restoreFrame(crumb.frame);else navigateToDirectory('')}
-  else navigateToDirectory('directory' in crumb?String(crumb.directory):'')
+  else if(crumb.kind==='archive'){if(crumb.frame<parentFrames.value.length)restoreFrame(crumb.frame);else openPaneDirectory('')}
+  else openPaneDirectory('directory' in crumb?String(crumb.directory):'')
 }
 function navigatePanePath(path:string) {
   const normalized=path.replace(/\\/g,'/').replace(/\/+$/,''),root=paneVirtualRoot.value.replace(/\\/g,'/').replace(/\/+$/,'')
-  if(normalized.toLowerCase()===root.toLowerCase())navigateToDirectory('')
+  if(normalized.toLowerCase()===root.toLowerCase())openPaneDirectory('')
   else if(normalized.toLowerCase().startsWith(root.toLowerCase()+'/')){
     const directory=normalized.slice(root.length+1)
-    if(directories.value.includes(directory))navigateToDirectory(directory)
+    if(directories.value.includes(directory))openPaneDirectory(directory)
     else appStore.setError('压缩包中找不到此文件夹')
   }else emit('navigate-disk',path)
 }
@@ -1084,7 +1193,12 @@ function contextPaneEntry(entry:FilePaneEntry|null,event:MouseEvent) {
   if(entry&&!paneSelection.value.has(entry.path))setPaneSelection(new Set([entry.path]))
   openContextMenu(entry?sourceEntry(entry)||null:null,event)
 }
-async function extractToDestination(destination:string){if(inputBusy.value||!destination)return;customOutput.value=false;outputPath.value=destination;await extractSelected()}
+async function extractToDestination(destination: string) {
+  if (inputBusy.value || !destination) return
+  customOutput.value = false
+  outputPath.value = destination
+  await extractPaths([...selected.value], destination)
+}
 function packageSelection(): import('@/utils/archiveTransfer').PackageSelection {
   if (inputBusy.value || !canEditZip.value || !result.value?.revision || !paneSelection.value.size)
     throw Error('请在 ZIP 或 ZIPX 中选择文件，其他格式请先解压到文件夹。')
@@ -1117,6 +1231,13 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
     @drop="droppedBrowserFiles"
     @keydown="handleWorkspaceKeydown"
   >
+    <Modal v-if="changedArchive" v-model:visible="changedArchive" size="sm" title="压缩包已更新" show-footer
+      icon="pi pi-refresh" cancel-text="取消" confirm-text="刷新列表" @confirm="refreshChangedSource">
+      <div data-testid="archive-changed" class="space-y-2 text-sm">
+        <strong class="block break-all">{{ archivePath.split(/[\\/]/).pop() }}</strong>
+        <p class="text-muted">无法确认压缩包仍是打开时的版本，请刷新后重新选择文件。</p>
+      </div>
+    </Modal>
     <header v-if="!embedded" class="shrink-0 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h1 class="browser-title font-black text-content tracking-tighter">压缩包浏览中心</h1>
@@ -1131,7 +1252,11 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
       </div>
     </header>
 
-    <FilePaneNavigation v-if="embedded" :pane-id="paneId" :path="paneVirtualPath" :crumbs="paneCrumbs" :folders="filteredEntries.filter(entry=>entry.isDir).length" :files="filteredEntries.filter(entry=>!entry.isDir).length" :locations="locations" :saved="savedLocations" archive :loading="inputBusy" :selection-mode="paneSelectionMode" :tools-open="paneToolsOpen" :filter-active="!!query || typeFilter!=='all'" :can-back="true" :can-forward="canNavigateForward" :can-up="true" @back="canNavigateBack?goBack():parentFrames.length?restoreFrame(parentFrames.length-1):leavePane()" @forward="goForward" @up="canNavigateUp?goUp():parentFrames.length?restoreFrame(parentFrames.length-1):leavePane()" @refresh="result?refreshDirectory():loadArchive()" @selection="paneSelectionMode=!paneSelectionMode;!paneSelectionMode&&setPaneSelection(new Set())" @tools="paneToolsOpen=!paneToolsOpen" @navigate="navigatePanePath" @breadcrumb="paneBreadcrumb"/>
+    <FilePaneNavigation v-if="embedded" :pane-id="paneId" :path="paneVirtualPath" :crumbs="paneCrumbs" :folders="filteredEntries.filter(entry=>entry.isDir).length" :files="filteredEntries.filter(entry=>!entry.isDir).length" :locations="locations" :saved="savedLocations" archive :loading="inputBusy" :selection-mode="paneSelectionMode" :tools-open="paneToolsOpen"
+      :filter-active="!!filterLabel" :filter-label="filterLabel" @clear-filter="clearPaneFilter"
+      :can-back="true" :can-forward="canNavigateForward" :can-up="true"
+      @back="stepOut('back')" @forward="paneForward" @up="stepOut('up')"
+      @refresh="result?refreshDirectory():loadArchive()" @selection="paneSelectionMode=!paneSelectionMode;!paneSelectionMode&&setPaneSelection(new Set())" @tools="paneToolsOpen=!paneToolsOpen" @navigate="navigatePanePath" @breadcrumb="paneBreadcrumb"/>
     <section v-if="result?.zpaqHistory?.interruptedTail" class="mx-2 mb-2 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs" data-testid="zpaq-interrupted-tail">
       <i class="pi pi-exclamation-triangle text-amber-400"/><strong>尾部更新中断</strong><span class="text-muted">当前显示旧快照 {{result.zpaqHistory.selected.version}}</span><HelpHint label="ZPAQ 中断尾部">当前列表来自中断之前的完整快照。中断更新的内容与条目范围无法确定；不代表最新备份完整，也不会自动拼入未知尾卷。</HelpHint>
       <button class="browser-secondary ml-auto" :disabled="inputBusy" data-testid="zpaq-recovery-open" @click="recoveryVisible=true">恢复完整快照</button>
@@ -1149,8 +1274,8 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
       <span class="archive-depth">{{ archiveDepth }} / 3 层</span>
     </nav>
 
-    <div v-show="!embedded || paneToolsOpen" class="archive-options custom-scrollbar" @keydown.esc.stop.prevent="paneToolsOpen=false">
-      <div v-if="embedded" class="pane-search-options"><label class="browser-search"><i class="pi pi-search"/><input v-model="query" placeholder="搜索文件名或路径" aria-label="搜索包内文件"/></label><select v-model="typeFilter" class="browser-select" aria-label="包内文件类型"><option value="all">全部类型</option><option value="image">图片</option><option value="document">文档</option><option value="archive">压缩包</option><option value="other">其他</option></select><button v-if="query||typeFilter!=='all'" type="button" @click="query='';typeFilter='all'">清除筛选</button></div>
+    <div v-show="!embedded || paneToolsOpen" class="archive-options custom-scrollbar" @keydown.esc.stop.prevent="closePaneTools(true)">
+      <div v-if="embedded" class="pane-search-options"><label class="browser-search"><i class="pi pi-search"/><input ref="paneSearch" v-model="query" placeholder="搜索整个压缩包 (Ctrl+F)" aria-label="搜索包内文件"/></label><select v-model="typeFilter" class="browser-select" aria-label="包内文件类型"><option value="all">全部类型</option><option value="image">图片</option><option value="document">文档</option><option value="archive">压缩包</option><option value="other">其他</option></select><button v-if="query||typeFilter!=='all'" type="button" @click="clearPaneFilter">清除筛选</button></div>
       <div v-if="embedded && result" class="pane-source-facts"><span>{{result.format}} · {{formatBytes(result.totalUncompressedSize)}}<i v-if="result.encrypted" class="pi pi-lock"/></span><button v-if="readerCandidates.length" type="button" @click="openImageReader()">阅读图片</button><button type="button" @click="chooseOutput">选择其他提取位置…</button></div>
       <div v-if="result?.format === 'ZIP' || result?.format === 'ZIPX'" class="pane-option-actions zip-name-actions">
         <button type="button" class="browser-secondary" data-testid="browser-zip-names" :disabled="inputBusy || !!editingZip"
@@ -1325,7 +1450,7 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
     <ArchiveImageReader :zip-name-choice="zipNameChoice" v-if="readerOpen&&result" :resume="readerResume" :remember="!parentFrames.length" :format="result.format" :file-path="readingSource" :entries="result.entries" :initial-path="readerInitialPath" :directory="activeDirectory" :revision="result.revision" :password="password" :encoding="inputEncoding" :snapshot="selectedSnapshot" :supported="previewRouteSupported" :image-extensions="archiveCapabilities.capabilities.value?.imagePreviewExtensions||[]" @close="closeImageReader" @locate="locateReaderImage" @extract="extractReaderImage" @refresh="refreshReaderSource" @collect="collectReaderImages"/>
     <Teleport to="body">
     <div v-if="previewEntry" class="preview-backdrop" data-testid="archive-entry-preview" @click.self="dismissPreview">
-      <section class="preview-dialog" role="dialog" aria-modal="true" :aria-label="`预览 ${previewEntry.name}`">
+      <section ref="previewDialog" tabindex="-1" @keydown.stop="previewKeydown" class="preview-dialog" role="dialog" aria-modal="true" :aria-label="`预览 ${previewEntry.name}`">
         <header class="preview-header">
           <div class="min-w-0 flex items-center gap-2"><h2 class="truncate text-lg font-black text-content">{{ previewEntry.name }}</h2><HelpHint label="预览说明"><template v-if="previewKind(previewEntry) === 'image'">只读查看，不修改原文件。7Z Bzip2 支持普通/密码、非固实/固实完整小文本（≤1 MiB）和图片（≤8 MiB），含内容/文件名加密和完整数字卷；固实共享压缩/解码分别 ≤64 MiB；大文本可先看前 1 MiB，前置与开头合计 ≤64 MiB，明确未校验整文件并可提取全文；超限可先提取后打开。7Z Deflate 支持普通/密码包的完整小文本（≤1 MiB）和图片（≤8 MiB），含固实、内容/文件名加密和完整数字卷，沿原手动密码或保险箱入口；固实共享压缩/解码分别 ≤64 MiB；大文本仅显示前 1 MiB，未检查后续内容，可提取全文；固实前置内容与开头合计 ≤64 MiB，超限请先提取。Deflate64 普通/密码非固实及固实包支持完整小文本 ≤1 MiB、图片 ≤8 MiB，含内容/文件名加密和完整数字分卷，沿原手动密码或保险箱入口；固实共享压缩/解码分别 ≤64 MiB。大文本可先看前 1 MiB，含固实（前置内容与开头合计 ≤64 MiB），未校验整文件，可提取全文；超限请先提取。7Z PPMd 支持普通/密码、非固实/小型固实包的完整小文本（≤1 MiB）和图片（≤8 MiB），含内容/文件名加密与完整数字卷，沿原手动密码或保险箱入口；小图文完整读取；大文本只显示前 1 MiB，明确未校验整文件。固实包只跳过所选前置内容（前置与开头合计≤64 MiB），超出请先提取。7Z 支持 LZMA / LZMA2 非固实及固实图片，AES 内容加密、文件名加密和完整数字分卷沿原手动密码或保险箱入口。固实包的共享压缩数据与解码总量须分别不超过 64 MiB，检查整个共享块后显示；超限请先提取。实际读取最多 64 MiB、密码候选合计限时 30 秒。EGG 未加密 Deflate / LZMA 固实包的共享压缩数据与解码总量须分别不超过 64 MiB，完整校验后显示；超限或加密固实包请先提取。支持 PNG、JPEG、GIF、WebP、BMP；图片不超过 8 MiB，单边不超过 8192、总像素不超过 1600 万。超出范围可先提取后查看。</template><template v-else>只读查看，不修改原文件。7Z Bzip2 支持普通/密码、非固实/固实完整小文本（≤1 MiB）和图片（≤8 MiB），含内容/文件名加密和完整数字卷；固实共享压缩/解码分别 ≤64 MiB；大文本可先看前 1 MiB，前置与开头合计 ≤64 MiB，明确未校验整文件并可提取全文；超限可先提取后打开。7Z Deflate 支持普通/密码包的完整小文本（≤1 MiB）和图片（≤8 MiB），含固实、内容/文件名加密和完整数字卷，沿原手动密码或保险箱入口；固实共享压缩/解码分别 ≤64 MiB；大文本仅显示前 1 MiB，未检查后续内容，可提取全文；固实前置内容与开头合计 ≤64 MiB，超限请先提取。Deflate64 普通/密码非固实及固实包支持完整小文本 ≤1 MiB、图片 ≤8 MiB，含内容/文件名加密和完整数字分卷，沿原手动密码或保险箱入口；固实共享压缩/解码分别 ≤64 MiB。大文本可先看前 1 MiB，含固实（前置内容与开头合计 ≤64 MiB），未校验整文件，可提取全文；超限请先提取。7Z PPMd 支持普通/密码、非固实/小型固实包的完整小文本（≤1 MiB）和图片（≤8 MiB），含内容/文件名加密与完整数字卷，沿原手动密码或保险箱入口；小图文完整读取；大文本只显示前 1 MiB，明确未校验整文件。固实包只跳过所选前置内容（前置与开头合计≤64 MiB），超出请先提取。7Z 支持 LZMA / LZMA2、1 MiB 以内的完整文本。大文本仅显示前 1 MiB，未校验整文件、未读尾部或整包密码。支持非固实及固实（均含 AES 密码包）；固实前置内容与开头合计限 64 MiB，超限请先提取。固实小文本可沿原手动密码或保险箱入口读取 AES 内容加密、文件名加密与完整数字分卷；其共享压缩数据与解码总量须分别不超过 64 MiB，检查整个共享块后显示，超限请先提取。实际读取最多 64 MiB、密码候选合计限时 30 秒。EGG 非固实大文本仅显示前 1 MiB，未校验整文件；小文本与 1 MiB 以内的固实文本完整校验后显示。未加密 Deflate / LZMA 固实包的共享压缩数据与解码总量须分别不超过 64 MiB，超限或加密固实包可先提取。ALZ 小文本完整校验后显示；大文本仅显示前 1 MiB，未校验整文件，不能代替完整性检查。其他已支持格式的大文本显示前 1 MiB。需要编辑时，可以提取后打开。</template></HelpHint></div>
           <button type="button" class="preview-close" aria-label="关闭预览" @click="dismissPreview"><i class="pi pi-times"></i></button>
@@ -1334,7 +1459,7 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
           <div v-if="previewLoading" class="text-center text-muted"><i class="pi pi-spin pi-spinner text-3xl text-primary"></i><p class="mt-3 text-sm font-bold">{{ ['EGG','7Z'].includes(result?.format || '') && previewEntry.compressedSize === null ? '正在读取固实包共享内容，请稍候…' : '正在读取预览…' }}</p></div>
           <div v-else-if="previewError" class="max-w-md text-center"><i class="pi pi-exclamation-triangle text-3xl text-amber-500"></i><p class="mt-3 break-words text-sm font-bold text-content">无法预览</p><p class="mt-2 break-words text-xs leading-5 text-muted">{{ previewError }}</p></div>
           <div v-else-if="imagePreview" data-testid="archive-image-preview" class="contents"><img :src="imagePreview.dataUrl" :alt="previewEntry.name" class="preview-image"></div>
-          <pre v-else-if="textPreview" data-testid="archive-text-preview" class="preview-text">{{ textPreview.content }}</pre>
+          <pre v-else-if="textPreview" ref="previewText" tabindex="0" data-testid="archive-text-preview" class="preview-text">{{ textPreview.content }}</pre>
         </div>
         <footer v-if="imagePreview" class="preview-meta">
           <span>{{ imagePreview.width }} × {{ imagePreview.height }}</span><span>{{ formatBytes(imagePreview.byteSize) }}</span><span>{{ imagePreview.mimeType }}</span><span>只读</span><button class="text-primary font-bold" data-testid="archive-preview-read-images" @click="openImageReader(previewEntry)">连续阅读这组图片 <i class="pi pi-arrow-right"/></button>
@@ -1371,7 +1496,7 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
           <button v-if="canEditZip && contextMenu.entry" type="button" role="menuitem" data-testid="archive-context-edit-delete" :disabled="inputBusy" @click="zipEditor?.organize(contextDisplayEntries.map(entry=>entry.path),'delete'); closeContextMenu()"><i class="pi pi-trash"></i><span>从新 ZIP 删除…</span></button>
           <button v-if="canEditZip && !contextMenu.entry" type="button" role="menuitem" data-testid="archive-context-edit-add" :disabled="inputBusy" @click="zipEditor?.addFiles(); closeContextMenu()"><i class="pi pi-plus"></i><span>添加文件到当前目录…</span></button>
           <div v-if="contextMenu.entries.length > 0" class="archive-context-separator"></div>
-          <button v-if="contextMenu.entries.length > 0" type="button" role="menuitem" data-testid="archive-context-extract-current" :disabled="extracting || !outputPath" @click="extractContextEntries(false)"><i class="pi pi-download"></i><span>{{ usesPeerOutput ? '解压到另一栏' : '解压到当前输出目录' }}</span><kbd>Alt+E</kbd></button>
+          <button v-if="contextMenu.entries.length > 0" type="button" role="menuitem" data-testid="archive-context-extract-current" :disabled="extracting || !extractionTarget" @click="extractContextEntries(false)"><i class="pi pi-download"></i><span>{{ usesPeerOutput ? '解压到另一栏' : '解压到当前输出目录' }}</span><kbd>Alt+E</kbd></button>
           <button v-if="contextMenu.entries.length > 0" type="button" role="menuitem" data-testid="archive-context-extract-choose" :disabled="extracting" @click="extractContextEntries(true)"><i class="pi pi-folder-open"></i><span>解压到指定目录…</span><kbd>Alt+Shift+E</kbd></button>
 
           <div v-if="contextDisplayEntries.length > 0" class="archive-context-separator"></div>

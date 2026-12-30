@@ -62,9 +62,12 @@ watch(() => batchStore.requestedRetries, ids => {
   retryTaskIds.value = [...ids]
   batchStore.requestedRetries = []
 }, { immediate: true })
+const retryTargets = computed(() => batchStore.showingFailures
+  ? batchStore.visibleFailureIds.filter(id => batchStore.retryableIds.includes(id))
+  : batchStore.retryableIds)
 const openBatchRetry = () => {
   retrySuppliedPassword.value = ''
-  retryTaskIds.value = [...batchStore.visibleFailureIds]
+  retryTaskIds.value = [...retryTargets.value]
 }
 const closeRetry = () => {
   retryTaskIds.value = null
@@ -567,8 +570,17 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
     : selectedTaskIds.value.size > 0
     ? decompressionTasks.value.filter(t => selectedTaskIds.value.has(t.id) && t.status === 'pending')
     : decompressionTasks.value.filter(t => t.status === 'pending')).filter(task => !task.conflicts.length && !task.conflictResolutionPending)
-  const pendingTasks = candidates.filter(task => !needsDictionary(task))
-  if (pendingTasks.length !== candidates.length) appStore.setError('需要字典的任务已留在队列中，请展开任务选择字典。')
+  const blockedDraft = candidates.find(task => task.sourceIssue || task.draftPasswordRequired)
+  const pendingTasks = candidates.filter(task => !needsDictionary(task) && !task.sourceIssue && !task.draftPasswordRequired)
+  if (blockedDraft) {
+    taskStore.recoveryTaskId = blockedDraft.id
+    // 常规草稿已在行内提示并提供修复入口，避免浮层遮住小窗口中的路径。
+    if (onlyTaskIds || blockedDraft.comparisonSelection) {
+      appStore.setError(blockedDraft.sourceIssue || '此任务的密码未保存在草稿中，请展开条目重新填写。')
+    }
+  } else if (candidates.some(needsDictionary)) {
+    appStore.setError('需要字典的任务已留在队列中，请展开任务选择字典。')
+  }
   if (pendingTasks.length === 0) return
   scope.value = 'all'
 
@@ -580,8 +592,8 @@ const startDecompression = async (onlyTaskIds?: string[]) => {
   batchStore.begin(pendingTasks.map(task => task.id))
   const listingDeadline = Date.now() + 1200
 
-  if (!onlyTaskIds) selectedTaskIds.value = new Set()
-  else for (const id of onlyTaskIds) selectedTaskIds.value.delete(id)
+  // 未能启动的条目保留勾选，补齐来源或密码后重试仍限于原来的范围。
+  for (const task of pendingTasks) selectedTaskIds.value.delete(task.id)
 
   try {
     await runArchiveTasks(
@@ -849,14 +861,11 @@ const handleConflictReview = async (decisions: FileConflictResolution[]) => {
   await commitConflictChoices(task, decisions)
 }
 
-let pendingConflictWarning: { taskId: string; message: string } | undefined
+const conflictWarnings = ref<Record<string, string>>({})
 const commitConflictChoices = async (task: Task, selections: FileConflictResolution[], fallback?: FileConflictResolution['action']) => {
   const taskId = task.id
   task.conflictResolutionPending = true
-  if (pendingConflictWarning?.taskId === taskId) {
-    if (appStore.error === pendingConflictWarning.message) appStore.clearError()
-    pendingConflictWarning = undefined
-  }
+  delete conflictWarnings.value[taskId]
 
   try {
     task.error = undefined
@@ -875,8 +884,7 @@ const commitConflictChoices = async (task: Task, selections: FileConflictResolut
     if (/File conflict requires resolution/i.test(reason)) {
       task.error = undefined
       const message = reason.replace(/.*File conflict requires resolution[:：]?\s*/i, '') || '目标文件发生变化，请重新确认冲突。'
-      pendingConflictWarning = { taskId, message }
-      appStore.setError(message)
+      conflictWarnings.value[taskId] = message
     } else {
       task.error = reason
       appStore.setError(appStore.t('decompress.extract_failed').replace('{0}', archiveInspectionMessageForDisplay(reason)))
@@ -964,7 +972,8 @@ watch(() => taskStore.recoveryTaskId, id => {
     <div data-testid="decompression-workspace-shell" class="flex-1 min-h-0 aero-card overflow-hidden flex flex-col relative border border-subtle bg-card/40 shadow-2xl">
       <div v-if="decompressionTasks.length || batchStore.showingFailures || (scope === 'all' && batchStore.visibleFailureIds.length)" class="queue-switches">
         <TaskScopeBar v-if="decompressionTasks.length && !batchStore.showingFailures" :model-value="scope" :statuses="decompressionTasks.map(task => task.status)" @update:model-value="changeScope" />
-        <DecompressionBatchSummary v-if="scope === 'all' || batchStore.showingFailures" @show-failures="showBatchFailures" @show-all="batchStore.showingFailures = false"
+        <DecompressionBatchSummary v-if="scope === 'all' || scope === 'attention' || batchStore.showingFailures"
+          :retry-count="retryTargets.length" :attention="scope === 'attention'" @show-failures="showBatchFailures" @show-all="batchStore.showingFailures = false"
           @retry-failures="openBatchRetry" />
       </div>
       <div class="flex-1 min-h-0 overflow-hidden flex flex-col relative">
@@ -1094,6 +1103,7 @@ watch(() => taskStore.recoveryTaskId, id => {
       v-if="selectedConflictTaskId"
       v-model:visible="showConflictModal"
       :taskId="selectedConflictTaskId"
+      :warning="conflictWarnings[selectedConflictTaskId]"
       :busy="resolvingConflictTaskId !== null"
       @resolve="handleConflictResolve"
       @review="handleConflictReview"

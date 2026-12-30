@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cycleDialogFocus } from '@/utils/dialogFocus'
 import Modal from '@/components/ui/Modal.vue'
 
 import { visibleTags, scopeSummary } from '@/utils/vaultScope'
@@ -18,11 +19,68 @@ const management = ref<'import' | 'export' | 'cleanup'>()
 
 const showAddModal = ref(false)
 const showHistoryModal = ref(false)
+const analyticsClose = ref<HTMLButtonElement>()
+const analyticsTrigger = ref<HTMLButtonElement>()
+let analyticsOrigin: HTMLElement | null = null
+watch(showHistoryModal, async visible => {
+  if (visible) {
+    analyticsOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    await nextTick()
+    analyticsClose.value?.focus({ preventScroll: true })
+  } else {
+    await nextTick()
+    const returnTo = analyticsOrigin?.isConnected && analyticsOrigin !== document.body ? analyticsOrigin : analyticsTrigger.value
+    returnTo?.focus({ preventScroll: true })
+    analyticsOrigin = null
+  }
+})
+function analyticsKey(event: KeyboardEvent) {
+  if (event.isComposing || event.defaultPrevented) return
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    showHistoryModal.value = false
+  } else if (event.key === 'Tab') cycleDialogFocus(event.currentTarget as HTMLElement, event)
+}
 const showClearConfirm = ref(false)
 const showDeleteConfirm = ref(false)
 const deleteTargetId = ref<string | null>(null)
 const selectedEntryForHistory = ref<any>(null)
 const searchQuery = ref('')
+const hiddenSavedId = ref('')
+const hiddenSaved = computed(() => hiddenSavedId.value && passwordStore.isUnlocked
+  ? passwordStore.entries.find(row => row.id === hiddenSavedId.value) : undefined)
+const locatedId = ref('')
+let locationTimer: ReturnType<typeof setTimeout> | undefined
+function clearLocation() {
+  clearTimeout(locationTimer)
+  locatedId.value = ''
+}
+watch([searchQuery, () => passwordStore.isUnlocked], () => {
+  hiddenSavedId.value = ''
+  clearLocation()
+  hideSecrets()
+}, { flush: 'sync' })
+async function locate(id: string) {
+  clearLocation()
+  locatedId.value = id
+  await nextTick()
+  if (locatedId.value !== id) return
+  const row = document.getElementById('vault-row-' + id)
+  row?.scrollIntoView?.({ block: 'nearest' })
+  row?.focus({ preventScroll: true })
+  locationTimer = setTimeout(clearLocation, 6500)
+}
+async function entrySaved(id?: string) {
+  await passwordStore.fetchAllData()
+  hiddenSavedId.value = id && searchQuery.value.trim() && !filteredAndSortedEntries.value.some(row => row.id === id) ? id : ''
+}
+async function revealSavedEntry() {
+  const entry = hiddenSaved.value
+  if (!entry) return
+  searchQuery.value = entry.name
+  hiddenSavedId.value = ''
+  await locate(entry.id)
+}
 const revealedIds = ref(new Set<string>())
 const allPasswordsLocked = computed(() => revealedIds.value.size === 0)
 let hideTimer: ReturnType<typeof setTimeout> | undefined
@@ -42,8 +100,8 @@ function scheduleHide() {
 // A rotation can reuse an ID for a new password and insert the previous
 // version under another ID. A reveal never transfers to a refreshed list.
 watch(() => passwordStore.entries.slice(), hideSecrets)
-onBeforeUnmount(hideSecrets)
-onDeactivated(hideSecrets)
+onBeforeUnmount(() => { hideSecrets(); clearLocation() })
+onDeactivated(() => { hideSecrets(); clearLocation(); hiddenSavedId.value = ''; showHistoryModal.value = false })
 type AnalyticsRange = '7d' | '30d' | '90d' | 'all'
 const analyticsRange = ref<AnalyticsRange>('30d')
 const analyticsRanges: Array<{ id: AnalyticsRange; labelKey: string }> = [
@@ -235,9 +293,11 @@ const maskPassword = (entry: { id: string; password: string }) => {
   return '*'.repeat(Math.min(entry.password.length, 16))
 }
 
+const revealLabel = computed(() => !allPasswordsLocked.value ? '锁定全部密码'
+  : searchQuery.value.trim() ? '显示当前 ' + filteredAndSortedEntries.value.length + ' 条密码' : '显示全部密码')
 const togglePasswordVisibility = () => {
   if (!allPasswordsLocked.value) return hideSecrets()
-  revealedIds.value = new Set(passwordStore.entries.map(entry => entry.id))
+  revealedIds.value = new Set(filteredAndSortedEntries.value.map(entry => entry.id))
   scheduleHide()
 }
 
@@ -609,9 +669,9 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
               <th data-testid="vault-name-header" class="px-4 py-4 text-xs font-black text-muted uppercase tracking-[0.16em] whitespace-nowrap">{{ appStore.t('vault.column.name') }}</th>
               <th data-testid="vault-password-header" class="px-4 py-4 text-xs font-black text-muted uppercase tracking-[0.16em]">
                 <button
-                  data-testid="vault-toggle-all-passwords"
-                  :aria-label="allPasswordsLocked ? '显示全部密码' : '锁定全部密码'"
-                  :title="allPasswordsLocked ? '显示全部密码' : '锁定全部密码'"
+                  data-testid="vault-toggle-all-passwords" :disabled="!filteredAndSortedEntries.length"
+                  :aria-label="revealLabel"
+                  :title="revealLabel"
                   @click="togglePasswordVisibility"
                   class="flex items-center gap-1.5 hover:text-primary transition-colors"
                 >
@@ -648,12 +708,14 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
               <col class="vault-col-actions">
             </colgroup>
             <tbody class="divide-y divide-subtle/50">
-              <tr v-for="(entry, index) in filteredAndSortedEntries" :key="entry.id" class="hover:bg-primary/[0.03] group transition-all">
+              <tr v-for="(entry, index) in filteredAndSortedEntries" tabindex="-1"
+                :class="{ 'vault-located': locatedId === entry.id }" :id="'vault-row-' + entry.id" :key="entry.id" class="hover:bg-primary/[0.03] group transition-all">
                 <td class="px-4 py-3.5">
                   <div class="flex items-center gap-2 relative group/tooltip">
                     <i class="vault-key pi pi-key" aria-hidden="true"></i>
                     <span class="grid min-w-0 text-sm font-bold text-content">
                       <span class="truncate" :title="entry.name">{{ entry.name }}</span>
+                      <small v-if="locatedId === entry.id" data-testid="vault-located" class="text-xs font-bold text-primary">刚保存</small>
                       <small v-if="scopeSummary(entry.tags)" class="truncate text-muted font-normal">{{ scopeSummary(entry.tags, appStore.language) }}</small>
                     </span>
                     <!-- 自定义悬浮窗 (Aero Tooltip) - 修复遮挡问题：前两行向下弹出，其余向上弹出 -->
@@ -707,7 +769,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
         </div>
         <footer v-if="passwordStore.isInitialized && passwordStore.isUnlocked" class="vault-footer">
           <span>{{ filteredAndSortedEntries.length }}<template v-if="searchQuery.trim()"> / {{ passwordStore.entries.length }}</template> {{ appStore.language === 'zh-CN' ? '个密码' : 'passwords' }}</span>
-          <button type="button" data-testid="vault-analytics-trigger" :aria-label="appStore.t('vault.analytics.open')" title="使用统计" class="vault-stats-action" @click="showVaultAnalytics"><i class="pi pi-chart-bar"/><span>{{ stats.totalUsage }} {{ appStore.t('vault.analytics.unlock_hits') }}</span></button>
+          <button type="button" ref="analyticsTrigger" data-testid="vault-analytics-trigger" :aria-label="appStore.t('vault.analytics.open')" title="使用统计" class="vault-stats-action" @click="showVaultAnalytics"><i class="pi pi-chart-bar"/><span>{{ stats.totalUsage }} {{ appStore.t('vault.analytics.unlock_hits') }}</span></button>
         </footer>
       </div>
     </div>
@@ -718,7 +780,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
       <transition name="analytics-pop">
         <div
           v-if="showHistoryModal"
-          data-testid="vault-analytics-modal"
+          data-testid="vault-analytics-modal" @keydown.stop="analyticsKey"
           class="vault-analytics-backdrop fixed inset-0 z-[350] flex items-center justify-center p-4 sm:p-6"
           role="dialog"
           aria-modal="true"
@@ -742,7 +804,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
               </div>
               <button
                 type="button"
-                @click="showHistoryModal = false"
+                ref="analyticsClose" @click="showHistoryModal = false"
                 :aria-label="appStore.t('common.close')"
                 class="w-10 h-10 shrink-0 rounded-xl bg-input/70 border border-subtle text-muted hover:text-primary hover:border-primary/40 transition-all"
               >
@@ -1107,7 +1169,16 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
     </Modal>
 
     <VaultManager v-if="management" :mode="management" @close="management = undefined" />
-    <PasswordEntryModal v-model:visible="showAddModal" :entry="editingEntry" @saved="passwordStore.fetchAllData" />
+    <Teleport to="body">
+      <div v-if="hiddenSaved" role="status" data-testid="vault-saved-filtered"
+        class="fixed bottom-4 right-4 z-[300] flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-subtle bg-panel p-3 text-xs text-content shadow-xl" style="background:var(--bg-card, var(--bg-base))">
+        <i class="pi pi-check-circle text-primary" />
+        <span class="min-w-0 truncate">{{ appStore.t('vault.saved_entry') }}「{{ hiddenSaved.name }}」</span>
+        <button type="button" class="shrink-0 font-bold text-primary" @click="revealSavedEntry">{{ appStore.t('vault.show_saved') }}</button>
+        <button type="button" :aria-label="appStore.t('common.close')" class="shrink-0 p-1" @click="hiddenSavedId = ''"><i class="pi pi-times"/></button>
+      </div>
+    </Teleport>
+    <PasswordEntryModal v-model:visible="showAddModal" :entry="editingEntry" @saved="entrySaved" />
   </div>
   <Teleport to="body">
     <div v-if="actions" ref="menu" role="group" class="vault-actions-panel" :aria-label="actions.entry.name"
@@ -1119,6 +1190,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
 </template>
 
 <style scoped>
+.vault-located { background:color-mix(in srgb, var(--dynamic-accent) 14%, transparent); box-shadow:inset 3px 0 var(--dynamic-accent); }
 .vault-operation { display:flex; align-items:center; gap:.6rem; min-width:8rem; padding:.48rem .65rem; border-radius:.5rem; font-size:.8rem; }
 .vault-operation:hover { background:var(--bg-input); }
 .vault-operation:disabled { opacity:.5; }

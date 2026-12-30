@@ -82,7 +82,7 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
   function snapshot(): DraftSnapshot {
     const cleanFile = (file: FileObject): FileObject => ({ name: file.name, path: file.path, size: file.size,
       type: file.type, isDirectory: file.isDirectory, expanded: file.expanded, outputPath: file.outputPath,
-      settings: file.settings ? withoutPasswords(file.settings) : undefined,
+      settings: file.settings ? withoutPasswords(file.settings) : undefined, requireEncryption: file.requireEncryption,
       draftPasswordRequired: file.draftPasswordRequired || !!compression.getEffectiveSettings(file.settings).password })
     return {
       version: 1, savedAt: new Date().toISOString(),
@@ -167,11 +167,22 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
         ...saved.compression.groups.flatMap(group => group.files.map(file => file.path)),
         ...saved.extraction.items.flatMap(item => item.sourceFiles), ...saved.conversion.items.flatMap(item => [item.sourcePath,...(item.settings?.updateSources || [])])])]
       const missing = new Set<string>()
+      const sourceKinds = new Map<string, boolean>()
+      for (const file of [...saved.compression.files, ...saved.compression.groups.flatMap(group => group.files)]) {
+        sourceKinds.set(file.path, !!file.isDirectory)
+      }
+      for (const item of saved.extraction.items) {
+        const directory = item.comparisonSelection?.source.kind === 'directory'
+        for (const path of item.sourceFiles) sourceKinds.set(path, directory)
+      }
       let next = 0
       await Promise.all(Array.from({ length: Math.min(4, paths.length) }, async () => {
         while (next < paths.length) {
           const path = paths[next++]
-          try { if (!await invoke('get_file_info', { path })) missing.add(path) } catch { missing.add(path) }
+          try {
+            const info = await invoke<{ is_dir: boolean }>('get_file_info', { path })
+            if (!info || (sourceKinds.has(path) && info.is_dir !== sourceKinds.get(path))) missing.add(path)
+          } catch { missing.add(path) }
         }
       }))
       const hadCompression = compression.selectedFiles.length + compression.groups.length > 0
@@ -205,12 +216,14 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
         .map(task => task.draftId || task.id))
       for (const item of saved.extraction.items) {
         if (pendingIds.has(item.id)) continue
+        const missingIndexes = item.sourceFiles.flatMap((path, index) => missing.has(path) ? [index] : [])
         tasks.addTask({ ...item, draftId: item.id, id: crypto.randomUUID(), type: 'decompression',
           zstdDictionaryPath: undefined,
           zstdAdditionalDictionaries: undefined,
           ...(item.tarSelection?{selectedEntries:[...item.tarSelection.paths],executionConfig:copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:item.outputPath,extractToSubfolder:item.extractToSubfolder??false,tarSelection:item.tarSelection})!}:{}),
           configurationMode: hadExtraction ? 'individual' : item.configurationMode,
-          sourceIssue: item.sourceFiles.some(path => missing.has(path)) ? '来源不存在或无法访问，请重新选择。' : undefined })
+          missingSourceIndexes: missingIndexes.length ? missingIndexes : undefined,
+          sourceIssue: missingIndexes.length ? '来源不存在或无法访问，请重新检查或选择。' : undefined })
         pendingIds.add(item.id); restored++
       }
       for (const item of saved.conversion.items) {
@@ -230,7 +243,7 @@ export const usePendingDraftStore = defineStore('pendingDrafts', () => {
       }
       recovery.value = null
       const existing = countSnapshot(saved) - restored
-      feedback.value = '已恢复 ' + restored + ' 项待处理任务' + (existing ? '，已有 ' + existing + ' 项' : '') + (missing.size ? '，有 ' + missing.size + ' 个来源需要重新选择。' : '，可核对后开始。')
+      feedback.value = '已恢复 ' + restored + ' 项待处理任务' + (existing ? '，已有 ' + existing + ' 项' : '') + (missing.size ? '，有 ' + missing.size + ' 个来源需要检查。' : '，可核对后开始。')
       flush()
     } catch { feedback.value = '恢复未完成，请重试；上次草稿仍保留。' }
     finally { busy.value = false }

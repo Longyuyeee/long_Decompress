@@ -17,6 +17,41 @@ vi.mock('@/composables/useTauriCommands', () => ({
 }))
 
 describe('AeroTable', () => {
+  it('waits for the drawer to open before bringing the recovery button into view', async () => {
+    const pinia = createPinia()
+    const store = useTaskStore(pinia)
+    store.addTask({ id: 'offline', type: 'decompression', name: 'draft.zip',
+      sourceFiles: ['D:/draft.zip'], outputPath: 'D:/out', sourceIssue: 'Offline' })
+    let finish!: () => void
+    const finished = new Promise<void>(resolve => { finish = resolve })
+    const animations = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getAnimations')
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+    const targets: HTMLElement[] = []
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+      configurable: true, value(this: HTMLElement) { return this.matches('.details-drawer') ? [{ finished }] : [] },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true, value(this: HTMLElement) { targets.push(this) },
+    })
+    const view = mount(AeroTable, { attachTo: document.body, props: { taskType: 'decompression' },
+      global: { plugins: [pinia], stubs: { Teleport: true, ExtractionOutputPreview: true } } })
+    try {
+      store.recoveryTaskId = 'offline'
+      await flushPromises()
+      const button = view.get('[data-testid="draft-recheck"]').element
+      expect(targets).not.toContain(button)
+      finish()
+      await flushPromises()
+      expect(targets).toContain(button)
+    } finally {
+      view.unmount()
+      if (animations) Object.defineProperty(HTMLElement.prototype, 'getAnimations', animations)
+      else Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+      if (scroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scroll)
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
+    }
+  })
+
   it('comparison1555 restored encrypted tasks can refill the password inline without changing the saved scope',async()=>{
     const pinia=createPinia();setActivePinia(pinia);const store=useTaskStore();store.addTask({id:'restored-compare',name:'selected ZIP',type:'decompression',sourceFiles:['C:/group.zip.001'],outputPath:'D:/out',draftPasswordRequired:true,comparisonSelection:{source:{path:'C:/group.zip.001',kind:'zip',revision:'a'.repeat(64),encrypted:true},paths:['one.txt'],keepStructure:true,conflictPolicy:'rename',zipPasswordEncoding:'cp936'}});const view=mount(AeroTable,{props:{taskType:'decompression'},global:{plugins:[pinia],stubs:{Teleport:true,ExtractionOutputPreview:true}}});await view.get('[data-testid="toggle-archive-task-restored-compare"]').trigger('click');await flushPromises();await view.get('[data-testid="comparison-task-password-restored-compare"]').setValue('fresh-password');expect(store.tasks[0]).toMatchObject({password:'fresh-password',draftPasswordRequired:false,comparisonSelection:{paths:['one.txt'],zipPasswordEncoding:'cp936'}});view.unmount()
   })
