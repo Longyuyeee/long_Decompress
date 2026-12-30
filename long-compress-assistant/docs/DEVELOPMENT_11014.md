@@ -1,6 +1,16 @@
 # v1.10.14 开发进度
 
-**v1.10.14 第十轮已完成，封板范围包含 ZIP 内容校验和历史详情修复。** [PR #389](https://github.com/Longyuyeee/long_Decompress/pull/389) 汇总了[批量处理同名文件](CONFLICT_REVIEW_11014.md)和后续修复。Windows x64 便携候选包已复测，合并前以 [PR 最新提交的检查](https://github.com/Longyuyeee/long_Decompress/pull/389/checks)为准。当前正式版仍为 [v1.10.13](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.13)。
+**v1.10.14 第十一轮复测中。** [PR #389](https://github.com/Longyuyeee/long_Decompress/pull/389) 汇总了[批量处理同名文件](CONFLICT_REVIEW_11014.md)和后续修复。合并前以 [PR 最新提交的检查](https://github.com/Longyuyeee/long_Decompress/pull/389/checks)为准。当前正式版仍为 [v1.10.13](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.13)。
+
+## 第十一轮 · 体积变化与通知遮挡
+
+从未合并的第十轮候选 `7cce8efd` 继续。按体验复查顺序处理三项问题，前几轮便携包校验值仅供对应轮次追溯。
+
+### 1. 视频预计变大与实际结果
+
+- 原先转码成功后仍显示估算，用户需要展开才知道结果大小。现在用探测到的原片大小判断风险。估算下限超过原片时显示「预计比原片大」，仅上限超过时显示「可能比原片大」。不自动改质量，不阻断主动转码，原有音轨、字幕变化确认继续生效。
+- 只用已发布的视频指标显示输入、输出和实际增减量。已完成项不再显示等待速度、剩余时间或无效设置。调整批量设置时跳过已完成项。处理摘要保留在事件中心。
+- 旧包缺少提示，新增前端检查复现三处不符。修复后压缩视图和视频状态测试 63 项通过，类型检查通过。[桌面复测](../scripts/test-media-clear-ui.mjs)在 920 × 620 及 580 × 400、150% 缩放下对同一 H.265 样片转码，逐字节核实原片保留。实测 61,329 B 到 118,821 B，列表显示增加 56.1 KiB，清理后输出与历史仍在。缩小和大小相同的分支另有组件测试。
 
 ## 第十轮 · 同时解压正常、损坏与下载中断的 ZIP
 

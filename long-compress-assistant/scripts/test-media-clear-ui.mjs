@@ -1,5 +1,5 @@
 // Run with scripts/private_desktop.py and the Windows portable ZIP. No installed data.
-import { launch, work } from './portable-test-host.mjs'
+import { launch, work, setView, themes } from './portable-test-host.mjs'
 import { join, extname } from 'node:path'
 import { copyFileSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -31,7 +31,19 @@ console.log('Evidence', work)
 await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
   const get = id => page.getByTestId(id)
   const capture = name => page.screenshot({ path: join(work, mode + '-' + name + '.png'), scale: 'css', animations: 'disabled' })
+  const session = await page.context().newCDPSession(page)
+  const compact = process.argv.includes('--compact')
+  const checkVisible = async control => {
+    assert(await control.evaluate(el => {
+      const bounds = el.getBoundingClientRect()
+      const parent = el.closest('.workspace-scroll-region')?.getBoundingClientRect()
+      return bounds.width > 0 && bounds.height > 0 && bounds.left >= 0 && bounds.right <= innerWidth &&
+        bounds.top >= (parent?.top ?? 0) && bounds.bottom <= (parent?.bottom ?? innerHeight) + 1 &&
+        el.scrollWidth <= el.clientWidth + 1
+    }), 'Size summary must be visible without expanding the video')
+  }
   try {
+    if (compact) await setView(page,session,themes[4])
     if (mode !== 'image') {
       await get('nav-SpecialCompression').click()
       await get('compression-mode-' + mode).click()
@@ -46,6 +58,16 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     }
     if (mode === 'pdf') await get('pdf-freeze-configuration').click()
     const start = mode === 'video' ? page.getByRole('button',{name:'开始视频压缩'}) : get(mode === 'pdf' ? 'pdf-start-batch' : 'image-start')
+    if (mode === 'video') {
+      await get('video-draft-card').filter({hasText:'规划就绪'}).waitFor()
+      await capture('plan')
+      const warning = get('video-size-warning')
+      assert.equal(await warning.count(),1)
+      await checkVisible(warning)
+      assert.match(await warning.innerText(),/预计比原片大/)
+      assert.equal(await get('video-size-result').count(),0)
+      assert.equal(readdirSync(work).filter(name=>name.endsWith('.mp4')).length,1)
+    }
     await start.click()
     await get('special-compression-center').getByText('已完成', {exact:true}).first().waitFor({timeout:30000})
     await page.getByRole('button', {name:'全部完成', exact:true}).waitFor()
@@ -56,6 +78,25 @@ await launch(mode === 'image' ? ['--image-webp', source] : [], async page => {
     const path = join(work, files()[0])
     const result = readFileSync(path)
     assert(result.length > 0)
+    if (mode === 'video') {
+      assert(result.length > original.length, 'The real transcode must exercise an increase')
+      const kib = bytes => (bytes/1024).toFixed(1) + ' KiB'
+      const summary = get('video-size-result')
+      await checkVisible(summary)
+      const facts = await summary.innerText()
+      assert(facts.includes(kib(original.length) + ' → ' + kib(result.length)), facts)
+      assert(facts.includes('增加 ' + kib(result.length - original.length)), facts)
+      const card = get('video-draft-card')
+      await card.locator('.expand').click()
+      await get('video-open-default-app').waitFor()
+      await capture('details')
+      assert.doesNotMatch(await card.innerText(),/预计|ETA|仍在编码/)
+      await card.locator('.expand').click()
+      await get('video-toggle-global-settings').click()
+      await get('video-save-global-settings').click()
+      assert.equal(await summary.innerText(), facts)
+      assert(await start.isDisabled())
+    }
     await get('global-progress-summary').click()
     await get('global-progress-bar').getByRole('button',{name:'清理已完成'}).click()
     await get('global-progress-bar').waitFor({state:'hidden'})

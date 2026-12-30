@@ -1245,10 +1245,12 @@ describe('CompressionView', () => {
     })
     const workspace = wrapper.get('[data-testid="video-compression-workspace"]')
     expect(workspace.get('[data-testid="video-draft-card"]').text()).toContain('360×640')
+    expect(workspace.get('[data-testid="video-size-warning"]').text()).toContain('预计比原片大')
     expect(workspace.text()).not.toContain('预计输出 · 估算')
     expect(workspace.text()).not.toContain('后续执行前必须显式确认')
     await workspace.get('.expand').trigger('click')
     expect(workspace.text()).toContain('预计输出 · 估算')
+    expect(workspace.get('[data-testid="video-size-warning"]').text()).toContain('预计比原片大')
     expect(workspace.text()).toContain('后续执行前必须显式确认')
     expect(useTaskStore().tasks).toHaveLength(0)
 
@@ -1314,11 +1316,69 @@ describe('CompressionView', () => {
       },
     })
     expect(workspace.text()).not.toContain('最终输出')
+    const result = workspace.get('[data-testid="video-size-result"]')
+    expect(result.text()).toContain('22.2 KiB → 11.7 KiB')
+    expect(result.text()).toContain('节省 10.5 KiB')
+    expect(workspace.text()).not.toContain('预计')
     await workspace.get('.expand').trigger('click')
     expect(workspace.text()).toContain('最终输出')
+    expect(workspace.text()).not.toContain('预计')
+    expect(workspace.find('.override-toggle').exists()).toBe(false)
+    expect(workspace.text()).not.toContain('ETA')
+    const planCalls = mocks.planVideoCompression.mock.calls.length
+    await workspace.get('[data-testid="video-toggle-global-settings"]').trigger('click')
+    await wrapper.get('[data-testid="video-save-global-settings"]').trigger('click')
+    await flushPromises()
+    expect(mocks.planVideoCompression).toHaveBeenCalledTimes(planCalls)
     expect(workspace.text()).toContain('11.7 KiB')
     await workspace.get('[data-testid="video-open-default-app"]').trigger('click')
     expect(mocks.openVideoOutputWithDefaultApplication).toHaveBeenCalledWith('C:/output/rotated.compressed.mp4')
+  })
+
+  it('warns only for a current video plan and never calls a temporary size a result', async () => {
+    const wrapper = mountSpecialView()
+    await wrapper.get('[data-testid="compression-mode-video"]').trigger('click')
+    const store = useCompressionStore()
+    store.addVideoCandidates([{name:'样片.mp4',path:'C:/input/样片.mp4',size:0,isDirectory:false}])
+    await flushPromises()
+    const card = wrapper.get('[data-testid="video-draft-card"]')
+    const warning = '[data-testid="video-size-warning"]'
+    const item = store.videoItems[0]
+    expect(card.get('.file-identity').text()).toContain('22.2 KiB')
+    item.plan!.estimatedOutput.lowBytes = 12_000
+    await nextTick()
+    expect(card.get(warning).text()).toContain('可能比原片大')
+    item.plan!.estimatedOutput.highBytes = 22_769
+    await nextTick()
+    expect(card.find(warning).exists()).toBe(false)
+    item.plan!.estimatedOutput.highBytes = 50_000
+    item.plan!.canEncode = false
+    await nextTick()
+    expect(card.find(warning).exists()).toBe(false)
+    item.plan!.canEncode = true
+    item.status = 'rejected'
+    await nextTick()
+    expect(card.find(warning).exists()).toBe(false)
+    item.status = 'ready'
+    const tasks = useTaskStore()
+    tasks.addTask({id:'video-sample',type:'compression',workloadKind:'video',name:item.name,sourceFiles:[item.path],outputPath:''})
+    store.bindVideoItemTask(item.id, 'video-sample')
+    const task = tasks.tasks.find(t => t.id === 'video-sample')!
+    task.status = 'compressing'
+    task.outputBytesEstimated = true
+    task.outputBytes = 45_000
+    await nextTick()
+    expect(card.find('[data-testid="video-size-result"]').exists()).toBe(false)
+    task.status = 'completed'
+    task.outputBytesEstimated = false
+    task.metrics = {schemaVersion:1,inputBytes:61_329,outputBytes:118_821,savingsRatio:-0.9375}
+    await nextTick()
+    expect(card.get('[data-testid="video-size-result"]').text()).toContain('增加 56.1 KiB')
+    expect(card.text()).not.toContain('预计')
+    task.metrics.outputBytes = 61_329
+    await nextTick()
+    expect(card.get('[data-testid="video-size-result"]').text()).toContain('体积不变')
+    wrapper.unmount()
   })
 
   it('creates no video task or output plan when stream-change confirmation is declined', async () => {

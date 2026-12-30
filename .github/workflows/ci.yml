@@ -104,6 +104,8 @@ jobs:
             src/stores/__tests__/pendingDrafts.test.ts
             src/stores/__tests__/sourceComparison1554.test.ts
             src/stores/__tests__/task.test.ts
+            src/stores/__tests__/videoCompression.test.ts
+            src/views/__tests__/CompressionView.test.ts
             src/stores/__tests__/waitingVolumes.test.ts
             src/stores/__tests__/workflowAutomation1553.test.ts
             src/utils/__tests__/archiveSizeUnits.test.ts

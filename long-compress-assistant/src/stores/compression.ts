@@ -381,9 +381,9 @@ export const useCompressionStore = defineStore('compression', () => {
   }
 
   const getEffectiveVideoSettings = (item: VideoCompressionItem) => item.settings || videoGlobalSettings.value
-  const updateVideoGlobalSettings = (settings: VideoCompressionSettings) => {
+  const updateVideoGlobalSettings = (settings: VideoCompressionSettings, finished?: ReadonlySet<string>) => {
     videoGlobalSettings.value = cloneVideoSettings(settings)
-    videoItems.value.filter(item => !item.settings).forEach(queueVideoPlanning)
+    videoItems.value.filter(item => !item.settings && !(item.taskId && finished?.has(item.taskId))).forEach(queueVideoPlanning)
   }
   const enableVideoItemOverride = (id: string) => {
     const item = videoItems.value.find(candidate => candidate.id === id)
