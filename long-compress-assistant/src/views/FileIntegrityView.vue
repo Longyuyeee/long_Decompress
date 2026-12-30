@@ -1009,12 +1009,12 @@ onUnmounted(() => {
 }
 .checksum-retry p { flex: 1 1 220px; font-size: 14px; font-weight: 650; }
 .checksum-retry .integrity-secondary { min-height: 36px; font-size: 14px; }
-@container tools (max-width: 520px) {
+.pending-sources { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+@container tools (max-width: 520px) or (max-width: 29rem) {
   .integrity-mode-switch { width: 100%; }
   .integrity-mode-switch button { flex: 1 1 auto; justify-content: center; padding-inline: 5px; gap: 4px; }
   .integrity-mode-switch .mode-arrow { display: none; }
   .pending-sources {
-    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding: 10px;

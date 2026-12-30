@@ -123,6 +123,30 @@ await launch([],async page=>{
       for (const name of ['使用这组文件', '保留当前列表']) {
         assert(await fullyVisible(panel.getByRole('button', { name })), name + ' 应无需滚动即可点击')
       }
+      const checkPair = async () => {
+        const layout = await panel.locator('button').evaluateAll(buttons =>
+          buttons.map(button => {
+            const { top, left, right } = button.getBoundingClientRect()
+            return { top, left, right }
+          }))
+        assert.equal(layout.length, 2)
+        assert(Math.abs(layout[0].top - layout[1].top) < 1 && layout[0].right < layout[1].left,
+          '两种选择应并排显示 ' + JSON.stringify(layout))
+      }
+      await checkPair()
+      if (process.argv.includes('--themes')) {
+        const session = await page.context().newCDPSession(page)
+        for (const theme of themes) {
+          await setView(page, session, theme)
+          await snap('confirm-' + theme[0])
+          await checkPair()
+          for (const name of ['使用这组文件', '保留当前列表']) {
+            assert(await fullyVisible(panel.getByRole('button', { name })), theme[0] + ' ' + name)
+          }
+          assert(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+        }
+        await setView(page, session, themes[4])
+      }
       await panel.getByRole('button',{name:'保留当前列表'}).click()
       assert.equal(await get('checksum-calculation-entry').count(),1)
       assert((await get('checksum-calculation-entry').innerText()).toLowerCase().includes(createHash('sha256').update(first).digest('hex')))
