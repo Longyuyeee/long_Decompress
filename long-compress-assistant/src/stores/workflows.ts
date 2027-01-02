@@ -149,11 +149,13 @@ export const useWorkflowStore = defineStore('workflows', () => {
         }
     } if (result.length > 1000)
         throw Error('此步骤超过 1000 份归档，请缩小来源范围'); return result; }
-    async function start(request: WorkflowRunRequest) {return execute(draft.value,request)}
+    async function start(request: WorkflowRunRequest) {
+        return execute(draft.value, {...request, outputDirectory:request.outputDirectory.trim()})
+    }
     async function resume(runId:string,plan:WorkflowPlan,request:WorkflowRunRequest,requested:number){
       const parent=runs.value.find(run=>run.id===runId)
       if(!parent?.plan){error.value='旧记录缺少执行快照，请带入当前方案重新运行';return false}
-      return execute(plan,request,parent,requested)
+      return execute(plan,{...request, outputDirectory:request.outputDirectory.trim()},parent,requested)
     }
     async function startQueued(prepare:()=>Promise<{plan:WorkflowPlan;request:WorkflowRunRequest;id:string}>){
       if(busy.value)return false;
@@ -242,7 +244,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
                         step.message = `已筛选 ${result.paths.length} 个文件 · 扫描 ${result.visited} 个位置`;
                     }
                     else {
-                        const stepDirectory = await invoke<string>('workflow_begin_directory', { parent: directory, name: `${String(index + 1).padStart(2, '0')}-${workflowKinds[definition.kind].label}` }), password = request.passwords[definition.id] || definition.settings.password;
+                        const stepDirectory = await invoke<string>('workflow_begin_directory', { parent: directory, name: `${String(index + 1).padStart(2, '0')}-${workflowKinds[definition.kind].label}` }), password = request.passwords[definition.id] ?? definition.settings.password;
                         if (definition.kind === 'compress') {
                             const paths = inputs.length === 1 && inputs[0].directory ? await invoke<string[]>('workflow_children', { path: inputs[0].path }) : workflowOutputPaths(inputs);
                             if (stopRequested.value)
@@ -352,7 +354,7 @@ export const useWorkflowStore = defineStore('workflows', () => {
                         inputEncoding = undefined;
                     }
                     else if (['compress', 'convert'].includes(definition.kind)) {
-                        inputPassword = request.passwords[definition.id] || definition.settings.password;
+                        inputPassword = request.passwords[definition.id] ?? definition.settings.password;
                         inputEncoding = definition.settings.zipPasswordEncoding;
                     }
                     inputs = step.outputs;

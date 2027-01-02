@@ -14,12 +14,12 @@
           <i :class="[getIcon(toast.type), getTypeTextColor(toast.type)]" class="text-lg"></i>
         </div>
         
-        <div class="flex-1 min-w-0 pr-8">
+        <div class="flex-1 min-w-0">
           <div class="toast-label text-xs font-black tracking-widest opacity-75 mb-1">{{ getTypeLabel(toast.type) }}</div>
           <p class="text-xs font-bold leading-relaxed break-words [overflow-wrap:anywhere]">{{ toast.type === 'error' ? taskErrorToastForDisplay(toast.message) : toast.message }}</p>
         </div>
 
-        <button @click="uiStore.removeToast(toast.id)" :aria-label="`关闭${getTypeLabel(toast.type)}提示`" class="pointer-events-auto absolute right-4 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg flex items-center justify-center text-dim hover:text-content hover:bg-input transition-colors">
+        <button @click="uiStore.removeToast(toast.id)" :aria-label="`关闭${getTypeLabel(toast.type)}提示`" class="pointer-events-auto shrink-0 ml-2 w-8 h-8 rounded-lg flex items-center justify-center text-dim hover:text-content hover:bg-input transition-colors">
           <i class="pi pi-times text-sm"></i>
         </button>
       </div>
@@ -87,7 +87,7 @@ const getTypeTextColor = (type: string) => {
 }
 
 @media (max-width: 960px), (max-height: 650px) {
-  .toast-stack { top: auto; bottom: 4rem; max-height: calc(100dvh - 9rem); overflow-y: auto; gap: .35rem; }
+  .toast-stack { top: auto; bottom: 4rem; max-height: calc(100dvh - 9rem); overflow: hidden auto; gap: .35rem; }
   .toast-item { flex: none; padding: .65rem; }
 }
 @media (max-width: 640px) {
@@ -130,7 +130,7 @@ const getTypeTextColor = (type: string) => {
   }
   :global(body:has(.history-detail) .toast-item) {
     min-height: 36px;
-    padding: 4px 10px 4px 14px;
+    padding: 1px 10px 1px 14px;
     border-radius: 0;
     box-shadow: none;
   }
@@ -143,7 +143,6 @@ const getTypeTextColor = (type: string) => {
   :global(body:has(.history-detail) .toast-item button) {
     width: 32px;
     height: 32px;
-    right: 4px;
   }
 }
 

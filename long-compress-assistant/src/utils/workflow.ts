@@ -6,8 +6,10 @@ import type { CompressOptions } from '@/composables/useTauriCommands';
 import { effectiveFormatForPassword, supportsArchiveSplit, supportsFilenameEncryption } from './compressionFormat';
 export const workflowSettings = (): CompressionOptions => ({ format: 'zip', level: 6, password: '', filename: '资料-{date}', splitArchive: false, splitSize: '1024', keepStructure: true, deleteAfter: false, verifyAfter: true, createSolidArchive: false });
 export const workflowStep = (kind: WorkflowKind, english = false): WorkflowStep => ({ id: crypto.randomUUID(), name: english ? ({ filter:'Filter files', extract:'Extract to run folder', compress:'Create archive', convert:'Convert archive' })[kind] : ({ filter: '筛选需要的资料', extract: '解压到本次目录', compress: '生成交付压缩包', convert: '转换归档格式' })[kind], kind, extensions: kind === 'filter' ? 'txt,md,pdf,docx,xlsx' : '', passwordRequired: false, settings: workflowSettings() });
-export function workflowTemplate(template: 'repack' | 'dated' | 'empty', english = false): WorkflowPlan { const steps = template === 'repack' ? [workflowStep('extract', english), workflowStep('compress', english)] : template === 'dated' ? [workflowStep('filter', english), workflowStep('compress', english)] : [workflowStep('compress', english)]; if (template === 'repack')
-    steps[1].settings.format = '7z'; return { id: crypto.randomUUID(), name: english ? ({repack:'Extract and repack', dated:'Archive by date', empty:'New plan'})[template] : template === 'repack' ? '解压后重新打包' : template === 'dated' ? '按日期归档资料' : '新工作流', steps, updatedAt: '' }; }
+export function workflowTemplate(template: 'repack' | 'dated' | 'empty', english = false): WorkflowPlan { const steps = template === 'repack' ? [workflowStep('extract', english), workflowStep('compress', english)] : template === 'dated' ? [workflowStep('filter', english), workflowStep('compress', english)] : [workflowStep('compress', english)]; if (template === 'repack') steps[1].settings.format = '7z';
+    // Only new date-based plans opt in to all files. Never expand an existing filter.
+    if (template === 'dated') steps[0].extensions = '';
+    return { id: crypto.randomUUID(), name: english ? ({repack:'Extract and repack', dated:'Archive by date', empty:'New plan'})[template] : template === 'repack' ? '解压后重新打包' : template === 'dated' ? '按日期归档资料' : '新工作流', steps, updatedAt: '' }; }
 export const cleanWorkflowPlan = (plan: WorkflowPlan): WorkflowPlan => ({ ...plan, steps: plan.steps.map(step => ({ ...step, passwordRequired: step.passwordRequired || !!step.settings.password, settings: { ...step.settings, password: '', deleteAfter: false, fastPack: false } })) });
 export const workflowClone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 export function workflowFilename(pattern: string, source: string, step: number, now: Date) {
@@ -40,8 +42,9 @@ export function validateWorkflow(plan: WorkflowPlan, paths: string[], output: st
         throw Error('请选择本次保存位置');
     for (const [index, step] of plan.steps.entries())
         if (index>=from && ['compress', 'convert'].includes(step.kind)) {
-            const password = passwords[step.id] || step.settings.password;
-            if (step.passwordRequired && !password)
+            // A cleared confirmation field must not silently reuse the editor password.
+            const password = passwords[step.id] ?? step.settings.password;
+            if ((step.passwordRequired || step.settings.password) && !password)
                 throw Error(`「${step.name}」需要本次输出密码，请填写或从保险箱选择`);
             workflowFilename(step.settings.filename, paths[0], index + 1, now);
             workflowCompressionOptions(step.settings, password);

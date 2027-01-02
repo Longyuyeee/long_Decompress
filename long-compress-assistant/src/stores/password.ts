@@ -191,11 +191,11 @@ export const usePasswordStore = defineStore('password', () => {
   }
 
   // 删除
-  const deleteEntry = async (id: string, moveLinksTo?: string) => {
+  const deleteEntry = async (id: string, moveLinksTo?: string, expectedUpdatedAt?: string) => {
     try {
       // console.log('Invoke: delete_encrypted_password', id)
       await backupBeforeChange()
-      await invoke('delete_encrypted_password', { id })
+      await invoke('delete_encrypted_password', expectedUpdatedAt ? { id, expectedUpdatedAt } : { id })
       discardEntryLinks(id, moveLinksTo)
       entries.value = entries.value.filter(e => e.id !== id)
     } catch (e) {
@@ -205,11 +205,13 @@ export const usePasswordStore = defineStore('password', () => {
   }
 
   // 清空
-  const clearAll = async () => {
+  const clearAll = async (expected: Record<string, string> = Object.fromEntries(
+    entries.value.map(row => [row.id, row.updated_at]),
+  )) => {
     try {
       // console.log('Invoke: clear_encrypted_passwords')
       await backupBeforeChange()
-      await invoke('clear_encrypted_passwords')
+      await invoke('clear_encrypted_passwords', { expected })
       discardEntryLinks()
       entries.value = []
     } catch (e) {

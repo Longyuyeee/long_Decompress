@@ -17,6 +17,8 @@ export interface ChecksumVerificationReport {
   manifestId: string
   entries: ChecksumVerificationEntry[]
   cancelled?: boolean
+  /** Session-only observations reused from an earlier verification of the same list. */
+  retainedLines?: number[]
 }
 
 export interface ChecksumCalculationEntry {

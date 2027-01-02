@@ -93,7 +93,7 @@ const calculationUnfinished = computed(() => checksumResults.value.filter(row =>
 const successfulChecksums = computed(() => checksumResults.value.filter(row => row.status === 'success'))
 watch(selectedAlgorithm, () => { checksumResults.value = []; resetExport() })
 const recoveryWorkspace = useArchiveRecoveryStore()
-const activeMode = ref<'calculate' | 'verify' | 'archive'>(checksumSession.lastMode === 'calculate' && selectedFiles.value.length ? 'calculate' : checksumSession.report || checksumSession.stagedManifests.length
+const activeMode = ref<'calculate' | 'verify' | 'archive'>(checksumSession.lastMode === 'calculate' && selectedFiles.value.length ? 'calculate' : checksumSession.report || checksumSession.stagedManifests.length || (checksumSession.lastMode === 'verify' && checksumSession.stagedPath)
   ? 'verify' : recoveryWorkspace.rows.length ? 'archive' : 'calculate')
 const isVerifying = ref(false)
 const archivePath = ref(recoveryWorkspace.sourcePaths[0] || '')

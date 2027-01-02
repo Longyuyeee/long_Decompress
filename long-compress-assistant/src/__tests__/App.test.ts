@@ -677,6 +677,33 @@ describe('App orchestration', () => {
 
     wrapper.unmount()
   })
+it('waits for a pending settings write before exiting', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const view = mount(App, { global: { plugins: [pinia], stubs: {
+    MainLayout: true, ToastContainer: true, UpdateDialog: true, Modal: true,
+  } } })
+  await flushPromises()
+  const fallback = mocks.invoke.getMockImplementation()!
+  let finish!: () => void
+  const writing = new Promise<void>(resolve => { finish = resolve })
+  mocks.invoke.mockImplementation((command: string, args?: unknown) =>
+    command === 'save_app_settings' ? writing : fallback(command, args))
+  try {
+    useAppStore().updateSettings({ uiScale: 120 })
+    const exiting = mocks.listeners.get('exit-drafts-requested')!({ payload: null })
+    await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('save_app_settings', expect.anything())
+    expect(mocks.invoke).not.toHaveBeenCalledWith('exit_app')
+    finish()
+    await exiting
+    expect(mocks.invoke).toHaveBeenCalledWith('exit_app')
+  } finally {
+    finish()
+    mocks.invoke.mockImplementation(fallback)
+    view.unmount()
+  }
+})
 it('workflow1551 normal exit awaits workflow receipt before closing',async()=>{
  const pinia=createPinia();setActivePinia(pinia);const workflows=useWorkflowStore();let finish!:(value:boolean)=>void;vi.spyOn(workflows,'flush').mockImplementation(()=>new Promise(resolve=>finish=resolve));
  const view=mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}});await flushPromises();mocks.invoke.mockClear();

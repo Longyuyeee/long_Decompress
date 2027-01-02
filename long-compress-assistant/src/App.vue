@@ -236,6 +236,7 @@ const cancelTasksAndExit = async () => {
     if (saved.includes(false)) throw new Error('有任务历史尚未保存，请重试保存后退出。')
     if (!await workflowAutomation.flush()) throw new Error(workflowAutomation.error)
     if (!await workflows.flush()) throw new Error(workflows.saveError)
+    await appStore.flushSettings()
     await invoke('exit_app')
   } catch (error) {
     exitInProgress.value = false
@@ -417,7 +418,10 @@ onMounted(async () => {
     if(!await workflowAutomation.flush()){workflowAutomation.resumeAfterExitFailure();appStore.setError(workflowAutomation.error);return}
     if(!await workflows.flush()){workflowAutomation.resumeAfterExitFailure();appStore.setError(workflows.saveError);return}
     if(await zipEdit.flush()) {
-      try { await invoke('exit_app') }
+      try {
+        await appStore.flushSettings()
+        await invoke('exit_app')
+      }
       catch (error) { workflowAutomation.resumeAfterExitFailure(); appStore.setError(String(error)) }
     }
     else {workflowAutomation.resumeAfterExitFailure();appStore.setError(zipEdit.saveError)}

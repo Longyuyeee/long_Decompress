@@ -16,7 +16,10 @@ describe('checksum verification observations', () => {
   it('does not infer success for unvisited entries, including an empty manifest', () => {
     expect(mergeChecksumVerification(null, report(['matched', 'not_checked'])).valid).toBe(false)
     expect(mergeChecksumVerification(null, report([])).valid).toBe(false)
-    expect(mergeChecksumVerification(report(['matched','missing']), report(['not_checked','matched'])).valid).toBe(true)
+    const partial = mergeChecksumVerification(report(['matched','missing']), report(['not_checked','matched']))
+    expect(partial.valid).toBe(false)
+    expect(partial.retainedLines).toEqual([1])
+    expect(mergeChecksumVerification(partial, report(['matched','matched'])).valid).toBe(true)
   })
   it('discards all older observations when manifest bytes or source path change', () => {
     const old = report(['matched','matched']), next = report(['not_checked','matched'], 'changed')

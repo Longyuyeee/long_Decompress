@@ -32,6 +32,70 @@ describe('PasswordVaultView', () => {
     })
   })
 
+  it('shows the entire confirmed set and sends it only once even during a second click', async () => {
+    const entries = ['甲', '乙', '丙'].map((name, i) => ({
+      id: 'id' + i, name, password: 'private-fixture', tags: [], updated_at: 'v' + i, use_count: 0,
+    }))
+    let finish!: () => void
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'is_encrypted_password_service_unlocked') return true
+      if (command === 'list_encrypted_passwords') return entries
+      if (command === 'clear_encrypted_passwords') return new Promise<void>(resolve => { finish = resolve })
+    })
+    const w = mountView()
+    try {
+      await flushPromises()
+      await w.get('.vault-search input').setValue('甲')
+      await w.get('.vault-operation:last-child').trigger('click')
+      await flushPromises()
+      const copy = document.querySelector('[data-testid=vault-confirm]')!
+      expect(copy.textContent).toContain('全部 3 条')
+      expect(copy.textContent).toContain('另外 2 条')
+      expect(copy.textContent).not.toContain('private-fixture')
+      const confirm = document.querySelector<HTMLButtonElement>('[role=dialog] .sheet-danger')!
+      confirm.click()
+      confirm.click()
+      await flushPromises()
+      expect(confirm.disabled).toBe(true)
+      expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'clear_encrypted_passwords')).toEqual([
+        ['clear_encrypted_passwords', { expected: { id0: 'v0', id1: 'v1', id2: 'v2' } }],
+      ])
+      finish()
+      await flushPromises()
+      expect(w.findAll('tbody tr')).toHaveLength(0)
+      expect((w.get('.vault-search input').element as HTMLInputElement).value).toBe('')
+    } finally {
+      w.unmount()
+    }
+  })
+
+  it('identifies a row by name and position without revealing a password and cancels harmlessly', async () => {
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'is_encrypted_password_service_unlocked') return true
+      if (command === 'list_encrypted_passwords') return [1, 2].map(n => ({
+        id: String(n), name: '同名条目', password: 'private-fixture-' + n, tags: [], use_count: 0,
+      }))
+    })
+    const w = mountView()
+    try {
+      await flushPromises()
+      await w.get('#vault-row-2 .vault-more').trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLButtonElement>('.vault-actions-panel button:last-child')!.click()
+      await flushPromises()
+      const copy = document.querySelector('[data-testid=vault-confirm]')!
+      expect(copy.textContent).toContain('同名条目')
+      expect(copy.textContent).toContain('第 2 条')
+      expect(copy.textContent).not.toContain('private-fixture')
+      document.querySelector<HTMLButtonElement>('[role=dialog] .sheet-cancel')!.click()
+      await flushPromises()
+      expect(w.findAll('tbody tr')).toHaveLength(2)
+      expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === 'delete_encrypted_password')).toBe(false)
+    } finally {
+      w.unmount()
+    }
+  })
+
   it('shows a stable skeleton until the first vault check finishes', async () => {
     let resolveStatus: ((value: boolean) => void) | undefined
     mocks.invoke.mockImplementation((command: string) => {

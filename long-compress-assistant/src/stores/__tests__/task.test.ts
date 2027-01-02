@@ -17,6 +17,31 @@ vi.mock('@tauri-apps/api/event', () => ({
 vi.mock('@tauri-apps/api/tauri', () => ({ invoke: mocks.invoke }))
 
 describe('task progress state machine', () => {
+  it('leaves selected directories to comparison validation while observing ordinary archives and comparison ZIPs', async () => {
+    vi.stubGlobal('__TAURI_IPC__', vi.fn())
+    try {
+      const store = useTaskStore()
+      mocks.invoke.mockClear()
+      const selection = {
+        source: {kind:'directory' as const, path:'C:/folder', revision:'a'.repeat(64)},
+        paths:['one.txt'], keepStructure:true, conflictPolicy:'rename' as const,
+      }
+      store.addTask({id:'folder', name:'folder', type:'decompression', sourceFiles:['C:/folder'],
+        outputPath:'D:/out', comparisonSelection:selection})
+      expect(mocks.invoke).not.toHaveBeenCalled()
+      store.addTask({id:'zip', name:'zip', type:'decompression', sourceFiles:['C:/source.zip'],
+        outputPath:'D:/out', comparisonSelection:{...selection,source:{...selection.source,kind:'zip',path:'C:/source.zip'}}})
+      store.addTask({id:'regular', name:'regular', type:'decompression', sourceFiles:['C:/plain.zip'], outputPath:'D:/out'})
+      expect(mocks.invoke.mock.calls).toEqual([
+        ['observe_queued_archive',{filePath:'C:/source.zip'}],
+        ['observe_queued_archive',{filePath:'C:/plain.zip'}],
+      ])
+      expect((await store.queuedInputs('folder')).paths).toEqual(['C:/source.zip','C:/plain.zip'])
+      expect((await store.queuedInputs('regular')).paths).toContain('C:/folder')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it('convert1722 late progress cannot replace the final publication state or expose a temporary output', async () => {
     const store=useTaskStore();await store.initListeners()
     store.addTask({id:'publishing1722',name:'converted.zip',type:'compression',sourceFiles:['C:/input.tar.lzo'],outputPath:'D:/converted.zip',conversionPublishing:true})

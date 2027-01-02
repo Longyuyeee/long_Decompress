@@ -397,6 +397,10 @@ export const useTaskStore = defineStore('task', () => {
 
   const observeSource = (task: Task) => {
     observations.delete(task.id)
+    // Comparison folders are copied by comparison_retrieve. It rechecks the
+    // folder revision before staging and publishing. The archive observer
+    // requires a regular file and would reject every valid folder here.
+    if (task.comparisonSelection?.source.kind === 'directory') return
     if (task.type === 'decompression' && task.sourceFiles[0] && '__TAURI_IPC__' in window) {
       observations.set(task.id, invoke<Observation>('observe_queued_archive', { filePath: task.sourceFiles[0] })
         .catch(error => ({ error: String(error) })))

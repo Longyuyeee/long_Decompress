@@ -3,13 +3,14 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 export type FilePaneModified = string | number | { secs_since_epoch:number; nanos_since_epoch?:number } | null
 export interface FilePaneEntry { path:string; searchPath?:string; name:string; size:number; isDir:boolean; extension?:string|null; modified?:FilePaneModified; icon?:string; preview?:boolean; previewDisabled?:boolean; sizeKnown?:boolean; linkTarget?:string }
-const props = withDefaults(defineProps<{ entries: FilePaneEntry[]; selected: Set<string>; selectionMode?:boolean; loading?:boolean; error?:string }>(), { loading:false, error:'' })
+const props = withDefaults(defineProps<{ entries: FilePaneEntry[]; selected: Set<string>; selectionMode?:boolean; loading?:boolean; error?:string; filtered?:boolean }>(), { loading:false, error:'' })
 const emit = defineEmits<{
   select: [entry: FilePaneEntry, event: MouseEvent | KeyboardEvent]
   activate: [entry: FilePaneEntry]
   preview: [entry: FilePaneEntry]
   context: [entry: FilePaneEntry | null, event: MouseEvent]
   focusEntry: [entry: FilePaneEntry]
+  clearFilter: []
 }>()
 
 const LIST_THRESHOLD = 80
@@ -244,11 +245,21 @@ function rowsWithDates() {
       </div>
       <div v-if="loading" class="pane-empty"><i class="pi pi-spin pi-spinner"/><span>正在读取…</span></div>
       <div v-else-if="error" class="pane-empty error"><i class="pi pi-exclamation-triangle"/><span>{{ error }}</span><slot name="error"/></div>
-      <div v-else-if="!entries.length" class="pane-empty"><i class="pi pi-folder"/><span>此文件夹为空</span></div>
+      <div v-else-if="!entries.length" class="pane-empty" role="status">
+        <template v-if="filtered">
+          <i class="pi pi-search" aria-hidden="true"/>
+          <span>没有匹配的文件或文件夹</span>
+          <button type="button" class="clear-search" @click="emit('clearFilter')">清除筛选</button>
+        </template>
+        <template v-else><i class="pi pi-folder"/><span>此文件夹为空</span></template>
+      </div>
     </div>
   </div>
 </template>
 <style scoped>
+.pane-empty:has(.clear-search) { height: auto; min-height: 100%; gap: .35rem; padding: .5rem; }
+.clear-search { color: var(--work-ink-accent, var(--dynamic-accent)); padding: .35rem .65rem; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: .5rem; font-weight: 700; }
+.clear-search:hover { border-color: currentColor; }
 .file-pane-content{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}.file-head,:is(.file-row,.row-height-probe){box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) 5rem 8rem;gap:.5rem;align-items:center}.file-head{flex-shrink:0;padding:.5rem .75rem;border-bottom:1px solid var(--border-subtle);color:var(--text-muted);font-size:.62rem;font-weight:900}.file-list{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}:is(.file-row,.row-height-probe){width:100%;padding:.52rem .75rem;border-bottom:1px solid color-mix(in srgb,var(--border-subtle) 55%,transparent);color:var(--text-muted);font-size:.64rem;text-align:left;cursor:pointer}:is(.file-row,.row-height-probe)>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}:is(.file-row,.row-height-probe):hover{background:color-mix(in srgb,var(--dynamic-accent) 6%,transparent)}:is(.file-row,.row-height-probe).selected{background:color-mix(in srgb,var(--dynamic-accent) 13%,transparent);outline:1px solid color-mix(in srgb,var(--dynamic-accent) 48%,transparent);outline-offset:-1px}:is(.file-row,.row-height-probe):focus-visible{outline:2px solid var(--dynamic-accent);outline-offset:-2px}.file-name{display:flex;align-items:center;gap:.6rem}.file-name>i{width:1.2rem;flex-shrink:0;color:var(--dynamic-accent);font-size:1rem}.file-name>input{flex-shrink:0;width:14px;height:14px}.file-label{min-width:0;flex:1}.file-name strong,.file-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-name strong{color:var(--text-base);font-size:.72rem}.file-name small{margin-top:.12rem;color:var(--text-muted);font-size:.54rem}.file-preview-trigger{display:grid;place-items:center;flex-shrink:0;width:25px;height:28px;margin-left:auto;border-radius:7px;color:var(--dynamic-accent);background:color-mix(in srgb,var(--dynamic-accent) 9%,transparent)}.file-preview-trigger:hover{background:color-mix(in srgb,var(--dynamic-accent) 18%,transparent)}.file-preview-trigger:disabled{opacity:.4}.pane-empty{height:100%;min-height:90px;display:grid;place-items:center;align-content:center;gap:.6rem;padding:12px;color:var(--text-muted);font-size:.7rem;text-align:center}.pane-empty>i{font-size:1.6rem;color:var(--dynamic-accent)}.pane-empty.error{height:auto;min-height:100%;color:var(--work-danger,#bb3838);overflow-wrap:anywhere}
 @media(max-width:1100px){.file-head,:is(.file-row,.row-height-probe){grid-template-columns:minmax(0,1fr) 4rem 6rem}}@media(max-width:900px){.file-head,:is(.file-row,.row-height-probe){grid-template-columns:minmax(0,1fr) 3.9rem}.file-head>span:last-child,:is(.file-row,.row-height-probe)>span:last-child{display:none}}@container file-pane (max-width:250px){.file-head,:is(.file-row,.row-height-probe){grid-template-columns:minmax(0,1fr)}.file-head>span:nth-child(n+2),:is(.file-row,.row-height-probe)>span:nth-child(n+2){display:none}}
 .file-list { position: relative; overflow-anchor: none; }
@@ -276,5 +287,14 @@ function rowsWithDates() {
 }
 @container file-pane (max-width: 250px) {
   .file-head,.file-row,.row-height-probe { grid-template-columns: minmax(0,1fr) }
+}
+@media (max-height: 540px) {
+  @container file-pane (max-width: 250px) {
+    .file-head { display:none; }
+    .file-row,.row-height-probe { padding:5px 8px; }
+    .pane-empty:has(.clear-search) { font-size:13px; padding:4px; gap:4px; }
+    .pane-empty > i.pi-search { display:none; }
+    .clear-search { padding:4px 9px; }
+  }
 }
 </style>

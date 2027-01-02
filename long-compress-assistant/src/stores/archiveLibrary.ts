@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { distinctPaths } from '@/utils/distinctPaths'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { LibrarySource, LibraryHit, LibraryScan, LibraryResults, LibraryCredentials, LibraryOrganizationState, LibrarySearchFilter } from '@/types/archiveLibrary'
 
@@ -20,6 +21,10 @@ export const useArchiveLibraryStore = defineStore('archiveLibrary', () => {
   const scanResult = ref<LibraryScan | null>(null)
   const ready = computed(() => sources.value.filter(row => !!row.indexedAt || row.status === 'ready'))
   const pending = computed(() => sources.value.filter(row => row.status !== 'ready'))
+  const labelsByPath = computed(() => distinctPaths(sources.value.map(source => source.path)))
+  function sourceLabel(path: string, name: string) {
+    return labelsByPath.value.get(path) || name
+  }
   let initialized = false, initialization: Promise<void> | undefined, searchSequence = 0, scanId = ''
   const explain = (reason: unknown) => String(reason).replace(/^Error:\s*/, '')
 
@@ -50,13 +55,30 @@ export const useArchiveLibraryStore = defineStore('archiveLibrary', () => {
     query.value=saved.filters.query;sourceId.value=saved.filters.sourceId;category.value=saved.filters.category;tag.value=saved.filters.tag||'';favoritesOnly.value=saved.filters.favoritesOnly===true;page.value=1
     void search()
   }
+  let currentPage = page.value
+  // Invalidate both the rendered page and in-flight responses immediately.
+  // Only the backend request is debounced, never the user's selection.
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
+  watch([query, sourceId, category, tag, favoritesOnly], () => {
+    clearTimeout(searchTimer)
+    searchSequence++
+    page.value = 1
+    hits.value = []
+    total.value = 0
+    searchError.value = ''
+    searching.value = true
+    searchTimer = setTimeout(() => void search(), 220)
+  }, { flush: 'sync' })
+  onScopeDispose(() => clearTimeout(searchTimer))
   async function search() {
+    clearTimeout(searchTimer)
     const sequence = ++searchSequence
+    if (page.value !== currentPage) hits.value = []
     searching.value = true; searchError.value = ''
     try {
       const value = await invoke<LibraryResults>('library_search', { request: filters() })
       if (sequence !== searchSequence) return
-      hits.value = value.items; total.value = value.total; page.value = value.page
+      hits.value = value.items; total.value = value.total; page.value = value.page; currentPage = value.page
     } catch (reason) {
       if (sequence === searchSequence) { hits.value = []; total.value = 0; searchError.value = explain(reason) }
     } finally { if (sequence === searchSequence) searching.value = false }
@@ -85,8 +107,17 @@ export const useArchiveLibraryStore = defineStore('archiveLibrary', () => {
   }
   async function remove(id: string) {
     error.value = ''
-    try { await invoke('library_remove', { sourceId: id }); delete credentials.value[id]; await Promise.all([reload(),loadOrganization()]); notice.value = '已移出资料库，原包保留'; return true }
+    try { await invoke('library_remove', { sourceId: id }) }
     catch (reason) { error.value = explain(reason); return false }
+    // Removal has committed even if the subsequent refresh is interrupted.
+    delete credentials.value[id]
+    sources.value = sources.value.filter(row => row.id !== id)
+    if (sourceId.value === id) sourceId.value = ''
+    if (workspace.value.expanded === id) workspace.value.expanded = ''
+    hits.value = hits.value.filter(hit => hit.sourceId !== id)
+    await Promise.all([search(), loadOrganization()]).catch(reason => { error.value = explain(reason) })
+    notice.value = '已移出资料库，原包保留'
+    return true
   }
   async function index(ids: string[], force = false) {
     if (indexing.value || checking.value || scanning.value || !ids.length) return
@@ -150,5 +181,5 @@ export const useArchiveLibraryStore = defineStore('archiveLibrary', () => {
       notice.value = '已重新定位，保留上次索引；请刷新确认当前来源后再查看或提取'; return true
     } catch (reason) { error.value = explain(reason); return false }
   }
-  return { organization, tag, favoritesOnly, tags, workspace, labels, organize, saveSearch, deleteSearch, applySearch, sources, hits, query, sourceId, category, page, total, error, searchError, notice, loading, searching, indexing, scanning, activeSource, completed, planned, stopRequested, scanResult, ready, pending, initialize, reload, search, add, remove, index, scan, stop, check, credentials, paused, checking, skipped, pause, resume, setCredentials, audit, relocate }
+  return { organization, tag, favoritesOnly, tags, workspace, labels, sourceLabel, organize, saveSearch, deleteSearch, applySearch, sources, hits, query, sourceId, category, page, total, error, searchError, notice, loading, searching, indexing, scanning, activeSource, completed, planned, stopRequested, scanResult, ready, pending, initialize, reload, search, add, remove, index, scan, stop, check, credentials, paused, checking, skipped, pause, resume, setCredentials, audit, relocate }
 })

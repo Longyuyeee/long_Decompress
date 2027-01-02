@@ -265,6 +265,133 @@ describe('DualPaneFileManager', () => {
     } finally { wrapper.unmount() }
   })
 
+  it('retries just the unfinished paths and refreshes a filtered destination after a partial copy', async () => {
+    const original = invoke.getMockImplementation()!
+    const copied = { ...leftEntries[2], path: 'D:\\notes.txt' }
+    let attempts = 0
+    invoke.mockImplementation((command, payload) => {
+      if (command === 'file_manager_copy' && !attempts++) return Promise.reject({
+        processed: 1, failedName: 'photos.zip', message: '文件正在使用中', canRetry: true,
+      })
+      if (command === 'list_files' && payload.path === 'D:\\' && attempts) return Promise.resolve([...rightEntries, copied])
+      return original(command, payload)
+    })
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const right = wrapper.get('[data-file-pane="right"]')
+      await right.get('.file-row').trigger('focusin')
+      await right.get('.file-row').trigger('keydown', { key: 'f', ctrlKey: true })
+      await wrapper.get('[data-find="right"]').setValue('Target')
+      const left = wrapper.get('[data-file-pane="left"]')
+      const [notes, zip] = left.findAll('.file-row').slice(1)
+      await notes.trigger('click')
+      await zip.trigger('click', { ctrlKey: true })
+      await wrapper.get('.transfer-bar button').trigger('click')
+      await flushPromises()
+      expect(right.text()).toContain('notes.txt')
+      expect(left.get('.file-row.selected').text()).toContain('photos.zip')
+      expect(wrapper.get('.transfer-bar b').text()).toBe('1')
+      const button = document.querySelector<HTMLButtonElement>('[data-testid="transfer-retry"]')!
+      expect(button.textContent).toContain('继续复制 1 项')
+      button.click()
+      await flushPromises()
+      expect(invoke.mock.calls.filter(([cmd]) => cmd === 'file_manager_copy').map(([, args]) => args.sources))
+        .toEqual([['C:\\left\\notes.txt', 'C:\\left\\photos.zip'], ['C:\\left\\photos.zip']])
+      // Modal teleports to body and remains mounted during its leave animation.
+      await vi.waitFor(() => expect(document.querySelector('[data-testid="transfer-error"]')).toBeNull())
+    } finally { wrapper.unmount() }
+  })
+
+  it('refreshes an inactive tab only when revisited, dropping a moved path from its selection', async () => {
+    const original = invoke.getMockImplementation()!
+    let moved = false
+    invoke.mockImplementation((command, payload) => {
+      if (command === 'file_manager_move') {
+        moved = true
+        return Promise.resolve({ processed: 1, bytes: 128 })
+      }
+      if (moved && command === 'list_files' && payload.path === 'C:\\left') return Promise.resolve(leftEntries.slice(0, 2))
+      return original(command, payload)
+    })
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const pane = wrapper.get('[data-file-pane="left"]')
+      await pane.findAll('.file-row')[1].trigger('click')
+      await pane.get('[data-testid="file-pane-tools-left"]').trigger('click')
+      const add = Array.from(document.querySelectorAll<HTMLButtonElement>('.file-context button'))
+        .find(button => button.textContent?.includes('新建标签'))!
+      add.click()
+      await flushPromises()
+      expect(pane.findAll('.pane-tabs > div')).toHaveLength(2)
+      await pane.findAll('.file-row')[1].trigger('click')
+      invoke.mockClear()
+      await wrapper.findAll('.transfer-bar button')[1].trigger('click')
+      await flushPromises()
+      const reads = () => invoke.mock.calls.filter(([cmd, args]) => cmd === 'list_files' && args.path === 'C:\\left')
+      expect(reads()).toHaveLength(1)
+      await pane.get('.pane-tabs button').trigger('click')
+      await flushPromises()
+      expect(reads()).toHaveLength(2)
+      expect(pane.text()).not.toContain('notes.txt')
+      expect(pane.findAll('.file-row.selected')).toHaveLength(0)
+    } finally { wrapper.unmount() }
+  })
+
+  it('does not offer to move an item again after its output was already published', async () => {
+    const original = invoke.getMockImplementation()!
+    invoke.mockImplementation((command, payload) => command === 'file_manager_move'
+      ? Promise.reject({ processed: 0, failedName: 'notes.txt', message: '源删除失败', canRetry: false })
+      : original(command, payload))
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    try {
+      await flushPromises()
+      await wrapper.findAll('[data-file-pane="left"] .file-row')[1].trigger('click')
+      await wrapper.findAll('.transfer-bar button')[1].trigger('click')
+      await flushPromises()
+      expect(document.querySelector('[data-testid="transfer-error"]')?.textContent).toContain('源删除失败')
+      expect(document.querySelector('[data-testid="transfer-retry"]')).toBeNull()
+    } finally { wrapper.unmount() }
+  })
+
+  it('distinguishes no matches from an empty folder, then clears the filter without changing directory', async () => {
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    try {
+      await flushPromises()
+      const pane = wrapper.get('[data-file-pane="left"]')
+      await pane.get('.file-row').trigger('keydown', { key: 'f', ctrlKey: true })
+      await pane.get('[data-find]').setValue('404')
+      expect(pane.text()).toContain('没有匹配的文件或文件夹')
+      expect(pane.text()).not.toContain('此文件夹为空')
+      await pane.get('.clear-search').trigger('click')
+      await flushPromises()
+      expect(pane.findAll('.file-row')).toHaveLength(3)
+      expect(document.activeElement).toBe(pane.get('.file-row').element)
+    } finally { wrapper.unmount() }
+  })
+
+  it.each([
+    ['示例.tar.gz', false, '示例'],
+    ['.notes', false, '.notes'],
+    ['v1.2', true, 'v1.2'],
+  ])('selects the editable part of %s on rename', async (name, isDir, stem) => {
+    const original = invoke.getMockImplementation()!
+    invoke.mockImplementation((command, payload) => command === 'list_files' && payload.path === 'C:\\left'
+      ? Promise.resolve([{ name, is_dir: isDir, path: 'C:\\left\\' + name }]) : original(command, payload))
+    const wrapper = mount(DualPaneFileManager, { attachTo: document.body })
+    try {
+      await flushPromises()
+      await wrapper.get('[data-file-pane="left"] .file-row').trigger('contextmenu')
+      const action = Array.from(document.querySelectorAll<HTMLButtonElement>('.file-context button'))
+        .find(button => button.textContent?.includes('重命名'))!
+      action.click()
+      await flushPromises()
+      const input = document.querySelector<HTMLInputElement>('input[aria-label="名称"]')!
+      expect(input.value.slice(input.selectionStart!, input.selectionEnd!)).toBe(stem)
+    } finally { wrapper.unmount() }
+  })
+
   it('copies the selected real path to the opposite pane and reports actual bytes', async () => {
     const wrapper = mount(DualPaneFileManager)
     await flushPromises()

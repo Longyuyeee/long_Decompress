@@ -19,7 +19,7 @@ import { browserBreadcrumbs } from '@/utils/browserPath'
 import { archiveSourceDirectory } from '@/utils/zpaqMultipart'
 import { localPreviewKind } from '@/utils/filePreview'
 import { useSavedLocations } from '@/composables/useSavedLocations'
-import { DECOMPRESS_ARCHIVE_PICKER_EXTENSIONS, isDecompressArchivePath, isPotentialSfxPath, isPotentialSplitArchivePath } from '@/utils/compressionFormat'
+import { DECOMPRESS_ARCHIVE_EXTENSIONS, DECOMPRESS_ARCHIVE_PICKER_EXTENSIONS, isDecompressArchivePath, isPotentialSfxPath, isPotentialSplitArchivePath } from '@/utils/compressionFormat'
 
 export interface LocalFileEntry {
   path: string
@@ -75,7 +75,7 @@ const linked = ref(false)
 const activePane = ref<'left' | 'right'>('left')
 const busy = ref(false)
 const notice = ref('')
-const transferFailure = ref<{ title: string; message: string }>()
+const transferFailure = ref<{ title: string; message: string; failedName?: string; retry?: TransferRetry }>()
 const editorError = ref('')
 const editorInput = ref<HTMLInputElement>()
 usePageEvent(notice, 'info', '文件浏览器')
@@ -172,6 +172,7 @@ const loadPane = async (pane: PaneState, path: string, pushHistory = true, paire
       const oldScroll = current[pane.id] === pane ? diskList(pane)?.scrollTop : pane.scrollTop
       if (oldScroll !== undefined) pane.directoryScroll.set(oldPath, oldScroll)
     }
+    staleTabs.delete(pane)
     pane.entries = markRaw(sortEntries(raw.map(normalizeEntry)))
     if (oldPath !== path) { pane.search = ''; pane.searching = false; pane.scrollTop = pane.directoryScroll.get(path) ?? 0 }
     pane.path = path
@@ -382,6 +383,8 @@ function activateTab(tab: PaneState) {
   if (tab.archive) {
     tab.archiveCache = tab.archive
     if (!tab.path) loadSourceDirectory(tab, tab.archive)
+  } else if (staleTabs.has(tab)) {
+    void refreshListing(tab)
   } else {
     void nextTick(() => {
       if (current[tab.id] === tab) void diskLists.get(tab.id)?.setScrollPosition(tab.scrollTop)
@@ -520,6 +523,7 @@ const openInPane = (pane: PaneState, path: string, options?: ArchiveReadOptions)
 const leaveArchive = async (pane: PaneState) => {
   cancelDrag()
   pane.archive = null; pane.archiveBusy = false; pane.archiveSelected = 0
+  if (staleTabs.has(pane)) await refreshListing(pane)
   await nextTick()
   const list = managerRoot.value?.querySelector(`[data-file-pane="${pane.id}"] > .file-pane-content .file-list`)
   if (list) list.scrollTop = pane.scrollTop
@@ -722,21 +726,114 @@ const swapPaneLocations = async () => {
 const transferIcon = (pane: PaneState) => pane.id === 'left' ? 'pi pi-arrow-right' : 'pi pi-arrow-left'
 const transferDirection = (pane: PaneState) => pane.id === 'left' ? '→' : '←'
 
-const runTransfer = async (operation: 'copy' | 'move', pane: PaneState, entry?: LocalFileEntry) => {
+// Refresh only directories changed by this operation. Inactive tabs are
+// refreshed on next use so a write does not fan out into background reads.
+const staleTabs = new WeakSet<PaneState>()
+async function refreshListing(pane: PaneState, selection = pane.selected) {
+  const scrollTop = diskList(pane)?.scrollTop ?? pane.scrollTop
+  if (!await loadPane(pane, pane.path, false) || unmounted || current[pane.id] !== pane || pane.archive) return false
+  const visible = listings[pane.id].value.entries
+  pane.selected = new Set(visible.filter(item => selection.has(item.path)).map(item => item.path))
+  await diskLists.get(pane.id)?.setScrollPosition(scrollTop)
+  return true
+}
+
+// Clearing a filter here must not move keyboard focus to the other pane.
+function revealNames(pane: PaneState, names: string[]) {
+  const query = pane.search.trim().toLowerCase()
+  if (!query || names.every(name => name.toLowerCase().includes(query))) return
+  pane.search = ''
+  pane.searching = false
+  pane.scrollTop = 0
+  void diskLists.get(pane.id)?.setScrollPosition(0)
+}
+
+async function refreshChangedFolders(paths: string[], source: PaneState, selection: Set<string>) {
+  if (unmounted) return
+  const changed = new Set(paths.map(pathKey))
+  const reads: Promise<boolean>[] = []
+  for (const group of [tabs.left, tabs.right]) {
+    for (const tab of group) {
+      if (!changed.has(pathKey(tab.path)) || tab.deferred || tab.error || tab.loading) continue
+      if (tab !== current[tab.id] || tab.archive) staleTabs.add(tab)
+      else reads.push(refreshListing(tab, tab === source ? selection : tab.selected))
+    }
+  }
+  await Promise.all(reads)
+}
+
+type TransferOperation = 'copy' | 'move'
+type TransferError = { processed: number; failedName?: string; message: string; canRetry: boolean }
+interface TransferRetry {
+  operation: TransferOperation
+  pane: PaneState
+  destination: string
+  paths: string[]
+}
+
+const retryAvailable = computed(() => {
+  const retry = transferFailure.value?.retry
+  if (!retry || !transferReady.value || current[retry.pane.id] !== retry.pane) return false
+  const peer = otherPane(retry.pane)
+  return diskReady(retry.pane) && diskReady(peer) && peer.path === retry.destination
+    && retry.pane.selected.size === retry.paths.length && retry.paths.every(path => retry.pane.selected.has(path))
+})
+
+function retryTransfer() {
+  const retry = transferFailure.value?.retry
+  if (!retry || !retryAvailable.value) return
+  transferFailure.value = undefined
+  void runTransfer(retry.operation, retry.pane)
+}
+
+const runTransfer = async (operation: TransferOperation, pane: PaneState, entry?: LocalFileEntry) => {
   const entries = operationEntries(pane, entry)
   if (!entries.length || busy.value || !requireDiskDestination(pane)) return
+  const sources = entries.map(item => item.path)
+  const target = otherPane(pane)
+  const destination = target.path
+  const folders = [pane.path, destination]
+  const refresh = (processed: number) => {
+    if (processed && !unmounted && diskReady(target) && target.path === destination) {
+      revealNames(target, entries.slice(0, processed).map(item => item.name))
+    }
+    return refreshChangedFolders(folders, pane, new Set(sources.slice(processed)))
+  }
+  const verb = operation === 'copy' ? '复制' : '移动'
   busy.value = true; context.value = null; notice.value = ''
   try {
-    const report = await invoke<any>(`file_manager_${operation}`, { sources: entries.map(item => item.path), destination: otherPane(pane).path })
-    notice.value = `${operation === 'copy' ? '复制' : '移动'}完成：${report.processed} 项，${formatBytes(report.bytes)}`
-    await Promise.all([loadPane(pane, pane.path, false), loadPane(otherPane(pane), otherPane(pane).path, false)])
+    const report = await invoke<{processed: number; bytes: number}>(`file_manager_${operation}`, { sources, destination })
+    notice.value = `${verb}完成：${report.processed} 项，${formatBytes(report.bytes)}`
+    await refresh(sources.length)
   } catch (error) {
-    const title = (operation === 'copy' ? '复制' : '移动') + '未完成（已选 ' + entries.length + ' 项）'
-    const message = String(error).replace(/^Error: /, '')
-    transferFailure.value = { title, message }
-    notice.value = title + '：' + message
+    const detail = error as Partial<TransferError> | null
+    const message = detail?.message || String(error).replace(/^Error: /, '')
+    const processed = detail?.processed ?? 0
+    const remaining = sources.slice(processed)
+    const title = processed > 0 ? `${verb}中断 · 已完成 ${processed}/${sources.length} 项` : `${verb}未完成（已选 ${sources.length} 项）`
+    if (unmounted) return
+    await refresh(processed)
+    const retry = detail?.canRetry && remaining.length ? { operation, pane, destination, paths: remaining } : undefined
+    transferFailure.value = { title, message, failedName: detail?.failedName, retry }
+    notice.value = [title, detail?.failedName, message].filter(Boolean).join(' · ')
   } finally { busy.value = false }
 }
+
+function selectEditableName(input: HTMLInputElement) {
+  const entry = editor.entry
+  const lower = input.value.toLowerCase()
+  let end = lower.length
+  if (editor.type === 'rename' && entry && !entry.isDir) {
+    // Keep the entire suffix of an archive such as "项目.tar.gz".
+    const suffix = DECOMPRESS_ARCHIVE_EXTENSIONS.reduce((size, ext) =>
+      lower.endsWith('.' + ext) ? Math.max(size, ext.length + 1) : size, 0)
+    const dot = suffix ? lower.length - suffix : lower.lastIndexOf('.')
+    if (dot > 0) end = dot
+  }
+  input.focus()
+  input.setSelectionRange(0, end)
+}
+watch(editorInput, input => { if (input) selectEditableName(input) }, { flush: 'post' })
 
 const beginEditor = (type: 'rename' | 'mkdir' | 'delete', pane: PaneState, entry?: LocalFileEntry) => {
   if (!diskReady(pane)) return
@@ -753,21 +850,30 @@ const submitEditor = async () => {
   editorError.value = ''
   busy.value = true
   try {
-    if (editor.type === 'rename' && editor.entry) await invoke('file_manager_rename', { source: editor.entry.path, newName: editor.value })
-    if (editor.type === 'mkdir') await invoke('file_manager_create_directory', { parent: pane.path, name: editor.value })
+    const folder = pane.path
+    let output: string | undefined
+    if (editor.type === 'rename' && editor.entry) {
+      output = editor.value === editor.entry.name ? editor.entry.path
+        : await invoke<string>('file_manager_rename', { source: editor.entry.path, newName: editor.value })
+    }
+    if (editor.type === 'mkdir') output = await invoke<string>('file_manager_create_directory', { parent: folder, name: editor.value })
     if (editor.type === 'delete') {
       const entries = recycleItems.value
       await invoke('file_manager_recycle', { paths: entries.map(item => item.path) })
       notice.value = `已将 ${entries.length} 项移入系统回收站`
     }
-    editor.type = ''; await loadPane(pane, pane.path, false)
+    editor.type = ''
+    if (output && pane.path === folder) revealNames(pane, [output.split(/[\\/]/).pop() || ''])
+    await refreshChangedFolders([folder], pane, new Set(output ? [output] : []))
+    if (output && !unmounted && current[pane.id] === pane && pane.selected.has(output)) {
+      await diskLists.get(pane.id)?.focusPath(output)
+    }
   } catch (error) {
     const reason = String(error).replace(/^Error: /, '')
     editorError.value = editor.type !== 'delete' && /已存在|同名|already exists|os error 183/i.test(reason)
       ? '此名称已被使用，请换一个名称。' : reason
     await nextTick()
-    editorInput.value?.focus()
-    editorInput.value?.select()
+    if (editorInput.value) selectEditableName(editorInput.value)
   } finally { busy.value = false }
 }
 
@@ -1007,7 +1113,7 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
           <button type="button" aria-label="定位第一项" title="定位第一项（Enter 或 ↓）" :disabled="pane.loading || !listings[pane.id].value.entries.length" @click="focusFirstMatch(pane)"><i class="pi pi-arrow-down" /></button>
           <button type="button" aria-label="关闭查找" title="关闭查找（Esc）" @click="closeSearch(pane)"><i class="pi pi-times" /></button>
         </div>
-        <FilePaneList :key="pane.uid" :ref="component => bindDiskList(pane.id, component)" :entries="pane.loading ? [] : listings[pane.id].value.entries" :selected="pane.selected" :selection-mode="pane.selectionMode" :loading="pane.loading" :error="pane.error ? '无法打开此目录' : ''" @select="(entry,event)=>toggle(pane,entry,event)" @activate="entry=>activate(pane,entry)" @preview="previewLocal" @context="(entry,event)=>entry ? openContext(pane,entry,event) : openBlankContext(pane,event)">
+        <FilePaneList :key="pane.uid" :ref="component => bindDiskList(pane.id, component)" :entries="pane.loading ? [] : listings[pane.id].value.entries" :filtered="!!pane.search.trim()" @clear-filter="closeSearch(pane)" :selected="pane.selected" :selection-mode="pane.selectionMode" :loading="pane.loading" :error="pane.error ? '无法打开此目录' : ''" @select="(entry,event)=>toggle(pane,entry,event)" @activate="entry=>activate(pane,entry)" @preview="previewLocal" @context="(entry,event)=>entry ? openContext(pane,entry,event) : openBlankContext(pane,event)">
           <template #error>
             <small class="break-all text-muted" :title="pane.pathDraft">{{ pane.error }}</small>
             <div class="flex flex-wrap justify-center gap-2">
@@ -1021,7 +1127,7 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
       </section>
     </main>
     <footer class="transfer-bar shrink-0">
-      <span>当前栏已选 <b>{{ activeSelectionCount }}</b> 项</span>
+      <span class="active-count">{{ activePane === 'left' ? '左栏' : '右栏' }}已选 <b>{{ activeSelectionCount }}</b> 项</span>
       <button :title="copyLabel" :disabled="!activeSelectionCount || !transferReady"
         @click="copyAcross(activePaneState())"><i class="pi pi-copy"></i><span>{{ copyLabel }}</span></button>
       <button :title="`移动到另一栏 ${transferDirection(activePaneState())}`" :disabled="!activeSelectionCount || !transferReady || !!activePaneState().archive || !!otherPane(activePaneState()).archive" @click="runTransfer('move', activePaneState())"><i :class="transferIcon(activePaneState())"></i><span>移动到另一栏 {{ transferDirection(activePaneState()) }}</span></button>
@@ -1062,9 +1168,15 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
 
     </Teleport>
     <Modal :visible="!!transferFailure" :title="transferFailure?.title || ''" icon="pi pi-exclamation-triangle" size="sm" @close="transferFailure = undefined">
+      <p v-if="transferFailure?.failedName" class="mb-2 break-all font-bold">{{ transferFailure.failedName }}</p>
       <p role="alert" data-testid="transfer-error" class="sheet-confirm-copy break-all">{{ transferFailure?.message }}</p>
       <p v-if="transferFailure && /已存在|同名|already exists|os error 183/i.test(transferFailure.message)" class="text-sm mt-2">请更改文件名，或换一个目标文件夹。</p>
-      <template #footer><button class="sheet-primary" @click="transferFailure = undefined">返回文件列表</button></template>
+      <template #footer>
+        <button :class="retryAvailable ? 'sheet-cancel' : 'sheet-primary'" @click="transferFailure = undefined">返回文件列表</button>
+        <button v-if="retryAvailable && transferFailure?.retry" class="sheet-primary" data-testid="transfer-retry" @click="retryTransfer">
+          继续{{ transferFailure.retry.operation === 'copy' ? '复制' : '移动' }} {{ transferFailure.retry.paths.length }} 项
+        </button>
+      </template>
     </Modal>
     <Modal :visible="!!editor.type" @close="!busy && (editor.type = '')" size="sm" :show-close-button="!busy"
       :icon="editor.type === 'rename' ? 'pi pi-pencil' : editor.type === 'mkdir' ? 'pi pi-folder-plus' : 'pi pi-trash'"
@@ -1098,7 +1210,9 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
   .file-manager .file-pane>.pane-tabs button{padding:3px 4px;min-height:28px;font-size:.7rem}
   .file-manager .file-pane>.pane-search{padding:1px 8px}
   .file-manager .file-pane>.pane-search input{font-size:.75rem;padding:4px}
-  .file-manager .file-pane>footer.hints{display:none}
+  /* A first click must not push the last row under a new footer before the second click. */
+  .file-manager .file-pane>footer:not(:has(button)){display:none}
+  .file-manager .transfer-bar > .active-count{display:inline;white-space:nowrap;font-size:clamp(12px,.66rem,16px)}
   .file-manager .file-pane>footer:not(.hints){min-height:32px;padding:4px 10px;font-size:clamp(12px,.62rem,16px)}
   .file-manager .file-pane :deep(.file-head){padding-top:.22rem;padding-bottom:.22rem}
 }
@@ -1124,6 +1238,14 @@ const activeSelectionCount = computed(() => {const pane=activePane.value==='left
 .pane-search button { flex: none; min-width: 1.65rem; min-height: 1.65rem; border-radius: .45rem; color: var(--work-ink-accent, var(--text-base)); }
 .pane-search button:hover:not(:disabled) { background: var(--work-selected, var(--bg-input)); }
 .pane-search button:disabled { opacity: .42; }
+@media (max-height: 540px) {
+  @container file-pane (max-width: 320px) {
+    .file-manager .file-pane > .pane-search { gap:3px; padding:2px 5px; }
+    .file-manager .file-pane > .pane-search input { font-size:14px; padding:3px; }
+    .pane-search button { padding:0; min-width:28px; min-height:28px; }
+    .pane-search i { font-size:15px; }
+  }
+}
 .pane-tabs button+button{flex-shrink:0}
 @container file-pane (max-width: 360px) {
   .file-pane > .pane-tabs > div { padding-inline: 3px; gap: 2px; max-width: 47% }

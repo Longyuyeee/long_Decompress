@@ -148,8 +148,6 @@ const updateAccessibility = (updates: Partial<typeof appStore.settings.accessibi
       ...updates,
     },
   })
-
-  appStore.saveSettingsToStorage()
 }
 </script>
 

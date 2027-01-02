@@ -1362,7 +1362,7 @@ defineExpose({ snapshotPosition, extractToDestination, packageSelection, receive
         />
 
         <div class="min-h-0 min-w-0 overflow-hidden flex flex-col">
-          <FilePaneList v-if="embedded" ref="embeddedList" @focus-entry="entry => focusedEntryPath = entry.path" :entries="paneEntries" :selected="paneSelection" :selection-mode="paneSelectionMode" @select="selectPaneEntry" @activate="activatePaneEntry" @preview="previewPaneEntry" @context="contextPaneEntry"/>
+          <FilePaneList v-if="embedded" ref="embeddedList" :filtered="!!filterLabel" @clear-filter="clearPaneFilter" @focus-entry="entry => focusedEntryPath = entry.path" :entries="paneEntries" :selected="paneSelection" :selection-mode="paneSelectionMode" @select="selectPaneEntry" @activate="activatePaneEntry" @preview="previewPaneEntry" @context="contextPaneEntry"/>
           <template v-else>
           <nav class="browser-navigation shrink-0 border-b border-subtle/70" aria-label="压缩包目录导航">
             <div class="browser-navigation-actions">

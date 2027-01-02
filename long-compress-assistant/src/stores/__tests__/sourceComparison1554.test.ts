@@ -60,3 +60,101 @@ it('1554 a changed source stays selected while the other usable side enters the 
 it('1554 output rejection never admits a task and repeated identical selection does not duplicate pending tasks',async()=>{store.toggle('left','same.txt');mocks.invoke.mockRejectedValueOnce(Error('请选择独立目录'));await store.queue();expect(useTaskStore().tasks).toHaveLength(0);expect(store.error).toContain('独立目录');await store.queue();store.toggle('left','same.txt');await store.queue();expect(useTaskStore().tasks).toHaveLength(1)})
 it('1554 execution and history copies preserve exact scope without transient extra fields',()=>{const selection={source:store.sides.left.source!.source,paths:['same.txt'],keepStructure:true,conflictPolicy:'rename' as const,password:'must-not-save'};const copied=copyComparisonSelection(selection)!;expect(JSON.stringify(copied)).not.toContain('must-not-save');const config=copyExecutionConfig({schemaVersion:1,kind:'archive-extraction',outputDirectory:'D:/out',extractToSubfolder:false,comparisonSelection:copied})!;selection.paths.push('new.txt');expect(config.kind==='archive-extraction'&&config.comparisonSelection?.paths).toEqual(['same.txt']);expect(copyComparisonSelection({...copied,paths:['../bad']})).toBeNull();const tasks=useTaskStore();tasks.addTask({id:'history',name:'selected',type:'decompression',sourceFiles:['C:/left'],outputPath:'D:/out',selectedEntries:['same.txt'],comparisonSelection:copied,executionConfig:config});const task=tasks.tasks[0];task.comparisonSelection={...copied,keepStructure:false,conflictPolicy:'skip'};task.status='cancelled';expect(createTaskHistoryRecord(task).executionConfig).toMatchObject({comparisonSelection:{paths:['same.txt'],keepStructure:false,conflictPolicy:'skip'}})})
 it('1554 rows expand inline and multiple selections open a configuration dialog',async()=>{const view=mount(SourceComparisonView,{global:{stubs:{ComparisonRetrievalDialog:{template:'<div data-dialog />'}}}});await view.get('[data-comparison-expand="same.txt"]').trigger('click');expect(view.find('[data-comparison-details="same.txt"]').exists()).toBe(true);await view.get('[data-comparison-select="left:same.txt"]').setValue(true);await view.get('[data-comparison-select="right:same.txt"]').setValue(true);await view.get('[data-testid="comparison-retrieve-open"]').trigger('click');expect(view.find('[data-dialog]').exists()).toBe(true);expect(useTaskStore().tasks).toHaveLength(0);view.unmount()})
+
+it('treats file names matching object and proxy properties as ordinary unverified paths',async()=>{
+ const paths=['constructor','toString','__proto__','hasOwnProperty','__v_raw']
+ for(const side of ['left','right'] as const)store.sides[side].source!.entries=paths.map(path=>entry(path))
+ expect(store.unverifiedCount).toBe(paths.length)
+ expect(store.rows.every(row=>row.kind==='candidate')).toBe(true)
+ mocks.invoke.mockResolvedValueOnce({stopped:false,entries:paths.map(path=>({path,kind:'different',reason:'bytes'}))})
+ await store.verifyFiltered()
+ expect(mocks.invoke.mock.calls.at(-1)![1].request.paths.sort()).toEqual([...paths].sort())
+ expect(store.counts.different).toBe(paths.length)
+ expect(store.unverifiedCount).toBe(0)
+ mocks.invoke.mockResolvedValueOnce(source('directory','C:/other',paths.map(path=>entry(path))))
+ await store.read('left','C:/other')
+ expect(store.unverifiedCount).toBe(paths.length)
+})
+
+it('disambiguates comparisons in both the picker and queued task names without changing source paths',async()=>{
+ for(const [side,path] of [['left','C:/A/docs/one.zip'],['right','C:/B/docs/one.zip']] as const){
+  mocks.invoke.mockResolvedValueOnce(source('zip',path))
+  await store.read(side,path)
+  store.toggle(side,'same.txt')
+ }
+ expect(store.sourceLabels).toEqual({left:'A / docs / one.zip',right:'B / docs / one.zip'})
+ await store.queue()
+ const tasks=useTaskStore().tasks
+ expect(tasks[0].name).toContain('A / docs / one.zip')
+ expect(tasks[1].name).toContain('B / docs / one.zip')
+ expect(tasks[1].sourceFiles).toEqual(['C:/B/docs/one.zip'])
+})
+
+it('removing all picks before admission has no success message and clears obsolete per-source decisions',()=>{
+ store.toggle('left','same.txt')
+ store.toggle('right','same.txt')
+ store.issues.left='old'
+ store.changes.right={taskId:'other',key:'old',description:'old'}
+ store.removeSelection('left')
+ expect(store.issues.left).toBeUndefined()
+ expect(store.selected.right.has('same.txt')).toBe(true)
+ store.removeSelection('right','same.txt')
+ expect(store.selectedCount).toBe(0)
+ expect(store.changes).toEqual({})
+ expect(store.notice).toBe('')
+ expect(useTaskStore().tasks).toHaveLength(0)
+})
+
+it('keeps only the admitted task after cancelling the unprocessed side and never reports success on full rejection',async()=>{
+ store.toggle('left','same.txt')
+ store.toggle('right','same.txt')
+ mocks.invoke.mockImplementation(async command=>{if(command==='comparison_validate')throw Error('来源已变化')})
+ await store.queue()
+ expect(store.notice).toBe('')
+ expect(store.selectedCount).toBe(2)
+ mocks.invoke.mockImplementation(async(command,args)=>{if(command==='comparison_validate' && args.request.source.kind==='zip')throw Error('来源已变化')})
+ await store.queue()
+ expect(store.notice).toContain('还有 1 项待处理')
+ store.removeSelection('right')
+ expect(store.notice).toBe('新增 1 个任务')
+ expect(store.admitted).toBe(1)
+ expect(useTaskStore().tasks).toHaveLength(1)
+ store.toggle('left','same.txt')
+ expect(store.admitted).toBe(0)
+ expect(store.notice).toBe('')
+})
+
+it('chooses only selectable matches on this page and toggles them without dropping hidden picks',()=>{
+ store.toggle('left','same.txt')
+ store.filter='all'
+ store.query='docs'
+ expect(store.pageSelection.left.paths).toEqual(['docs/report.txt'])
+ store.togglePage('left')
+ expect(store.pageSelection.left.all).toBe(true)
+ expect(store.selectedCount).toBe(2)
+ store.togglePage('left')
+ expect([...store.selected.left]).toEqual(['same.txt'])
+})
+
+it('does not silently partially select a page across the 2000 item limit',()=>{
+ store.selected.right=new Set(Array.from({length:1999},(_,i)=>String(i)))
+ store.togglePage('left')
+ expect(store.selected.left.size).toBe(0)
+ expect(store.error).toContain('2000')
+ store.clear()
+ expect(store.error).toBe('')
+})
+
+it('blocks individual verification and selection with an unread input path and restores them on Escape',async()=>{
+ store.sides.left.path='C:/left'
+ const view=mount(SourceComparisonView,{global:{stubs:{ComparisonRetrievalDialog:true}}})
+ await view.get('[data-comparison-expand="same.txt"]').trigger('click')
+ const draft=view.get('[data-comparison-path="left"]')
+ await draft.setValue('D:/replacement')
+ const single=view.get('[data-comparison-verify="same.txt"]')
+ expect(single.attributes('disabled')).toBeDefined()
+ expect(view.get('[data-testid="comparison-select-left-page"]').attributes('disabled')).toBeDefined()
+ await draft.trigger('keydown',{key:'Escape'})
+ expect(single.attributes('disabled')).toBeUndefined()
+ view.unmount()
+})

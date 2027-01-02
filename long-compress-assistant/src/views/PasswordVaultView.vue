@@ -41,11 +41,21 @@ function analyticsKey(event: KeyboardEvent) {
     showHistoryModal.value = false
   } else if (event.key === 'Tab') cycleDialogFocus(event.currentTarget as HTMLElement, event)
 }
-const showClearConfirm = ref(false)
-const showDeleteConfirm = ref(false)
-const deleteTargetId = ref<string | null>(null)
+type VaultRemoval =
+  | { kind: 'clear'; total: number; shown: number; revisions: Record<string, string> }
+  | { kind: 'single'; id: string; name: string; position: number; revision: string }
+const removal = shallowRef<VaultRemoval>()
+const removing = ref(false)
 const selectedEntryForHistory = ref<any>(null)
 const searchQuery = ref('')
+const searchInput = ref<HTMLInputElement>()
+function clearSearch(event?: KeyboardEvent) {
+  if (event?.isComposing || event?.keyCode === 229 || !searchQuery.value) return
+  event?.preventDefault()
+  event?.stopPropagation()
+  searchQuery.value = ''
+  searchInput.value?.focus()
+}
 const hiddenSavedId = ref('')
 const hiddenSaved = computed(() => hiddenSavedId.value && passwordStore.isUnlocked
   ? passwordStore.entries.find(row => row.id === hiddenSavedId.value) : undefined)
@@ -71,8 +81,17 @@ async function locate(id: string) {
   locationTimer = setTimeout(clearLocation, 6500)
 }
 async function entrySaved(id?: string) {
-  await passwordStore.fetchAllData()
-  hiddenSavedId.value = id && searchQuery.value.trim() && !filteredAndSortedEntries.value.some(row => row.id === id) ? id : ''
+  // Both mutations already return the persisted entry and update the store.
+  clearLocation()
+  hiddenSavedId.value = ''
+  if (!id || !passwordStore.isUnlocked) return
+  if (searchQuery.value.trim() && !filteredAndSortedEntries.value.some(row => row.id === id)) {
+    hiddenSavedId.value = id
+    return
+  }
+  // Let the closing dialog restore its trigger before focusing the saved row.
+  await nextTick()
+  await locate(id)
 }
 async function revealSavedEntry() {
   const entry = hiddenSaved.value
@@ -243,30 +262,47 @@ const handleAddNew = () => {
   showAddModal.value = true
 }
 
-const handleDelete = (id: string) => {
-  deleteTargetId.value = id
-  showDeleteConfirm.value = true
-}
-
-const confirmDelete = async () => {
-  showDeleteConfirm.value = false
-  if (!deleteTargetId.value) return
-  try {
-    await passwordStore.deleteEntry(deleteTargetId.value)
-    appStore.setSuccess(appStore.t('common.success'))
-  } catch (e) {
-    appStore.setError(appStore.t('common.error'))
+function requestClear(event: MouseEvent) {
+  const entries = passwordStore.entries
+  if (!entries.length || removing.value) return
+  const trigger = event.currentTarget as HTMLElement
+  trigger.closest('details')?.querySelector('summary')?.focus()
+  removal.value = {
+    kind: 'clear',
+    total: entries.length,
+    shown: filteredAndSortedEntries.value.length,
+    revisions: Object.fromEntries(entries.map(row => [row.id, row.updated_at])),
   }
-  deleteTargetId.value = null
 }
 
-const confirmClearAll = async () => {
-  showClearConfirm.value = false
+function handleDelete(entry: PasswordEntry) {
+  const index = filteredAndSortedEntries.value.findIndex(row => row.id === entry.id)
+  if (index < 0 || removing.value) return
+  removal.value = {
+    kind: 'single', id: entry.id, name: entry.name, position: index + 1, revision: entry.updated_at,
+  }
+}
+
+async function confirmRemoval() {
+  const target = removal.value
+  if (!target || removing.value) return
+  removing.value = true
   try {
-    await passwordStore.clearAll()
-    appStore.setSuccess(appStore.t('common.success'))
-  } catch (e) {
-    appStore.setError(appStore.t('common.error'))
+    if (target.kind === 'clear') {
+      await passwordStore.clearAll(target.revisions)
+      searchQuery.value = ''
+    } else {
+      await passwordStore.deleteEntry(target.id, undefined, target.revision)
+    }
+    appStore.setSuccess(appStore.t(target.kind === 'clear' ? 'vault.cleared' : 'vault.deleted'))
+  } catch (error) {
+    // A concurrent edit or an I/O error invalidates the original confirmation.
+    await passwordStore.fetchAllData()
+    appStore.setError(error instanceof Error && error.message.startsWith('备份失败')
+      ? error.message : appStore.t(error === 'vault_changed' ? 'vault.remove_stale' : 'vault.remove_failed'))
+  } finally {
+    removing.value = false
+    removal.value = undefined
   }
 }
 
@@ -599,8 +635,12 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
       <h1 class="shrink-0 text-content">{{ appStore.t('nav.vault') }}</h1>
       <div class="vault-search flex-1 flex justify-end">
         <div class="relative w-full max-w-[280px] group">
-          <i class="pi pi-search absolute left-4 top-1/2 -translate-y-1/2 text-dim text-sm group-hover:text-primary transition-colors"></i>
-          <input v-model="searchQuery" type="text" :disabled="!passwordStore.isUnlocked" :placeholder="appStore.t('common.search')" class="w-full bg-input border border-subtle rounded-xl pl-10 pr-4 py-2.5 text-sm text-content focus:outline-none focus:border-primary transition-all shadow-sm placeholder:text-dim disabled:opacity-60 disabled:cursor-not-allowed">
+          <i aria-hidden="true" class="pi pi-search vault-search-icon text-dim"></i>
+          <input ref="searchInput" v-model="searchQuery" type="text" :disabled="!passwordStore.isUnlocked"
+            :placeholder="appStore.t('common.search')" :aria-label="appStore.t('common.search')" @keydown.esc="clearSearch"
+            class="w-full bg-input border border-subtle rounded-xl py-2.5 text-sm text-content focus:outline-none focus:border-primary transition-all shadow-sm placeholder:text-dim disabled:opacity-60 disabled:cursor-not-allowed">
+          <button v-if="searchQuery" type="button" class="vault-clear-search" :aria-label="appStore.t('vault.clear_search')"
+            @click="clearSearch()"><i aria-hidden="true" class="pi pi-times" /></button>
         </div>
       </div>
       <div class="vault-actions flex gap-2">
@@ -615,7 +655,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
             <button type="button" class="vault-operation" :disabled="passwordStore.entries.length < 2" @click="management = 'cleanup'">
               <i aria-hidden="true" class="pi pi-clone" />{{ appStore.t('vault.merge') }}
             </button>
-            <button type="button" class="vault-operation text-red-500" :disabled="!passwordStore.entries.length" aria-label="Clear all passwords" @click="showClearConfirm = true">
+            <button type="button" class="vault-operation text-red-500" :disabled="!passwordStore.entries.length" :aria-label="appStore.t('vault.clear_all')" @click="requestClear">
               <i class="pi pi-trash" />{{ appStore.t('vault.clear_all') }}
             </button>
           </OptionsDisclosure>
@@ -692,7 +732,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
             <template v-if="passwordStore.entries.length">
               <i class="pi pi-search text-2xl text-muted"></i>
               <p class="text-muted text-sm">{{ appStore.t('vault.no_matches') }}</p>
-              <button type="button" class="rounded-lg border border-subtle px-3 py-2 text-sm" @click="searchQuery=''">{{ appStore.t('vault.clear_search') }}</button>
+              <button type="button" class="rounded-lg border border-subtle px-3 py-2 text-sm" @click="clearSearch()">{{ appStore.t('vault.clear_search') }}</button>
             </template>
             <template v-else>
               <i class="pi pi-shield text-4xl text-muted/30"></i>
@@ -715,7 +755,7 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
                     <i class="vault-key pi pi-key" aria-hidden="true"></i>
                     <span class="grid min-w-0 text-sm font-bold text-content">
                       <span class="truncate" :title="entry.name">{{ entry.name }}</span>
-                      <small v-if="locatedId === entry.id" data-testid="vault-located" class="text-xs font-bold text-primary">刚保存</small>
+                      <small v-if="locatedId === entry.id" data-testid="vault-located" role="status" class="text-xs font-bold text-primary">{{ appStore.t('vault.just_saved') }}</small>
                       <small v-if="scopeSummary(entry.tags)" class="truncate text-muted font-normal">{{ scopeSummary(entry.tags, appStore.language) }}</small>
                     </span>
                     <!-- 自定义悬浮窗 (Aero Tooltip) - 修复遮挡问题：前两行向下弹出，其余向上弹出 -->
@@ -768,7 +808,13 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
           </table>
         </div>
         <footer v-if="passwordStore.isInitialized && passwordStore.isUnlocked" class="vault-footer">
-          <span>{{ filteredAndSortedEntries.length }}<template v-if="searchQuery.trim()"> / {{ passwordStore.entries.length }}</template> {{ appStore.language === 'zh-CN' ? '个密码' : 'passwords' }}</span>
+          <span class="vault-count">{{ filteredAndSortedEntries.length }}<template v-if="searchQuery.trim()"> / {{ passwordStore.entries.length }}</template> {{ appStore.language === 'zh-CN' ? '条' : 'passwords' }}</span>
+          <div v-if="hiddenSaved" role="status" data-testid="vault-saved-filtered" class="vault-saved">
+            <i class="pi pi-check-circle" aria-hidden="true" />
+            <span class="truncate" :title="hiddenSaved.name">{{ appStore.t('vault.saved_entry') }}「{{ hiddenSaved.name }}」</span>
+            <button type="button" @click="revealSavedEntry">{{ appStore.t('vault.show_saved') }}</button>
+            <button type="button" :aria-label="appStore.t('common.close')" @click="hiddenSavedId = ''"><i class="pi pi-times" /></button>
+          </div>
           <button type="button" ref="analyticsTrigger" data-testid="vault-analytics-trigger" :aria-label="appStore.t('vault.analytics.open')" title="使用统计" class="vault-stats-action" @click="showVaultAnalytics"><i class="pi pi-chart-bar"/><span>{{ stats.totalUsage }} {{ appStore.t('vault.analytics.unlock_hits') }}</span></button>
         </footer>
       </div>
@@ -1151,50 +1197,70 @@ const selectedUsageMax = computed(() => Math.max(...selectedUsageDays.value.map(
       </transition>
     </Teleport>
 
-    <Modal v-model:visible="showClearConfirm" :title="appStore.t('vault.confirm.clear_title')" icon="pi pi-trash" size="sm" :close-on-backdrop="false" layer="nested">
-      <p class="sheet-confirm-copy">{{ appStore.t('vault.confirm.clear_desc') }}</p>
+    <Modal :visible="!!removal" @close="!removing && (removal = undefined)"
+      :title="appStore.t(removal?.kind === 'clear' ? 'vault.confirm.clear_title' : 'vault.confirm.delete_title')"
+      icon="pi pi-trash" size="sm" layer="nested" :close-on-backdrop="false"
+      :close-on-escape="!removing" :show-close-button="!removing">
+      <div v-if="removal" class="sheet-confirm-copy vault-confirm" data-testid="vault-confirm">
+        <template v-if="removal.kind === 'clear'">
+          <strong>{{ appStore.t('vault.confirm.clear_desc').replace('{total}', String(removal.total)) }}</strong>
+          <p v-if="removal.shown < removal.total">{{ appStore.t('vault.confirm.clear_hidden')
+            .replace('{shown}', String(removal.shown)).replace('{hidden}', String(removal.total - removal.shown)) }}</p>
+        </template>
+        <template v-else>
+          <strong>{{ removal.name }}</strong>
+          <p>{{ appStore.t('vault.confirm.delete_desc').replace('{position}', String(removal.position)) }}</p>
+        </template>
+      </div>
       <template #footer>
-        <button type="button" class="sheet-cancel" @click="showClearConfirm = false">{{ appStore.t('vault.confirm.cancel') }}</button>
-        <button type="button" class="sheet-danger" @click="confirmClearAll">{{ appStore.t('vault.confirm.clear_btn') }}</button>
-      </template>
-    </Modal>
-
-    <!-- 删除单条目确认弹窗 -->
-    <Modal v-model:visible="showDeleteConfirm" :title="appStore.t('vault.confirm.delete_title')" icon="pi pi-trash" size="sm" :close-on-backdrop="false" layer="nested">
-      <p class="sheet-confirm-copy">{{ appStore.t('vault.confirm.delete_desc') }}</p>
-      <template #footer>
-        <button type="button" class="sheet-cancel" @click="showDeleteConfirm = false">{{ appStore.t('vault.confirm.cancel') }}</button>
-        <button type="button" class="sheet-danger" @click="confirmDelete">{{ appStore.t('vault.confirm.delete_btn') }}</button>
+        <button type="button" autofocus class="sheet-cancel" :disabled="removing" @click="removal = undefined">{{ appStore.t('vault.confirm.cancel') }}</button>
+        <button type="button" class="sheet-danger" :disabled="removing" @click="confirmRemoval">
+          <i v-if="removing" class="pi pi-spinner pi-spin" aria-hidden="true" />
+          {{ removal?.kind === 'clear' ? appStore.t('vault.confirm.clear_btn').replace('{total}', String(removal.total)) : appStore.t('vault.confirm.delete_btn') }}
+        </button>
       </template>
     </Modal>
 
     <VaultManager v-if="management" :mode="management" @close="management = undefined" />
-    <Teleport to="body">
-      <div v-if="hiddenSaved" role="status" data-testid="vault-saved-filtered"
-        class="fixed bottom-4 right-4 z-[300] flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-subtle bg-panel p-3 text-xs text-content shadow-xl" style="background:var(--bg-card, var(--bg-base))">
-        <i class="pi pi-check-circle text-primary" />
-        <span class="min-w-0 truncate">{{ appStore.t('vault.saved_entry') }}「{{ hiddenSaved.name }}」</span>
-        <button type="button" class="shrink-0 font-bold text-primary" @click="revealSavedEntry">{{ appStore.t('vault.show_saved') }}</button>
-        <button type="button" :aria-label="appStore.t('common.close')" class="shrink-0 p-1" @click="hiddenSavedId = ''"><i class="pi pi-times"/></button>
-      </div>
-    </Teleport>
+
     <PasswordEntryModal v-model:visible="showAddModal" :entry="editingEntry" @saved="entrySaved" />
   </div>
   <Teleport to="body">
     <div v-if="actions" ref="menu" role="group" class="vault-actions-panel" :aria-label="actions.entry.name"
       @keydown.esc.stop.prevent="dismissActions(true)">
       <button type="button" @click="handleEdit(actions.entry); dismissActions(true)"><i class="pi pi-pencil" />{{ appStore.t('common.edit') }}</button>
-      <button type="button" class="text-red-500" @click="handleDelete(actions.entry.id); dismissActions(true)"><i class="pi pi-trash" />{{ appStore.t('common.delete') }}</button>
+      <button type="button" class="text-red-500" @click="handleDelete(actions.entry); dismissActions(true)"><i class="pi pi-trash" />{{ appStore.t('common.delete') }}</button>
     </div>
   </Teleport>
 </template>
 
 <style scoped>
+.vault-header { container: vault-header / inline-size; }
+.vault-actions, .vault-count, .vault-stats-action { flex:none; white-space:nowrap; }
+.vault-search input { padding-inline:33px; }
+.vault-search-icon, .vault-clear-search { position:absolute; top:50%; transform:translateY(-50%); font-size:14px; }
+.vault-search-icon { left:11px; pointer-events:none; }
+.vault-clear-search { right:2px; width:30px; height:30px; border-radius:8px; color:var(--text-muted); }
+.vault-clear-search:hover { background:var(--bg-input); color:var(--text-content); }
+@container vault-header (max-width: max(560px, 30rem)) {
+  .password-vault .vault-header .vault-search { order:1; flex:1 0 100%; }
+  .password-vault .vault-search > div { max-width:none; }
+}
+.vault-footer { gap:8px; }
+.vault-saved { display:flex; min-width:0; align-items:center; gap:6px; font-size:clamp(12px,.8rem,15px); }
+.vault-saved button { flex:none; color:var(--work-ink-accent, var(--dynamic-accent)); font-weight:700; padding:5px; }
+@container vault-table (max-width: 520px) {
+  .vault-saved > i { display:none; }
+  .vault-footer .vault-count { font-size:14px; }
+}
+.vault-confirm { overflow-wrap: anywhere; }
+.vault-confirm strong { display:block; color:var(--text-content); }
+.vault-confirm p { margin-top:4px; font-size:.93em; }
 .vault-located { background:color-mix(in srgb, var(--dynamic-accent) 14%, transparent); box-shadow:inset 3px 0 var(--dynamic-accent); }
 .vault-operation { display:flex; align-items:center; gap:.6rem; min-width:8rem; padding:.48rem .65rem; border-radius:.5rem; font-size:.8rem; }
 .vault-operation:hover { background:var(--bg-input); }
 .vault-operation:disabled { opacity:.5; }
-.password-vault{height:100%;min-height:0;padding:16px;gap:12px}.password-vault>header{gap:12px;flex-wrap:wrap}.password-vault>header>div:first-child{gap:12px}.password-vault h1{font-size:24px}.vault-stats-action{display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--border-subtle);border-radius:9px;font-size:11px;color:var(--text-muted);white-space:nowrap}.vault-stats-action:hover{color:var(--dynamic-accent)}@media(max-width:900px){.vault-stats-action span{display:none}.password-vault>header>div:last-child{min-width:180px}}
+.password-vault{height:100%;min-height:0;padding:16px;gap:12px}.password-vault>header{gap:12px;flex-wrap:wrap}.password-vault>header>div:first-child{gap:12px}.password-vault h1{font-size:24px}.vault-stats-action{display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--border-subtle);border-radius:9px;font-size:11px;color:var(--text-muted);white-space:nowrap}.vault-stats-action:hover{color:var(--dynamic-accent)}@media(max-width:900px){.vault-stats-action span{display:none}}
 
 .password-vault {
   background: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--dynamic-accent) 5%, transparent) 0%, transparent 40%);

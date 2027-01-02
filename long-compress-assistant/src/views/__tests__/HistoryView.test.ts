@@ -198,6 +198,78 @@ describe('HistoryView', () => {
 
   afterEach(() => { vi.restoreAllMocks() })
 
+  it('previews all matches beyond this page and defaults to the active filter', async () => {
+    const all = { count: 108, revision: 'all' }
+    const matching = { count: 105, revision: 'filtered' }
+    mocks.invoke.mockImplementation(async (command: string, args: any) => {
+      if (command === 'list_task_history_page') return page(records, args.query)
+      if (command === 'preview_task_history_clear') return { all, matching }
+      if (command === 'clear_task_history') return null
+      return undefined
+    })
+    const view = mountView()
+    try {
+      await flushPromises()
+      await view.get('[data-testid="history-search"]').setValue('photos')
+      await settleSearch()
+      await view.get('[data-testid="history-clear-open"]').trigger('click')
+      await flushPromises()
+      expect(view.get<HTMLInputElement>('[data-testid="history-clear-matching"]').element.checked).toBe(true)
+      expect(view.get('[data-testid="history-clear-review"]').text()).toContain('104 条')
+      await view.get('[data-testid="history-clear-confirm"]').trigger('click')
+      await flushPromises()
+      expect(mocks.invoke).toHaveBeenCalledWith('clear_task_history', {
+        query: expect.objectContaining({ text: 'photos' }), all: false, expected: matching,
+      })
+      expect(view.find('[data-testid="history-clear-review"]').exists()).toBe(false)
+    } finally { view.unmount() }
+  })
+
+  it('requires fresh confirmation for changed records and ignores repeated submissions', async () => {
+    const before = { count: 2, revision: 'before' }
+    const after = { count: 2, revision: 'after' }
+    let done!: (value: unknown) => void
+    mocks.invoke.mockImplementation(async (command: string) => {
+      if (command === 'list_task_history_page') return page(records)
+      if (command === 'preview_task_history_clear') return { all: before, matching: before }
+      if (command === 'clear_task_history') return new Promise(resolve => { done = resolve })
+      return undefined
+    })
+    const view = mountView()
+    try {
+      await flushPromises()
+      await view.get('[data-testid="history-clear-open"]').trigger('click')
+      await flushPromises()
+      const confirm = view.get('[data-testid="history-clear-confirm"]')
+      await confirm.trigger('click')
+      await confirm.trigger('click')
+      expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'clear_task_history')).toHaveLength(1)
+      done({ all: after, matching: after })
+      await flushPromises()
+      expect(view.get('[data-testid="history-clear-review"]').text()).toContain('本次未删除')
+      expect(view.findAll('[data-testid="history-record-row"]')).toHaveLength(2)
+      confirm.element.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+      await flushPromises()
+      expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'clear_task_history')).toHaveLength(1)
+      await view.get('[data-testid="history-clear-cancel"]').trigger('click')
+      expect(view.find('[data-testid="history-clear-review"]').exists()).toBe(false)
+    } finally { view.unmount() }
+  })
+
+  it('cannot confirm when preview fails and allows retry without changing the list', async () => {
+    const view = mountView()
+    try {
+      await flushPromises()
+      mocks.invoke.mockRejectedValueOnce(new Error('临时不可用'))
+      await view.get('[data-testid="history-clear-open"]').trigger('click')
+      await flushPromises()
+      expect(view.get('[data-testid="history-clear-review"]').text()).toContain('临时不可用')
+      expect(view.find('[data-testid="history-clear-confirm"]').exists()).toBe(false)
+      expect(view.findAll('[data-testid="history-record-row"]')).toHaveLength(2)
+      expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === 'clear_task_history')).toBe(false)
+    } finally { view.unmount() }
+  })
+
   it('round7 restarts the undo window and restores consecutive removals together', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const view = mount(HistoryView, { attachTo: document.body, global: { plugins: [createPinia()] } })

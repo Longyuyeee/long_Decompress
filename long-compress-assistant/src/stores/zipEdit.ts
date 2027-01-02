@@ -26,17 +26,46 @@ export const useZipEditStore = defineStore('zipEdit', () => {
   const plan = (session: ZipEditSession) => resolveZipWorkspace(session.catalog, session.drafts, session.operations)
   const recovery=ref<SavedZipEdit[]>([]), recoveryVisible=ref(false), recoveryBusy=ref(false), saveError=ref(''), recoveryFeedback=ref('')
   const hasDraft=(row:ZipEditSession)=>row.editing&&!!(row.drafts.length||row.operations.length||row.outputMode!=='keep')
-  const draftCount=computed(()=>new Set([...recovery.value.map(row=>pathKey(row.sourcePath)),...Object.values(sessions.value).filter(hasDraft).map(row=>pathKey(row.sourcePath))]).size)
-  const allDrafts=computed(()=>[...recovery.value.filter(row=>!sessionFor(row.sourcePath)).map(row=>({sourcePath:row.sourcePath,savedAt:row.savedAt,recovered:true,changes:row.drafts.length+row.operations.length})),...Object.values(sessions.value).filter(hasDraft).map(row=>({sourcePath:row.sourcePath,savedAt:'当前会话',recovered:false,changes:row.drafts.length+row.operations.length}))])
+  const allDrafts = computed(() => [
+    ...recovery.value.filter(row => !sessionFor(row.sourcePath)).map(row => ({
+      sourcePath: row.sourcePath, recovered: true, changes: row.drafts.length + row.operations.length,
+      encryptionChanged: row.outputMode !== 'keep', savedAt: row.savedAt,
+    })),
+    ...Object.values(sessions.value).filter(hasDraft).map(row => ({
+      sourcePath: row.sourcePath, recovered: false, changes: row.drafts.length + row.operations.length,
+      encryptionChanged: row.outputMode !== 'keep', savedAt: '当前会话',
+    })),
+  ])
+  const draftCount = computed(() => allDrafts.value.length)
   let initialized=false, initialization:Promise<void>|undefined, stop:WatchStopHandle|undefined,timer:ReturnType<typeof setTimeout>|undefined,writeQueue=Promise.resolve(true)
-  function flush():Promise<boolean>{
-    if(!initialized)return Promise.resolve(true)
-    if(timer)clearTimeout(timer);timer=undefined
-    const current=new Set(Object.keys(sessions.value)),saved=[...recovery.value.filter(row=>!current.has(pathKey(row.sourcePath))),...Object.values(sessions.value).filter(hasDraft).map(savedZipEdit)]
-    const data=saved.length?JSON.stringify({version:1,savedAt:new Date().toISOString(),sessions:saved}):null
-    writeQueue=writeQueue.then(async()=>{try{await invoke('save_zip_edit_drafts',{data});saveError.value='';return true}catch{saveError.value='ZIP 编辑草稿暂时无法保存，请保持软件打开并重试保存';return false}})
+  function writeDrafts(discardKey?: string): Promise<boolean> {
+    if (!initialized) return Promise.resolve(!discardKey)
+    if (timer) clearTimeout(timer)
+    timer = undefined
+    // Take the snapshot when the write starts. A queued autosave must not
+    // recreate a discarded draft or remove it again after a failed discard.
+    writeQueue = writeQueue.then(async () => {
+      try {
+        const saved = [
+          ...recovery.value.filter(row => pathKey(row.sourcePath) !== discardKey && !sessionFor(row.sourcePath)),
+          ...Object.values(sessions.value).filter(row => pathKey(row.sourcePath) !== discardKey && hasDraft(row)).map(savedZipEdit),
+        ]
+        const data = saved.length ? JSON.stringify({ version: 1, savedAt: new Date().toISOString(), sessions: saved }) : null
+        await invoke('save_zip_edit_drafts', { data })
+        if (discardKey) {
+          delete sessions.value[discardKey]
+          recovery.value = recovery.value.filter(row => pathKey(row.sourcePath) !== discardKey)
+        }
+        saveError.value = ''
+        return true
+      } catch {
+        if (!discardKey) saveError.value = 'ZIP 编辑草稿暂时无法保存，请保持软件打开并重试保存'
+        return false
+      }
+    })
     return writeQueue
   }
+  const flush = () => writeDrafts()
   function initialize(){
     if(initialization)return initialization
     initialization=(async()=>{
@@ -47,10 +76,50 @@ export const useZipEditStore = defineStore('zipEdit', () => {
   }
   function onPageHide(){void flush()}
   function dispose(){if(timer)clearTimeout(timer);void flush();stop?.();window.removeEventListener('pagehide',onPageHide);initialized=false;initialization=undefined}
-  async function checkSources(source:string){
-    const session=sessionFor(source);if(!session||session.busy)return
-    try{const catalog=await invoke<ZipEditCatalog>('inspect_zip_edit',{sourcePath:source});session.sourceIssue=catalog.revision===session.catalog.revision?'':'原包已变化，请读取当前原包并确认后继续'}catch{session.sourceIssue='原包缺失或无法访问，请重新定位'}
-    try{const issues=await invoke<Array<{index:number;issue:string}>>('check_zip_edit_inputs',{inputs:session.drafts.map(row=>({sourcePath:row.sourcePath,targetPath:row.targetPath,isDir:row.isDir,size:row.size,sourceRevision:row.sourceRevision,comparison:row.comparison}))});session.inputIssues=Object.fromEntries((issues||[]).filter(row=>session.drafts[row.index]).map(row=>[session.drafts[row.index].id,row.issue]))}catch(error){session.error='来源检查未完成：'+String(error)}
+  const checks = new WeakMap<ZipEditSession, symbol>()
+  const blockedMessage = '请先处理有变化的来源，或撤销对应修改'
+  function activeInputIssues(session: ZipEditSession, resolved = plan(session)) {
+    const ids = new Set<string>()
+    for (const node of resolved.nodes) {
+      if (!node.input) continue
+      const id = node.id.slice('input:'.length)
+      if (session.inputIssues[id]) ids.add(id)
+    }
+    return ids
+  }
+  async function checkSources(source: string) {
+    const session = sessionFor(source)
+    if (!session || session.busy) return
+    const check = Symbol()
+    checks.set(session, check)
+    const current = () => checks.get(session) === check && sessionFor(source) === session && !session.busy
+    let sourceIssue = ''
+    try {
+      const catalog = await invoke<ZipEditCatalog>('inspect_zip_edit', { sourcePath: source })
+      if (catalog.revision !== session.catalog.revision) sourceIssue = '原包已变化，请读取当前原包并确认后继续'
+    } catch { sourceIssue = '原包缺失或无法访问，请重新定位' }
+    if (!current()) return
+    session.sourceIssue = sourceIssue
+    // Native results refer to positions in this request, not today's list.
+    const drafts = session.drafts.slice()
+    const inputs = drafts.map(({ sourcePath, targetPath, isDir, size, sourceRevision, comparison }) =>
+      ({ sourcePath, targetPath, isDir, size, sourceRevision, comparison }))
+    try {
+      const issues = await invoke<Array<{index:number; issue:string}>>('check_zip_edit_inputs', { inputs })
+      if (!current()) return
+      const ids = new Set(session.drafts.map(row => row.id))
+      const next: Record<string, string> = {}
+      for (const { index, issue } of issues || []) {
+        const row = drafts[index]
+        if (row && ids.has(row.id) && row.sourceRevision === inputs[index].sourceRevision && row.sourcePath === inputs[index].sourcePath) {
+          next[row.id] = issue
+        }
+      }
+      session.inputIssues = next
+      if (session.error === blockedMessage || session.error.startsWith('来源检查未完成')) session.error = ''
+    } catch (error) {
+      if (current()) session.error = '来源检查未完成：' + String(error)
+    }
   }
   async function restoreDraft(source:string):Promise<{path?:string;published?:string}> {
     await initialize();const current=sessionFor(source)
@@ -67,12 +136,41 @@ export const useZipEditStore = defineStore('zipEdit', () => {
       await checkSources(source);await flush();recoveryFeedback.value='已恢复编辑清单，请核对来源与密码后另存';return{path:source}
     }catch(error){recoveryFeedback.value='恢复未完成，上次草稿仍保留：'+String(error);return{}}finally{recoveryBusy.value=false}
   }
-  async function discardDraft(source:string){const session=sessionFor(source);if(session?.busy)return;delete sessions.value[pathKey(source)];recovery.value=recovery.value.filter(row=>pathKey(row.sourcePath)!==pathKey(source));await flush()}
-  async function relocateSource(source:string,path:string){
-    let session=sessionFor(source);if(!session){await restoreDraft(source);session=sessionFor(source)}if(!session||session.busy)return
-    await invoke<ZipEditCatalog>('inspect_zip_edit',{sourcePath:path})
-    if(pathKey(path)!==pathKey(source)&&sessionFor(path))throw new Error('该位置已有编辑，请先处理当前草稿')
-    delete sessions.value[pathKey(source)];session.sourcePath=path;sessions.value[pathKey(path)]=session;await checkSources(path);await flush();return path
+  async function discardDraft(source: string) {
+    if (recoveryBusy.value || preparing.value || sessionFor(source)?.busy) return false
+    recoveryBusy.value = true
+    try {
+      await initialize()
+      if (!initialized || sessionFor(source)?.busy) return false
+      return await writeDrafts(pathKey(source))
+    } finally { recoveryBusy.value = false }
+  }
+
+  async function relocateSource(source: string, path: string) {
+    await initialize()
+    const key = pathKey(path)
+    const checkTarget = () => {
+      if (key !== pathKey(source) && (sessionFor(path) || recovery.value.some(row => pathKey(row.sourcePath) === key))) {
+        throw new Error('这个压缩包已有编辑草稿，请选择其他文件。两份草稿均已保留。')
+      }
+    }
+    if (recoveryBusy.value || preparing.value) return
+    checkTarget()
+    let session = sessionFor(source)
+    if (!session) {
+      await restoreDraft(source)
+      session = sessionFor(source)
+    }
+    if (!session || session.busy) return
+    await invoke<ZipEditCatalog>('inspect_zip_edit', { sourcePath: path })
+    if (sessionFor(source) !== session || session.busy || recoveryBusy.value) return
+    checkTarget()
+    delete sessions.value[pathKey(source)]
+    session.sourcePath = path
+    sessions.value[key] = session
+    await checkSources(path)
+    await flush()
+    return path
   }
   async function relinkInput(source:string,id:string,path?:string){
     const session=sessionFor(source),draft=session?.drafts.find(row=>row.id===id);if(!session||!draft||session.busy)return
@@ -97,9 +195,17 @@ export const useZipEditStore = defineStore('zipEdit', () => {
   }
 
   async function begin(source: string, credentials?: {password?:string;encoding?:ZipPasswordEncoding}) {
-    if(initialization)await initialization
+    await initialize()
+    if (!initialized || recoveryBusy.value) {
+      openingError.value = { source, message: saveError.value || '正在处理编辑草稿，请稍后再试' }
+      return
+    }
     let current = sessionFor(source)
     if(!current&&recovery.value.some(row=>pathKey(row.sourcePath)===pathKey(source))){await restoreDraft(source);current=sessionFor(source)}
+    if (!current && recovery.value.some(row => pathKey(row.sourcePath) === pathKey(source))) {
+      openingError.value = { source, message: recoveryFeedback.value || '草稿尚未恢复，请在事件中心重试' }
+      return
+    }
     if (current?.editing || current?.busy) {if(credentials?.password&&!current.sourcePassword){current.sourcePassword=credentials.password;current.sourceEncoding=credentials.encoding}return current}
     if (opening.value) return
     opening.value = true; openingError.value = null
@@ -212,13 +318,18 @@ export const useZipEditStore = defineStore('zipEdit', () => {
   function remove(source: string, id: string) {
     const session = sessionFor(source); if (!session || session.busy) return
     const draft = session.drafts.find(row => row.id === id); if (!draft) return
-    session.drafts = session.drafts.filter(row => row.id !== id && !(draft.isDir && row.batch === draft.batch && row.targetPath.startsWith(draft.targetPath)))
+    session.drafts = session.drafts.filter(row => {
+      const removed = row.id === id || (draft.isDir && row.batch === draft.batch && row.targetPath.startsWith(draft.targetPath))
+      if (removed) delete session.inputIssues[row.id]
+      return !removed
+    })
+    if (session.error === blockedMessage) session.error = ''
   }
   function choose(source: string, id: string, choice: ZipEditChoice) {
     const session = sessionFor(source); if (!session || session.busy) return
     const draft = session.drafts.find(row => row.id === id); if (draft) draft.choice = choice
   }
-  function discard(source: string) { const session = sessionFor(source); if (!session?.busy && !preparing.value) delete sessions.value[pathKey(source)];void flush() }
+  const discard = discardDraft
   async function refresh(source: string) {
     const session = sessionFor(source); if (!session || session.busy || opening.value) return
     opening.value = true; session.error = ''
@@ -227,10 +338,13 @@ export const useZipEditStore = defineStore('zipEdit', () => {
     finally { opening.value = false }
   }
   async function save(source: string) {
-    const session = sessionFor(source); if (!session || session.busy || preparing.value || opening.value) return
+    const session = sessionFor(source); if (!session || session.busy || preparing.value || opening.value || recoveryBusy.value) return
     const resolved = plan(session); if (resolved.unresolved || !(resolved.hasChanges||session.outputMode!=='keep')) { session.error = '请先处理同名项，并确认至少一项有效修改'; return }
     if (!session.outputPath.trim()) { session.error = '请选择新 ZIP 保存位置'; return }
-    if(session.sourceIssue||Object.keys(session.inputIssues).length){session.error='请先处理下方来源变化，修改清单仍保留';return}
+    if (session.sourceIssue || activeInputIssues(session, resolved).size) {
+      session.error = blockedMessage
+      return
+    }
     if(session.catalog.encrypted&&!session.sourcePassword){session.error='请填写原包密码，或从保险箱选择';return}
     if(['aes256','zipcrypto'].includes(session.outputMode)&&!session.outputPassword){session.error='请填写新包密码，或明确选择新包不加密';return}
 
@@ -258,5 +372,5 @@ export const useZipEditStore = defineStore('zipEdit', () => {
     } finally { session.busy = false;if(session.editing){await checkSources(source);await flush()} }
   }
   async function cancel(source: string) { const session = sessionFor(source); if (session?.taskId && session.busy) await tasks.cancelTask(session.taskId) }
-  return { recovery, recoveryVisible, recoveryBusy, recoveryFeedback, saveError, draftCount, allDrafts, initialize, flush, dispose, restoreDraft, discardDraft, relocateSource, relinkInput, checkSources, resultReadOptions, sessions, opening, preparing, openingError, sessionFor, taskFor, plan, begin, beginComparison, acceptComparisonSource, addFromArchive, add, remove, choose, organize, undoOperation, discard, refresh, save, cancel }
+  return { recovery, recoveryVisible, recoveryBusy, recoveryFeedback, saveError, draftCount, allDrafts, initialize, flush, dispose, restoreDraft, discardDraft, relocateSource, relinkInput, checkSources, activeInputIssues, resultReadOptions, sessions, opening, preparing, openingError, sessionFor, taskFor, plan, begin, beginComparison, acceptComparisonSource, addFromArchive, add, remove, choose, organize, undoOperation, discard, refresh, save, cancel }
 })

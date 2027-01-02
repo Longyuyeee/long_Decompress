@@ -9,7 +9,8 @@ export const useChecksumSession = defineStore('checksumSession', () => {
   const report = ref<ChecksumVerificationReport | null>(null)
   const selected = ref<number[]>([])
   const expanded = ref<number[]>([])
-  const filter = ref<'all' | 'problems' | 'unchecked'>('all')
+  const filter = ref<'all' | 'matched' | 'problems' | 'unchecked' | 'selected'>('all')
+  const resultPage = ref(1)
   const error = ref('')
   const selectedFiles = ref<string[]>([])
   const selectedAlgorithm = ref<'crc32' | 'md5' | 'sha256'>('sha256')
@@ -18,5 +19,5 @@ export const useChecksumSession = defineStore('checksumSession', () => {
   const calculatedAt = ref('')
   const lastMode = ref<'calculate' | 'verify' | 'archive'>()
   return { selectedFiles, selectedAlgorithm, checksumResults, sourceLabel, calculatedAt, lastMode,
-    stagedManifests, stagedPath, report, selected, expanded, filter, error }
+    stagedManifests, stagedPath, report, selected, expanded, filter, resultPage, error }
 })

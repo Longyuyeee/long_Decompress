@@ -18,7 +18,7 @@
 
 | 你想做什么 | 可以怎么做 |
 | --- | --- |
-| 从一批常用密码里找到合适的一个 | 按目录、文件名、批次或工作流设置适用范围，手动选择优先 |
+| 从一批常用密码里找到合适的一个 | 按目录、文件名、批次或工作流设置优先推荐条件，也可手动选择 |
 | 清理重复密码 | 先核对重复项，选择要保留的条目，再合并 |
 | 换电脑或备份 | 加密导出，导入时先预览并选择要新增的条目。自动备份仅在本次运行期间生效 |
 
@@ -34,8 +34,8 @@
 
 | 下载 | 适用场景 | 使用方法 |
 | --- | --- | --- |
-| [安装版 EXE](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.13/Long-Decompress_1.10.13_x64-setup.exe) | 从资源管理器右键解压、关联文件、收进托盘并自动更新 | 运行安装程序 |
-| [便携版 ZIP](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.13/Long-Decompress_1.10.13_portable_x64.zip) | 免安装，独立保存设置、历史记录和保险箱 | 完整解压到可写目录，打开 `Long解压.exe` |
+| [安装版 EXE](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.14/Long-Decompress_1.10.14_x64-setup.exe) | 从资源管理器右键解压、关联文件、收进托盘并自动更新 | 运行安装程序 |
+| [便携版 ZIP](https://github.com/Longyuyeee/long_Decompress/releases/download/v1.10.14/Long-Decompress_1.10.14_portable_x64.zip) | 免安装，独立保存设置、历史记录和保险箱 | 完整解压到可写目录，打开 `Long解压.exe` |
 
 便携版的「设置中心 → 行为 → 打开资料文件夹」可直达程序旁的 `Data`。**升级时先退出，保留 Data，只替换程序和 resources 文件夹。** 请勿下载 `.nsis.zip` 作为便携版，它供安装版自动更新使用。
 
@@ -69,7 +69,7 @@
 
 1. 点「批量处理 → 核对剩余」，再选「内容相同」。
 2. 在「处理方式」表头选「跳过」。这会应用到当前筛选的所有页，其他文件的选择不变。
-3. 点底部「覆盖」检查哪些文件会被替换。确认时会处理整个列表，取消则返回逐项处理。
+3. 点底部「覆盖」检查哪些文件会被替换。**最终确认会处理整个列表**，包括筛选之外的文件。取消则返回逐项处理。
 
 ### 遇到缺卷、密码错误或空间不足
 
@@ -126,6 +126,14 @@
 
 </details>
 
+### 文件被占用或移走了怎么办？
+
+| 遇到的情况 | 继续操作 |
+| --- | --- |
+| 复制或移动到一半，文件被其他程序占用 | 关闭占用文件的程序，在原弹窗里继续处理剩余文件 |
+| 编辑 ZIP 时，准备加入的文件已移动 | 点「重新定位」找到新位置。若不再需要这份文件，点「撤销添加」后继续另存 |
+| 恢复压缩或解压草稿后找不到移动盘 | 接回移动盘，点「重新检查」，核对待处理项和输出目录后再开始 |
+
 ### 从双栏发起压缩并定位新包
 
 <a href="docs/screenshots/readme-181-browser-return.png"><img src="docs/screenshots/readme-181-browser-return.png" width="100%" alt="返回双栏后左侧恢复原目录和文件选择，右侧选中实际生成的压缩包"></a>
@@ -138,7 +146,7 @@
 | 想做什么 | 从哪里开始 |
 | --- | --- |
 | 预览或提取包内文件 | 在「文件浏览器」双击压缩包。点眼睛预览图片或文本，选中文件后可提取到另一栏，或按 `Ctrl+C` 后粘贴到 Windows 文件夹 |
-| 编辑 ZIP / ZIPX | 在包内选项点「编辑内容」，整理后另存新包 |
+| 编辑 ZIP / ZIPX | 在包内选项点「编辑内容」，整理后另存新包。下次从「事件中心 → ZIP 编辑草稿」继续，密码需重新填写 |
 | 检查分卷压缩结果 | 展开已完成的压缩任务，点「查看文件」核对各卷名称和大小，点「定位首卷」找到第一卷 |
 | 按时间或目录变化处理 | 在「工具中心 → 工作流中心」保存方案，在「自动化与队列」添加规则。监控目录出现新文件后，等文件写完再处理。关掉主窗口后想继续接收，请保持应用驻留托盘 |
 | 设置双击打开或右键 | 进「设置中心 → 行为」设置默认打开方式并到 Windows 设置确认。Windows 11 的完整右键入口在「显示更多选项 → Long解压」 |
@@ -240,10 +248,10 @@
 
 | 版本 | 更新 |
 | --- | --- |
+| [v1.10.14](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.14) | 批量核对同名文件，确认前复核覆盖清单。双栏复制、移动中断后可继续，ZIP 编辑草稿可恢复和重试 |
 | [v1.10.13](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.13) | 解压遇到同名文件时，可先核对内容，再决定保留两份、跳过或覆盖 |
 | [v1.10.12](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.12) | 对照并修正旧 ZIP 的乱码文件名，按修正后的名称预览、解压或转换 |
 | [v1.10.11](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.11) | 右键解压优先使用所选位置，保留同包的单独配置。重启后可从事件中心继续补卷 |
 | [v1.10.9](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.9) | 新增 Windows 便携版，资料随程序保存，提供独立设置与手动更新入口 |
-| [v1.10.8](https://github.com/Longyuyeee/long_Decompress/releases/tag/v1.10.8) | 解压与压缩中心空闲时可在托盘休眠，双击和右键自动唤醒，后台任务继续运行 |
 
 [查看全部版本](https://github.com/Longyuyeee/long_Decompress/releases)

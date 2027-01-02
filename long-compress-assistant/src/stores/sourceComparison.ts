@@ -1,6 +1,7 @@
 import { changedPolicy, queueNotice, sameDestination, sameFiles, type PolicyChange } from '@/utils/retrievalQueue'
 import { defineStore } from 'pinia'
-import { computed,ref } from 'vue'
+import { computed,ref,shallowRef,triggerRef } from 'vue'
+import { distinctPaths } from '@/utils/distinctPaths'
 import { invoke } from '@tauri-apps/api/tauri'
 import type {ZipPasswordEncoding} from '@/types/zipPassword'
 import { listen,type UnlistenFn } from '@tauri-apps/api/event'
@@ -11,10 +12,23 @@ const initial=():SideState=>({path:'',jobId:'',error:'',readCount:0,password:''}
 export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
  const packageSource=ref('')
  const tasks=useTaskStore(),sides=ref<Record<ComparisonSide,SideState>>({left:initial(),right:initial()}),selected=ref<Record<ComparisonSide,Set<string>>>({left:new Set(),right:new Set()}),query=ref(''),filter=ref('all'),page=ref(1),expanded=ref(''),busy=ref(false),error=ref(''),notice=ref(''),issues=ref<Partial<Record<ComparisonSide,string>>>({}),admitted=ref(0)
- const verdicts=ref<Record<string,ContentVerdict>>({}),verifyJob=ref(''),stopping=ref(false),verifyNote=ref(''),verifyProgress=ref<ContentProgress>({processedBytes:0,totalBytes:0,completed:0,total:0,path:'',side:''})
+ // File names can be "constructor", "__proto__" or even a Vue proxy key.
+ // Keep the index free of inherited keys and publish changes explicitly.
+ const verdicts=shallowRef<Record<string,ContentVerdict>>(Object.create(null))
+ const verifyJob=ref(''),stopping=ref(false),verifyNote=ref(''),verifyProgress=ref<ContentProgress>({processedBytes:0,totalBytes:0,completed:0,total:0,path:'',side:''})
  const options=ref({outputDirectory:'',keepStructure:true,separateSides:true,conflictPolicy:'rename' as 'rename'|'skip'})
  const ready=computed(()=>!!sides.value.left.source&&!!sides.value.right.source&&!sides.value.left.jobId&&!sides.value.right.jobId)
- const rows=computed(()=>ready.value?compareEntries(sides.value.left.source!.entries,sides.value.right.source!.entries).map(row=>verdicts.value[row.path]?{...row,kind:verdicts.value[row.path]!.kind,reason:verdicts.value[row.path]!.reason}:row):[])
+ const sourceLabels = computed(() => {
+  const {left,right} = sides.value
+  const labels = distinctPaths([left.path,right.path].filter(Boolean))
+  const label = (side:SideState) => side.source && (labels.get(side.path) || side.source.name)
+  return {left:label(left),right:label(right)}
+ })
+ const pairs=computed(()=>ready.value?compareEntries(sides.value.left.source!.entries,sides.value.right.source!.entries):[])
+ const rows=computed(()=>pairs.value.map(row=>{
+  const result=verdicts.value[row.path]
+  return result ? {...row,kind:result.kind,reason:result.reason} : row
+ }))
  const counts=computed(()=>rows.value.reduce((all,row)=>({...all,[row.kind]:(all[row.kind]||0)+1}),{} as Partial<Record<ComparisonKind,number>>))
  const filtered=computed(()=>rows.value.filter(row=>(filter.value==='all'||filter.value==='unverified'&&hasPair(row)&&(!verdicts.value[row.path]||row.kind==='unreadable')||filter.value==='changes'&&!!row.left&&!!row.right&&!['candidate','directory','same','unreadable'].includes(row.kind)||row.kind===filter.value)&&row.path.toLowerCase().includes(query.value.trim().toLowerCase())))
  const unverifiedCount=computed(()=>rows.value.filter(row=>hasPair(row)&&(!verdicts.value[row.path]||row.kind==='unreadable')).length)
@@ -27,7 +41,7 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
   const stops=await Promise.all([
    listen<{jobId:string;progress:{entries:number}}>('comparison-read-progress',event=>{for(const side of ['left','right'] as ComparisonSide[])if(sides.value[side].jobId===event.payload.jobId)sides.value[side].readCount=event.payload.progress.entries}),
    listen<{jobId:string;progress:ContentProgress}>('comparison-content-progress',event=>{if(verifyJob.value===event.payload.jobId)verifyProgress.value=event.payload.progress}),
-   listen<{jobId:string;entry:ContentVerdict}>('comparison-content-result',event=>{if(verifyJob.value===event.payload.jobId)verdicts.value[event.payload.entry.path]=event.payload.entry}),
+   listen<{jobId:string;entry:ContentVerdict}>('comparison-content-result',event=>{if(verifyJob.value===event.payload.jobId){verdicts.value[event.payload.entry.path]=event.payload.entry;triggerRef(verdicts)}}),
   ])
   if(current!==epoch)stops.forEach(stop=>stop());else unlisteners=stops
  }
@@ -35,7 +49,8 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
  const verificationComplete = ref(false)
  async function verify(paths?:string[],force=false){
   if(!ready.value||busy.value||verifyJob.value)return
-  const scope=rows.value.filter(row=>hasPair(row)&&(!paths||paths.includes(row.path))&&(force||!verdicts.value[row.path]||row.kind==='unreadable')).map(row=>row.path)
+  const requested = paths && new Set(paths)
+  const scope=rows.value.filter(row=>hasPair(row)&&(!requested||requested.has(row.path))&&(force||!verdicts.value[row.path]||row.kind==='unreadable')).map(row=>row.path)
   if(!scope.length){verifyNote.value='当前范围没有待核对的双方文件；已确认项可在单条展开中重新核对。';return}
   if(scope.length>2000||JSON.stringify(scope).length>60000){error.value='每次最多核对 2000 项，请缩小筛选或所选范围';return}
   verificationComplete.value=false;const jobId=crypto.randomUUID();verifyJob.value=jobId;stopping.value=false;error.value='';verifyNote.value='正在读取双方实际内容…';verifyProgress.value={processedBytes:0,totalBytes:0,completed:0,total:scope.length,path:'',side:''}
@@ -44,10 +59,11 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
    const batch=await invoke<{entries:ContentVerdict[];stopped:boolean}>('comparison_verify',{jobId,request:{left,right,paths:scope,leftCredentials:{password:sides.value.left.password,encoding:sides.value.left.encoding},rightCredentials:{password:sides.value.right.password,encoding:sides.value.right.encoding}}})
    if(verifyJob.value!==jobId)return
    for(const entry of batch.entries)verdicts.value[entry.path]=entry
+   triggerRef(verdicts)
    const failed=batch.entries.filter(entry=>entry.kind==='unreadable').length
    verificationComplete.value=!batch.stopped && !failed && batch.entries.length===scope.length
    verifyNote.value=`${batch.stopped?'已停止，保留已完成项':'本次核对完成'} · ${batch.entries.length} / ${scope.length} 项`+(failed?`，${failed} 项需补密码或处理来源后继续`:'')
-  }catch(cause){if(verifyJob.value===jobId){const reason=String(cause);if(reason.includes('已停止')&&!reason.includes('[comparison:changed]'))verifyNote.value='已停止，保留已完成项；可继续核对剩余项。';else{verdicts.value={};error.value=reason;verifyNote.value='本次来源未能完成确认，旧内容结论已撤销；请处理来源后重新读取。'}}}
+  }catch(cause){if(verifyJob.value===jobId){const reason=String(cause);if(reason.includes('已停止')&&!reason.includes('[comparison:changed]'))verifyNote.value='已停止，保留已完成项；可继续核对剩余项。';else{verdicts.value=Object.create(null);error.value=reason;verifyNote.value='本次来源未能完成确认，旧内容结论已撤销；请处理来源后重新读取。'}}}
   finally{if(verifyJob.value===jobId){verifyJob.value='';stopping.value=false}}
  }
  function verifySelected(){return verify([...new Set([...selected.value.left,...selected.value.right])])}
@@ -73,13 +89,12 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
       .filter(entry => entry.selectable && keep.has(entry.path)).map(entry => entry.path) : [])
     sides.value[side] = { ...initial(), source, path:source.source.path,
       password:same ? previous.password : '', encoding:same ? previous.encoding : undefined }
-    verdicts.value = {}
+    verdicts.value = Object.create(null)
     verificationComplete.value = false
     verifyNote.value = expanded.value = error.value = ''
     page.value = 1
     issues.value = {}
-    changes.value = {}
-    admitted.value = revised.value = already.value = 0
+    resetFeedback()
     return true
   } catch (cause) {
     if (sides.value[side].jobId === id) previous.error = String(cause)
@@ -87,16 +102,57 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
     if (sides.value[side].jobId === id) previous.jobId = ''
   }
  }
- function editPath(side:ComparisonSide){verdicts.value={};verifyNote.value='';sides.value[side].password='';sides.value[side].retained=undefined;sides.value[side].source=undefined;selected.value[side]=new Set();page.value=1;expanded.value=''}
- function toggle(side:ComparisonSide,path:string){if(busy.value||!!verifyJob.value||!ready.value||!sides.value[side].source?.entries.some(e=>e.path===path&&e.selectable))return;const next=new Set(selected.value[side]);if(next.has(path))next.delete(path);else{if(selectedCount.value>=2000){error.value='每批最多选择 2000 项，请先提取这一批';return}next.add(path)}selected.value[side]=next;notice.value='';changes.value={};admitted.value=revised.value=already.value=0}
- function clear(){if(busy.value)return;selected.value={left:new Set(),right:new Set()};issues.value={}}
- function togglePage(side:ComparisonSide){const entries=visible.value.map(row=>row[side]).filter(entry=>entry?.selectable);const all=entries.length>0&&entries.every(entry=>selected.value[side].has(entry!.path));for(const entry of entries)if(all||!selected.value[side].has(entry!.path))toggle(side,entry!.path)}
+ function editPath(side:ComparisonSide){verdicts.value=Object.create(null);verifyNote.value='';sides.value[side].password='';sides.value[side].retained=undefined;sides.value[side].source=undefined;selected.value[side]=new Set();page.value=1;expanded.value=''}
+ function toggle(side:ComparisonSide,path:string){if(busy.value||!!verifyJob.value||!ready.value||!sides.value[side].source?.entries.some(e=>e.path===path&&e.selectable))return;const next=new Set(selected.value[side]);if(next.has(path))next.delete(path);else{if(selectedCount.value>=2000){error.value='每批最多选择 2000 项，请先提取这一批';return}next.add(path)}selected.value[side]=next;resetFeedback()}
+ function resetFeedback(){
+  error.value=notice.value=''
+  issues.value={}
+  changes.value={}
+  admitted.value=revised.value=already.value=0
+ }
+ function clear(){
+  if(busy.value||verifyJob.value)return
+  selected.value={left:new Set(),right:new Set()}
+  resetFeedback()
+ }
+ const pageSelection = computed(()=>{
+  const summary=(side:ComparisonSide)=>{
+   const paths=visible.value.filter(row=>row[side]?.selectable).map(row=>row.path)
+   const count=paths.filter(path=>selected.value[side].has(path)).length
+   return {paths,count,all:paths.length>0 && count===paths.length}
+  }
+  return {left:summary('left'),right:summary('right')}
+ })
+ function togglePage(side:ComparisonSide){
+  if(busy.value||verifyJob.value||!ready.value)return
+  const {paths,count,all}=pageSelection.value[side]
+  if(!paths.length)return
+  if(!all && selectedCount.value+paths.length-count>2000){
+   error.value='本页会超出 2000 项上限，请减少勾选或先提取一批'
+   return
+  }
+  const next=new Set(selected.value[side])
+  for(const path of paths)if(all)next.delete(path);else next.add(path)
+  selected.value[side]=next
+  resetFeedback()
+ }
+ // Removing remaining picks in the dialog must not erase earlier successful tasks.
+ function removeSelection(side:ComparisonSide,path?:string){
+  if(busy.value||verifyJob.value)return
+  if(path===undefined)selected.value[side].clear()
+  else selected.value[side].delete(path)
+  delete issues.value[side]
+  delete changes.value[side]
+  error.value=''
+  notice.value=admitted.value||already.value||revised.value
+   ? queueNotice(admitted.value,already.value,revised.value,selectedCount.value) : ''
+ }
  function request(side:ComparisonSide):ComparisonSelection|null{const source=sides.value[side].source;if(!source||!selected.value[side].size)return null;return copyComparisonSelection({source:{...source.source,encrypted:source.entries.some(entry=>selected.value[side].has(entry.path)&&entry.encrypted)},zipPasswordEncoding:sides.value[side].encoding,paths:[...selected.value[side]].sort(),keepStructure:options.value.keepStructure,conflictPolicy:options.value.conflictPolicy})}
  const changes = ref<Record<string, PolicyChange>>({})
   const already = ref(0), revised = ref(0)
   async function queue(decision?: {key:string; update:boolean}){
   if(busy.value||!!verifyJob.value||!ready.value||!selectedCount.value)return;if(!options.value.outputDirectory.trim()){error.value='请先选择保存位置';return}
-  busy.value=true;error.value='';issues.value={};admitted.value=0;already.value=0;changes.value={};revised.value=0
+  busy.value=true;error.value='';issues.value={};changes.value={}
   try{
    await invoke('comparison_output',{sources:[sides.value.left.source!.source,sides.value.right.source!.source],output:options.value.outputDirectory})
    for(const side of ['left','right'] as ComparisonSide[]){if(!selected.value[side].size)continue
@@ -119,14 +175,15 @@ export const useSourceComparisonStore=defineStore('sourceComparison',()=>{
          revised.value++
        } else already.value++
      } else {
-       tasks.addTask({id:crypto.randomUUID(),name:`${side==='left'?'左侧':'右侧'} · ${source.name} · 所选 ${selection.paths.length} 项`,type:'decompression',password:sides.value[side].password||undefined,zipPasswordEncoding:sides.value[side].encoding,sourceFiles:[source.source.path],outputPath:output,configurationMode:'individual',format:source.source.kind==='zip'?'ZIP':'文件夹',extractToSubfolder:false,recycleSourceAfterExtract:false,selectedEntries:[...selection.paths],comparisonSelection:selection,executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:output,extractToSubfolder:false,comparisonSelection:selection}})
+       tasks.addTask({id:crypto.randomUUID(),name:`${side==='left'?'左侧':'右侧'} · ${sourceLabels.value[side]} · 所选 ${selection.paths.length} 项`,type:'decompression',password:sides.value[side].password||undefined,zipPasswordEncoding:sides.value[side].encoding,sourceFiles:[source.source.path],outputPath:output,configurationMode:'individual',format:source.source.kind==='zip'?'ZIP':'文件夹',extractToSubfolder:false,recycleSourceAfterExtract:false,selectedEntries:[...selection.paths],comparisonSelection:selection,executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:output,extractToSubfolder:false,comparisonSelection:selection}})
        admitted.value++
      }
      selected.value[side]=new Set()
     }catch(cause){issues.value[side]=String(cause).replace(/^Error:\s*/,'')}
    }
-   notice.value = queueNotice(admitted.value, already.value, revised.value, selectedCount.value)
+   notice.value = admitted.value||already.value||revised.value
+    ? queueNotice(admitted.value, already.value, revised.value, selectedCount.value) : ''
   }catch(cause){error.value=String(cause)}finally{busy.value=false}
  }
- return {verificationComplete,changes,already,revised,packageSource,unverifiedCount,changedCount,verdicts,verifyJob,verifyProgress,verifyNote,stopping,verify,verifySelected,verifyFiltered,stopVerification,sides,selected,query,filter,page,expanded,busy,error,notice,issues,admitted,options,ready,rows,counts,filtered,pages,visible,selectedCount,attach,detach,cancel,read,toggle,clear,togglePage,request,queue,editPath}
+ return {sourceLabels,pageSelection,resetFeedback,removeSelection,verificationComplete,changes,already,revised,packageSource,unverifiedCount,changedCount,verdicts,verifyJob,verifyProgress,verifyNote,stopping,verify,verifySelected,verifyFiltered,stopVerification,sides,selected,query,filter,page,expanded,busy,error,notice,issues,admitted,options,ready,rows,counts,filtered,pages,visible,selectedCount,attach,detach,cancel,read,toggle,clear,togglePage,request,queue,editPath}
 })

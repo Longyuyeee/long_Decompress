@@ -4,6 +4,7 @@ import { open, save } from '@tauri-apps/api/dialog'
 import Modal from '@/components/ui/Modal.vue'
 import ZipOrganizeDialog from './ZipOrganizeDialog.vue'
 import ZipEditCredentialsPanel from './ZipEditCredentialsPanel.vue'
+import ZipEditDiscardDialog from './ZipEditDiscardDialog.vue'
 import ZipEditSourceStatus from './ZipEditSourceStatus.vue'
 import type { ArchiveReadOptions } from '@/stores/app'
 import type { ZipPasswordEncoding } from '@/types/zipPassword'
@@ -27,6 +28,9 @@ const beginEdit=()=>store.begin(props.sourcePath,{password:props.password,encodi
 const openResult=(path:string)=>emit('open-result',path,session.value?store.resultReadOptions(session.value):{})
 const level = computed({ get: () => String(session.value?.level ?? 6), set: value => { if (session.value) session.value.level = Number(value) } })
 const task = computed(() => store.taskFor(session.value))
+const passwordOnly = computed(() => !!session.value && session.value.outputMode !== 'keep'
+  && !session.value.drafts.length && !session.value.operations.length)
+const sourceStatus = ref<InstanceType<typeof ZipEditSourceStatus>>()
 const outputInput = ref<HTMLInputElement>()
 const saveAlert = ref<HTMLElement>()
 const outputConflict = computed(() => task.value?.status === 'failed'
@@ -44,13 +48,17 @@ async function saveChanges() {
     const dot = field.value.lastIndexOf('.')
     field.setSelectionRange(start, dot > start ? dot : field.value.length)
     field.scrollIntoView?.({ block: 'center' })
+  } else if (sourceStatus.value?.focusIssue()) {
+    return
   } else if (saveAlert.value) {
     saveAlert.value.focus({ preventScroll: true })
     saveAlert.value.scrollIntoView?.({ block: 'center' })
   }
 }
 const resolved = computed(() => session.value ? store.plan(session.value) : { rows: [], structureRows: [], changes: [], originalEdits: [], nodes: [], unresolved: 0, changeCount: 0, hasChanges: false })
-const locked = computed(() => props.disabled || session.value?.busy || store.opening || store.preparing)
+const activeIssues = computed(() => session.value && Object.keys(session.value.inputIssues).length
+  ? store.activeInputIssues(session.value, resolved.value) : new Set<string>())
+const locked = computed(() => props.disabled || session.value?.busy || store.opening || store.preparing || store.recoveryBusy)
 const reviewRows = computed(() => [
   ...resolved.value.rows.map(input => ({ id: input.draft.id, order: input.draft.order ?? 0, input, structure: undefined as typeof resolved.value.structureRows[number] | undefined })),
   ...resolved.value.structureRows.map(structure => ({ id: structure.operation.id, order: structure.operation.order, input: undefined as typeof resolved.value.rows[number] | undefined, structure })),
@@ -95,7 +103,7 @@ async function chooseOutput() {
   } catch (error) { current.error = String(error) }
 }
 function discard() {
-  if (session.value && (session.value.drafts.length || session.value.operations.length)) discardVisible.value = true
+  if (session.value && (session.value.drafts.length || session.value.operations.length || session.value.outputMode !== 'keep')) discardVisible.value = true
   else store.discard(props.sourcePath)
 }
 const affectedRows = (row: ZipStructureRow) => row.affected.filter(item => !reviewQuery.value.trim() || (item.before+' '+item.after).toLowerCase().includes(reviewQuery.value.trim().toLowerCase())).slice(0,100)
@@ -110,7 +118,7 @@ defineExpose({ receiveFiles, openReview:()=>{review.value=true}, organize, repla
 <template>
   <section class="zip-edit-bar shrink-0 min-w-0 rounded-xl border border-primary/20 bg-primary/5 p-3" data-testid="zip-edit-bar">
     <div class="flex min-w-0 flex-wrap items-center gap-2">
-      <div class="mr-auto min-w-0"><strong class="text-sm text-content"><i class="pi pi-file-edit mr-2 text-primary" aria-hidden="true"></i>{{ session?.editing ? outputFormat+' 内容编辑' : task?.status === 'completed' ? '新'+outputFormat+' 已保存' : '整理 ZIP / ZIPX 内容，另存新包' }}</strong><p v-if="session?.editing" class="mt-1 break-words text-xs text-muted [overflow-wrap:anywhere]">添加到：{{ directory || '包内根目录' }} · 待保存 {{ resolved.changeCount }} 项{{ resolved.unresolved ? ` · ${resolved.unresolved} 项待处理` : '' }} · 原包保留</p></div>
+      <div class="mr-auto min-w-0"><strong class="text-sm text-content"><i class="pi pi-file-edit mr-2 text-primary" aria-hidden="true"></i>{{ session?.editing ? outputFormat+' 内容编辑' : task?.status === 'completed' ? '新'+outputFormat+' 已保存' : '整理 ZIP / ZIPX 内容，另存新包' }}</strong><p v-if="session?.editing" class="mt-1 break-words text-xs text-muted [overflow-wrap:anywhere]">添加到：{{ directory || '包内根目录' }} · {{ passwordOnly ? '仅修改加密设置' : `待保存 ${resolved.changeCount} 项` }}{{ resolved.unresolved ? ` · ${resolved.unresolved} 项待处理` : '' }} · 原包保留</p></div>
       <template v-if="session?.editing">
         <button class="edit-button" data-testid="zip-edit-add-files" :disabled="locked" @click="chooseInputs(false)">添加文件</button>
         <button class="edit-button" data-testid="zip-edit-add-folder" :disabled="locked" @click="chooseInputs(true)">添加文件夹</button>
@@ -133,13 +141,14 @@ defineExpose({ receiveFiles, openReview:()=>{review.value=true}, organize, repla
   </section>
   <ZipOrganizeDialog v-model:visible="organizer" :source-path="sourcePath" :initial-paths="organizePaths" :initial-mode="organizeMode" @review="review=true" @add="(directory,folder) => { organizer=false; chooseInputs(folder,undefined,directory) }" />
   <Modal v-model:visible="review" :title="'复核修改，另存新 '+outputFormat" icon="pi pi-file-edit" size="xl" cancel-text="关闭编辑清单">
-    <div v-if="session" class="grid min-w-0 gap-4" :class="session.editing ? 'lg:grid-cols-2' : ''" data-testid="zip-edit-review-content">
+    <div v-if="session" class="grid min-w-0 gap-4" :class="session.editing && !passwordOnly ? 'lg:grid-cols-2' : ''" data-testid="zip-edit-review-content">
       <section v-if="session.editing" class="min-w-0 space-y-3" data-testid="zip-edit-change-list">
-        <div class="flex flex-wrap items-center gap-2"><strong class="mr-auto text-sm">待保存修改 · {{ resolved.changeCount }} 项</strong><span v-if="resolved.unresolved" class="text-xs text-amber-600">{{ resolved.unresolved }} 项需处理</span></div>
-        <p class="break-words text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{{ session.drafts.some(row=>row.comparison) ? '按清单创建新压缩包，原文件保留。' : '原包：'+sourcePath+'。未修改的文件保留原压缩方式和时间。' }}</p>
-        <div class="flex min-w-0 flex-wrap gap-2"><input v-model="reviewQuery" class="edit-input min-w-0 flex-1" placeholder="搜索修改前后路径或来源" data-testid="zip-edit-review-search" /><select v-model="reviewKind" class="edit-input" aria-label="筛选修改类型"><option value="all">全部修改</option><option value="input">添加 / 替换</option><option value="rename">改名 / 移动</option><option value="delete">删除</option></select><button class="edit-button text-primary" :disabled="locked" data-testid="zip-edit-structure-preview" @click="organize()">查看整理结构</button></div>
-        <p v-if="!reviewRows.length" class="rounded-xl border border-dashed border-subtle p-4 text-xs text-muted">没有匹配的修改。可以调整筛选，或回到浏览/整理窗口继续编辑。</p>
-        <ol class="max-h-80 space-y-2 overflow-y-auto custom-scrollbar">
+        <div class="flex flex-wrap items-center gap-2"><strong class="mr-auto text-sm">{{ passwordOnly ? '仅修改加密设置' : `待保存修改 · ${resolved.changeCount} 项` }}</strong><span v-if="resolved.unresolved" class="text-xs text-amber-600">{{ resolved.unresolved }} 项需处理</span></div>
+        <p v-if="passwordOnly" class="truncate text-xs text-muted" :title="sourcePath">原包　{{ sourcePath.split(/[\\/]/).pop() }}</p>
+        <p v-else class="break-words text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{{ session.drafts.some(row=>row.comparison) ? '按清单创建新压缩包，原文件保留。' : '原包：'+sourcePath+'。未修改的文件保留原压缩方式和时间。' }}</p>
+        <div v-if="!passwordOnly" class="flex min-w-0 flex-wrap gap-2"><input v-model="reviewQuery" class="edit-input min-w-0 flex-1" placeholder="搜索修改前后路径或来源" data-testid="zip-edit-review-search" /><select v-model="reviewKind" class="edit-input" aria-label="筛选修改类型"><option value="all">全部修改</option><option value="input">添加 / 替换</option><option value="rename">改名 / 移动</option><option value="delete">删除</option></select><button class="edit-button text-primary" :disabled="locked" data-testid="zip-edit-structure-preview" @click="organize()">查看整理结构</button></div>
+        <p v-if="!passwordOnly && !reviewRows.length" class="rounded-xl border border-dashed border-subtle p-4 text-xs text-muted">没有匹配的修改。可以调整筛选，或回到浏览/整理窗口继续编辑。</p>
+        <ol v-if="!passwordOnly" class="max-h-80 space-y-2 overflow-y-auto custom-scrollbar">
           <li v-for="entry in displayedRows" :key="entry.id" class="min-w-0 space-y-2 rounded-xl border border-subtle bg-input/30 p-3" data-testid="zip-edit-change" :data-edit-id="entry.id">
             <template v-if="entry.input">
             <div class="flex min-w-0 items-start gap-2"><span class="shrink-0 rounded-md bg-primary/10 px-2 py-1 text-xs text-primary">{{ labels[entry.input.status] }}</span><strong class="min-w-0 flex-1 break-words text-xs leading-relaxed [overflow-wrap:anywhere]">{{ entry.input.target }}</strong><button class="shrink-0 text-xs text-muted hover:text-red-500" :disabled="session.busy" data-testid="zip-edit-undo" @click="store.remove(sourcePath, entry.input.draft.id)">撤销</button></div>
@@ -165,13 +174,13 @@ defineExpose({ receiveFiles, openReview:()=>{review.value=true}, organize, repla
         <fieldset v-if="session.editing" :disabled="session.busy" class="min-w-0 space-y-3 rounded-xl border border-subtle bg-input/20 p-3">
           <label class="block text-xs text-muted">新 {{ outputFormat }} 保存位置<div class="mt-2 flex min-w-0 gap-2"><input ref="outputInput" v-model="session.outputPath" data-testid="zip-edit-output" :aria-invalid="sameOutput" :aria-describedby="sameOutput ? 'zip-output-conflict' : undefined" class="edit-input min-w-0 flex-1" /><button class="edit-button" data-testid="zip-edit-choose-output" @click="chooseOutput">另存为</button></div></label>
           <p v-if="sameOutput" id="zip-output-conflict" role="alert" class="text-xs font-semibold text-[var(--work-warning)]">{{ taskErrorToastForDisplay(task?.error || '') }}</p>
-          <div class="grid min-w-0 gap-3 sm:grid-cols-2"><label class="min-w-0 text-xs text-muted">新增/替换方法<ThemedSelect v-model="session.method" :options="[{value:'deflate',label:'Deflate · 兼容 ZIP'},{value:'store',label:'Store · 仅存储'}]" test-id="zip-edit-method" floating /></label><label class="min-w-0 text-xs text-muted">压缩强度<ThemedSelect v-model="level" :disabled="session.method === 'store'" :options="Array.from({length:10},(_,n)=>({value:String(n),label:String(n)}))" test-id="zip-edit-level" floating /></label></div>
-          <p v-if="!comparisonPackage" class="break-words text-xs text-muted [overflow-wrap:anywhere]" data-testid="zip-edit-source-methods">原包方法：{{ session.catalog.methods.join(' / ') }} · 保留条目沿原方法写出</p>
-          <p class="text-xs leading-relaxed text-muted">{{ session.drafts.some(row=>row.comparison) ? '另存独立 ZIP，不分卷；组包内容按所选方法和新包密码写出。原目录与原包保留，点击“另存新 ZIP”后才保存。' : '另存独立 ZIP，不分卷；原包保留；保留内容沿原方法写出，密码条目会重新编码；新增/替换内容使用上方所选方法。修改只在点击下方“另存新 ZIP”后生效。' }}</p>
+          <div v-if="!passwordOnly" class="grid min-w-0 gap-3 sm:grid-cols-2"><label class="min-w-0 text-xs text-muted">新增/替换方法<ThemedSelect v-model="session.method" :options="[{value:'deflate',label:'Deflate · 兼容 ZIP'},{value:'store',label:'Store · 仅存储'}]" test-id="zip-edit-method" floating /></label><label class="min-w-0 text-xs text-muted">压缩强度<ThemedSelect v-model="level" :disabled="session.method === 'store'" :options="Array.from({length:10},(_,n)=>({value:String(n),label:String(n)}))" test-id="zip-edit-level" floating /></label></div>
+          <p v-if="!comparisonPackage && !passwordOnly" class="break-words text-xs text-muted [overflow-wrap:anywhere]" data-testid="zip-edit-source-methods">原包方法：{{ session.catalog.methods.join(' / ') }} · 保留条目沿原方法写出</p>
+          <p v-if="!passwordOnly" class="text-xs leading-relaxed text-muted">另存为独立压缩包，不分卷，原文件保留。</p>
         </fieldset>
         <p v-if="session.editing&&session.catalog.methods.includes('Xz')" class="break-words text-xs leading-relaxed text-muted [overflow-wrap:anywhere]" data-testid="zip-edit-xz-note">保留的非空条目继续使用 XZ，接收方需使用支持 ZIPX（XZ）的工具；新增/替换按上方所选方法写出。空 XZ 条目另存时仅存储，内容和密码设置保留。</p>
         <ZipEditCredentialsPanel v-if="session.editing" :source-path="sourcePath" />
-        <ZipEditSourceStatus v-if="session.editing" :source-path="sourcePath" />
+        <ZipEditSourceStatus v-if="session.editing" ref="sourceStatus" :source-path="sourcePath" :active-issues="activeIssues" />
         <button v-if="session.editing" class="edit-button text-primary" :disabled="locked" data-testid="zip-edit-check-sources" @click="store.checkSources(sourcePath)">检查草稿来源</button>
         <p v-if="session.error || (task?.status === 'failed' && !outputConflict)" ref="saveAlert" tabindex="-1" role="alert" class="break-words rounded-xl bg-red-500/5 p-3 text-xs text-red-500 [overflow-wrap:anywhere]">{{ session.error || archiveInspectionMessageForDisplay(task?.error || '') }}</p>
         <TaskFailureHint :task="task"><button class="edit-button" :disabled="locked" data-testid="zip-edit-refresh" @click="store.refresh(sourcePath)">重新读取原包，保留修改清单</button></TaskFailureHint>
@@ -188,9 +197,7 @@ defineExpose({ receiveFiles, openReview:()=>{review.value=true}, organize, repla
       <button v-else-if="session?.editing" class="edit-button bg-primary text-white" data-testid="zip-edit-save" :disabled="!saveHasChanges || !!resolved.unresolved || locked" @click="saveChanges">另存新 {{ outputFormat }}{{ resolved.changeCount ? `（${resolved.changeCount}）` : session?.outputMode!=='keep' ? '（密码设置）' : '' }}</button>
     </template>
   </Modal>
-  <Modal v-model:visible="discardVisible" title="放弃本次修改？" description="原包和已保存的新包不会改变" cancel-text="继续编辑" confirm-text="放弃修改" @confirm="store.discard(sourcePath); discardVisible = false">
-    <p class="text-sm leading-relaxed text-muted">本次 {{ (session?.drafts.length || 0) + (session?.operations.length || 0) }} 项待保存修改将被撤销。</p>
-  </Modal>
+  <ZipEditDiscardDialog v-if="discardVisible" :source-path="sourcePath" @close="discardVisible = false" />
 </template>
 <style scoped>
 .edit-button,.edit-choice { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; min-height:2rem; border:1px solid var(--border-subtle); border-radius:.65rem; padding:.45rem .7rem; font-size:.75rem; transition:background .15s,color .15s; }

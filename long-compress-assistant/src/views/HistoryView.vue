@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HistoryClearDialog from '@/components/tasks/HistoryClearDialog.vue'
 import DiscardEditsDialog from '@/components/ui/DiscardEditsDialog.vue'
 import { deliverySummary } from '@/types/taskMetrics'
 import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
@@ -280,15 +281,13 @@ const loadNewer = async () => {
   try { await historyStore.loadNewer() } catch { /* keep this window available for retry */ }
 }
 
-const confirmClear = async () => {
-  try {
-    await historyStore.clearHistory()
-    undoRemoval()
-    selectedRecord.value = null
-    showClearConfirm.value = false
-  } catch (error) {
-    appStore.setError(`${appStore.t('common.error')}: ${String(error)}`)
-  }
+function historyCleared(count: number) {
+  showClearConfirm.value = false
+  selectedRecord.value = null
+  appStore.setSuccess(appStore.language === 'en-US' ? `Deleted ${count} history records` : `已删除 ${count} 条历史记录`)
+  // Reveal the records that were kept. The filter watcher starts the new query.
+  if (hasFilters.value) resetFilters()
+  else void refresh()
 }
 
 // Keep the full record in the database until undo expires. The list omits logs.
@@ -339,7 +338,9 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
             <i class="pi pi-refresh" :class="{ 'pi-spin': historyStore.isLoading }"></i>
             {{ appStore.t('history.refresh') }}
           </button>
-          <button type="button" class="history-ghost-button text-red-500" :disabled="!filteredRecords.length" @click="showClearConfirm = true">
+          <button type="button" class="history-ghost-button text-red-500" data-testid="history-clear-open"
+            :disabled="historyStore.isLoading || !filteredRecords.length || !!pendingRemovals.size || !!committing.size"
+            :title="pendingRemovals.size || committing.size ? '请先撤销删除或等待删除完成' : undefined" @click="showClearConfirm = true">
             <i class="pi pi-trash"></i>{{ appStore.t('history.clear') }}
           </button>
         </div>
@@ -400,7 +401,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
       <section class="history-panel history-filters p-3 flex flex-wrap items-center gap-2" aria-label="History filters">
         <label class="relative flex-1 min-w-[180px]">
           <i class="pi pi-search absolute left-4 top-1/2 -translate-y-1/2 text-dim"></i>
-          <input v-model="query" data-testid="history-search" class="history-control w-full" style="padding-left: 2.75rem" placeholder="搜索全部历史：文件名、路径或失败原因" aria-label="搜索全部历史：文件名、路径或失败原因">
+          <input v-model="query" @keydown.esc="!$event.isComposing && (query = '')" data-testid="history-search" class="history-control w-full" style="padding-left: 2.75rem" placeholder="搜索历史" aria-label="搜索全部历史：文件名、路径或失败原因">
         </label>
         <select v-model="statusFilter" class="history-control min-w-0" data-testid="history-status-filter" aria-label="任务状态">
           <option value="all">{{ appStore.t('history.status.all') }}</option><option value="completed">{{ appStore.t('history.status.completed') }}</option><option value="failed">{{ appStore.t('history.status.failed') }}</option><option value="cancelled">{{ appStore.t('history.status.cancelled') }}</option>
@@ -425,8 +426,8 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
         </OptionsDisclosure>
       </section>
 
-      <div v-if="hasFilters" class="flex items-center justify-between gap-3 text-sm text-muted">
-        <span role="status">{{ historyStore.isLoading ? '正在查找…' : `当前条件下已显示 ${filteredRecords.length} 条${historyStore.hasMore ? '，还有更多' : ''}` }}</span>
+      <div v-if="hasFilters" class="history-filter-info flex items-center justify-between gap-3 text-sm text-muted">
+        <span role="status">{{ historyStore.isLoading ? '正在查找…' : `已显示 ${filteredRecords.length} 条${historyStore.hasMore || historyStore.hasNewer ? '，还有更多' : ''}` }}</span>
         <button class="history-control shrink-0" data-testid="history-reset-filters" @click="resetFilters">清除筛选</button>
       </div>
 
@@ -537,13 +538,8 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
     <DiscardEditsDialog v-if="pendingClose" @resume="pendingClose = undefined" @discard="closeDetail()">
       {{ pendingClose === 'delete' ? '放弃再次压缩的修改，并删除这条历史记录？' : '再次压缩的修改尚未保存。' }}
     </DiscardEditsDialog>
-    <Modal v-model:visible="showClearConfirm" :title="appStore.t('history.clear_confirm_title')" icon="pi pi-trash" size="sm" layer="nested">
-      <p class="sheet-confirm-copy">{{ appStore.t('history.clear_confirm_hint') }}</p>
-      <template #footer>
-        <button type="button" class="sheet-cancel" @click="showClearConfirm = false">{{ appStore.t('common.cancel') }}</button>
-        <button type="button" class="sheet-danger" @click="confirmClear">{{ appStore.t('history.clear') }}</button>
-      </template>
-    </Modal>
+    <HistoryClearDialog v-if="showClearConfirm" :filtered="hasFilters" :shown="filteredRecords.length"
+      @close="showClearConfirm = false" @cleared="historyCleared" />
   </div>
 </template>
 
@@ -621,4 +617,65 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 }
 .history-repeat-action{display:inline-flex;flex-shrink:0;align-items:center;height:2rem;padding:0 .7rem;border:1px solid var(--border-subtle);border-radius:.6rem;color:var(--work-ink-accent, var(--dynamic-accent));font-size:.75rem;font-weight:700;white-space:nowrap;transition:background .15s}
 .history-repeat-action:hover:not(:disabled){background:color-mix(in srgb,var(--dynamic-accent) 10%,var(--bg-input))}.history-repeat-action:focus-visible{outline:2px solid var(--dynamic-accent);outline-offset:2px}.history-repeat-action:disabled{opacity:.5}
+
+.history-content { container: history / inline-size; }
+.history-filter-info { padding-inline: var(--work-padding, 12px); font-size: clamp(13px, .77rem, 16px); min-height: 32px; }
+.history-filter-info .history-control {
+  background: transparent;
+  color: var(--work-ink-accent, var(--dynamic-accent));
+  border: 0;
+  min-height: 30px;
+  height: auto;
+  padding: 4px 2px;
+  font: inherit;
+  font-weight: 650;
+}
+@container history (max-width: 680px) {
+  .history-content > header { gap: 6px; }
+  .history-content > header > div:last-child { gap: 5px; flex-wrap: wrap; }
+  .history-content > header .history-ghost-button {
+    padding: 5px 8px;
+    min-height: 32px;
+    gap: 4px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+  .history-content > header h1 { font-size: 21px; }
+  .history-content .history-feed > .history-filters {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+  }
+  .history-feed .history-filters > label:first-child { min-width: 0; }
+  .history-filters .history-control,.history-filters :deep(summary) { font-size: 14px; padding-inline: 6px; min-height: 32px; height: 32px; }
+  .history-filters :deep(summary) { gap: 4px; }
+  .history-filters :deep(.options-panel) { max-width: min(88cqw, 320px); padding: 10px; }
+  .history-filter-field { font-size: 14px; grid-template-columns: auto minmax(0,1fr); gap: 8px; }
+  .history-filters input.history-control { padding-left: 31px !important; }
+  .history-filters .pi-search { left: 9px; font-size: 14px; }
+  .history-feed .history-day { padding-block: 5px; }
+  .history-feed .history-day h2,.history-day > span { font-size: 13px; }
+  .history-filter-info { font-size: 14px; }
+  .history-filter-info .history-control { height: auto; }
+}
+@container history (max-width: 480px) {
+  .history-content > header .history-ghost-button i,.history-filters :deep(summary > .pi-filter) { display: none; }
+  .history-content > header > div:first-child > div { gap: 5px; }
+  .history-feed .history-row { padding-block: 8px; gap: 6px; }
+  .history-row h3 { font-size: clamp(14px,.84rem,17px); }
+  .history-row p,.history-row .history-status-badge { font-size: 13px; }
+  .history-row > div:first-child { gap: 6px; }
+  .history-row > div:first-child > div:first-child { width: 28px; height: 32px; }
+  .history-row .history-record-actions { padding-left: 0; }
+  .history-row .history-record-actions :deep(.result-toolbar) { gap: 5px; }
+  .history-row .history-record-actions :deep(.result-button),.history-row .history-repeat-action {
+    font-size: 13px; padding: 5px 8px; min-height: 30px; height: auto;
+  }
+}
+@container history (max-width: 345px) {
+  .history-content .history-feed > .history-filters { grid-template-columns: 1fr auto; }
+  .history-feed .history-filters > label:first-child { grid-column: 1 / -1; }
+}
 </style>

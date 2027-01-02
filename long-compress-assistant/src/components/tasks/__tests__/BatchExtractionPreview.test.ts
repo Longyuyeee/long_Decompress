@@ -29,3 +29,21 @@ it('counts shared space only once and does not report a partial extraction as th
   expect(wrapper.text()).toContain('目录已有内容')
   wrapper.unmount()
 })
+
+it('previews comparison folders as copies without probing them as archives', async () => {
+  api.preflightOperationResources.mockClear()
+  const tasks = [{
+    id:'folder',name:'folder',sourceFiles:['C:/folder'],status:'pending',outputPath:'D:/out',
+    comparisonSelection:{source:{kind:'directory',path:'C:/folder',revision:'a'.repeat(64)},
+      paths:['one.txt'],keepStructure:true,conflictPolicy:'rename'},
+  }] as Task[]
+  const view=mount(BatchExtractionPreview,{props:{tasks},global:{plugins:[createPinia()],stubs:{
+    Modal:{template:'<div><slot/></div>'},
+  }}})
+  await flushPromises()
+  expect(view.text()).toContain('从文件夹复制')
+  expect(view.text()).toContain('目录已有内容')
+  expect(view.text()).not.toMatch(/密码|加密|0 B/)
+  expect(api.preflightOperationResources).not.toHaveBeenCalled()
+  view.unmount()
+})

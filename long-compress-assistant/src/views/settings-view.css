@@ -78,7 +78,25 @@
 .settings-language { padding-top: .8rem; }
 .settings-language button { min-height: 2rem; font-size: .75rem; }
 .settings-scale { padding-top: .8rem; display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .55rem 1rem; }
-.settings-scale > div:first-child { grid-column: 1 / -1; gap: .75rem; }
+.settings-scale > div:first-child { grid-column: 1 / -1; gap: .5rem; flex-wrap: wrap; }
+.settings-scale > div:first-child > .settings-scale-value { margin-left: auto; gap: .5rem; }
+.settings-scale-restore, .settings-retry-action {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: .35rem .5rem;
+  color: var(--text-content);
+  background: var(--bg-card);
+  font-size: clamp(12px, .7rem, 15px);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.settings-retry-action, .settings-reset-error { color: var(--work-warning); }
+.settings-reset-keep, .settings-reset-error { margin-top: .45rem; font-size: .8125rem; line-height: 1.5; }
+.settings-reset-keep { color: var(--text-muted); }
+.settings-scale-restore:hover, .settings-retry-action:hover { border-color: currentColor; }
 .settings-scale > div:first-child > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.2rem; }
 .settings-scale > input, .settings-scale > div:last-child { grid-column: 2; margin: 0; }
 .settings-scale > div:last-child { font-size: .625rem; }

@@ -10,8 +10,15 @@ export const checksumProblem = (entry: ChecksumVerificationEntry) => !['matched'
 export function mergeChecksumVerification(previous: ChecksumVerificationReport | null, next: ChecksumVerificationReport): ChecksumVerificationReport {
   const same = previous?.checksumPath === next.checksumPath && previous?.manifestId === next.manifestId
   const old = new Map(same ? previous!.entries.map(entry => [entry.line, entry]) : [])
-  const entries = next.entries.map(entry => entry.status === 'not_checked' && old.has(entry.line) ? old.get(entry.line)! : entry)
-  return { ...next, entries, valid: entries.length > 0 && entries.every(entry => entry.status === 'matched') }
+  const retainedLines: number[] = []
+  const entries = next.entries.map(entry => {
+    const prior = entry.status === 'not_checked' && old.get(entry.line)
+    if (!prior) return entry
+    if (!checksumUnfinished(prior)) retainedLines.push(entry.line)
+    return prior
+  })
+  const valid = !retainedLines.length && entries.length > 0 && entries.every(entry => entry.status === 'matched')
+  return { ...next, entries, retainedLines, valid }
 }
 
 /** Locked/unreadable files need access fixed; they must not be presented as files to download. */

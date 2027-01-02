@@ -90,73 +90,122 @@ fn location(name: &str, path: PathBuf, kind: &str) -> FileManagerLocation {
     }
 }
 
+/// Only the completed prefix is safe to omit on retry. A destination may
+/// already exist for the failing item (for example after a source removal error).
+#[derive(Debug, Serialize, thiserror::Error)]
+#[serde(rename_all = "camelCase")]
+#[error("{message}")]
+pub struct FileTransferFailure {
+    pub message: String,
+    pub processed: usize,
+    pub failed_name: Option<String>,
+    pub can_retry: bool,
+}
+
+impl FileTransferFailure {
+    pub fn before(message: String) -> Self {
+        Self {
+            message,
+            processed: 0,
+            failed_name: None,
+            can_retry: false,
+        }
+    }
+}
+
 pub fn copy_to_directory(
     sources: &[PathBuf],
     destination: &Path,
-) -> anyhow::Result<FileOperationReport> {
-    validate_sources_and_destination(sources, destination)?;
-    let mut total = TreeStats::default();
-    for source in sources {
-        let name = source
-            .file_name()
-            .ok_or_else(|| anyhow::anyhow!("不能复制磁盘根目录"))?;
-        let target = destination.join(name);
-        if target.exists() {
-            anyhow::bail!("目标已存在，为避免覆盖已停止：{}", target.display());
-        }
-        reject_descendant_target(source, &target)?;
-        let staging = unique_staging_path(destination, name);
-        let expected = tree_stats(source)?;
-        if let Err(error) = copy_tree(source, &staging).and_then(|_| verify_tree(source, &staging))
-        {
-            let _ = remove_tree(&staging);
-            return Err(error);
-        }
-        if let Err(error) = fs::rename(&staging, &target) {
-            let _ = remove_tree(&staging);
-            return Err(error).map_err(|error| anyhow::anyhow!("发布复制结果失败：{error}"));
-        }
-        total = add_stats(total, expected);
-    }
-    Ok(report("copy", sources.len(), total))
+) -> Result<FileOperationReport, FileTransferFailure> {
+    transfer(sources, destination, false)
 }
 
 pub fn move_to_directory(
     sources: &[PathBuf],
     destination: &Path,
-) -> anyhow::Result<FileOperationReport> {
-    validate_sources_and_destination(sources, destination)?;
+) -> Result<FileOperationReport, FileTransferFailure> {
+    transfer(sources, destination, true)
+}
+
+fn transfer(
+    sources: &[PathBuf],
+    destination: &Path,
+    moving: bool,
+) -> Result<FileOperationReport, FileTransferFailure> {
+    validate_sources_and_destination(sources, destination)
+        .map_err(|error| FileTransferFailure::before(error.to_string()))?;
     let mut total = TreeStats::default();
-    for source in sources {
-        let name = source
-            .file_name()
-            .ok_or_else(|| anyhow::anyhow!("不能移动磁盘根目录"))?;
+    for (processed, source) in sources.iter().enumerate() {
+        // Batch preflight rejected roots and conflicting names before any write.
+        let Some(name) = source.file_name() else {
+            return Err(FileTransferFailure::before("不能操作磁盘根目录".into()));
+        };
         let target = destination.join(name);
-        if target.exists() {
-            anyhow::bail!("目标已存在，为避免覆盖已停止：{}", target.display());
-        }
-        reject_descendant_target(source, &target)?;
-        let expected = tree_stats(source)?;
-        match fs::rename(source, &target) {
-            Ok(()) => {}
-            Err(_) => {
-                let staging = unique_staging_path(destination, name);
-                if let Err(error) =
-                    copy_tree(source, &staging).and_then(|_| verify_tree(source, &staging))
-                {
-                    let _ = remove_tree(&staging);
-                    return Err(error);
-                }
-                fs::rename(&staging, &target)
-                    .map_err(|error| anyhow::anyhow!("发布移动结果失败：{error}"))?;
-                remove_tree(source).map_err(|error| {
-                    anyhow::anyhow!("文件已安全复制到目标，但源删除失败，请手动处理：{error}")
-                })?;
+        match transfer_one(source, destination, name, &target, moving) {
+            Ok(stats) => total = add_stats(total, stats),
+            Err(error) => {
+                let message = if cfg!(windows)
+                    && matches!(
+                        error
+                            .downcast_ref::<std::io::Error>()
+                            .and_then(std::io::Error::raw_os_error),
+                        Some(32 | 33)
+                    ) {
+                    "文件正在使用中。请关闭占用它的程序后再试。".to_string()
+                } else {
+                    error.to_string()
+                };
+                return Err(FileTransferFailure {
+                    message,
+                    processed,
+                    failed_name: Some(name.to_string_lossy().into_owned()),
+                    can_retry: matches!(target.try_exists(), Ok(false)),
+                });
             }
         }
-        total = add_stats(total, expected);
     }
-    Ok(report("move", sources.len(), total))
+    Ok(report(
+        if moving { "move" } else { "copy" },
+        sources.len(),
+        total,
+    ))
+}
+
+fn transfer_one(
+    source: &Path,
+    destination: &Path,
+    name: &std::ffi::OsStr,
+    target: &Path,
+    moving: bool,
+) -> anyhow::Result<TreeStats> {
+    if target.exists() {
+        anyhow::bail!("目标已存在，为避免覆盖已停止：{}", target.display());
+    }
+    reject_descendant_target(source, target)?;
+    let expected = tree_stats(source)?;
+    if moving && fs::rename(source, target).is_ok() {
+        return Ok(expected);
+    }
+    let staging = unique_staging_path(destination, name);
+    // Cross-volume moves use the same verified staging and cleanup as copies.
+    let publish = copy_tree(source, &staging)
+        .and_then(|_| verify_tree(source, &staging))
+        .and_then(|_| {
+            fs::rename(&staging, target).map_err(|error| {
+                let operation = if moving { "移动" } else { "复制" };
+                anyhow::anyhow!("发布{operation}结果失败：{error}")
+            })
+        });
+    if let Err(error) = publish {
+        let _ = remove_tree(&staging);
+        return Err(error);
+    }
+    if moving {
+        remove_tree(source).map_err(|error| {
+            anyhow::anyhow!("文件已安全复制到目标，但源删除失败，请手动处理：{error}")
+        })?;
+    }
+    Ok(expected)
 }
 
 pub fn recycle_items(paths: &[PathBuf]) -> anyhow::Result<usize> {
@@ -300,7 +349,9 @@ fn unique_staging_path(parent: &Path, name: &std::ffi::OsStr) -> PathBuf {
 }
 
 fn copy_tree(source: &Path, target: &Path) -> anyhow::Result<()> {
-    if source.is_dir() { super::extraction_transaction::check_directory(source)?; }
+    if source.is_dir() {
+        super::extraction_transaction::check_directory(source)?;
+    }
     let metadata = fs::symlink_metadata(source)?;
     if is_link_or_reparse(&metadata) {
         anyhow::bail!("复制树包含符号链接或重解析点：{}", source.display());
@@ -486,14 +537,52 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");
         fs::create_dir_all(source.join("child")).unwrap();
-        assert!(copy_to_directory(std::slice::from_ref(&source), &source.join("child"))
-            .unwrap_err()
-            .to_string()
-            .contains("自身内部"));
+        assert!(
+            copy_to_directory(std::slice::from_ref(&source), &source.join("child"))
+                .unwrap_err()
+                .to_string()
+                .contains("自身内部")
+        );
         assert!(rename_item(&source, "bad/name")
             .unwrap_err()
             .to_string()
             .contains("无效"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_second_item_reports_exact_prefix_for_copy_and_move() {
+        use std::os::windows::fs::OpenOptionsExt;
+        for moving in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let dest = root.path().join("out");
+            fs::create_dir(&dest).unwrap();
+            let sources = ["a.txt", "占用.txt", "c.txt"].map(|n| root.path().join(n));
+            for (i, path) in sources.iter().enumerate() {
+                fs::write(path, [i as u8]).unwrap();
+            }
+            let held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&sources[1])
+                .unwrap();
+            let err = transfer(&sources, &dest, moving).unwrap_err();
+            assert_eq!(err.processed, 1);
+            assert_eq!(err.failed_name.as_deref(), Some("占用.txt"));
+            assert!(err.can_retry && err.message.contains("使用中"));
+            assert_eq!(fs::read_dir(&dest).unwrap().count(), 1);
+            assert_eq!(sources[0].exists(), !moving);
+            drop(held);
+            let rest = transfer(&sources[err.processed..], &dest, moving).unwrap();
+            assert_eq!(rest.processed, 2);
+            for (i, path) in sources.iter().enumerate() {
+                assert_eq!(path.exists(), !moving);
+                assert_eq!(
+                    fs::read(dest.join(path.file_name().unwrap())).unwrap(),
+                    [i as u8]
+                );
+            }
+        }
     }
 
     #[test]

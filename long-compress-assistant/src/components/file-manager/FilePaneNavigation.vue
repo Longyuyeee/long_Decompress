@@ -71,5 +71,16 @@ onUnmounted(() => {document.removeEventListener('pointerdown', dismiss);crumbRes
 .pane-filter span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .pane-filter i { font-size: 12px; }
 .pane-filter:hover { box-shadow: inset 0 0 0 1px currentColor; }
+@media (max-height: 540px) {
+  @container file-pane (max-width: 320px) {
+    .pane-nav { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:2px 0; padding:2px; }
+    .pane-nav > button { width:100%; min-width:0; height:28px; border-radius:6px; }
+    .pane-nav > button > i { font-size:16px; }
+    .pane-nav > .path-combobox { grid-column:1 / -1; height:28px; margin-inline:3px; }
+    .pane-nav .path-combobox input { font-size:14px; }
+    .path-strip { gap:4px; padding:2px 6px; }
+    .path-strip .path-breadcrumbs button, .pane-filter { font-size:13px; padding:3px 5px; }
+  }
+}
 </style>
 <style scoped>.pane-nav>button{position:relative}.filter-dot{position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:var(--dynamic-accent)}</style>

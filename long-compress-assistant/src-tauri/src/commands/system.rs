@@ -312,15 +312,46 @@ pub fn take_archive_opening_reminder(app: AppHandle) -> Result<bool, String> {
 /// 将应用设置持久化到数据目录 (JSON)
 #[command]
 pub async fn save_app_settings(app: AppHandle, settings_json: String) -> Result<(), String> {
-    let data_dir = app_settings_directory(&app)?;
-    std::fs::create_dir_all(&data_dir).map_err(|e| format!("创建数据目录失败: {}", e))?;
-    let settings_path = data_dir.join("app_settings.json");
-    std::fs::write(&settings_path, &settings_json).map_err(|e| format!("保存设置文件失败: {}", e))
+    save_settings_in(&app_settings_directory(&app)?, &settings_json)
+}
+
+fn save_settings_in(dir: &std::path::Path, json: &str) -> Result<(), String> {
+    use std::io::Write;
+
+    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(json)
+        .map_err(|_| "设置内容无效".to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("创建数据目录失败: {}", e))?;
+    // Keep the last good file until the replacement is fully written on the same volume.
+    let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    temp.write_all(json.as_bytes()).map_err(|e| e.to_string())?;
+    temp.as_file().sync_all().map_err(|e| e.to_string())?;
+    temp.persist(dir.join("app_settings.json"))
+        .map_err(|e| format!("保存设置文件失败: {}", e.error))?;
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_settings_replacement_keeps_good_data_and_cleans_up_failed_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("设置");
+        let file = dir.join("app_settings.json");
+        let valid = r#"{"theme":"forest","language":"zh-CN"}"#;
+        save_settings_in(&dir, "{}").unwrap();
+        save_settings_in(&dir, valid).unwrap();
+        for invalid in ["{", "null", "[]"] {
+            assert!(save_settings_in(&dir, invalid).is_err());
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), valid);
+        }
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        assert!(save_settings_in(&dir, valid).is_err());
+        assert!(file.is_dir());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    }
 
     #[test]
     fn archive_opening_reminder_survives_restarts_upgrades_and_settings_reset() {
