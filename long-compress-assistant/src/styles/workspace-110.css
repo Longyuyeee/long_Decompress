@@ -476,13 +476,26 @@
 .app-main .comparison-page .comparison-summary-controls { gap: 8px; margin: 0; }
 .app-main .comparison-page .comparison-summary-controls > .content-check:not([open]) { margin: 0; flex: none; }
 .app-main .comparison-page .comparison-summary-controls > .content-check[open] { flex-basis: 100%; }
-.app-main .comparison-page .content-check:not([open]) .check-summary .muted { display: none; }
+.app-main .comparison-page .content-check:not([open]):not(.has-results) .check-summary .muted { display: none; }
+.app-main .comparison-page .comparison-summary-controls > .content-check.has-results:not([open]) {
+  flex: 1 1 260px;
+  max-width: 100%;
+}
+.app-main .comparison-page .content-check.has-results .check-summary {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.app-main .comparison-page .content-check.has-results .muted {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .app-main .comparison-page :is(.comparison-stats > summary, .check-summary, .source-picker > summary) {
   min-height: var(--work-button); padding: 6px 11px; font-size: clamp(12px, .82rem, 16px);
 }
 .app-main .comparison-page .source-picker { min-width: 0; }
 @media (min-width: 741px) {
-  #app .tools-stage > .comparison-page:has(.row-list):not(:has(.source-picker[open], .content-check[open])) {
+  #app .tools-stage > .comparison-page:has(.row-list):not(:has(.source-picker[open], .content-check[open], .content-check.has-results)) {
     display: grid;
     grid-template-columns: minmax(0,1fr) auto;
     grid-auto-rows: max-content;
@@ -796,4 +809,46 @@
   .app-main .decompress-view .batch-config-bar :is(button,span) { font-size:clamp(14px,.78rem,17px); }
   .app-main .decompress-view .batch-config-bar button { min-height:36px; padding: 4px 9px; line-height: 1.5; gap: 5px; }
   .app-main .decompress-view .output-toolbar {padding-block:6px; min-height:50px}
+}
+
+/* Reserve room for both ends of the archive name and keep the password on its own line. */
+@media (max-width: 980px) {
+  .app-main .decompress-view :is(.table-header, .task-row) {
+    grid-template-columns: 26px minmax(0, 1fr) minmax(84px, 24%) 99px;
+    column-gap: 7px;
+  }
+  .app-main .decompress-view .task-selection-cell { width: 100%; min-width: 0; }
+  .app-main .decompress-view .task-action-cell { min-width: 0; }
+  .app-main .decompress-view .task-action-cell :is(.task-row-action,.log-shortcut) { flex-basis: 29px; width: 29px; }
+  .app-main .decompress-view .task-status-cell .task-status-primary { justify-content: flex-start; }
+  .app-main .decompress-view .task-row .task-password-cell {
+    grid-column: 2 / -1;
+    justify-self: stretch;
+    padding-inline: 0;
+  }
+  .app-main .decompress-view .task-password-cell input { min-width: 0; flex: 1; }
+  .app-main .decompress-view .task-name-cell { display: block; }
+  .app-main .decompress-view .task-name-cell .task-type-icon { display: none; }
+  .app-main .decompress-view .task-row .task-name-meta { margin-top: 2px; }
+  .app-main .decompress-view .queue-switches .batch-shortcuts { padding-block: 0; }
+  .app-main .decompress-view .batch-shortcuts button { font-size: clamp(13px,.75rem,16px); }
+}
+@media (max-width: 780px) {
+  .app-main .decompress-view .table-body { padding-inline: 4px; }
+  .app-main .decompress-view .table-header, .app-main .decompress-view .task-row {
+    padding-inline: 8px; column-gap: 5px;
+  }
+  .app-main .decompress-view .task-row.has-password-input .task-name-meta > span:only-child { display: none; }
+  .app-main .decompress-view .output-toolbar .output-directory { min-width: 0; max-width: 7em; }
+}
+@media (max-width: 680px) and (max-height: 500px) {
+  .app-main .decompress-view .queue-switches .task-scope-bar { padding-inline: 6px; gap: 7px; }
+  .app-main .decompress-view .queue-switches .task-scope-bar > button { font-size: 13px; gap: 2px; min-height: 32px; }
+  .app-main .decompress-view .queue-switches .task-scope-bar > button > span { min-width: 14px; padding-inline: 2px; font-size: 12px; }
+  .app-main .decompress-view .table-header:not(:has(button)) { display: none; }
+  .app-main .decompress-view .output-toolbar:has(.global-config-controls) { grid-template-columns: minmax(0, 1fr) 40px; gap: 4px; }
+  .app-main .decompress-view .output-toolbar:has(.global-config-controls) .compact-drop { min-width: 0; padding-inline: 4px; }
+  .app-main .decompress-view .output-toolbar:has(.global-config-controls) .compact-drop span { display: none; }
+  .app-main .decompress-view .task-row .task-status-cell[data-password="true"] .task-status-primary i { display: none; }
+  .app-main .decompress-view :is(.table-header,.task-row) { grid-template-columns: 23px minmax(0,1fr) 82px 93px; }
 }

@@ -84,6 +84,7 @@ describe('Tauri compression integration', () => {
       'task-progress',
       'archive-format-detected',
       'password-required',
+      'extraction-delivered',
       'file-conflict',
       'shortcut_pause_resume_task',
       'shortcut_cancel_task',
@@ -99,6 +100,29 @@ describe('Tauri compression integration', () => {
       payload: { taskId: 'task-2', format: 'Rar' },
     })
     expect(tasks.tasks[0].format).toBe('Rar')
+  })
+
+  it.each([
+    { late: false, outputBytes: 305, delivery: { written: 3, renamed: 1, overwritten: 1, skipped: 1 } },
+    { late: true, outputBytes: 0, delivery: { written: 0, renamed: 0, overwritten: 0, skipped: 4 } },
+  ])('persists published extraction counts and bytes (late delivery: $late)', async ({ late, outputBytes, delivery }) => {
+    const tasks = useTaskStore()
+    await tasks.initListeners()
+    const id = 'reviewed'
+    tasks.addTask({ id, name: '合同.zip', type: 'decompression', sourceFiles: ['合同.zip'], outputPath: 'output' })
+    tasks.updateTaskStatus(id, 'extracting')
+    if (late) tasks.updateTaskStatus(id, 'completed')
+    mocks.listeners.get('extraction-delivered')!({ payload: { taskId: id, inputBytes: 180, outputBytes, delivery } })
+    if (!late) {
+      expect(tasks.tasks[0].status).toBe('extracting')
+      tasks.updateTaskStatus(id, 'completed')
+    }
+    expect(await tasks.waitForHistoryPersistence(id)).toBe(true)
+    const metrics = { inputBytes: 180, outputBytes, delivery }
+    expect(tasks.tasks[0].metrics).toMatchObject(metrics)
+    const saves = mocks.invoke.mock.calls.filter(([command]) => command === 'save_task_history')
+    expect(saves).toHaveLength(late ? 2 : 1)
+    expect(saves.at(-1)![1].record).toMatchObject({ id, status: 'completed', metrics })
   })
 
   it('preserves real byte totals when a final stage event carries zero placeholders', async () => {

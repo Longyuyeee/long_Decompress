@@ -47,6 +47,9 @@ jobs:
       - run: npm ci
       - name: Verify version identity
         run: npm run test:release-identity
+      - name: Exercise isolated user data restore
+        shell: pwsh
+        run: ./scripts/test-installed-restore.ps1
       - name: Build unsigned NSIS installer
         run: npm run tauri build -- --bundles nsis
       - uses: actions/upload-artifact@v6
@@ -89,26 +92,52 @@ jobs:
           workspaces: long-compress-assistant/src-tauri -> target
           key: archive-regressions
       - run: npm ci
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm run test:fixtures:media:images
+      - name: Check media boundaries and task history writes
+        run: npm run test:media-architecture
       - name: Queue, recovery, split settings and library
         run: >-
             npx vitest run
+            tests/integration/compression_integration.test.ts
+            src/__tests__/App.test.ts
+            src/components/archive/__tests__/LzopRecovery174.test.ts
             src/components/compression/__tests__/CompressionPurpose1541.test.ts
+            src/components/tasks/__tests__/ConflictReviewModal.test.ts
+            src/components/tasks/__tests__/ResultLibrary1549.test.ts
+            src/components/tasks/__tests__/ConflictResolutionModal.test.ts
+            src/components/ui/__tests__/GlobalProgressBar.test.ts
+            src/components/ui/__tests__/EnhancedFileDropzone.test.ts
             src/stores/__tests__/archiveConversion.test.ts
             src/stores/__tests__/archiveLibrary1548.test.ts
             src/stores/__tests__/archiveLibrary1549.test.ts
             src/stores/__tests__/pendingDrafts.test.ts
             src/stores/__tests__/sourceComparison1554.test.ts
+            src/stores/__tests__/task.test.ts
+            src/stores/__tests__/videoCompression.test.ts
+            src/views/__tests__/CompressionView.test.ts
+            src/views/__tests__/ExplorerChecksums1528.test.ts
+            src/views/__tests__/ResultChecksums1525.test.ts
+            src/views/__tests__/FileIntegrityView.test.ts
+            src/views/__tests__/HistoryView.test.ts
             src/stores/__tests__/waitingVolumes.test.ts
             src/stores/__tests__/workflowAutomation1553.test.ts
             src/utils/__tests__/archiveSizeUnits.test.ts
+            src/utils/__tests__/failureRecovery1542.test.ts
             src/utils/__tests__/taskFailure.test.ts
+            src/utils/__tests__/zipEdit1544.test.ts
+            src/utils/__tests__/zipWorkspace1545.test.ts
       - name: Archive, menu and workflow regression tests
         env:
           LONG_TEST_MENU_REGISTRATION: '1'
         run: >-
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --
           zip_outer_tests standard_zip_disks workflow_triggers workflow_schedules
+          video_compression_plan:: video_probe::
           delivery_ extraction_transaction:: output_publish_transaction:: zpaq_native_update::
+          zip_member_ selected_zip_skip_corruption crc_write_failure_and_cancel
           import_standard_disks_requires_real_terminal_record volume_import localized_rar_prompts
           xz1104 xz1563 xzrescue1738
           zstd1106 zstd1105 zstd1561 zstdrescue1736 zstdmulti1737

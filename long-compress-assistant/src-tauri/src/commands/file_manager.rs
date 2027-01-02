@@ -1,5 +1,5 @@
 use crate::services::file_manager::{
-    self, FileManagerLocation, FileOperationReport, FileProperties,
+    self, FileManagerLocation, FileOperationReport, FileProperties, FileTransferFailure,
 };
 use std::path::PathBuf;
 
@@ -12,26 +12,24 @@ pub fn file_manager_locations() -> Vec<FileManagerLocation> {
 pub async fn file_manager_copy(
     sources: Vec<String>,
     destination: String,
-) -> Result<FileOperationReport, String> {
+) -> Result<FileOperationReport, FileTransferFailure> {
     tauri::async_runtime::spawn_blocking(move || {
         file_manager::copy_to_directory(&paths(sources), &PathBuf::from(destination))
-            .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| FileTransferFailure::before(error.to_string()))?
 }
 
 #[tauri::command]
 pub async fn file_manager_move(
     sources: Vec<String>,
     destination: String,
-) -> Result<FileOperationReport, String> {
+) -> Result<FileOperationReport, FileTransferFailure> {
     tauri::async_runtime::spawn_blocking(move || {
         file_manager::move_to_directory(&paths(sources), &PathBuf::from(destination))
-            .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| FileTransferFailure::before(error.to_string()))?
 }
 
 #[tauri::command]

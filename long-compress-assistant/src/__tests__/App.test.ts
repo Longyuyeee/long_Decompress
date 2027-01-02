@@ -85,6 +85,19 @@ const modalStub = {
 }
 
 describe('App orchestration', () => {
+  it('adds a single Explorer image to the queue without covering its preview', async () => {
+    mocks.contextActions = [{ action:'context-image-webp', files:['C:/封面.png'] }]
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const wrapper = mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}})
+    try {
+      await flushPromises()
+      expect(useCompressionStore().imageItems[0].settings?.outputFormat).toBe('webp')
+      expect(useUIStore().toasts).toHaveLength(0)
+      expect(useUIStore().notifications.some(n => n.message.includes('已带入图片'))).toBe(true)
+      expect(useTaskStore().tasks).toHaveLength(0)
+    } finally { wrapper.unmount() }
+  })
   it.each(['compress','webp','resize'])('explorer1740 routes image %s to the existing image workspace without auto starting',async mode=>{
     mocks.contextActions=[{action:`context-image-${mode}`,files:['C:/照片 A.PNG','C:/照片 B.webp','C:/普通.txt']}]
     const pinia=createPinia();setActivePinia(pinia);const store=useCompressionStore();store.globalSettings.format='tar'
@@ -100,7 +113,7 @@ describe('App orchestration', () => {
     const pinia=createPinia();setActivePinia(pinia);const store=useCompressionStore();store.addFile({name:'原任务',path:'C:/old.txt',size:1,type:'file',isDirectory:false});store.globalSettings.format='zip'
     const w=mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}});await flushPromises()
     const file=store.groups[0];expect(file.files.map(f=>f.path)).toEqual(['C:/新文件.txt']);expect(file.settings).toMatchObject({format:'7z',splitArchive:mode==='split',password:'',deleteAfter:false});expect(file.expanded).toBe(true)
-    expect(file.draftPasswordRequired).toBe(mode==='encrypted');expect(store.selectedFiles[0].settings).toBeUndefined();expect(store.autoStartRequested).toBe(false);w.unmount()
+    expect(file.requireEncryption).toBe(mode==='encrypted');expect(file.draftPasswordRequired).toBe(false);expect(store.selectedFiles[0].settings).toBeUndefined();expect(store.autoStartRequested).toBe(false);w.unmount()
   })
 
   it('explorer checksum 1528 routes and groups multiple create/verify requests without starting work', async () => {
@@ -325,7 +338,8 @@ describe('App orchestration', () => {
     expect(mocks.initAccessibility).toHaveBeenCalledOnce()
     expect(mocks.setupWatchers).toHaveBeenCalledOnce()
     expect(mocks.routerPush).toHaveBeenCalledWith('/compress')
-    expect(appStore.successMessage).toContain('2')
+    expect(appStore.successMessage).toBeNull()
+    expect(useCompressionStore().groups[0].files).toHaveLength(2)
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', ctrlKey: true }))
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', ctrlKey: true }))
@@ -663,6 +677,33 @@ describe('App orchestration', () => {
 
     wrapper.unmount()
   })
+it('waits for a pending settings write before exiting', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const view = mount(App, { global: { plugins: [pinia], stubs: {
+    MainLayout: true, ToastContainer: true, UpdateDialog: true, Modal: true,
+  } } })
+  await flushPromises()
+  const fallback = mocks.invoke.getMockImplementation()!
+  let finish!: () => void
+  const writing = new Promise<void>(resolve => { finish = resolve })
+  mocks.invoke.mockImplementation((command: string, args?: unknown) =>
+    command === 'save_app_settings' ? writing : fallback(command, args))
+  try {
+    useAppStore().updateSettings({ uiScale: 120 })
+    const exiting = mocks.listeners.get('exit-drafts-requested')!({ payload: null })
+    await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('save_app_settings', expect.anything())
+    expect(mocks.invoke).not.toHaveBeenCalledWith('exit_app')
+    finish()
+    await exiting
+    expect(mocks.invoke).toHaveBeenCalledWith('exit_app')
+  } finally {
+    finish()
+    mocks.invoke.mockImplementation(fallback)
+    view.unmount()
+  }
+})
 it('workflow1551 normal exit awaits workflow receipt before closing',async()=>{
  const pinia=createPinia();setActivePinia(pinia);const workflows=useWorkflowStore();let finish!:(value:boolean)=>void;vi.spyOn(workflows,'flush').mockImplementation(()=>new Promise(resolve=>finish=resolve));
  const view=mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}});await flushPromises();mocks.invoke.mockClear();
@@ -671,6 +712,39 @@ it('workflow1551 normal exit awaits workflow receipt before closing',async()=>{
 it('workflow1551 failed workflow persistence preserves the open application',async()=>{
  const pinia=createPinia();setActivePinia(pinia);const workflows=useWorkflowStore();workflows.saveError='记录暂未保存';vi.spyOn(workflows,'flush').mockResolvedValue(false);
  const view=mount(App,{global:{plugins:[pinia],stubs:{MainLayout:true,ToastContainer:true,UpdateDialog:true,Modal:true}}});await flushPromises();mocks.invoke.mockClear();await mocks.listeners.get('exit-drafts-requested')!({payload:null});expect(mocks.invoke.mock.calls.some(c=>c[0]==='exit_app')).toBe(false);expect(useAppStore().error).toBe('记录暂未保存');view.unmount();
+})
+
+it('keeps unsaved workflow edits when saving on exit fails and allows a deliberate discard', async () => {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const workflows = useWorkflowStore()
+  const view = mount(App, {global:{plugins:[pinia],stubs:{
+    MainLayout:true, ToastContainer:true, UpdateDialog:true,
+    Modal:{props:['visible'], template:'<section v-if="visible"><slot/><slot name="footer"/></section>'},
+  }}})
+  await flushPromises()
+  workflows.draft.name = '新修改的备份'
+  vi.spyOn(workflows, 'savePlan').mockImplementation(async () => {
+    workflows.error = '保存失败'
+    return false
+  })
+  const close = () => mocks.listeners.get('exit-drafts-requested')!({ payload:null })
+  mocks.invoke.mockClear()
+  const first = close()
+  await flushPromises()
+  await view.get('[data-testid="exit-workflow-save"]').trigger('click')
+  await flushPromises()
+  expect(view.get('[role="alert"]').text()).toContain('保存失败')
+  await view.get('[data-testid="exit-workflow-cancel"]').trigger('click')
+  await first
+  expect(workflows.draft.name).toBe('新修改的备份')
+  expect(mocks.invoke).not.toHaveBeenCalledWith('exit_app')
+  const second = close()
+  await flushPromises()
+  await view.get('[data-testid="exit-workflow-discard"]').trigger('click')
+  await second
+  expect(mocks.invoke).toHaveBeenCalledWith('exit_app')
+  view.unmount()
 })
 
 it('workflow1552 exit stops future dispatch and awaits the queue receipt',async()=>{

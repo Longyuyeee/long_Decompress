@@ -3,6 +3,10 @@ import { defineStore } from 'pinia'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { TaskHistoryRecord } from '@/types/taskHistory'
 
+export interface HistoryClearScope { count: number; revision: string }
+export interface HistoryClearPreview { matching: HistoryClearScope; all: HistoryClearScope }
+export interface HistoryClearReview extends HistoryClearPreview { query: HistoryQuery }
+
 interface HistoryCursor { completedAt: string; id: string }
 interface HistoryPage { records: TaskHistoryRecord[]; nextCursor: HistoryCursor | null; logsOmitted?: boolean }
 export const HISTORY_WINDOW_LIMIT = 500
@@ -81,8 +85,19 @@ export const useHistoryStore = defineStore('history', () => {
     records.value = records.value.filter(record => record.id !== id)
   }
 
-  const clearHistory = async () => {
-    await invoke('clear_task_history')
+  const previewClear = async (): Promise<HistoryClearReview> => {
+    const query = { ...activeQuery }
+    const preview = await invoke<HistoryClearPreview>('preview_task_history_clear', { query })
+    return { query, ...preview }
+  }
+
+  const clearHistory = async (review: HistoryClearReview, all: boolean): Promise<HistoryClearReview | null> => {
+    const expected = all ? review.all : review.matching
+    const changed = await invoke<HistoryClearPreview | null>('clear_task_history', {
+      query: review.query, all, expected,
+    })
+    if (changed) return { query: review.query, ...changed }
+
     generation++
     isLoading.value = false
     error.value = null
@@ -91,6 +106,7 @@ export const useHistoryStore = defineStore('history', () => {
     isInitialized.value = true
     deletedIds.clear()
     records.value = []
+    return null
   }
 
   return {
@@ -106,6 +122,7 @@ export const useHistoryStore = defineStore('history', () => {
     hasNewer,
     hasMore,
     deleteRecord,
+    previewClear,
     clearHistory,
   }
 })

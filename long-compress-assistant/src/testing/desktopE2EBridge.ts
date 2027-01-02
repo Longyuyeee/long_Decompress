@@ -822,7 +822,11 @@ export const installDesktopE2EBridge = () => {
     },
 
     async clearTaskHistory() {
-      await invoke('clear_task_history')
+      const query = { text: '' }
+      const { all } = await invoke<{ all: { count: number; revision: string } }>('preview_task_history_clear', { query })
+      if (all.count && await invoke('clear_task_history', { query, all: true, expected: all })) {
+        throw new Error('测试历史记录有变化，请重新准备数据')
+      }
     },
 
     async taskHistory() {
@@ -830,7 +834,7 @@ export const installDesktopE2EBridge = () => {
     },
 
     async seedHistoryRecords(records) {
-      for (const record of records) await invoke('save_task_history', { record })
+      for (const record of records) await taskStore.saveHistoryRecord(record)
     },
 
     async startZipTelemetryCompression(sourcePath, archivePath, password, format = 'zip') {

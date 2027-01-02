@@ -18,7 +18,8 @@ interface Row {
 }
 const rows = ref<Row[]>(props.tasks.map(task => ({
   id: task.id, name: task.name, path: '', state: '检查中…',
-  password: task.password ? '已填写密码' : task.passwordRequired || task.draftPasswordRequired ? '需填写密码' : '加密状态未知',
+  password: task.comparisonSelection?.source.kind === 'directory' ? '从文件夹复制'
+    : task.password ? '已填写密码' : task.passwordRequired || task.draftPasswordRequired ? '需填写密码' : '加密状态未知',
   partial: !!(task.selectedEntries?.length || task.readerSelection || task.comparisonSelection || task.zpaqRetrieval || task.fileFilter),
 })))
 const key = (path: string) => path.replaceAll('\\','/').toLowerCase().replace(/\/+$/, '')
@@ -58,6 +59,8 @@ onMounted(async () => {
       row.state = new Map([['file','同名文件占用'], ['occupied','目录已有内容'], ['empty','空目录'], ['missing','新目录']]).get(state) || '目录状态未知'
     } catch { row.state = '输出位置未知' }
     if (stopped) return
+    // A directory selection has no archive header or encrypted archive size.
+    if (task.comparisonSelection?.source.kind === 'directory') continue
     try {
       const report = await api.preflightOperationResources({ operation: 'decompression', outputPath: task.outputPath,
         sourcePaths: task.sourceFiles, password: task.password, zpaqSnapshot:task.zpaqSnapshot })
@@ -73,7 +76,7 @@ onMounted(async () => {
 <template>
   <Modal :visible="true" title="解压预览" icon="pi pi-list" size="lg" :show-footer="true" @update:visible="close">
     <div class="grid gap-3 text-sm text-content">
-      <strong>{{ rows.length }} 项 · 已知展开量 {{ formatFileSize(stats.bytes) }}<span v-if="stats.unknown"> · {{ stats.unknown }} 项未知</span></strong>
+      <strong>{{ rows.length }} 项<span v-if="stats.unknown < rows.length"> · 已知展开量 {{ formatFileSize(stats.bytes) }}</span><span v-if="stats.unknown && stats.unknown < rows.length"> · {{ stats.unknown }} 项未知</span></strong>
       <div v-for="[name, disk] in stats.disks" :key="name" class="break-all text-xs" :class="disk.total > disk.free ? 'text-red-500' : 'text-muted'">
         {{ name }} 可用 {{ formatFileSize(disk.free) }} · 已知需要 {{ formatFileSize(disk.total) }} {{ disk.total > disk.free ? '· 空间不足' : '' }}
       </div>

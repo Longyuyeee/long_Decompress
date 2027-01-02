@@ -10,6 +10,15 @@ assert(process.platform === 'win32')
 const bundle = realpathSync(process.argv[2])
 assert(bundle.startsWith(realpathSync('test-results') + sep) && bundle.endsWith('.zip'))
 assert(process.env.LONG_PRIVATE_DESKTOP?.startsWith('LongTest-'))
+// Check before Playwright can scroll a clipped control into view for a click.
+export async function fullyVisible(locator) {
+  return locator.evaluate(el => {
+    const { left, top, width, height } = el.getBoundingClientRect()
+    return width > 0 && height > 0 && [top + 2, top + height - 2].every(y =>
+      el.contains(document.elementFromPoint(left + width / 2, y)))
+  })
+}
+
 export const work = mkdtempSync(resolve('test-results/portable-host-'))
 const dir = join(work,'Long-Decompress-Portable')
 execFileSync('src-tauri/resources/archive-engine/7z.exe',['x', bundle, '-o'+work],{windowsHide:true,stdio:'ignore'})
@@ -17,7 +26,9 @@ export const seven=join(dir,'resources/archive-engine/7z.exe')
 const exe=join(dir,'Long解压.exe')
 
 export const launch=async(args,action,afterCloseRequest)=>{
-  const child=spawn(exe,args,{cwd:work,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0'},stdio:'ignore'})
+  // Keep emulated ratios exact even on hosts with fractional Windows display scaling.
+  const scale = process.argv.includes('--fixed-scale') ? ' --force-device-scale-factor=1' : ''
+  const child=spawn(exe,args,{cwd:work,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0'+scale},stdio:'ignore'})
   let browser
   try{
     const portPaths=['EBWebView',''].map(t=>join(dir,'Data/WebView2',t,'DevToolsActivePort'))

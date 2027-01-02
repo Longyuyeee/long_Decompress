@@ -346,6 +346,12 @@ pub async fn compare_extraction_conflict(
 }
 
 #[command]
+pub async fn restore_conflict_comparisons(task_id: String, paths: Vec<PathBuf>) -> Result<Vec<Option<bool>>, String> {
+    crate::services::compression_service::conflict_content::restore(task_id, paths)
+        .await.map_err(|error| error.to_string())
+}
+
+#[command]
 pub fn cancel_conflict_comparison(task_id: String, request_id: String) {
     crate::services::compression_service::conflict_content::cancel(&task_id, &request_id)
 }
@@ -799,11 +805,12 @@ mod published_archive_tests {
 #[command]
 pub async fn compress_image_file(
     window: Window,
+    expected_revision: Option<String>,
     task_id: String,
     request: crate::services::image_compression_service::ImageCompressionRequest,
 ) -> Result<crate::services::image_compression_service::ImageCompressionOutcome, String> {
     let log_task_id = task_id.clone();
-    run_image_compression(task_id, request, move |stage| {
+    run_image_compression(task_id, request, expected_revision, move |stage| {
         let _ = window.emit("task-log", image_stage_log(&log_task_id, stage));
     })
     .await
@@ -1212,6 +1219,7 @@ fn image_stage_log(
 async fn run_image_compression<F>(
     task_id: String,
     request: crate::services::image_compression_service::ImageCompressionRequest,
+    expected_revision: Option<String>,
     observe_stage: F,
 ) -> Result<crate::services::image_compression_service::ImageCompressionOutcome, String>
 where
@@ -1241,6 +1249,11 @@ where
     }
 
     tauri::async_runtime::spawn_blocking(move || {
+        if expected_revision.as_deref().is_some_and(|expected|
+            !crate::services::file_change::matches(&request.source, expected)
+        ) {
+            return Err("原图已更改，请重新读取后再压缩".into());
+        }
         crate::services::image_compression_service::compress_single_image_with_observer(
             &request,
             &cancelled,
@@ -2020,6 +2033,7 @@ pub async fn open_archive_entry(
     zip_password_encoding: Option<ZipPasswordEncoding>,
     zip_name_choice: Option<ZipNameChoice>,
     allow_dangerous: bool,
+    source_revision: Option<String>,
     zpaq_snapshot: Option<crate::models::compression::ZpaqSnapshot>,
 ) -> Result<crate::services::archive_entry_open::ArchiveEntryOpenResult, String> {
     use crate::services::archive_entry_open::{
@@ -2027,6 +2041,10 @@ pub async fn open_archive_entry(
         validate_extracted_file, ArchiveEntryOpenResult,
     };
 
+    if let Some(expected) = source_revision.as_deref() {
+        crate::services::image_reader::check_source(Path::new(&file_path), expected)
+            .map_err(|error| format!("{error:#}"))?;
+    }
     let entry_path = normalize_safe_entry_path(&entry_path).map_err(|error| error.to_string())?;
     let dangerous = is_dangerous_entry(&entry_path);
     if dangerous && !allow_dangerous {
@@ -2067,6 +2085,7 @@ pub async fn open_archive_entry(
     let options = DecompressOptions {
         zpaq_retrieval: None,
         reader_selection: None,
+        browse_revision: source_revision,
         library_source_id: None,
         library_revision: None,
         zpaq_catalog_id: None,
@@ -2390,6 +2409,7 @@ mod cancellation_tests {
                 preserve_metadata: true,
                 only_if_smaller: false,
             },
+            None,
             move |stage| observed_for_worker.lock().unwrap().push(stage),
         )
         .await

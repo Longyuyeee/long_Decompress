@@ -79,13 +79,36 @@ pub async fn calculate_checksum(path: String, algorithm: String) -> Result<Strin
 }
 
 #[tauri::command]
+pub async fn changed_input_paths(revisions: HashMap<String, String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        revisions.into_iter().filter_map(|(path, expected)| {
+            (!crate::services::file_change::matches(Path::new(&path), &expected)).then_some(path)
+        }).collect()
+    }).await.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn export_checksum_file(
     path: String,
     results: Vec<ChecksumExportEntry>,
+    revisions: Option<HashMap<String, String>>,
     algorithm: String,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let algorithm = parse_algorithm(&algorithm)?;
+        // The native save dialog may have been open while a file was replaced.
+        for entry in results.iter().filter(|entry| entry.status == "success") {
+            let source = Path::new(&entry.path);
+            let current = match revisions.as_ref() {
+                Some(versions) => versions.get(&entry.path)
+                    .is_some_and(|expected| crate::services::file_change::matches(source, expected)),
+                None => FileIntegrityService::calculate_checksum(source, algorithm)
+                    .is_ok_and(|result| result.checksum.eq_ignore_ascii_case(&entry.checksum)),
+            };
+            if !current {
+                return Err(format!("文件已更改或无法读取，请重新计算：{}", entry.path));
+            }
+        }
         crate::services::checksum_export::export(Path::new(&path), &results, algorithm)
     })
     .await

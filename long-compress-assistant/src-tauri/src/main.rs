@@ -565,6 +565,7 @@ fn main() {
             long_compress_assistant::commands::compression::recover_extraction_workspaces,
             long_compress_assistant::commands::compression::extract_nested,
             long_compress_assistant::commands::compression::compare_extraction_conflict,
+            long_compress_assistant::commands::compression::restore_conflict_comparisons,
             long_compress_assistant::commands::compression::cancel_conflict_comparison,
             long_compress_assistant::commands::compression::resolve_extraction_conflict,
             long_compress_assistant::commands::compression::verify_archive_password,
@@ -761,6 +762,7 @@ fn main() {
             long_compress_assistant::commands::decompression_profile::delete_decompression_profile,
             long_compress_assistant::commands::decompression_profile::update_decompression_profile_stats,
             long_compress_assistant::commands::file_integrity::calculate_checksum,
+            long_compress_assistant::commands::file_integrity::changed_input_paths,
             long_compress_assistant::commands::file_integrity::calculate_checksum_batch,
             long_compress_assistant::commands::file_integrity::cancel_checksum_operation,
             long_compress_assistant::commands::file_integrity::export_checksum_file,
@@ -780,6 +782,7 @@ fn main() {
             long_compress_assistant::commands::task_history::list_task_history_page,
             long_compress_assistant::commands::task_history::get_task_history_logs,
             long_compress_assistant::commands::task_history::delete_task_history,
+            long_compress_assistant::commands::task_history::preview_task_history_clear,
             long_compress_assistant::commands::task_history::clear_task_history
         ])
         .run(context)

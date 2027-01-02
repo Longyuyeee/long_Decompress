@@ -12,6 +12,23 @@ it('library1549 explicitly adds an archive result and opens the library without 
 it('library1549 keeps an unavailable result reason beside its actions without navigation',async()=>{mocks.invoke.mockRejectedValueOnce(Error('来源不存在'));const view=mount(ResultActions,{props:{path:'D:/new.zip'}});await view.get('[data-testid="result-add-library"]').trigger('click');await flushPromises();expect(view.get('[role="alert"]').text()).toContain('来源不存在');expect(mocks.navigate).not.toHaveBeenCalled();view.unmount()})
 it('library1549 does not offer archive-library indexing for extracted folders or media results',()=>{for(const props of [{path:'D:/out',directory:true},{path:'D:/photo.png'},{path:'D:/video.mp4'}]){const view=mount(ResultActions,{props});expect(view.find('[data-testid="result-add-library"]').exists()).toBe(false);view.unmount()}})
 
+it('keeps the result menu through a queued scroll event but closes it when the row moves', async () => {
+  const view = mount(ResultActions, { props: { path: 'D:/clip.mp4', compact: true }, global: { stubs: { Teleport: true } } })
+  const trigger = view.get('[aria-label="更多结果操作"]')
+  let top = 340
+  vi.spyOn(trigger.element, 'getBoundingClientRect').mockImplementation(() => new DOMRect(480, top, 48, 48))
+  await trigger.trigger('click')
+  await flushPromises()
+  document.dispatchEvent(new Event('scroll'))
+  await flushPromises()
+  expect(trigger.attributes('aria-expanded')).toBe('true')
+  top -= 50
+  document.dispatchEvent(new Event('scroll'))
+  await flushPromises()
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  view.unmount()
+})
+
 it('compact history results keep extra actions reachable and reset the menu for a new output',async()=>{
  const view=mount(ResultActions,{props:{path:'D:/new.zip',compact:true},global:{stubs:{Teleport:true}}})
  expect(view.find('[data-testid="result-add-library"]').exists()).toBe(false)

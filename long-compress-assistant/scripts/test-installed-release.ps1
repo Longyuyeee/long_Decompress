@@ -1,4 +1,4 @@
-﻿param(
+param(
   [Parameter(Mandatory = $true)]
   [string]$PreviousInstaller,
   [Parameter(Mandatory = $true)]
@@ -162,49 +162,85 @@ function Backup-UserData {
 }
 
 function Restore-UserData {
-  # Restore individual files into an existing root. Copying/moving whole directories
-  # can nest the snapshot when another component recreates the target directory.
-  # Retain extra test files in the backup instead of deleting the user's root.
-  for ($index = 0; $index -lt $appDataPaths.Count; $index += 1) {
-    $path = $appDataPaths[$index]
-    $backup = Join-Path $backupRoot "data-$index"
-    $allowedPaths = @(
-      [IO.Path]::GetFullPath((Join-Path $env:APPDATA 'LongDecompress')),
-      [IO.Path]::GetFullPath((Join-Path $env:APPDATA 'com.longcompress.assistant'))
-    )
-    if ([IO.Path]::GetFullPath($path) -notin $allowedPaths) {
-      throw "Unexpected user-data restore target: $path"
-    }
-    $expectedFiles = @{}
-    if (Test-Path -LiteralPath $backup) {
-      foreach ($file in Get-ChildItem -LiteralPath $backup -Recurse -Force -File) {
-        $relative = $file.FullName.Substring($backup.Length).TrimStart('\')
-        $expectedFiles[$relative] = $true
-        $destination = Join-Path $path $relative
-        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
-        Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
+  # Verify every snapshot before touching either root. Keep staging on the same
+  # volume so each file can be published to an exact path without nesting it.
+  $stagingRoot = Join-Path $env:APPDATA ".long-decompress-restore-$([guid]::NewGuid().ToString('N'))"
+  New-Item -ItemType Directory -Path $stagingRoot | Out-Null
+  try {
+    $roots = for ($index = 0; $index -lt $appDataPaths.Count; $index += 1) {
+      $path = $appDataPaths[$index]
+      $backup = Join-Path $backupRoot "data-$index"
+      $allowedPaths = @(
+        [IO.Path]::GetFullPath((Join-Path $env:APPDATA 'LongDecompress')),
+        [IO.Path]::GetFullPath((Join-Path $env:APPDATA 'com.longcompress.assistant'))
+      )
+      if ([IO.Path]::GetFullPath($path) -notin $allowedPaths) {
+        throw "Unexpected user-data restore target: $path"
       }
+      $staging = Join-Path $stagingRoot "data-$index"
+      if (Test-Path -LiteralPath $backup) {
+        Copy-Item -LiteralPath $backup -Destination $staging -Recurse -Force
+      }
+      Add-Check "restore staging matches original snapshot for $path" (
+        (Get-DirectoryFingerprint $staging) -eq $baselineFingerprints[$path]
+      ) 'No user-data files may be replaced from a changed snapshot.'
+      $files = @{}
+      if (Test-Path -LiteralPath $staging) {
+        foreach ($file in Get-ChildItem -LiteralPath $staging -Recurse -Force -File) {
+          $relative = $file.FullName.Substring($staging.Length).TrimStart('\')
+          $destination = Join-Path $path $relative
+          if ([IO.Directory]::Exists($destination)) {
+            throw "Directory blocks user-data restore: $destination"
+          }
+          $files[$relative] = if ([IO.File]::Exists($destination)) { Get-FileSha256 $destination } else { $null }
+        }
+      }
+      [pscustomobject]@{ Path = $path; Staging = $staging; Files = $files; Index = $index }
     }
-    if (Test-Path -LiteralPath $path) {
-      foreach ($file in Get-ChildItem -LiteralPath $path -Recurse -Force -File) {
-        $relative = $file.FullName.Substring($path.Length).TrimStart('\')
-        if (-not $expectedFiles.ContainsKey($relative)) {
-          $retained = Join-Path $backupRoot "restore-extra-$index-$([guid]::NewGuid().ToString('N'))"
-          New-Item -ItemType Directory -Path $retained -Force | Out-Null
-          Move-Item -LiteralPath $file.FullName -Destination (Join-Path $retained $file.Name)
+    foreach ($root in $roots) {
+      $path = $root.Path
+      $index = $root.Index
+      $expectedFiles = $root.Files
+      if (Test-Path -LiteralPath $root.Staging) {
+        [IO.Directory]::CreateDirectory($path) | Out-Null
+        foreach ($relative in $expectedFiles.Keys) {
+          $destination = Join-Path $path $relative
+          $source = Join-Path $root.Staging $relative
+          [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination)) | Out-Null
+          if ($expectedFiles[$relative]) {
+            if ((Get-FileSha256 $destination) -ne $expectedFiles[$relative]) {
+              throw "User data changed during restore: $destination"
+            }
+            [IO.File]::Replace($source, $destination, [NullString]::Value)
+          } else {
+            # Move fails if a file or directory appeared after the preflight.
+            [IO.File]::Move($source, $destination)
+          }
+        }
+      }
+      if (Test-Path -LiteralPath $path) {
+        foreach ($file in Get-ChildItem -LiteralPath $path -Recurse -Force -File) {
+          $relative = $file.FullName.Substring($path.Length).TrimStart('\')
+          if (-not $expectedFiles.ContainsKey($relative)) {
+            $retained = Join-Path $backupRoot "restore-extra-$index-$([guid]::NewGuid().ToString('N'))"
+            New-Item -ItemType Directory -Path $retained | Out-Null
+            Move-Item -LiteralPath $file.FullName -Destination (Join-Path $retained $file.Name)
+          }
+        }
+        if ($baselineFingerprints[$path] -eq 'missing') {
+          # Refuse a race with a new file, even after the last enumeration.
+          Get-ChildItem -LiteralPath $path -Recurse -Force -Directory |
+            Sort-Object FullName -Descending | ForEach-Object { [IO.Directory]::Delete($_.FullName) }
+          [IO.Directory]::Delete($path)
         }
       }
     }
-    if (Test-Path -LiteralPath $backup) {
-      Add-Check "restored user data matches backup for $path" (
-        (Get-DirectoryFingerprint $path) -eq (Get-DirectoryFingerprint $backup)
-      ) 'File paths, lengths and hashes must match the original snapshot.'
-    } elseif (Test-Path -LiteralPath $path) {
-      if (@(Get-ChildItem -LiteralPath $path -Recurse -Force -File).Count -ne 0) {
-        throw "Unexpected files remain in originally absent target: $path"
-      }
-      Remove-Item -LiteralPath $path -Recurse -Force
+    Compare-Fingerprints $baselineFingerprints (Get-DataFingerprints) 'restored user data'
+  } finally {
+    if ((Resolve-Path -LiteralPath $stagingRoot).ProviderPath -ne [IO.Path]::GetFullPath($stagingRoot)) {
+      throw 'Unexpected restore staging location'
     }
+    Remove-Item -LiteralPath $stagingRoot -Recurse -Force
   }
 }
 

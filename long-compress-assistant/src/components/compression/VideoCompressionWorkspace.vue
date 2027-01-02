@@ -14,6 +14,7 @@ import { useTauriCommands } from '@/composables/useTauriCommands'
 import { useVideoCompressionBatch } from '@/composables/useVideoCompressionBatch'
 import type { VideoCompressionSettings } from '@/types/video'
 import type { VideoCandidate } from '@/utils/videoCompressionWorkspace'
+import { distinctPaths } from '@/utils/distinctPaths'
 import { VIDEO_STREAM_CONFIRMATION_REQUIRED } from '@/utils/mediaFailure'
 import EnhancedFileDropzone from '@/components/ui/EnhancedFileDropzone.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -125,7 +126,8 @@ const updateGlobalSettings = (settings: VideoCompressionSettings) => {
 }
 const saveGlobalSettings = () => {
   if (isRunning.value) return
-  store.updateVideoGlobalSettings({ ...videoSettingsDraft.value })
+  const finished = new Set(taskStore.tasks.filter(t => t.status === 'completed').map(t => t.id))
+  store.updateVideoGlobalSettings({ ...videoSettingsDraft.value }, finished)
   store.videoOutputDirectory = videoOutputDirectoryDraft.value
   showGlobalSettings.value = false
 }
@@ -159,8 +161,28 @@ function executedGoal(item: VideoCompressionItem) {
   const config = taskForItem(item)?.executionConfig
   return config?.kind === 'video-compression' ? config.settings.targetMiB : undefined
 }
+const videoLabels = computed(() => distinctPaths(store.videoItems.map(item => item.path)))
+const tasksById = computed(() => new Map(taskStore.tasks.map(task => [task.id, task])))
 const taskForItem = (item: VideoCompressionItem): Task | undefined =>
-  item.taskId ? taskStore.tasks.find(task => task.id === item.taskId) : undefined
+  item.taskId ? tasksById.value.get(item.taskId) : undefined
+function sizeSummary(item: VideoCompressionItem) {
+  const task = taskForItem(item)
+  if (task?.status === 'completed' && task.metrics && !task.outputBytesEstimated) {
+    const { inputBytes, outputBytes } = task.metrics
+    const delta = outputBytes - inputBytes
+    const label = delta === 0 ? '体积不变' : (delta > 0 ? '增加 ' : '节省 ') + formatBytes(Math.abs(delta))
+    return { measured: true, larger: delta > 0, label, sizes: formatBytes(inputBytes) + ' → ' + formatBytes(outputBytes) }
+  }
+  if (!item.plan?.canEncode || item.status !== 'ready' || !canRetryTask(task)) return
+  const { inputBytes } = item.plan.probe
+  const { lowBytes, highBytes, nominalBytes } = item.plan.estimatedOutput
+  if (inputBytes <= 0 || highBytes <= inputBytes) return
+  // If only the short-clip correction predicts growth, keep the warning tentative.
+  const likely = lowBytes > inputBytes && (nominalBytes === undefined || nominalBytes > inputBytes)
+  return { measured: false, larger: true, label: likely ? '预计比原片大' : '可能比原片大',
+    sizes: '预计 ' + formatBytes(lowBytes) + '–' + formatBytes(highBytes) }
+}
+const sizeSummaries = computed(() => new Map(store.videoItems.map(item => [item.id, sizeSummary(item)])))
 const needsStreamReview = (item: VideoCompressionItem) =>
   taskForItem(item)?.error?.replace(/^Error:\s*/, '') === VIDEO_STREAM_CONFIRMATION_REQUIRED
 const canRetryTask = (task?: Task) => !task || task.status === 'failed' || task.status === 'cancelled'
@@ -258,10 +280,12 @@ const startVideoCompression = async (selected?: VideoCompressionItem, directory?
     const published = results.filter(result => result.status === 'published').length
     const failed = results.filter(result => result.status === 'failed').length
     const cancelled = results.filter(result => result.status === 'cancelled').length
+    const larger = results.filter(r => r.status === 'published' && r.outcome && r.outcome.outputBytes > r.outcome.inputBytes).length
     const summary = `视频处理结束：${published} 个完成，${failed} 个失败，${cancelled} 个取消`
+      + (larger ? `，其中 ${larger} 个比原片大` : '')
     if (failed) appStore.setError(summary)
     else if (cancelled) ui.recordEvent('info', '视频压缩', summary)
-    else appStore.setSuccess(summary)
+    else ui.recordEvent('success', '视频压缩', summary)
   } catch (error) {
     appStore.setError(`视频批量处理失败：${String(error)}`)
   } finally {
@@ -298,7 +322,7 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
         <button type="button" class="secondary-action" :aria-expanded="showGlobalSettings" data-testid="video-toggle-global-settings" @click="openGlobalSettings"><i class="pi pi-sliders-h"></i>批量设置</button>
         <button v-if="!isRunning && failedItems.length" type="button" class="secondary-action" :disabled="!canStart"
           @click="startVideoCompression(undefined, undefined, true)"><i class="pi pi-replay"></i>仅重试失败项（{{ failedItems.length }}）</button>
-        <button v-if="isRunning" type="button" class="danger-action" @click="cancelVideoCompression"><i class="pi pi-stop-circle"></i>取消视频压缩</button>
+        <button v-if="isRunning" type="button" class="danger-action" @click="$event.detail <= 1 && cancelVideoCompression()"><i class="pi pi-stop-circle"></i>取消视频压缩</button>
         <button v-else type="button" class="primary-action" :disabled="!canStart" @click="startVideoCompression()"><i class="pi pi-play-circle"></i>开始视频压缩</button>
       </div>
     </div></Teleport>
@@ -318,16 +342,26 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
     <div v-else class="video-list workspace-scroll-region custom-scrollbar" data-testid="video-workspace-scroll-region">
       <article v-for="item in store.videoItems" :key="item.id" class="video-card" :data-status="videoStatusClass(item)" data-testid="video-draft-card">
         <header>
-          <button type="button" class="expand" :aria-expanded="item.expanded" @click="item.expanded = !item.expanded"><i :class="item.expanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i></button>
-          <div class="file-identity"><strong :title="item.path">{{ item.name }}</strong><small>{{ formatBytes(item.inputSize) }} · {{ item.path }}</small></div>
-          <div v-if="item.plan && !item.expanded" class="video-essentials">
+          <button type="button" class="expand" :aria-label="(item.expanded ? '收起' : '展开') + item.name" :aria-expanded="item.expanded" @click="item.expanded = !item.expanded"><i :class="item.expanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'"></i></button>
+          <div class="file-identity">
+            <strong :title="item.path">{{ item.name }}</strong>
+            <small :title="item.path">{{ formatBytes(taskForItem(item)?.metrics?.inputBytes ?? item.plan?.probe.inputBytes ?? item.inputSize) }} · {{ videoLabels.get(item.path) || item.path }}</small>
+          </div>
+          <div v-if="item.plan && item.status === 'ready' && !item.expanded && videoStatusClass(item) !== 'completed'" class="video-essentials">
             <strong>{{ item.plan.probe.primaryVideo.visibleWidth }}×{{ item.plan.probe.primaryVideo.visibleHeight }} · {{ formatDuration(item.plan.probe.durationMs) }}</strong>
-            <small>质量 {{ store.getEffectiveVideoSettings(item).quality }} · 预计 {{ formatBytes(item.plan.estimatedOutput.lowBytes) }}—{{ formatBytes(item.plan.estimatedOutput.highBytes) }}</small>
+            <small>质量 {{ store.getEffectiveVideoSettings(item).quality }}<template v-if="!sizeSummaries.get(item.id)"> · 预计 {{ formatBytes(item.plan.estimatedOutput.lowBytes) }}—{{ formatBytes(item.plan.estimatedOutput.highBytes) }}</template></small>
           </div>
           <span class="status"><i :class="videoStatusIcon(item)" aria-hidden="true"></i>{{ videoStatus(item) }}</span>
           <button type="button" class="remove" title="移除" :disabled="isRunning" @click="store.removeVideoItem(item.id)"><i class="pi pi-trash"></i></button>
         </header>
 
+        <div v-if="sizeSummaries.get(item.id)" class="size-summary"
+          :class="{ larger: sizeSummaries.get(item.id)!.larger }"
+          :data-testid="sizeSummaries.get(item.id)!.measured ? 'video-size-result' : 'video-size-warning'">
+          <strong>{{ sizeSummaries.get(item.id)!.label }}</strong>
+          <span>{{ sizeSummaries.get(item.id)!.sizes }}</span>
+          <span v-if="!sizeSummaries.get(item.id)!.measured">可降低质量或分辨率，也可继续转码</span>
+        </div>
         <div v-if="item.error || taskForItem(item)?.status === 'failed'" class="px-3 pb-2">
           <MediaFailureAction v-if="item.error" :name="item.name" :message="item.error" :disabled="isRunning || confirmingStart"
             @retry="store.retryVideoPlanning(item.id)" />
@@ -337,7 +371,7 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
             @retry="retryVideo(item, $event)" />
         </div>
 
-        <template v-if="item.plan && item.expanded">
+        <template v-if="item.plan && item.expanded && videoStatusClass(item) !== 'completed'">
           <div class="facts-grid">
             <div><span>原视频</span><strong>{{ item.plan.probe.primaryVideo.visibleWidth }}×{{ item.plan.probe.primaryVideo.visibleHeight }}</strong><small>编码矩阵 {{ item.plan.probe.primaryVideo.encodedWidth }}×{{ item.plan.probe.primaryVideo.encodedHeight }} · 旋转 {{ item.plan.probe.primaryVideo.rotationDegrees }}°</small></div>
             <div><span>时长与帧率</span><strong>{{ formatDuration(item.plan.probe.durationMs) }}</strong><small>{{ frameRateLabel(item) }}</small></div>
@@ -354,18 +388,23 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
         </template>
 
         <div v-if="item.expanded" class="item-settings">
-          <label v-if="item.outputDirectory !== undefined" class="block text-xs text-muted mb-3">本次独立输出目录（留空使用源目录）<input v-model="item.outputDirectory" :disabled="isRunning" class="w-full min-w-0 mt-1 p-2 rounded-lg border border-subtle bg-card text-content" data-testid="video-retry-output" /></label>
-          <label class="override-toggle"><input type="checkbox" :checked="Boolean(item.settings)" @change="toggleOverride(item, ($event.target as HTMLInputElement).checked)"><span>为此视频使用单项配置</span></label>
-          <VideoCompressionSettingsPanel v-if="item.settings" :model-value="item.settings" @update:model-value="updateItemSettings(item, $event)" />
-          <p v-else>当前跟随批量配置：质量 {{ store.getEffectiveVideoSettings(item).quality }}，{{ store.getEffectiveVideoSettings(item).maxWidth ? `最大 ${store.getEffectiveVideoSettings(item).maxWidth}×${store.getEffectiveVideoSettings(item).maxHeight}` : '保持原尺寸' }}。</p>
+          <template v-if="videoStatusClass(item) !== 'completed'">
+            <label v-if="item.outputDirectory !== undefined" class="block text-xs text-muted mb-3">本次独立输出目录（留空使用源目录）<input v-model="item.outputDirectory" :disabled="isRunning" class="w-full min-w-0 mt-1 p-2 rounded-lg border border-subtle bg-card text-content" data-testid="video-retry-output" /></label>
+            <label class="override-toggle"><input type="checkbox" :checked="Boolean(item.settings)" @change="toggleOverride(item, ($event.target as HTMLInputElement).checked)"><span>为此视频使用单项配置</span></label>
+            <VideoCompressionSettingsPanel v-if="item.settings" :model-value="item.settings" @update:model-value="updateItemSettings(item, $event)" />
+            <p v-else>当前跟随批量配置：质量 {{ store.getEffectiveVideoSettings(item).quality }}，{{ store.getEffectiveVideoSettings(item).maxWidth ? `最大 ${store.getEffectiveVideoSettings(item).maxWidth}×${store.getEffectiveVideoSettings(item).maxHeight}` : '保持原尺寸' }}。</p>
+          </template>
           <div v-if="taskForItem(item)" class="execution-facts">
             <div><span>执行阶段</span><strong>{{ taskForItem(item)!.stage || videoStatus(item) }}</strong><small v-if="taskForItem(item)!.heartbeatSecondsSinceProgress !== undefined">仍在编码 · {{ taskForItem(item)!.heartbeatSecondsSinceProgress }} 秒前更新进度</small></div>
-            <div><span>媒体时间</span><strong>{{ formatDuration(taskForItem(item)!.currentTimeMs || 0) }}</strong><small>{{ taskForItem(item)!.speed || '等待速度样本' }} · ETA {{ formatEta(taskForItem(item)!.etaSeconds) }}</small></div>
+            <div v-if="videoStatusClass(item) === 'completed'"><span>视频时长</span><strong>{{ formatDuration(taskForItem(item)!.metrics?.media?.durationMs ?? taskForItem(item)!.currentTimeMs ?? 0) }}</strong></div>
+            <div v-else><span>媒体时间</span><strong>{{ formatDuration(taskForItem(item)!.currentTimeMs || 0) }}</strong><small>{{ taskForItem(item)!.speed || '等待速度样本' }} · ETA {{ formatEta(taskForItem(item)!.etaSeconds) }}</small></div>
             <div><span>{{ taskForItem(item)!.outputBytesEstimated ? '临时输出' : '最终输出' }}</span><strong>{{ formatBytes(taskForItem(item)!.outputBytes || 0) }}</strong><small>{{ taskForItem(item)!.outputToInputRatio === undefined ? '等待真实比例' : `输入的 ${(taskForItem(item)!.outputToInputRatio! * 100).toFixed(1)}%` }}</small></div>
             <MediaSizeTarget v-if="taskForItem(item)!.status === 'completed'" kind="video" result
               :actual="taskForItem(item)!.outputBytes" :model-value="executedGoal(item)" />
-            <ResultActions v-if="taskForItem(item)!.status === 'completed'" :path="taskForItem(item)!.outputPath" />
-            <button v-if="taskForItem(item)!.status === 'completed'" type="button" data-testid="video-open-default-app" @click="playResultWithDefaultApplication(item)"><i class="pi pi-play"></i>默认应用播放</button>
+            <div v-if="taskForItem(item)!.status === 'completed'" class="video-result-actions">
+              <ResultActions :path="taskForItem(item)!.outputPath" />
+              <button type="button" data-testid="video-open-default-app" @click="playResultWithDefaultApplication(item)"><i class="pi pi-play"></i> 默认应用播放</button>
+            </div>
           </div>
         </div>
       </article>
@@ -405,8 +444,15 @@ const playResultWithDefaultApplication = async (item: VideoCompressionItem) => {
 .estimate-disclaimer { display: flex; gap: .35rem; margin-top: .5rem; color: var(--text-muted); font-size: .55rem; font-style: italic; }
 .stream-changes { margin-top: .6rem; border-left: 3px solid #f59e0b; border-radius: .45rem; background: color-mix(in srgb, #f59e0b 7%, transparent); padding: .55rem .7rem; color: var(--text-muted); font-size: .56rem; }.stream-changes.blocked { border-left-color: #ef4444; background: color-mix(in srgb, #ef4444 7%, transparent); }.stream-changes strong { color: var(--text-content); font-size: .62rem; }.stream-changes ul { display: grid; gap: .2rem; margin: .35rem 0; padding-left: 1rem; overflow-wrap: anywhere; }.stream-changes small { color: #f59e0b; font-weight: 800; }
 .item-settings { display: grid; gap: .6rem; margin-top: .7rem; border-top: 1px solid var(--border-subtle); padding-top: .7rem; }.override-toggle { display: flex; align-items: center; gap: .4rem; color: var(--text-content); font-size: .62rem; font-weight: 800; }.override-toggle input { accent-color: var(--dynamic-accent); }.item-settings p { color: var(--text-muted); font-size: .58rem; }
-.execution-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: .5rem; border-radius: .75rem; background: var(--bg-input); padding: .65rem; }.execution-facts span, .execution-facts strong, .execution-facts small { display: block; }.execution-facts span, .execution-facts small { color: var(--text-muted); font-size: .53rem; }.execution-facts strong { margin: .12rem 0; color: var(--text-content); font-size: .65rem; }
+.execution-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: .5rem; border-radius: .75rem; background: var(--bg-input); padding: .65rem; }.execution-facts span, .execution-facts strong, .execution-facts small { display: block; }.execution-facts span, .execution-facts small { color: var(--text-muted); font-size: .53rem; }.execution-facts strong { margin: .12rem 0; color: var(--text-content); font-size: .65rem; }
 @media (max-width: 900px) { .facts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .video-essentials{display:none} }
+.size-summary { display:flex; align-items:baseline; flex-wrap:wrap; gap:.2rem .7rem; margin-top:.45rem; padding:.4rem .6rem; font-size:.72rem; color:var(--text-muted); background:var(--bg-input); border-radius:.5rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.size-summary strong { color:var(--work-success); }
+.size-summary.larger strong { color:var(--work-warning); }
+.size-summary span:first-of-type { color:var(--text-content); }
+.video-card { container-type:inline-size; }
+.video-result-actions { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; font-size:.75rem; color:var(--text-content); }
+.execution-facts > :nth-child(4) { grid-column:1/-1; }
+@container (max-width: 37rem) { .video-essentials{display:none} }
 @media (max-width: 620px) { .workspace-toolbar { align-items: flex-start; flex-direction: column; }.toolbar-actions, .toolbar-actions button { width: 100%; }.facts-grid, .execution-facts { grid-template-columns: minmax(0, 1fr); }.status { font-size: 0; }.status i { font-size: .75rem; }.settings-heading { align-items: flex-start; flex-direction: column; } }
 </style>

@@ -21,6 +21,85 @@ describe('PasswordEntryModal', () => {
     })
   })
 
+  it('preserves the edit on cancel and ignores Enter while composing text', async () => {
+    const pinia = createPinia()
+    const add = vi.spyOn(usePasswordStore(pinia), 'addEntry').mockResolvedValue({ id: 'saved' } as PasswordEntry)
+    const w = mount(PasswordEntryModal, { props: { visible: true }, global: { plugins: [pinia],
+      stubs: { Modal: { template: '<div><slot/><slot name="footer"/></div>' } } } })
+    await w.get('#password-entry-name').setValue('项目')
+    const field = w.get('#password-entry-password')
+    await field.setValue('dummy')
+    await field.trigger('keydown.enter', { isComposing:true })
+    expect(add).not.toHaveBeenCalled()
+    await w.get('.sheet-cancel').trigger('click')
+    await w.get('[data-testid=discard-edits-resume]').trigger('click')
+    expect((field.element as HTMLInputElement).value).toBe('dummy')
+    await field.trigger('keydown.enter')
+    expect(add).toHaveBeenCalledOnce()
+    w.unmount()
+  })
+  it('forgets the hidden retention choice after reverting the password', async () => {
+    const w = mount(PasswordEntryModal, {
+      props: { visible: true, entry: { id:'1', name:'项目', password:'original', tags:[] } },
+      global: { plugins: [createPinia()], stubs: {
+        Modal: { template: '<div><slot/><slot name="footer"/></div>' },
+      } },
+    })
+    const field = w.get('#password-entry-password')
+    const keep = '[data-testid=vault-keep-old]'
+    await field.setValue('change')
+    await w.get(keep).setValue(true)
+    await field.setValue('original')
+    expect(w.find(keep).exists()).toBe(false)
+    await field.setValue('another')
+    expect((w.get(keep).element as HTMLInputElement).checked).toBe(false)
+    await w.get(keep).setValue(true)
+    await field.setValue('original')
+    await w.get('.sheet-cancel').trigger('click')
+    expect(w.emitted('update:visible')).toEqual([[false]])
+    w.unmount()
+  })
+
+  it('moves to the missing field with Enter without interrupting composition', async () => {
+    const w = mount(PasswordEntryModal, {
+      props: { visible: true }, attachTo: document.body,
+      global: { plugins: [createPinia()], stubs: {
+        Modal: { template: '<div><slot/><slot name="footer"/></div>' },
+      } },
+    })
+    try {
+      const name = w.get<HTMLInputElement>('#password-entry-name')
+      const password = w.get<HTMLInputElement>('#password-entry-password')
+      name.element.focus()
+      await name.setValue('项目')
+      await name.trigger('keydown.enter', { isComposing: true })
+      expect(document.activeElement).toBe(name.element)
+      await name.trigger('keydown.enter')
+      expect(document.activeElement).toBe(password.element)
+      await name.setValue(' ')
+      await password.trigger('keydown.enter')
+      expect(document.activeElement).toBe(name.element)
+      expect(w.emitted('saved')).toBeUndefined()
+    } finally {
+      w.unmount()
+    }
+  })
+
+  it('rejects blank names and trims only the name', async () => {
+    const pinia = createPinia()
+    const add = vi.spyOn(usePasswordStore(pinia), 'addEntry').mockResolvedValue({ id: 'new' } as PasswordEntry)
+    const w = mount(PasswordEntryModal, { props: { visible: true }, global: { plugins: [pinia],
+      stubs: { Modal: { template: '<div><slot/><slot name="footer"/></div>' } } } })
+    const save = w.get('[data-testid=password-entry-save]')
+    await w.get('#password-entry-password').setValue(' keep spaces ')
+    await w.get('#password-entry-name').setValue(' 　')
+    expect(save.attributes('disabled')).toBeDefined()
+    await w.get('#password-entry-name').setValue(' name ')
+    await save.trigger('click')
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'name', password: ' keep spaces ' }))
+    w.unmount()
+  })
+
   it('uses clear password-oriented wording and starts with an empty name', () => {
     const wrapper = mount(PasswordEntryModal, {
       props: { visible: true },

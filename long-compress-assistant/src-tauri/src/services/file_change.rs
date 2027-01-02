@@ -32,3 +32,19 @@ pub(super) fn stamp(file: &File) -> Option<i64> {
 
 #[cfg(not(any(windows, unix)))]
 pub(super) fn stamp(_: &File) -> Option<i64> { None }
+
+
+/// Observe regular inputs only when a user starts, resumes or exports a task.
+/// File identity catches replacement, ChangeTime catches edits with a restored mtime.
+pub(crate) fn revision(path: &std::path::Path) -> anyhow::Result<String> {
+    let file = File::open(path)?;
+    let meta = file.metadata()?;
+    anyhow::ensure!(meta.is_file(), "来源不是普通文件");
+    let id = super::delivery_inputs::identity(&file)?;
+    let key = (id, meta.len(), meta.modified()?, stamp(&file));
+    Ok(blake3::hash(format!("{key:?}").as_bytes()).to_hex().to_string())
+}
+
+pub(crate) fn matches(path: &std::path::Path, expected: &str) -> bool {
+    revision(path).is_ok_and(|current| current == expected)
+}

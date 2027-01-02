@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useCompressionStore } from '@/stores/compression'
 import { useTaskStore, type Task } from '@/stores/task'
 import { useAppStore } from '@/stores/app'
 import { useTauriCommands } from '@/composables/useTauriCommands'
@@ -7,6 +8,7 @@ import { extractErrorMessage } from '@/utils'
 import { formatProgressPercent } from '@/utils/progress'
 import SmoothProgressValue from '@/components/ui/SmoothProgressValue.vue'
 import { useArchiveConversionStore } from '@/stores/archiveConversion'
+import { usePdfWorkspaceStore } from '@/stores/pdfWorkspace'
 import { prepareCompressionRetryDraft } from '@/utils/compressionRetry'
 import { createTaskHistoryRecord } from '@/types/taskHistory'
 import ResultActions from '@/components/tasks/ResultActions.vue'
@@ -19,6 +21,7 @@ const tauriCommands = useTauriCommands()
 const isExpanded = ref(false)
 const isMinimized = ref(false)
 const retryingTaskId = ref<string | null>(null)
+const currentTasks = computed(() => taskStore.tasks.filter(task => !task.supersededByTaskId))
 const unsavedHistoryCount = computed(() => taskStore.tasks.filter(task => task.historySaveError).length)
 const completedLocations = computed(() => taskStore.tasks.flatMap(task => {
   const location = resultLocation(task)
@@ -43,7 +46,7 @@ const taskStats = computed(() => {
   let runningTask: Task | undefined
   let pausedTask: Task | undefined
 
-  for (const task of taskStore.tasks) {
+  for (const task of currentTasks.value) {
     progressTotal += task.status === 'completed' ? 100 : task.progress
     if (task.status === 'pending' && task.conflicts?.length) waitingForChoice = true
     switch (task.status) {
@@ -61,7 +64,7 @@ const taskStats = computed(() => {
     }
   }
 
-  const totalCount = taskStore.tasks.length
+  const totalCount = currentTasks.value.length
   return {
     runningCount, pausedCount, pendingCount, failedCount, cancelledCount,
     completedCount,
@@ -76,7 +79,31 @@ const hasPausedTasks = computed(() => taskStats.value.pausedCount > 0)
 const hasActiveTasks = computed(() => hasRunningTasks.value || hasPausedTasks.value || taskStats.value.pendingCount > 0)
 const failedCount = computed(() => taskStats.value.failedCount)
 const cancelledCount = computed(() => taskStats.value.cancelledCount)
-const hasFinalIssue = computed(() => !hasActiveTasks.value && (failedCount.value > 0 || cancelledCount.value > 0))
+const compression = useCompressionStore()
+function clearCompleted() {
+  // A missing task is interpreted as a new job by workspace filters and batch start.
+  // Only discard rows whose history was saved and whose task was actually cleared.
+  const removed = taskStore.clearFinishedTasks(undefined, true)
+  if (!removed.size) return
+  compression.removeJobsByTaskIds([...removed])
+  useArchiveConversionStore().removeResults(removed)
+  const keep = (item: { taskId?: string | null }) => !item.taskId || !removed.has(item.taskId)
+  compression.imageItems = compression.imageItems.filter(keep)
+  const images = new Set(compression.imageItems.map(item => item.id))
+  compression.selectedImageIds = compression.selectedImageIds.filter(id => images.has(id))
+  compression.videoItems = compression.videoItems.filter(keep)
+  const pdf = usePdfWorkspaceStore()
+  pdf.items = pdf.items.filter(keep)
+  if (!currentTasks.value.length) isExpanded.value = false
+}
+const unreadableImages = computed(() => {
+  const items = compression.imageItems
+  const unreadable = items.filter(item => item.status === 'rejected').length
+  if (!unreadable) return 0
+  const ids = new Set(currentTasks.value.map(task => task.id))
+  return items.some(item => item.taskId && ids.has(item.taskId)) ? unreadable : 0
+})
+const hasFinalIssue = computed(() => !hasActiveTasks.value && (failedCount.value > 0 || cancelledCount.value > 0 || unreadableImages.value > 0))
 const summaryLabel = computed(() => {
   const { runningCount, pausedCount, pendingCount } = taskStats.value
   if (runningCount) return runningCount + ' ' + appStore.t('tasks.active')
@@ -84,12 +111,15 @@ const summaryLabel = computed(() => {
   if (pendingCount) return pendingCount + ' ' + appStore.t('tasks.status.pending')
   if (failedCount.value) return appStore.t('tasks.finished_failed').replace('{count}', String(failedCount.value))
   if (cancelledCount.value) return appStore.t('tasks.finished_cancelled').replace('{count}', String(cancelledCount.value))
+  if (unreadableImages.value) return appStore.t('tasks.images_unreadable').replace('{count}', String(unreadableImages.value))
   return appStore.t('tasks.all_done')
 })
 const completedCount = computed(() => taskStats.value.completedCount)
 const totalCount = computed(() => taskStats.value.totalCount)
 const needsChoice = computed(() => taskStats.value.waitingForChoice && !hasRunningTasks.value)
-const overallProgress = computed(() => taskStats.value.overallProgress)
+const overallProgress = computed(() => unreadableImages.value
+  ? Math.round(taskStats.value.overallProgress * totalCount.value / (totalCount.value + unreadableImages.value))
+  : taskStats.value.overallProgress)
 const runningTask = computed(() => taskStats.value.runningTask)
 
 const currentTaskName = computed(() => runningTask.value?.name || '')
@@ -122,10 +152,10 @@ const formatEta = (seconds?: number) => {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }
 
-const isVisible = computed(() => taskStore.tasks.length > 0)
+const isVisible = computed(() => currentTasks.value.length > 0)
 
 const sortedTasks = computed(() =>
-  [...taskStore.tasks].sort((a, b) => {
+  [...currentTasks.value].sort((a, b) => {
     return (STATUS_ORDER[a.status] ?? 5) - (STATUS_ORDER[b.status] ?? 5)
   })
 )
@@ -254,7 +284,7 @@ const copyToClipboard = async (text: string) => {
             <i v-if="hasRunningTasks" class="pi pi-spin pi-spinner text-[0.75rem] text-primary"></i>
             <i v-else-if="hasPausedTasks" class="pi pi-pause-circle text-[0.75rem] text-amber-400"></i>
             <i v-else-if="hasActiveTasks" class="pi pi-clock text-[0.75rem] text-muted"></i>
-            <i v-else-if="failedCount" data-testid="summary-failed-icon" class="pi pi-exclamation-circle text-[0.75rem] text-red-400"></i>
+            <i v-else-if="failedCount || unreadableImages" data-testid="summary-failed-icon" class="pi pi-exclamation-circle text-[0.75rem] text-red-400"></i>
             <i v-else-if="cancelledCount" data-testid="summary-cancelled-icon" class="pi pi-ban text-[0.75rem] text-muted"></i>
             <i v-else class="pi pi-check-circle text-[0.75rem] text-green-400"></i>
             <span data-testid="task-summary-label" class="truncate text-[0.75rem] font-bold text-content whitespace-nowrap">
@@ -295,8 +325,8 @@ const copyToClipboard = async (text: string) => {
               <div class="flex items-center gap-3">
                 <span class="text-sm font-mono text-primary font-black">{{ completedCount }}/{{ totalCount }}</span>
                 <button
-                  v-if="taskStore.tasks.some(t => ['completed', 'failed', 'cancelled'].includes(t.status))"
-                  @click.stop="taskStore.clearFinishedTasks()"
+                  v-if="currentTasks.some(t => t.status === 'completed' && !t.historySaving && !t.historySaveError)"
+                  @click.stop="clearCompleted"
                   class="text-sm text-dim hover:text-red-400 transition-colors font-bold uppercase tracking-wider">
                   {{ appStore.t('tasks.clear_done') }}
                 </button>

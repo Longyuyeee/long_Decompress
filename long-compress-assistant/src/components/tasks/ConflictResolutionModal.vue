@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick, onDeactivated } from 'vue'
+import type { FileConflictResolution } from '@/composables/useTauriCommands'
+import ConflictReviewModal from './ConflictReviewModal.vue'
 import ConflictContentCheck from './ConflictContentCheck.vue'
 import Modal from '@/components/ui/Modal.vue'
 import { useTaskStore } from '@/stores/task'
@@ -9,10 +11,12 @@ const props = defineProps<{
   taskId: string
   visible: boolean
   busy?: boolean
+  warning?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'update:visible', value: boolean): void
+  (e: 'review', decisions: FileConflictResolution[]): void
   (e: 'resolve', action: 'overwrite' | 'skip' | 'rename', applyToAll: boolean): void
 }>()
 
@@ -21,7 +25,22 @@ const appStore = useAppStore()
 const task = computed(() => taskStore.tasks.find(t => t.id === props.taskId))
 const currentConflict = computed(() => task.value?.conflicts[0])
 const applyToRemaining = ref(false)
-watch(() => [props.taskId, props.visible], () => { applyToRemaining.value = false })
+const reviewOpen = ref(false)
+const reviewTrigger = ref<HTMLButtonElement>()
+const canReview = computed(() => (task.value?.conflicts.length ?? 0) + (task.value?.conflictSelections?.length ?? 0) > 1)
+watch(() => [props.taskId, props.visible], () => { applyToRemaining.value = false; reviewOpen.value = false })
+// A changed destination can reopen the same task with a new conflict list.
+watch(() => props.busy, (busy, wasBusy) => {
+  if (wasBusy && !busy) {
+    reviewOpen.value = false
+    applyToRemaining.value = false
+  }
+})
+onDeactivated(() => { reviewOpen.value = false })
+function closeReview() {
+  reviewOpen.value = false
+  nextTick(() => reviewTrigger.value?.focus({ preventScroll: true }))
+}
 
 const formatSize = (bytes: number) => {
   if (bytes === 0) return '0 B'
@@ -38,7 +57,7 @@ const formatDate = (timestamp: number) => {
 
 const resolve = (action: 'overwrite' | 'skip' | 'rename') => {
   if (props.busy || !currentConflict.value) return
-  if (action === 'overwrite' && currentConflict.value.protectedInput) return
+  if (action === 'overwrite' && (currentConflict.value.protectedInput || currentConflict.value.destIsDir)) return
   // The owner advances the queue and waits for the backend before closing.
   emit('resolve', action, applyToRemaining.value)
 }
@@ -50,7 +69,9 @@ const choices = [
 </script>
 
 <template>
-  <Modal
+  <ConflictReviewModal v-if="reviewOpen && visible && task" :task="task" :busy="!!busy"
+    @close="closeReview" @confirm="emit('review', $event)" />
+  <Modal v-else
     :visible="visible"
     @update:visible="val => emit('update:visible', val)"
     :title="appStore.t(currentConflict?.protectedInput ? 'conflict.protected_input' : 'common.conflict_title')"
@@ -61,15 +82,23 @@ const choices = [
     :showCloseButton="!busy"
   >
     <section v-if="currentConflict" class="conflict-container">
+      <p v-if="warning" data-testid="conflict-warning" role="alert" class="text-sm break-all font-semibold">{{ warning }}</p>
+      <div class="conflict-heading">
       <div class="conflict-path" :title="currentConflict.destPath">
         <span class="sr-only">{{ appStore.t('conflict.target_path') }}</span>
         <bdi>{{ currentConflict.destPath }}</bdi>
       </div>
+      <button v-if="canReview" ref="reviewTrigger" class="batch-open" type="button"
+        :disabled="busy || task?.status !== 'pending'" data-testid="conflict-review-open" @click="reviewOpen = true">
+        <i class="pi pi-list" aria-hidden="true" />{{ appStore.t('conflict.review_open') }}
+        <span>{{ (task?.conflicts.length ?? 0) + (task?.conflictSelections?.length ?? 0) }}</span>
+      </button>
+      </div>
       <div class="conflict-comparison">
         <div>
-          <i class="pi pi-file" aria-hidden="true"></i>
-          <strong>{{ appStore.t('conflict.existing_file') }}</strong>
-          <span :title="appStore.t('conflict.physical_size')">{{ formatSize(currentConflict.destSize) }}</span>
+          <i class="pi" :class="currentConflict.destIsDir ? 'pi-folder' : 'pi-file'" aria-hidden="true"></i>
+          <strong>{{ appStore.t(currentConflict.destIsDir ? 'conflict.review_directory' : 'conflict.existing_file') }}</strong>
+          <span v-if="!currentConflict.destIsDir" :title="appStore.t('conflict.physical_size')">{{ formatSize(currentConflict.destSize) }}</span>
           <span :title="appStore.t('conflict.last_modified')">{{ formatDate(currentConflict.destModified) }}</span>
         </div>
         <div>
@@ -79,13 +108,13 @@ const choices = [
           <span :class="{ newer: currentConflict.sourceModified > currentConflict.destModified }" :title="appStore.t('conflict.source_modified')">{{ formatDate(currentConflict.sourceModified) }}</span>
         </div>
       </div>
-      <ConflictContentCheck v-if="visible && !busy && !currentConflict.protectedInput"
+      <ConflictContentCheck v-if="visible && !busy && !currentConflict.protectedInput && !currentConflict.destIsDir"
         :conflict="currentConflict" :ready="task?.status === 'pending'" />
     </section>
     <div v-else class="py-4 text-center text-muted">{{ appStore.t('conflict.all_resolved') }}</div>
     <template #footer>
       <div v-if="currentConflict" data-testid="conflict-actions" class="conflict-actions">
-        <button v-for="{ action, icon } in (currentConflict.protectedInput ? choices.slice(0, 2) : choices)" :key="action" type="button" :class="action"
+        <button v-for="{ action, icon } in (currentConflict.protectedInput || currentConflict.destIsDir ? choices.slice(0, 2) : choices)" :key="action" type="button" :class="action"
           @click="resolve(action)" :disabled="busy" :data-testid="'conflict-' + action">
           <i class="pi" :class="icon" aria-hidden="true"></i>
           <strong>{{ appStore.t('conflict.' + action + '_action') }}</strong>
@@ -103,6 +132,10 @@ const choices = [
 </template>
 
 <style scoped>
+.conflict-heading { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.batch-open { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--sheet-small); font-weight: 650; border: 1px solid var(--sheet-edge); border-radius: var(--field-radius); color: var(--text-content); background: var(--sheet-accent); }
+.batch-open:enabled:hover { border-color: var(--dynamic-accent); }
+.batch-open:disabled { opacity: .65; }
 .conflict-path { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font-weight: 650; }
 .conflict-comparison, .conflict-actions { display: grid; width: 100%; gap: 8px; }
 .conflict-comparison { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 10px; }

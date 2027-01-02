@@ -4,8 +4,8 @@ import { ref, computed } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/tauri'
 import type { ResourcePreflightReport } from '@/types/resourcePreflight'
-import type { TaskMetrics, WorkloadKind } from '@/types/taskMetrics'
-import { createTaskHistoryRecord } from '@/types/taskHistory'
+import { createMeasuredTaskMetricsV1, type DeliveryCounts, type TaskMetrics, type WorkloadKind } from '@/types/taskMetrics'
+import { createTaskHistoryRecord, type TaskHistoryRecord } from '@/types/taskHistory'
 import type { ExecutionConfigV1 } from '@/types/executionConfig'
 import { normalizeProgressPercent } from '@/utils/progress'
 
@@ -23,6 +23,7 @@ export interface TaskLog {
 export interface ConflictInfo {
   outputDirectory?: string
   protectedInput?: boolean
+  destIsDir?: boolean
   taskId: string
   fileName: string
   sourcePath: string
@@ -42,12 +43,15 @@ export interface Task {
   draftId?: string
   name: string
   sourceIssue?: string
+  missingSourceIndexes?: number[]
   draftPasswordRequired?: boolean
   /** Original failed task; persisted on the new task only. */
   retryOfTaskId?: string
   executionConfig?: ExecutionConfigV1
   /** Session-only duplicate submission guard on the original task. */
   retryDraftId?: string
+  supersededByTaskId?: string
+  passwordRetryBusy?: boolean
   type: TaskType
   /** Missing on pre-B00 tasks and interpreted as archive for compatibility. */
   workloadKind?: WorkloadKind
@@ -69,7 +73,7 @@ export interface Task {
   format?: string
   conflicts: ConflictInfo[]
   /** Session-only staged publication choices; not persisted in task history. */
-  conflictSelections?: Array<{ destPath: string; action: 'overwrite' | 'skip' | 'rename' }>
+  conflictSelections?: Array<{ destPath: string; action: 'overwrite' | 'skip' | 'rename'; conflict: ConflictInfo }>
   conflictResolutionPending?: boolean
   extractToSubfolder?: boolean
   recycleSourceAfterExtract?: boolean
@@ -113,6 +117,7 @@ export interface Task {
   zstdDictionaryRequired?: boolean
   password?: string
   passwordRequired?: boolean
+  retryPasswordEdited?: boolean
   compressionOptions?: {
     fast_pack?: boolean
     zip_password_encoding?: ZipPasswordEncoding
@@ -163,11 +168,15 @@ export const useTaskStore = defineStore('task', () => {
   }
   const missingFailureReason = '任务失败：执行流程未返回具体错误原因'
 
+  // Recovery operations also have terminal records, without a live queue task.
+  // Let the caller retain the same record on failure for a write-only retry.
+  const saveHistoryRecord = (record: TaskHistoryRecord) => invoke('save_task_history', { record })
+
   const persistTerminalHistory = (task: Task) => {
     const historyRecord = createTaskHistoryRecord(task)
     const previous = historyPersistence.get(task.id)
     task.historySaving = true
-    const save = () => invoke('save_task_history', { record: historyRecord })
+    const save = () => saveHistoryRecord(historyRecord)
     const pending = (previous ? previous.then(save) : save())
       .then(() => {
         if (historyPersistence.get(task.id) === pending) task.historySaveError = undefined
@@ -341,6 +350,13 @@ export const useTaskStore = defineStore('task', () => {
       }
     })
 
+    await listen<{taskId: string; inputBytes: number; outputBytes: number; delivery: DeliveryCounts}>('extraction-delivered', ({payload}) => {
+      const task = tasks.value.find(item => item.id === payload.taskId)
+      if (!task || task.type !== 'decompression' || ['failed','cancelled'].includes(task.status)) return
+      task.metrics = { ...createMeasuredTaskMetricsV1(payload.inputBytes, payload.outputBytes), delivery: payload.delivery }
+      if (task.status === 'completed') persistTerminalHistory(task)
+    })
+
     // 监听冲突事件
     await listen<ConflictInfo>('file-conflict', (event) => {
       const conflict = event.payload
@@ -381,6 +397,10 @@ export const useTaskStore = defineStore('task', () => {
 
   const observeSource = (task: Task) => {
     observations.delete(task.id)
+    // Comparison folders are copied by comparison_retrieve. It rechecks the
+    // folder revision before staging and publishing. The archive observer
+    // requires a regular file and would reject every valid folder here.
+    if (task.comparisonSelection?.source.kind === 'directory') return
     if (task.type === 'decompression' && task.sourceFiles[0] && '__TAURI_IPC__' in window) {
       observations.set(task.id, invoke<Observation>('observe_queued_archive', { filePath: task.sourceFiles[0] })
         .catch(error => ({ error: String(error) })))
@@ -390,16 +410,20 @@ export const useTaskStore = defineStore('task', () => {
   const replaceExtractionSource = (task: Task, index: number, path: string) => {
     if (task.type !== 'decompression' || !canConfigureTask(task) || !task.sourceFiles[index]) return
     if (task.sourceFiles[index] !== path) {
+      delete task.zstdDictionaryPath
+      delete task.zstdAdditionalDictionaries
       delete task.zstdDictionaryRequired
       if (task.executionConfig?.kind === 'archive-extraction') delete task.executionConfig.zstdDictionaryRequired
     }
-    delete task.zstdDictionaryPath
-    delete task.zstdAdditionalDictionaries
     task.sourceFiles[index] = path
-    task.name = path.split(/[\\/]/).pop() || path
-    task.sourceIssue = undefined
-    task.format = undefined
-    observeSource(task)
+    const remaining = task.missingSourceIndexes?.filter(missing => missing !== index)
+    task.missingSourceIndexes = remaining?.length ? remaining : undefined
+    if (!task.missingSourceIndexes) task.sourceIssue = undefined
+    if (index === 0) {
+      task.name = path.split(/[\\/]/).pop() || path
+      task.format = undefined
+      observeSource(task)
+    }
   }
 
   const addTask = (task: Omit<Task, 'logs' | 'progress' | 'status' | 'conflicts'>) => {
@@ -414,6 +438,30 @@ export const useTaskStore = defineStore('task', () => {
     tasks.value.push(newTask)
     observeSource(newTask)
     return newTask.id
+  }
+
+  // Conversion, ZIP editing and compression rows still reference their original
+  // task. Only extraction owns replaceable queue rows. Media keeps attempt details.
+  const retireFailures = async (task: Task) => {
+    if (task.type === 'compression' && (!task.workloadKind || task.workloadKind === 'archive')) return
+    let parentId = task.retryOfTaskId
+    while (parentId) {
+      const previous = tasks.value.find(item => item.id === parentId)
+      if (!previous || previous.status !== 'failed' || previous.type !== task.type ||
+          (task.status === 'failed' && previous.retryDraftId !== task.id) ||
+          (previous.workloadKind || 'archive') !== (task.workloadKind || 'archive')) return
+      if (!await waitForHistoryPersistence(previous.id) || previous.historySaveError || previous.historySaving) return
+      if (!tasks.value.includes(previous) || previous.status !== 'failed' || previous.conflictResolutionPending) return
+      parentId = previous.retryOfTaskId
+      previous.password = undefined
+      previous.currentPassword = undefined
+      if (previous.workloadKind && previous.workloadKind !== 'archive') {
+        // Media workspaces retain the original attempt for details.
+        previous.supersededByTaskId = task.id
+      } else {
+        removeTask(previous.id)
+      }
+    }
   }
 
   const updateTaskStatus = (taskId: string, status: TaskStatus) => {
@@ -443,6 +491,11 @@ export const useTaskStore = defineStore('task', () => {
         task.speed = undefined
         task.etaSeconds = undefined
         persistTerminalHistory(task)
+        task.retryPasswordEdited = false
+        if (task.retryOfTaskId && (status === 'completed' ||
+          (status === 'failed' && task.type === 'decompression' && (!task.workloadKind || task.workloadKind === 'archive')))) {
+          void retireFailures(task)
+        }
       }
     }
   }
@@ -474,6 +527,9 @@ export const useTaskStore = defineStore('task', () => {
       || (tasks.value[index].status === 'pending' && tasks.value[index].conflicts.length)
       || tasks.value[index].conflictResolutionPending)) return
     if (index !== -1) {
+      const parentId = tasks.value[index].retryOfTaskId
+      const parent = parentId && tasks.value.find(task => task.id === parentId)
+      if (parent && parent.retryDraftId === taskId) parent.retryDraftId = undefined
       tasks.value.splice(index, 1)
       observations.delete(taskId)
       historyPersistence.delete(taskId)
@@ -565,16 +621,23 @@ export const useTaskStore = defineStore('task', () => {
     }
   }
 
-  const clearFinishedTasks = (type?: TaskType) => {
+  const clearFinishedTasks = (type?: TaskType, completedOnly = false) => {
+    const removed = new Set<string>()
     const retainedTasks = tasks.value.filter(task => {
-      const isFinished = ['completed', 'failed', 'cancelled'].includes(task.status)
-      return !isFinished || task.historySaving || task.historySaveError || (type !== undefined && task.type !== type)
+      const isFinished = task.status === 'completed' || !!task.supersededByTaskId || (!completedOnly && ['failed', 'cancelled'].includes(task.status))
+      if (!isFinished || task.historySaving || task.historySaveError || (type !== undefined && task.type !== type)) return true
+      removed.add(task.id)
+      return false
     })
     const retainedTaskIds = new Set(retainedTasks.map(task => task.id))
+    for (const task of retainedTasks) {
+      if (task.retryDraftId && !retainedTaskIds.has(task.retryDraftId)) task.retryDraftId = undefined
+    }
     for (const taskId of historyPersistence.keys()) {
       if (!retainedTaskIds.has(taskId)) historyPersistence.delete(taskId)
     }
     tasks.value = retainedTasks
+    return removed
   }
 
   return {
@@ -587,6 +650,7 @@ export const useTaskStore = defineStore('task', () => {
     replaceExtractionSource,
     updateTaskStatus,
     failTask,
+    saveHistoryRecord,
     waitForHistoryPersistence,
     retryHistoryPersistence,
     removeTask,

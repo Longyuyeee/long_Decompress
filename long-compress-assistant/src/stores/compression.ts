@@ -4,7 +4,7 @@ import type { ZipPasswordEncoding } from '@/types/zipPassword'
 import { ref, computed } from 'vue'
 import type { BatchConfigPatch } from '@/types/batchConfig'
 import type { BrowserCompressionOrigin, BrowserReturnRequest } from '@/types/fileBrowser'
-import { supportsNativePassword, supportsFilenameEncryption, supportsArchiveSplit, type CompressionFormatId } from '@/utils/compressionFormat'
+import { isSingleFileStreamFormat, supportsNativePassword, supportsFilenameEncryption, supportsArchiveSplit, type CompressionFormatId } from '@/utils/compressionFormat'
 import type { CompressionAnalysisResult } from '@/composables/useTauriCommands'
 import type { VideoCompressionPlan, VideoCompressionSettings } from '@/types/video'
 import { extractErrorMessage } from '@/utils'
@@ -34,6 +34,7 @@ export interface FileObject {
   taskId?: string
   sourceIssue?: string
   draftPasswordRequired?: boolean
+  requireEncryption?: boolean
 }
 
 export interface CompressionOptions {
@@ -61,6 +62,8 @@ export interface CompressionOptions {
 }
 
 export interface CompressionGroup {
+  omittedSources?: string[]
+  requireEncryption?: boolean
   id: string
   retryOfTaskId?: string
   name: string
@@ -107,6 +110,7 @@ export interface CompressionAnalysisState {
 }
 
 export interface ImageCompressionItem {
+  revision?: string
   id: string
   retryOfTaskId?: string
   name: string
@@ -156,6 +160,9 @@ export interface VideoCandidateRejection {
 export const useCompressionStore = defineStore('compression', () => {
   const selectedFiles = ref<FileObject[]>([])
   const groups = ref<CompressionGroup[]>([])
+  // Session-only UI state. Navigating away unmounts both workspaces.
+  const selectedArchiveIds = ref(new Set<string>())
+  const selectedImageIds = ref<string[]>([])
   const browserReturnRequest = ref<BrowserReturnRequest>()
   const isCompressing = ref(false)
   const globalSettings = ref<CompressionOptions>({
@@ -242,12 +249,14 @@ export const useCompressionStore = defineStore('compression', () => {
     return { accepted, rejected }
   }
 
-  const completeImageInspection = (id: string, details: { width: number, height: number, previewUrl: string }) => {
+  const completeImageInspection = (id: string, details: { width: number; height: number; previewUrl: string; bytes?: number; revision?: string }) => {
     const item = imageItems.value.find(candidate => candidate.id === id)
     if (!item) return
+    if (details.bytes != null) item.inputSize = details.bytes
     item.width = details.width
     item.height = details.height
     item.previewUrl = details.previewUrl
+    item.revision = details.revision
     item.status = 'ready'
     item.error = undefined
   }
@@ -269,7 +278,7 @@ export const useCompressionStore = defineStore('compression', () => {
   const imageInspections = new Set<string>()
   const inspectImageCandidate = async (
     id: string,
-    read: (path: string) => Promise<{ width: number; height: number; previewUrl: string }>,
+    read: (path: string) => Promise<{ width: number; height: number; previewUrl: string; bytes?: number; revision?: string }>,
   ) => {
     const item = imageItems.value.find(candidate => candidate.id === id)
     if (item?.status !== 'inspecting' || imageInspections.has(id)) return
@@ -309,9 +318,11 @@ export const useCompressionStore = defineStore('compression', () => {
   }
   const removeImageItem = (id: string) => {
     imageItems.value = imageItems.value.filter(item => item.id !== id)
+    selectedImageIds.value = selectedImageIds.value.filter(item => item !== id)
   }
   const clearImageDrafts = () => {
     imageItems.value = []
+    selectedImageIds.value = []
     imageLastRejections.value = []
   }
 
@@ -370,9 +381,9 @@ export const useCompressionStore = defineStore('compression', () => {
   }
 
   const getEffectiveVideoSettings = (item: VideoCompressionItem) => item.settings || videoGlobalSettings.value
-  const updateVideoGlobalSettings = (settings: VideoCompressionSettings) => {
+  const updateVideoGlobalSettings = (settings: VideoCompressionSettings, finished?: ReadonlySet<string>) => {
     videoGlobalSettings.value = cloneVideoSettings(settings)
-    videoItems.value.filter(item => !item.settings).forEach(queueVideoPlanning)
+    videoItems.value.filter(item => !item.settings && !(item.taskId && finished?.has(item.taskId))).forEach(queueVideoPlanning)
   }
   const enableVideoItemOverride = (id: string) => {
     const item = videoItems.value.find(candidate => candidate.id === id)
@@ -433,7 +444,7 @@ export const useCompressionStore = defineStore('compression', () => {
 
   const updateFileSettings = (path: string, settings: CompressionOptions) => {
     const file = selectedFiles.value.find(item => item.path === path)
-    if (file) {
+    if (file && !file.taskId) {
       file.outputPath ??= globalOutputPath.value
       file.settings = cloneSettings(settings)
       if (settings.password || settings.format === 'lzo' || settings.format === 'tar.lzo' || settings.format === 'lz' || settings.format === 'tar.lz' || settings.format === 'tar.lzma') file.draftPasswordRequired = false
@@ -442,12 +453,12 @@ export const useCompressionStore = defineStore('compression', () => {
 
   const useGlobalFileSettings = (path: string) => {
     const file = selectedFiles.value.find(item => item.path === path)
-    if (file) { file.settings = undefined; file.outputPath = undefined }
+    if (file && !file.taskId) { file.settings = undefined; file.outputPath = undefined }
   }
 
   const updateFileOutputPath = (path: string, outputPath: string) => {
     const file = selectedFiles.value.find(item => item.path === path)
-    if (file) {
+    if (file && !file.taskId) {
       file.settings ??= cloneSettings(globalSettings.value)
       file.outputPath = outputPath
     }
@@ -455,7 +466,7 @@ export const useCompressionStore = defineStore('compression', () => {
 
   const updateGroupSettings = (groupId: string, settings: CompressionOptions) => {
     const group = groups.value.find(item => item.id === groupId)
-    if (group) {
+    if (group && !group.taskId) {
       group.outputPath ??= globalOutputPath.value
       group.settings = cloneSettings(settings)
       if (settings.password || settings.format === 'lzo' || settings.format === 'tar.lzo' || settings.format === 'lz' || settings.format === 'tar.lz' || settings.format === 'tar.lzma') group.draftPasswordRequired = false
@@ -464,12 +475,12 @@ export const useCompressionStore = defineStore('compression', () => {
 
   const useGlobalGroupSettings = (groupId: string) => {
     const group = groups.value.find(item => item.id === groupId)
-    if (group) { group.settings = undefined; group.outputPath = undefined }
+    if (group && !group.taskId) { group.settings = undefined; group.outputPath = undefined }
   }
 
   const updateGroupOutputPath = (groupId: string, outputPath: string) => {
     const group = groups.value.find(item => item.id === groupId)
-    if (group) {
+    if (group && !group.taskId) {
       group.settings ??= cloneSettings(globalSettings.value)
       group.outputPath = outputPath
     }
@@ -485,6 +496,10 @@ export const useCompressionStore = defineStore('compression', () => {
     const drafts = [...selectedFiles.value.map(file => ({ id: file.path, draft: file })),
       ...groups.value.map(group => ({ id: group.id, draft: group }))]
     const targets = drafts.filter(({id,draft}) => selected.has(id) && !draft.taskId)
+    if (patch.format && !supportsNativePassword(patch.format) &&
+        targets.some(({ draft }) => 'requireEncryption' in draft && draft.requireEncryption)) {
+      throw new Error('所选任务需要加密，请选择支持密码的格式，或先在单条配置中改为普通压缩。')
+    }
     if (patch.format !== undefined || patch.splitArchive !== undefined || patch.splitSize !== undefined || patch.zipSplitMode !== undefined) {
       for (const { draft } of targets) {
         const current = getEffectiveSettings(draft.settings)
@@ -611,29 +626,66 @@ export const useCompressionStore = defineStore('compression', () => {
   }
 
   const createGroup = (paths: string[]) => {
-    const id = Date.now().toString()
+    const id = crypto.randomUUID()
     const colors = ['#3b82f6', '#8b5cf6', '#ec4899', '#10b981', '#f59e0b']
     const themeColor = colors[groups.value.length % colors.length]
     
-    // 找到对应的 FileObject
-    const targetFiles = selectedFiles.value.filter(f => paths.includes(f.path))
+    const requested = new Set(paths)
+    const targetFiles = selectedFiles.value.filter(f => !f.taskId && requested.has(f.path))
+    if (!targetFiles.length) return ''
     targetFiles.forEach(file => clearAnalysis(file.path))
-    
+    const protectedFiles = targetFiles.filter(file =>
+      file.requireEncryption || file.draftPasswordRequired || getEffectiveSettings(file.settings).password)
+    const first = protectedFiles[0] as FileObject | undefined
+    const protectedSettings = first && getEffectiveSettings(first.settings)
+    // Different passwords cannot be merged implicitly. Require one new password instead.
+    const samePassword = protectedSettings && protectedFiles.every(file =>
+      getEffectiveSettings(file.settings).password === protectedSettings.password)
+
+    const firstFile = targetFiles[0]
+    const directory = getEffectiveOutputPath(firstFile.outputPath)
+    const commonDirectory = targetFiles.every(file => getEffectiveOutputPath(file.outputPath) === directory)
+    const optionsForGroup = (file: FileObject) => ({
+      ...cloneSettings(getEffectiveSettings(file.settings)), filename: '', deleteAfter: false,
+    })
+    const options = optionsForGroup(firstFile)
+    const hasOverrides = targetFiles.some(file => !!file.settings)
+    const sharedOptions = hasOverrides && !protectedSettings &&
+      (!isSingleFileStreamFormat(options.format) || targetFiles.length === 1 && !firstFile.isDirectory) &&
+      targetFiles.every(file => {
+        const other = optionsForGroup(file)
+        return (Object.keys({ ...options, ...other }) as (keyof CompressionOptions)[])
+          .every(key => options[key] === other[key])
+      })
+    let number = groups.value.length + 1
+    const names = new Set(groups.value.map(group => group.settings?.filename || group.name))
+    while (names.has(`新建压缩组 ${number}`)) number++
     groups.value.push({
       id,
-      name: `新建压缩组 ${groups.value.length + 1}`,
+      name: `新建压缩组 ${number}`,
+      ...(commonDirectory && targetFiles.some(file => file.outputPath !== undefined) && { outputPath: directory }),
+      ...(sharedOptions && { settings: options }),
       files: [...targetFiles],
       themeColor,
-      expanded: true
+      expanded: true,
+      ...(protectedSettings && {
+        requireEncryption: true,
+        settings: { ...cloneSettings(protectedSettings), filename: '',
+          password: samePassword ? protectedSettings.password : '', deleteAfter: false },
+      }),
     })
     
-    // 从未分组列表中移除
-    selectedFiles.value = selectedFiles.value.filter(f => !paths.includes(f.path))
+    if (targetFiles.some(file => selectedArchiveIds.value.has(file.path))) {
+      for (const file of targetFiles) selectedArchiveIds.value.delete(file.path)
+      selectedArchiveIds.value.add(id)
+    }
+    selectedFiles.value = selectedFiles.value.filter(f => f.taskId || !requested.has(f.path))
     return id
   }
 
   const prepareQuickPacks = () => {
     selectedFiles.value = []
+    selectedArchiveIds.value.clear()
     groups.value = []
     compressionAnalysis.value = {}
   }
@@ -641,7 +693,7 @@ export const useCompressionStore = defineStore('compression', () => {
   const addExplorerDraft = (files: FileObject[], name: string, outputPath: string, preset: 'custom' | 'encrypted' | 'split') => {
     groups.value.push({ id:`explorer-draft-${Date.now()}-${groups.value.length}`, name,
       files:files.map(file=>({...file,expanded:false})), themeColor:'#3b82f6', expanded:true, outputPath,
-      draftPasswordRequired:preset==='encrypted',
+      requireEncryption: preset === 'encrypted', draftPasswordRequired: false,
       settings:{...cloneSettings(globalSettings.value),format:preset==='custom'?globalSettings.value.format:'7z',
         filename:name,password:'',encryptFilenames:false,deleteAfter:false,splitArchive:preset==='split'} })
   }
@@ -675,7 +727,26 @@ export const useCompressionStore = defineStore('compression', () => {
     const index = groups.value.findIndex(g => g.id === groupId)
     if (index !== -1) {
       const group = groups.value[index]
-      selectedFiles.value.push(...group.files)
+      if (group.taskId) return
+      const settings = getEffectiveSettings(group.settings)
+      const protect = group.requireEncryption || group.draftPasswordRequired || !!settings.password
+      const wasSelected = selectedArchiveIds.value.delete(group.id)
+      for (const file of group.files) {
+        if (wasSelected) selectedArchiveIds.value.add(file.path)
+        // Preserve prior individual drafts on regrouping. New files inherit the
+        // group's output and options, never its shared name or delete-after flag.
+        if (!protect && !group.settings && group.outputPath === undefined) {
+          selectedFiles.value.push(file)
+          continue
+        }
+        const individual = !protect && file.settings
+        selectedFiles.value.push({
+          ...file,
+          ...(protect && { requireEncryption: true, draftPasswordRequired: !settings.password, expanded: !settings.password }),
+          settings: individual ? cloneSettings(individual) : { ...cloneSettings(settings), filename: '', deleteAfter: false },
+          outputPath: getEffectiveOutputPath(!protect && file.outputPath !== undefined ? file.outputPath : group.outputPath),
+        })
+      }
       groups.value.splice(index, 1)
       clearAnalysis(groupId)
     }
@@ -683,12 +754,13 @@ export const useCompressionStore = defineStore('compression', () => {
 
   const removeFileFromGroup = (groupId: string, filePath: string) => {
     const group = groups.value.find(g => g.id === groupId)
-    if (!group) return
+    if (!group || group.taskId) return
     group.files = group.files.filter(f => f.path !== filePath)
     clearAnalysis(groupId)
     // 如果组内没有文件了，自动解散
     if (group.files.length === 0) {
       groups.value = groups.value.filter(g => g.id !== groupId)
+      selectedArchiveIds.value.delete(groupId)
     }
   }
 
@@ -724,12 +796,12 @@ export const useCompressionStore = defineStore('compression', () => {
     return { id, addedCount: accepted.length, skippedCount: files.length - accepted.length }
   }
 
-  const addHistoryDraft = (files: FileObject[], name: string, settings: CompressionOptions, outputPath: string, retryOfTaskId: string) => {
+  const addHistoryDraft = (files: FileObject[], name: string, settings: CompressionOptions, outputPath: string, retryOfTaskId: string, requireEncryption = false) => {
     const existing = groups.value.find(group => group.retryOfTaskId === retryOfTaskId)
     if (existing) return existing.id
     if (!files.length) throw new Error('请至少选择一个来源')
     const id = `history-${globalThis.crypto.randomUUID()}`
-    groups.value.push({ id, retryOfTaskId, name, files: files.map(file => ({ ...file })),
+    groups.value.push({ id, retryOfTaskId, requireEncryption, name, files: files.map(file => ({ ...file })),
       themeColor: '#6366f1', expanded: true, settings: cloneSettings(settings), outputPath })
     autoStartRequested.value = false
     return id
@@ -737,6 +809,7 @@ export const useCompressionStore = defineStore('compression', () => {
 
   const removeFile = (path: string) => {
     selectedFiles.value = selectedFiles.value.filter(file => file.path !== path)
+    selectedArchiveIds.value.delete(path)
     clearAnalysis(path)
   }
 
@@ -763,6 +836,8 @@ export const useCompressionStore = defineStore('compression', () => {
 
   return {
     selectedFiles,
+    selectedArchiveIds,
+    selectedImageIds,
     groups,
     browserReturnRequest,
     isCompressing,

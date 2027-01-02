@@ -20,6 +20,10 @@ use chrono::{DateTime, Local, Utc};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
 
+#[derive(Debug, thiserror::Error)]
+#[error("密码列表已变化")]
+pub(crate) struct VaultChanged;
+
 const DPAPI_KEY_PREFIX: &str = "long-dpapi:v1:";
 const PASSWORD_CIPHERTEXT_PREFIX: &str = "long-vault:v2:";
 
@@ -354,20 +358,45 @@ impl EncryptedPasswordService {
         Ok(())
     }
 
-    /// 清空所有密码条目
-    pub async fn clear_all_passwords(&self) -> Result<()> {
-        if !self.is_unlocked().await {
-            return Err(anyhow::anyhow!("密码服务未解锁"));
-        }
+    /// Only delete the records confirmed in the dialog. A portable data folder
+    /// may also contain unrelated files. The command holds the service mutex
+    /// throughout preflight and removal, including while backups are imported.
+    pub async fn clear_all_passwords(
+        &self,
+        mut expected: HashMap<String, DateTime<Utc>>,
+    ) -> Result<()> {
+        anyhow::ensure!(self.is_unlocked().await, "密码服务未解锁");
+        #[cfg(windows)]
+        use super::published_file::PendingRemoval;
 
-        let passwords_dir = self.data_dir.join("passwords");
-        if passwords_dir.exists() {
-            fs::remove_dir_all(&passwords_dir).await.context("无法删除密码目录")?;
+        let mut dir = fs::read_dir(self.data_dir.join("passwords")).await?;
+        let mut files = Vec::with_capacity(expected.len());
+        while let Some(item) = dir.next_entry().await? {
+            let path = item.path();
+            if path.extension() != Some(std::ffi::OsStr::new("json")) {
+                continue;
+            }
+            let id = path.file_stem().and_then(|s| s.to_str()).context("密码条目文件名无效")?;
+            let revision = expected.remove(id).ok_or(VaultChanged)?;
+            #[cfg(windows)]
+            files.push(PendingRemoval::reserve(&path)?);
+            #[cfg(not(windows))]
+            {
+                let meta = item.metadata().await?;
+                anyhow::ensure!(meta.is_file() && !meta.permissions().readonly(), "无法删除密码文件");
+            }
+            let entry = self.load_password_entry(id).await?.ok_or(VaultChanged)?;
+            anyhow::ensure!(entry.id == id && entry.updated_at == revision, VaultChanged);
+            #[cfg(not(windows))]
+            files.push(path);
         }
-        
-        // 重新创建空的密码目录
-        fs::create_dir_all(&passwords_dir).await.context("无法重新创建密码目录")?;
-
+        anyhow::ensure!(expected.is_empty(), VaultChanged);
+        #[cfg(windows)]
+        PendingRemoval::commit(files)?;
+        #[cfg(not(windows))]
+        for path in files {
+            fs::remove_file(path).await.context("无法删除密码文件")?;
+        }
         Ok(())
     }
 
@@ -854,6 +883,61 @@ mod tests {
     use super::*;
     use crate::models::password::PasswordCategory;
     use crate::services::password_strength_service::ImportExportFormat;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn locked_record_aborts_clear_before_any_deletion() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = EncryptedPasswordService::new(dir.path());
+        vault.initialize("fixture-test").await.unwrap();
+        let mut expected = HashMap::new();
+        for name in ["A", "B", "C"] {
+            let row = PasswordEntry::new(name.into(), "fixture".into(), PasswordCategory::Work);
+            let saved = vault.add_password(row).await.unwrap();
+            expected.insert(saved.id, saved.updated_at);
+        }
+        let last = expected.keys().max().unwrap();
+        let path = dir.path().join("passwords").join(format!("{last}.json"));
+        let hold = std::fs::File::options().read(true).share_mode(FILE_SHARE_READ).open(path).unwrap();
+        assert!(vault.clear_all_passwords(expected.clone()).await.is_err());
+        assert_eq!(vault.list_passwords().await.unwrap().len(), 3);
+        drop(hold);
+        vault.clear_all_passwords(expected).await.unwrap();
+        assert!(vault.list_passwords().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn clear_only_confirmed_vault_records_and_preserve_unrelated_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = EncryptedPasswordService::new(dir.path());
+        vault.initialize("fixture-test").await.unwrap();
+        let first = vault.add_password(PasswordEntry::new(
+            "资料".into(), "first".into(), PasswordCategory::Work,
+        )).await.unwrap();
+        let mut snapshot = HashMap::from([(first.id.clone(), first.updated_at)]);
+        let second = vault.add_password(PasswordEntry::new(
+            "资料".into(), "second".into(), PasswordCategory::Work,
+        )).await.unwrap();
+        let folder = dir.path().join("passwords");
+        let note = folder.join("note.txt");
+        fs::write(&note, "keep").await.unwrap();
+        let unrelated = folder.join("personal");
+        fs::create_dir(&unrelated).await.unwrap();
+
+        assert!(vault.clear_all_passwords(snapshot.clone()).await.is_err());
+        snapshot.insert(second.id.clone(), DateTime::<Utc>::UNIX_EPOCH);
+        assert!(vault.clear_all_passwords(snapshot.clone()).await.is_err());
+        assert_eq!(vault.list_passwords().await.unwrap().len(), 2);
+
+        snapshot.insert(second.id, second.updated_at);
+        vault.clear_all_passwords(snapshot).await.unwrap();
+        assert!(vault.list_passwords().await.unwrap().is_empty());
+        assert_eq!(fs::read_to_string(note).await.unwrap(), "keep");
+        assert!(unrelated.is_dir());
+    }
 
     #[tokio::test]
     async fn review_backup_is_read_only_and_selective_even_after_source_changes() {

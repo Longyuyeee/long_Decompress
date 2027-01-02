@@ -22,9 +22,17 @@ const MISSING: &str = "此同名文件已处理或不在当前任务中。";
 
 #[derive(Debug)]
 pub(super) struct Observed {
+    pub(super) comparison: std::sync::Mutex<Option<Comparison>>,
     pub(super) target: ConflictTargetSnapshot,
     pub(super) origin: Option<(PathBuf, ConflictTargetSnapshot)>,
 }
+#[derive(Debug, Copy, Clone)]
+pub(super) struct Comparison {
+    same: bool,
+    source_id: (u64, u64),
+    target_id: (u64, u64),
+}
+
 pub(super) type Observations = HashMap<PathBuf, Arc<Observed>>;
 
 pub(super) fn remember(
@@ -45,7 +53,7 @@ pub(super) fn remember(
             .clone()
             .map(|stamp| (conflict.staged_path.clone(), stamp))
     };
-    entries.insert(dest.to_owned(), Arc::new(Observed { target, origin }));
+    entries.insert(dest.to_owned(), Arc::new(Observed { target, origin, comparison: Default::default() }));
 }
 
 struct Pair {
@@ -114,8 +122,36 @@ impl Pair {
             .context(MISSING)?
             .staging
             .check_identity()?;
+        let result = Comparison {
+            same,
+            source_id: delivery_inputs::identity(&left)?,
+            target_id: delivery_inputs::identity(&right)?,
+        };
+        *self.observation.comparison.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
         Ok(same)
     }
+
+    fn restore(&self) -> Result<Option<bool>> {
+        ensure!(self.observation.target.version.is_some(), CHANGED);
+        let saved = *self.observation.comparison.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(saved) = saved else { return Ok(None) };
+        let (path, stamp) = self.observation.origin.as_ref().context(MISSING)?;
+        let left = checked_open(&self.staging, path, stamp)?;
+        let right = checked_open(&self.output, &self.dest, &self.observation.target)?;
+        ensure!(delivery_inputs::identity(&left)? == saved.source_id, CHANGED);
+        ensure!(delivery_inputs::identity(&right)? == saved.target_id, CHANGED);
+        Ok(Some(saved.same))
+    }
+}
+
+// Only restore facts for the current pending transaction. Never cache a
+// user's publication choice. A missing or replaced file invalidates the pair.
+pub(crate) async fn restore(task: String, paths: Vec<PathBuf>) -> Result<Vec<Option<bool>>> {
+    ensure!(paths.len() <= 128, "Too many comparisons");
+    tokio::task::spawn_blocking(move || {
+        paths.into_iter().map(|path| Pair::resolve(&task, &path)
+            .and_then(|pair| pair.restore()).ok().flatten()).collect()
+    }).await.map_err(Into::into)
 }
 
 fn checked_open(root: &Path, path: &Path, expected: &ConflictTargetSnapshot) -> Result<File> {
@@ -129,10 +165,14 @@ fn checked_open(root: &Path, path: &Path, expected: &ConflictTargetSnapshot) -> 
     }
     let file = options.open(path).context("文件正被占用或无法读取。")?;
     let metadata = file.metadata()?;
+    let mut current = ConflictTargetSnapshot::from_metadata(&metadata);
+    if expected.version.is_some() {
+        current.version = ConflictTargetSnapshot::version(&file);
+    }
     ensure!(
         metadata.is_file()
             && !extraction_transaction::is_link_or_reparse(&metadata)
-            && &ConflictTargetSnapshot::from_metadata(&metadata) == expected,
+            && &current == expected,
         CHANGED
     );
     Ok(file)
@@ -311,6 +351,7 @@ mod tests {
                 options,
                 expected_expanded_bytes: None,
                 observed_conflicts: observed,
+                skipped_targets: Default::default(),
             },
         );
         let target = output.join("report.txt");

@@ -297,9 +297,16 @@ assert(
   'D-04.1 product command must revalidate and use the shared cancellable publication transaction',
 )
 const videoValidation = await read('src-tauri/src/services/video_output_validation.rs')
+const validationBody = videoValidation.split('#[cfg(test)]')[0]
+assert(
+  /validate_staged_video_output_cancellable\(\s*&ffprobe,\s*&plan,\s*&staged,\s*&cancelled,?\s*\)\s*\.await/.test(videoCommand),
+  'C-04.1 must await validation of the staged file with the active task cancellation flag',
+)
 for (const contract of [
   'validate_staged_video_output',
-  'probe_video_file(ffprobe, staged.path())',
+  'probe_video_file_cancellable(ffprobe, staged.path(), cancelled)',
+  'count_decodable_frames(ffprobe, staged.path(), cancelled).await?',
+  'process::cancellable_output(&mut command, cancelled, FRAME_SCAN_TIMEOUT)',
   '-count_frames',
   'duration_tolerance_ms',
   'DecodedFrameCountTooLow',
@@ -308,7 +315,7 @@ for (const contract of [
   'RotationNotNormalized',
   'LossyStreamsRemain',
 ]) {
-  assert(videoValidation.includes(contract), `C-04.1 video validation contract is missing: ${contract}`)
+  assert(validationBody.includes(contract), `C-04.1 video validation contract is missing: ${contract}`)
 }
 assert(!videoValidation.includes('publish_verified_file'), 'C-04.1 validation must not publish before its own audit closes')
 const videoPublish = await read('src-tauri/src/services/video_publish.rs')
@@ -439,7 +446,11 @@ assert(!imageBatchTracking.includes("invoke('save_task_history'"), 'image orches
 const videoBatchTracking = await read('src/composables/useVideoCompressionBatch.ts')
 assert(videoBatchTracking.includes("workloadKind: 'video'"), 'video child tasks must use the unified video workload identity')
 assert(videoBatchTracking.includes('createMeasuredTaskMetricsV1'), 'published video history must use verified backend facts')
-assert(videoBatchTracking.includes('taskStore.cancelTask(activeTaskId)'), 'video cancellation must use the unified cancellation entry point')
+assert(
+  videoBatchTracking.includes('session.activeTaskId = taskId')
+    && videoBatchTracking.includes('if (session.activeTaskId) await taskStore.cancelTask(session.activeTaskId)'),
+  'video cancellation must use the unified cancellation entry point for the active session task',
+)
 assert(videoBatchTracking.includes('waitForHistoryPersistence'), 'video batch completion must await history persistence')
 assert(!videoBatchTracking.includes("invoke('save_task_history'"), 'video orchestration must not bypass the unified task store history writer')
 const imageWorkspaceView = await read('src/components/compression/ImageCompressionWorkspace.vue')
@@ -505,11 +516,16 @@ assert(
   'installed lifecycle must prove its user-data backup is a stable byte snapshot',
 )
 assert(
-  installedReleaseGate.includes('User-data target was recreated during restore'),
+  installedReleaseGate.includes('[IO.Directory]::Exists($destination)')
+    && installedReleaseGate.includes('[IO.File]::Move($source, $destination)')
+    && installedReleaseGate.includes('[IO.Directory]::Delete($path)')
+    && !installedReleaseGate.includes('Move-Item -LiteralPath $staging -Destination $path'),
   'installed lifecycle must refuse a restore race instead of nesting backup data',
 )
 assert(
-  installedReleaseGate.includes('Move-Item -LiteralPath $staging -Destination $path'),
+  installedReleaseGate.includes('(Get-DirectoryFingerprint $staging) -eq $baselineFingerprints[$path]')
+    && installedReleaseGate.includes('[IO.File]::Replace($source, $destination, [NullString]::Value)')
+    && installedReleaseGate.includes("Compare-Fingerprints $baselineFingerprints (Get-DataFingerprints) 'restored user data'"),
   'installed lifecycle must replace restored user data from verified staging',
 )
 assert(

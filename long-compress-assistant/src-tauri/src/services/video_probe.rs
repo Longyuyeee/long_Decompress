@@ -6,6 +6,12 @@ use std::process::Stdio;
 use std::time::Duration;
 use thiserror::Error;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct VideoPacketSample {
+    pub key_bytes: u32,
+    pub median_inter_bytes: u32,
+}
+
 const PROBE_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PROBE_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ERROR_DETAIL_CHARS: usize = 2_048;
@@ -20,6 +26,8 @@ pub enum VideoFrameRateMode {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VideoStreamFacts {
+    #[serde(skip)]
+    pub(crate) packet_sample: Option<VideoPacketSample>,
     pub index: u32,
     pub codec: Option<String>,
     pub profile: Option<String>,
@@ -153,6 +161,36 @@ fn u32_value(value: &Value, key: &str) -> Option<u32> {
 fn u64_string(value: &Value, key: &str) -> Option<u64> {
     let value = value.get(key)?;
     value.as_u64().or_else(|| value.as_str()?.parse().ok())
+}
+
+// Read only packet metadata from the primary video. Mixed audio, subtitles
+// and cover art must not change the measured size of a predicted frame.
+fn packet_sample(root: &Value, index: u32) -> Option<VideoPacketSample> {
+    let mut key = None;
+    let mut inter = Vec::new();
+    for packet in root.get("packets")?.as_array()?.iter().take(32) {
+        if u32_value(packet, "stream_index")? != index {
+            continue;
+        }
+        let flags = packet.get("flags")?.as_str()?;
+        let size = u32_value(packet, "size").filter(|n| *n > 0)?;
+        if flags.contains('C') || flags.contains('D') {
+            return None;
+        }
+        if flags.contains('K') {
+            key.get_or_insert(size);
+        } else if key.is_some() {
+            inter.push(size);
+        }
+    }
+    if inter.len() < 6 {
+        return None;
+    }
+    inter.sort_unstable();
+    Some(VideoPacketSample {
+        key_bytes: key?,
+        median_inter_bytes: inter[inter.len() / 2],
+    })
 }
 
 fn disposition(value: &Value, key: &str) -> bool {
@@ -334,6 +372,7 @@ fn parse_probe_report(
             .get("format")
             .and_then(|format| u64_string(format, "bit_rate")),
         primary_video: VideoStreamFacts {
+            packet_sample: u32_value(primary, "index").and_then(|i| packet_sample(&root, i)),
             index: u32_value(primary, "index").unwrap_or(0),
             codec: string(primary, "codec_name"),
             profile: string(primary, "profile"),
@@ -375,13 +414,25 @@ pub async fn probe_video_file(
     ffprobe: &Path,
     source: &Path,
 ) -> Result<VideoProbeReport, VideoProbeError> {
-    probe_video_file_cancellable(ffprobe, source, &std::sync::atomic::AtomicBool::new(false)).await
+    let sample = source.extension().and_then(|s| s.to_str()).is_some_and(|ext| {
+        ["mp4", "m4v", "mov"].iter().any(|name| ext.eq_ignore_ascii_case(name))
+    });
+    probe_with_options(ffprobe, source, &std::sync::atomic::AtomicBool::new(false), sample).await
 }
 
 pub(crate) async fn probe_video_file_cancellable(
     ffprobe: &Path,
     source: &Path,
     cancelled: &std::sync::atomic::AtomicBool,
+) -> Result<VideoProbeReport, VideoProbeError> {
+    probe_with_options(ffprobe, source, cancelled, false).await
+}
+
+async fn probe_with_options(
+    ffprobe: &Path,
+    source: &Path,
+    cancelled: &std::sync::atomic::AtomicBool,
+    sample: bool,
 ) -> Result<VideoProbeReport, VideoProbeError> {
     let metadata = std::fs::metadata(source)
         .map_err(|_| VideoProbeError::SourceMissing(source.display().to_string()))?;
@@ -393,17 +444,15 @@ pub(crate) async fn probe_video_file_cancellable(
     }
 
     let mut command = process::async_command(ffprobe);
+    command.args(["-v", "error", "-show_format", "-show_streams", "-show_chapters"]);
+    if sample {
+        // One probe, no frame decoding. Keep output validation metadata-only.
+        command.args([
+            "-read_intervals", "%+#32", "-show_entries", "packet=stream_index,size,flags",
+        ]);
+    }
     command
-        .args([
-            "-v",
-            "error",
-            "-show_format",
-            "-show_streams",
-            "-show_chapters",
-            "-of",
-            "json",
-            "-i",
-        ])
+        .args(["-of", "json", "-i"])
         .arg(source)
         .stdin(Stdio::null())
         .kill_on_drop(true);
@@ -432,6 +481,29 @@ pub(crate) async fn probe_video_file_cancellable(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn samples_only_the_selected_video_and_requires_reliable_packet_sizes() {
+        use serde_json::json;
+        let mut root = json!({"packets": [
+            {"stream_index": 1, "size": "5555", "flags": "K__"},
+            {"stream_index": 2, "size": "7000", "flags": "K__"},
+            {"stream_index": 1, "size": 12, "flags": "___"},
+            {"stream_index": 2, "size": "600", "flags": "___"}
+        ]});
+        assert_eq!(packet_sample(&root, 1), None);
+        for size in [20, 21, 19, 2800, 22, 18] {
+            root["packets"].as_array_mut().unwrap()
+                .push(json!({"stream_index": 1, "size": size, "flags": "___"}));
+        }
+        assert_eq!(packet_sample(&root, 1), Some(VideoPacketSample {
+            key_bytes: 5555,
+            median_inter_bytes: 20,
+        }));
+        assert_eq!(packet_sample(&root, 2), None);
+        root["packets"][0]["size"] = json!("N/A");
+        assert_eq!(packet_sample(&root, 1), None);
+    }
 
     fn resource_root() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))

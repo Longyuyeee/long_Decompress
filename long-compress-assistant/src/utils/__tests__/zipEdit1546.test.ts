@@ -32,6 +32,117 @@ function native(command:string,args:any){
 }
 beforeEach(()=>{setActivePinia(createPinia());stored=null;issues=[];receipt=null;sourceCatalog=catalog;mocks.invoke.mockReset();mocks.invoke.mockImplementation(async(command,args)=>native(command,args));mocks.open.mockReset();mocks.browser.mockReset();mocks.success.mockReset()})
 afterEach(async()=>{for(const store of stores.splice(0))store.dispose();await flushPromises()})
+describe('ZIP edit draft safeguards', () => {
+  it('protects another saved draft even if that archive has not been reopened', async () => {
+    const second = snapshot('D:/Other.zipx')
+    stored = JSON.stringify({ version: 1, sessions: [snapshot(), second] })
+    const store = create()
+    await store.initialize()
+    await expect(store.relocateSource('C:/source.zip', 'd:\\other.zipx')).rejects.toThrow('已有编辑草稿')
+    expect(store.draftCount).toBe(2)
+    expect(Object.keys(store.sessions)).toHaveLength(0)
+    expect(parseZipEdits(stored).map(row => row.sourcePath)).toEqual(['C:/source.zip', 'D:/Other.zipx'])
+  })
+
+  it('does not start a blank session over a draft if receipt lookup fails', async () => {
+    const saved = { ...snapshot(), taskId: 'previous-save' }
+    stored = JSON.stringify({ version: 1, sessions: [saved] })
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (cmd === 'zip_edit_task_receipt') throw Error('unavailable')
+      return native(cmd, args)
+    })
+    const store = create()
+    expect(await store.begin(saved.sourcePath)).toBeUndefined()
+    expect(store.sessionFor(saved.sourcePath)).toBeUndefined()
+    expect(store.openingError?.message).toContain('仍保留')
+    await store.flush()
+    expect(parseZipEdits(stored)[0].taskId).toBe('previous-save')
+  })
+
+  it('keeps both drafts on a failed discard and only removes the confirmed one after retry', async () => {
+    const saved = snapshot()
+    stored = JSON.stringify({ version: 1, sessions: [saved, snapshot('C:/other.zip')] })
+    const store = create()
+    await store.initialize()
+    await store.restoreDraft(saved.sourcePath)
+    let reject = true
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (reject && cmd === 'save_zip_edit_drafts') throw Error('busy')
+      return native(cmd, args)
+    })
+    expect(await store.discardDraft(saved.sourcePath)).toBe(false)
+    expect(store.draftCount).toBe(2)
+    expect(store.sessionFor(saved.sourcePath)?.operations.length).toBe(1)
+    expect(parseZipEdits(stored)).toHaveLength(2)
+    reject = false
+    expect(await store.discardDraft(saved.sourcePath)).toBe(true)
+    await store.flush()
+    expect(store.draftCount).toBe(1)
+    expect(parseZipEdits(stored).map(row => row.sourcePath)).toEqual(['C:/other.zip'])
+  })
+
+  it('a check completing after undo cannot transfer the issue to the next file', async () => {
+    const store = create()
+    const session = (await store.begin('C:/source.zip'))!
+    const first = snapshot().drafts[0]
+    session.drafts = [first, { ...first, id: 'second', targetPath: 'second.txt' }]
+    let finish!: (items: typeof issues) => void
+    const pending = new Promise<typeof issues>(resolve => { finish = resolve })
+    mocks.invoke.mockImplementation(async (cmd, args) => cmd === 'check_zip_edit_inputs' ? pending : native(cmd, args))
+    const checking = store.checkSources(session.sourcePath)
+    await flushPromises()
+    expect(mocks.invoke).toHaveBeenCalledWith('check_zip_edit_inputs', { inputs: [expect.anything(), expect.anything()] })
+    store.remove(session.sourcePath, first.id)
+    finish([{ index: 0, issue: '来源缺失' }])
+    await checking
+    expect(session.inputIssues).toEqual({})
+    expect(session.drafts.map(draft => draft.id)).toEqual(['second'])
+  })
+
+  it('drops child issues when undoing a folder and ignores skipped files until reselected', async () => {
+    const store = create()
+    const session = (await store.begin('C:/source.zip'))!
+    const row = snapshot().drafts[0]
+    session.drafts = [
+      { ...row, id: 'dir', targetPath: 'incoming/', isDir: true },
+      { ...row, id: 'child', targetPath: 'incoming/a.txt' },
+      { ...row, id: 'conflict', targetPath: 'docs/a.txt', choice: 'skip' },
+    ]
+    session.inputIssues = { dir: 'missing', child: 'missing', conflict: 'missing' }
+    store.remove(session.sourcePath, 'dir')
+    expect(session.inputIssues).toEqual({ conflict: 'missing' })
+    expect(store.activeInputIssues(session).size).toBe(0)
+    store.choose(session.sourcePath, 'conflict', 'replace')
+    expect(store.activeInputIssues(session).has('conflict')).toBe(true)
+    await store.save(session.sourcePath)
+    expect(session.error).toContain('来源')
+    expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === 'save_zip_edit')).toBe(false)
+  })
+
+  it('keeps password-only edits behind a working confirmation in both entry points', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = create()
+    const session = (await store.begin('C:/source.zip'))!
+    session.outputMode = 'aes256'
+    const global = { plugins: [pinia], stubs: { Teleport: true, Transition: false } }
+    const bar = mount(ZipEditBar, { props: { sourcePath: session.sourcePath, directory: '' }, global })
+    await bar.findAll('button').find(button => button.text() === '取消编辑')!.trigger('click')
+    await bar.get('[data-testid="zip-edit-keep"]').trigger('click')
+    expect(store.draftCount).toBe(1)
+    store.recoveryVisible = true
+    const notice = mount(ZipEditRecoveryNotice, { global })
+    expect(notice.text()).toContain('仅修改加密设置')
+    await notice.get('[data-testid="zip-edit-recovery-discard"]').trigger('click')
+    await notice.get('[data-testid="zip-edit-discard-confirm"]').trigger('click')
+    await flushPromises()
+    expect(store.draftCount).toBe(0)
+    expect(stored).toBeNull()
+    notice.unmount()
+    bar.unmount()
+  })
+})
+
 describe('zipEdit1546 credentials and recovery',()=>{
  it('serializes only editable references and settings, never passwords or transient execution state',async()=>{
   const store=create();await store.begin('C:/source.zip');const session=store.sessionFor('C:/source.zip')!;Object.assign(session,snapshot(),{sourcePassword:'source-secret',outputPassword:'output-secret',busy:true,error:'runtime error',inputIssues:{input1:'missing'}})

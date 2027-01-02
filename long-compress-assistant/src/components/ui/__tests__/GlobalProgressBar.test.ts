@@ -4,8 +4,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import GlobalProgressBar from '../GlobalProgressBar.vue'
 import { useAppStore } from '@/stores/app'
+import { useCompressionStore } from '@/stores/compression'
 import { useTaskStore } from '@/stores/task'
 import { useArchiveConversionStore } from '@/stores/archiveConversion'
+import { usePdfWorkspaceStore } from '@/stores/pdfWorkspace'
 
 const commandMocks = vi.hoisted(() => ({
   openInExplorer: vi.fn(),
@@ -22,6 +24,68 @@ vi.mock('@/composables/useTauriCommands', () => ({
 vi.mock('@tauri-apps/api/tauri', () => tauriMocks)
 
 describe('GlobalProgressBar', () => {
+  it('clears only the rows actually removed from the monitor, including on inactive pages', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const tasks = useTaskStore()
+    const compression = useCompressionStore()
+    const conversion = useArchiveConversionStore()
+    const pdf = usePdfWorkspaceStore()
+    for (const id of ['packed', 'converted', 'unsaved', 'failed', 'photo', 'video', 'pdf']) {
+      tasks.addTask({ id, name: id, type: 'compression', sourceFiles: [], outputPath: '' })
+      tasks.tasks.at(-1)!.status = id === 'failed' ? 'failed' : 'completed'
+    }
+    tasks.tasks.find(t => t.id === 'unsaved')!.historySaveError = '保存失败'
+    for (const id of ['converted', 'failed', 'draft']) {
+      conversion.items.push({ id, sourcePath: id + '.zip', intent: 'convert', selected: id === 'draft',
+        expanded: true, taskId: id === 'draft' ? undefined : id })
+    }
+    conversion.activeId = 'converted'
+    conversion.defaults.password = 'pending-only'
+    for (const id of ['packed', 'unsaved']) {
+      compression.groups.push({ id, name: id, files: [], themeColor: '', expanded: false, taskId: id })
+    }
+    const { accepted } = compression.addImageCandidates(['done.png', 'new.png'].map(name => ({ name, path: 'C:/' + name, size: 10 })))
+    compression.bindImageItemTask(accepted[0].id, 'photo')
+    compression.selectedImageIds = accepted.map(item => item.id)
+    const video = compression.addVideoCandidates([{ name: 'clip.mp4', path: 'C:/clip.mp4', size: 100 }]).accepted[0]
+    compression.bindVideoItemTask(video.id, 'video')
+    pdf.items.push({ id: 'doc', name: 'doc.pdf', path: 'doc.pdf', status: 'ready', report: null,
+      mode: 'lossless-organization', password: '', riskConfirmed: false, frozen: true, allowLargerOutput: false, taskId: 'pdf', error: '' })
+    const wrapper = mount(GlobalProgressBar, { global: { plugins: [pinia] } })
+    await wrapper.get('.progress-summary').trigger('click')
+    await wrapper.findAll('button').find(button => button.text() === '清理已完成')!.trigger('click')
+    expect(tasks.tasks.map(t => t.id)).toEqual(['unsaved', 'failed'])
+    expect(conversion.items.map(item => item.id)).toEqual(['failed', 'draft'])
+    expect(conversion.activeId).toBe('failed')
+    expect(conversion.selected.map(item => item.id)).toEqual(['draft'])
+    expect(conversion.defaults.password).toBe('pending-only')
+    expect(compression.groups.map(group => group.id)).toEqual(['unsaved'])
+    expect(compression.imageItems.map(item => item.name)).toEqual(['new.png'])
+    expect(compression.selectedImageIds).toEqual([accepted[1].id])
+    expect(compression.videoItems).toHaveLength(0)
+    expect(pdf.items).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('counts unreadable images only in a batch with live tasks', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const jobs = useTaskStore()
+    const images = useCompressionStore()
+    const { accepted } = images.addImageCandidates(['ok.png','broken.png'].map(name => ({ name, path: 'C:/' + name, size: 20 })))
+    jobs.addTask({ id: 'photo', type: 'compression', name: 'ok.png', sourceFiles: ['C:/ok.png'], outputPath: 'C:/ok.webp' })
+    jobs.tasks[0].status = 'completed'
+    images.bindImageItemTask(accepted[0].id, 'photo')
+    images.failImageInspection(accepted[1].id, '无法读取')
+    const w = mount(GlobalProgressBar, { global: { plugins: [pinia] } })
+    expect(w.get('[data-testid=task-summary-label]').text()).toBe('1 张无法读取')
+    expect(w.find('[data-testid=summary-failed-icon]').exists()).toBe(true)
+    images.removeImageItem(accepted[1].id)
+    await nextTick()
+    expect(w.get('[data-testid=task-summary-label]').text()).toBe('全部完成')
+    w.unmount()
+  })
   it('restores a conversion draft instead of compressing the old archive as a file', async () => {
     const pinia = createPinia(); setActivePinia(pinia)
     const tasks = useTaskStore()

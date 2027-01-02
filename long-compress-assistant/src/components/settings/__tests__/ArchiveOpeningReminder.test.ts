@@ -53,7 +53,7 @@ it('dismissing counts as reminded; remounting and resetting preferences do not r
   await flushPromises()
   await view.get('[aria-label="关闭默认打开提醒"]').trigger('click')
   view.unmount()
-  app.resetSettings()
+  await app.resetSettings()
   const reopened = mount(ArchiveOpeningReminder)
   await flushPromises()
   expect(reopened.find('aside').exists()).toBe(false)

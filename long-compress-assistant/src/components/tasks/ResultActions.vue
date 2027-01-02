@@ -20,9 +20,11 @@ const moreOpen = ref(false)
 const menuId = useId()
 const moreButton = ref<HTMLButtonElement>()
 const menu = ref<HTMLElement>()
+let menuAnchor: DOMRect | undefined
 const menuPosition = ref({ left: '0px', top: '0px' })
 const label = computed(() => props.directory ? '打开输出目录' : props.split ? '定位首卷' : '打开结果位置')
 function closeMenu(restoreFocus = false) {
+  menuAnchor = undefined
   moreOpen.value = false
   if (restoreFocus) moreButton.value?.focus({ preventScroll: true })
 }
@@ -31,6 +33,7 @@ async function showMenu(last = false) {
   await nextTick()
   if (!moreOpen.value || !moreButton.value || !menu.value) return
   const anchor = moreButton.value.getBoundingClientRect()
+  menuAnchor = anchor
   const panel = menu.value.getBoundingClientRect()
   menuPosition.value = {
     left: `${Math.max(8, Math.min(anchor.left, window.innerWidth - panel.width - 8))}px`,
@@ -43,7 +46,12 @@ function outsideMenu(event: Event) {
   if (!moreButton.value?.contains(event.target as Node) && !menu.value?.contains(event.target as Node)) closeMenu()
 }
 function dismissMenu(event: Event) {
-  if (event.type === 'scroll' && menu.value?.contains(event.target as Node)) return
+  if (event.type === 'scroll') {
+    if (event.target instanceof Node && menu.value?.contains(event.target)) return
+    // A scroll queued before the click may arrive after positioning the menu.
+    const current = moreButton.value?.getBoundingClientRect()
+    if (current && menuAnchor && current.top === menuAnchor.top && current.left === menuAnchor.left) return
+  }
   closeMenu()
 }
 function menuKeydown(event: KeyboardEvent) {

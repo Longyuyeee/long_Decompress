@@ -12,7 +12,7 @@ type SpecialCompressionMode = 'image' | 'video' | 'pdf'
 const appStore = useAppStore()
 const activeMode = ref<SpecialCompressionMode>('image')
 const route = useRoute()
-watch(() => route?.query.mode, mode => {
+watch(() => [route?.query.mode, route?.query.focus], ([mode]) => {
   if (mode === 'image' || mode === 'video' || mode === 'pdf') activeMode.value = mode
 }, { immediate: true })
 const modes: Array<{ id: SpecialCompressionMode, label: string, icon: string }> = [

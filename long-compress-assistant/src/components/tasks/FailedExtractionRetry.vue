@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { distinctPaths } from '@/utils/distinctPaths'
 import { open } from '@tauri-apps/api/dialog'
 import { invoke } from '@tauri-apps/api/tauri'
+import DiscardEditsDialog from '@/components/ui/DiscardEditsDialog.vue'
 import ExtractionRecoveryPanel from './ExtractionRecoveryPanel.vue'
 import ZstdDictionaryPicker from './ZstdDictionaryPicker.vue'
 import ExtractionOutputPreview from './ExtractionOutputPreview.vue'
@@ -29,9 +31,10 @@ const rows = ref(props.taskIds.flatMap(id => {
     nextStep: needsPassword ? '在下方填写正确密码，再添加到队列。' : policy.guidance?.steps[0],
     selected: !policy.blocked && !task.retryDraftId,
     source: draft?.sourceFiles[0] || task.sourceFiles[0] || '', output: draft?.outputPath || task.outputPath,
-    // Batch corrections do not silently reuse the credential that just failed.
-    // The single-row password action can explicitly hand off the user's input.
-    password: policy.category !== 'zstd-dictionary' && props.taskIds.length === 1 ? props.suppliedPassword || '' : '',
+    // Only explicit edits made after failure belong to this retry.
+    password: policy.category === 'zstd-dictionary' || draft ? ''
+      : (props.taskIds.length === 1 && props.suppliedPassword) ||
+        (task.passwordRequired && task.retryPasswordEdited ? task.password || '' : ''),
     dictionary: '',
     additional: [] as string[],
     extractToSubfolder: task.extractToSubfolder ?? true,
@@ -42,6 +45,12 @@ const rows = ref(props.taskIds.flatMap(id => {
     originalSource: task.sourceFiles[0], sourceFormat: task.format,
     createdId: task.retryDraftId || '', error: '', checking: false, missing: [] as string[] }]
 }))
+const rowLabels = computed(() => distinctPaths(rows.value.map(row => row.source)))
+const discardPrompt = ref(false)
+function retrySettings(row: typeof rows.value[number]) {
+  return JSON.stringify([row.source, row.output, row.selected, row.dictionary, row.additional, row.extractToSubfolder, row.zipPasswordEncoding])
+}
+const initialSettings = rows.value.map(retrySettings)
 const busy = ref(false)
 const stopped = ref(false)
 const pickerBusy = ref(false)
@@ -64,10 +73,10 @@ const showSharedPassword = computed(() => rows.value.some(row => !needsDictionar
 function selectReason(reason: string) {
   for (const row of rows.value) row.selected = !row.createdId && !row.policy.blocked && (!reason || row.summary === reason)
 }
-function applyPassword() {
+function applyPassword(preserveIndividual = false) {
   if (!sharedPassword.value) return
   for (const row of rows.value) {
-    if (row.selected && !row.createdId && !row.policy.blocked && !needsDictionary(row)) row.password = sharedPassword.value
+    if (row.selected && !row.createdId && !row.policy.blocked && !needsDictionary(row) && (!preserveIndividual || !row.password)) row.password = sharedPassword.value
   }
   sharedPassword.value = ''
   if (passwordOpen.value) void toggleSharedPassword()
@@ -84,7 +93,7 @@ const cancelChecks = () => {
   stopped.value = true
   if (activeDiagnosticId) void invoke('cancel_archive_diagnosis', { diagnosticId: activeDiagnosticId }).catch(() => {})
 }
-onUnmounted(() => { disposed = true; cancelChecks(); rows.value.forEach(row => { row.password = '' }) })
+onUnmounted(() => { disposed = true; sharedPassword.value = ''; cancelChecks(); rows.value.forEach(row => { row.password = '' }) })
 
 onMounted(async () => {
   for (const row of rows.value) {
@@ -108,7 +117,7 @@ function rescueSource(row: typeof rows.value[number]) {
   if (busy.value || pickerBusy.value || !row.source.trim()) return
   appStore.openArchiveForDiagnosis({ path: row.source.trim(), taskId: row.id, password: row.password, zpaqSnapshot: row.zpaqSnapshot, zipPasswordEncoding: row.zipPasswordEncoding, outputPath: row.output.trim(), extractToSubfolder: row.extractToSubfolder })
   row.password = ''
-  close()
+  finishClose()
 }
 
 async function choosePath(directory: boolean, row?: typeof rows.value[number]) {
@@ -117,7 +126,7 @@ async function choosePath(directory: boolean, row?: typeof rows.value[number]) {
   try {
     const selected = await open({ directory, multiple: false, title: directory ? '选择本次输出目录' : '选择归档或首个分卷' })
     if (disposed || typeof selected !== 'string') return
-    if (row) { if (directory) row.output = selected; else { row.source = selected; row.missing = []; row.dictionary = ''; row.additional = []; row.error = '' } }
+    if (row) { if (directory) row.output = selected; else { if (row.source !== selected) row.password = ''; row.source = selected; row.missing = []; row.dictionary = ''; row.additional = []; row.error = '' } }
     else sharedOutput.value = selected
   } catch (error) { pickerError.value = extractErrorMessage(error) }
   finally { pickerBusy.value = false }
@@ -128,6 +137,7 @@ function applyOutput() {
 
 async function createDrafts() {
   if (busy.value || pickerBusy.value || !selectedCount.value) return
+  applyPassword(true)
   busy.value = true
   stopped.value = false
   // Snapshot the user-confirmed choices. Inputs are disabled until checks settle.
@@ -169,6 +179,10 @@ async function createDrafts() {
           ...(row.zpaqCatalogId ? {executionConfig:{schemaVersion:1,kind:'archive-extraction',outputDirectory:result.outputPath,extractToSubfolder:row.extractToSubfolder,zpaqSnapshot:row.zpaqSnapshot,zpaqCatalogId:row.zpaqCatalogId,selectedEntries:[...(row.selectedEntries || [])]}} : {}),
         })
         parent.retryDraftId = id
+        if (parent.retryPasswordEdited) {
+          parent.password = undefined
+          parent.retryPasswordEdited = false
+        }
         row.source = result.path
         row.output = result.outputPath
         row.createdId = id
@@ -187,6 +201,15 @@ async function createDrafts() {
 }
 function close() {
   if (busy.value || pickerBusy.value) return
+  if (rows.value.some((row, i) => !row.createdId && (row.password || sharedPassword.value || retrySettings(row) !== initialSettings[i]))) {
+    discardPrompt.value = true
+    return
+  }
+  finishClose()
+}
+function finishClose() {
+  sharedPassword.value = ''
+  rows.value.forEach(row => { row.password = '' })
   if (newIds.value.length) emit('created', [...newIds.value])
   emit('close')
 }
@@ -207,18 +230,19 @@ function close() {
         <button type="button" class="retry-button" @click="choosePath(true)"><i class="pi pi-folder mr-1" aria-hidden="true"></i>选择共用输出目录</button>
         <div v-show="passwordOpen && showSharedPassword" class="flex w-full flex-wrap items-center gap-2">
           <input ref="passwordInput" type="password" autocomplete="off" class="min-w-0 flex-1 rounded-lg bg-input px-3 py-2" v-model="sharedPassword" aria-label="本次共用密码" placeholder="本次共用密码">
-          <button type="button" class="retry-button" :disabled="!sharedPassword || !selectedCount" @click="applyPassword">应用密码到勾选项</button>
+          <button type="button" class="retry-button" :disabled="!sharedPassword || !selectedCount" @click="applyPassword()">应用密码到勾选项</button>
         </div>
         <div v-if="sharedOutput" class="flex w-full flex-wrap items-center gap-2">
           <span class="min-w-0 break-all flex-1">{{ sharedOutput }}</span>
           <button type="button" class="retry-button" :disabled="!selectedCount" @click="applyOutput">应用到勾选项</button>
         </div>
       </fieldset>
+      <p v-if="sharedPassword && selectedCount" class="text-xs text-muted" data-testid="shared-password-notice">确认时共用密码会填入勾选项，已单独填写的密码保留。</p>
       <p v-if="pickerError" role="alert" class="text-red-500 text-sm break-words">{{ pickerError }}</p>
       <article v-for="row in rows" :key="row.id" :data-retry-source-id="row.id" class="retry-item border border-subtle rounded-xl p-3 min-w-0 space-y-2">
         <label v-if="!inline" class="flex items-start gap-2 font-bold text-sm break-all">
           <input v-model="row.selected" type="checkbox" :disabled="busy || pickerBusy || !!row.policy.blocked || !!row.createdId" class="mt-1" />
-          {{ row.name }}
+          <span :title="row.source">{{ rowLabels.get(row.source) || row.name }}</span>
         </label>
         <p v-if="!row.createdId" class="text-sm text-red-500 break-words">{{ row.summary }}</p>
         <details class="text-xs text-muted">
@@ -242,7 +266,7 @@ function close() {
               @choosing="pickerBusy = $event" @update:model-value="row.error = ''" />
             <div class="min-w-0 space-y-2">
               <label class="block text-xs">来源文件
-                <input v-model="row.source" data-testid="retry-source" class="retry-input" @input="row.dictionary = ''; row.additional = []; row.error = ''" />
+                <input v-model="row.source" data-testid="retry-source" class="retry-input" @input="row.password = ''; row.dictionary = ''; row.additional = []; row.error = ''" />
               </label>
               <button class="retry-button" @click="choosePath(false, row)">重新选择来源</button>
             </div>
@@ -275,12 +299,15 @@ function close() {
         <span v-if="newIds.length" role="status" class="mr-auto">本次已创建 {{ newIds.length }} 项</span>
         <button v-if="busy" class="retry-button" :disabled="stopped" @click="cancelChecks">{{ stopped ? '正在停止…' : '停止检查' }}</button>
         <template v-else>
-          <button v-if="!inline" class="retry-button" :disabled="pickerBusy" @click="close">{{ newIds.length ? '返回队列确认并启动' : '关闭' }}</button>
-          <button data-testid="create-retry-drafts" class="retry-button text-primary" :disabled="!selectedCount || pickerBusy" @click="createDrafts">{{ inline ? '检查并加入待处理队列' : `确认并创建 ${selectedCount} 项待执行任务` }}</button>
+          <button v-if="!inline" class="retry-button" :disabled="pickerBusy" @click="close">{{ newIds.length ? '返回队列' : '关闭' }}</button>
+          <button v-show="selectedCount || !newIds.length" data-testid="create-retry-drafts" class="retry-button text-primary" :disabled="!selectedCount || pickerBusy" @click="createDrafts">{{ inline ? '检查并加入待处理队列' : !selectedCount ? '请选择任务' : `确认并创建 ${selectedCount} 项待执行任务` }}</button>
         </template>
       </div>
     </template>
   </ExtractionRecoveryPanel>
+  <DiscardEditsDialog v-if="discardPrompt" @resume="discardPrompt = false" @discard="finishClose">
+    关闭后需要重新填写未提交的密码和重试设置。
+  </DiscardEditsDialog>
 </template>
 
 <style scoped>

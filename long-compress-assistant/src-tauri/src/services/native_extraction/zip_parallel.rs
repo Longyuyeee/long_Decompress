@@ -194,7 +194,9 @@ pub(super) fn try_extract<R: ExtractionRuntime + Sync, Rd: Read + Seek>(
                     if stopped.load(Ordering::Acquire) {
                         return Ok(());
                     }
-                    let count = input.read(&mut buffer)?;
+                    // plan() only admits unencrypted entries.
+                    let count = input.read(&mut buffer)
+                        .map_err(|error| super::zip::member_read_error(error, false))?;
                     if count == 0 {
                         break;
                     }
@@ -518,7 +520,7 @@ mod tests {
             .unwrap();
         writer.write_all(b"broken").unwrap();
         drop(writer);
-        assert!(super::super::zip::extract_with_optional_window(
+        let error = super::super::zip::extract_with_optional_window(
             &runtime,
             None,
             "crc",
@@ -527,7 +529,8 @@ mod tests {
             None,
             &options()
         )
-        .is_err());
+        .unwrap_err();
+        assert!(error.to_string().contains("[archive-extraction:damaged]"), "{error:#}");
         runtime.cancellation_flag.store(true, Ordering::Release);
         let cancelled_output = temp.path().join("cancelled");
         assert!(super::super::zip::extract_with_optional_window(

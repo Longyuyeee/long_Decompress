@@ -113,14 +113,14 @@ describe('App Store Explorer context menu synchronization', () => {
     expect(store.settings.contextMenuEnabled).toBe(true)
   })
 
-  it('enables Mark-of-the-Web propagation for new and existing settings', () => {
+  it('enables Mark-of-the-Web propagation for new and existing settings', async () => {
     localStorage.setItem('app-settings', JSON.stringify({ language: 'en-US' }))
 
     const store = useAppStore()
 
     expect(store.settings.preserveMarkOfWeb).toBe(true)
     store.settings.preserveMarkOfWeb = false
-    store.resetSettings()
+    await store.resetSettings()
     expect(store.settings.preserveMarkOfWeb).toBe(true)
   })
 
@@ -160,7 +160,7 @@ describe('App Store Explorer context menu synchronization', () => {
     })
   })
 
-  it('keeps structural directory selection opt-in for old settings and after reset', () => {
+  it('keeps structural directory selection opt-in for old settings and after reset', async () => {
     localStorage.setItem('app-settings', JSON.stringify({ defaultExtractToSubfolder: true }))
     const store = useAppStore()
     expect(store.settings.smartExtractionDirectory).toBe(false)
@@ -168,11 +168,11 @@ describe('App Store Explorer context menu synchronization', () => {
     setActivePinia(createPinia())
     const restored = useAppStore()
     expect(restored.settings.smartExtractionDirectory).toBe(true)
-    restored.resetSettings()
+    await restored.resetSettings()
     expect(restored.settings.smartExtractionDirectory).toBe(false)
   })
 
-  it('keeps ZIP parallelism opt-in on old settings, reload and reset', () => {
+  it('keeps ZIP parallelism opt-in on old settings, reload and reset', async () => {
     localStorage.setItem('app-settings', JSON.stringify({ parallelZipExtraction: 'true' }))
     const store = useAppStore()
     expect(store.settings.parallelZipExtraction).toBe(false)
@@ -180,7 +180,7 @@ describe('App Store Explorer context menu synchronization', () => {
     setActivePinia(createPinia())
     const restored = useAppStore()
     expect(restored.settings.parallelZipExtraction).toBe(true)
-    restored.resetSettings()
+    await restored.resetSettings()
     expect(restored.settings.parallelZipExtraction).toBe(false)
   })
 
@@ -207,7 +207,7 @@ describe('App Store Explorer context menu synchronization', () => {
     expect(document.documentElement.dataset.colorScheme).toBe('light')
     store.saveSettingsToStorage()
     expect(JSON.parse(localStorage.getItem('app-settings')!).theme).toBe('glacier')
-    store.resetSettings()
+    await store.resetSettings()
     expect(store.theme).toBe('auto')
     expect(store.accentColor).toBe('#0ea5e9')
   })
@@ -221,5 +221,103 @@ describe('App Store Explorer context menu synchronization', () => {
     expect(store.theme).toBe('obsidian')
     expect(store.accentColor).toBe('#d9b76f')
     expect(localStorage.getItem('app-theme')).toBe('obsidian')
+  })
+
+  it.each(['{', 'null', '[]', '{}'])('recovers a bad preference snapshot (%s) from disk before syncing Explorer', async raw => {
+    localStorage.setItem('app-settings', raw)
+    localStorage.setItem('app-theme', 'dark')
+    const fallback = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation((cmd: string) => cmd === 'load_app_settings'
+      ? Promise.resolve(JSON.stringify({ archiveTaskConcurrencyVersion: 1, contextMenuEnabled: false,
+          defaultCompressionFormat: '7z', theme: 'forest', uiScale: 125 }))
+      : fallback(cmd))
+    const store = useAppStore()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(store.settingsLoaded).toBe(true)
+    expect(store.theme).toBe('forest')
+    expect(store.settings.uiScale).toBe(125)
+    expect(JSON.parse(localStorage.getItem('app-settings')!).defaultCompressionFormat).toBe('7z')
+    expect(mocks.invoke).not.toHaveBeenCalledWith('register_context_menu')
+    expect(mocks.invoke).not.toHaveBeenCalledWith('save_app_settings', expect.anything())
+  })
+
+  it('does not overwrite user changes with a delayed settings read', async () => {
+    let finish!: (json: string) => void
+    const fallback = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation((cmd: string) => cmd === 'load_app_settings'
+      ? new Promise<string>(resolve => { finish = resolve }) : fallback(cmd))
+    const store = useAppStore()
+    store.updateSettings({ uiScale: 135 })
+    finish('{"uiScale":65}')
+    await store.flushSettings()
+    expect(store.settingsLoaded).toBe(true)
+    expect(store.settings.uiScale).toBe(135)
+  })
+
+  it('serializes native writes, ignores a superseded error and drains the last change before exit', async () => {
+    localStorage.setItem('app-settings', '{"archiveTaskConcurrencyVersion":1}')
+    const fallback = mocks.invoke.getMockImplementation()!
+    const scales: number[] = []
+    let fail!: () => void
+    mocks.invoke.mockImplementation((cmd: string, args: { settingsJson: string }) => {
+      if (cmd !== 'save_app_settings') return fallback(cmd)
+      scales.push(JSON.parse(args.settingsJson).uiScale)
+      if (scales.length === 1) return new Promise<void>((_, reject) => { fail = () => reject(Error('busy')) })
+      return Promise.resolve()
+    })
+    const store = useAppStore()
+    store.updateSettings({ uiScale: 110 })
+    store.updateSettings({ uiScale: 120 })
+    await nextTick()
+    expect(scales).toEqual([110])
+    const draining = store.flushSettings()
+    store.updateSettings({ uiScale: 130 })
+    fail()
+    await draining
+    expect(scales).toEqual([110, 120, 130])
+    expect(store.settingsSaving).toBe(false)
+    expect(store.settingsSaveError).toBe('')
+    expect(store.error).toBeNull()
+  })
+
+  it('keeps the previous preferences and artwork until the reset is committed', async () => {
+    localStorage.setItem('app-settings', '{"autoStart":true,"theme":"forest","archiveTaskConcurrencyVersion":1}')
+    const store = useAppStore()
+    const image = 'data:image/webp;base64,YWJj'
+    store.replaceHeaderArt(image)
+    await store.flushSettings()
+    const original = localStorage.getItem('app-settings')
+    const fallback = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation((cmd: string) => cmd === 'save_app_settings'
+      ? Promise.reject(Error('busy')) : fallback(cmd))
+    expect(await store.resetSettings()).toBe(false)
+    expect(store.theme).toBe('forest')
+    expect(store.headerImage).toBe(image)
+    expect(localStorage.getItem('app-settings')).toBe(original)
+    mocks.invoke.mockImplementation(fallback)
+    expect(await store.resetSettings()).toBe(true)
+    expect(store.theme).toBe('auto')
+    expect(store.headerImage).toBe('')
+    expect(store.settings.autoStart).toBe(true)
+    expect(mocks.invoke).not.toHaveBeenCalledWith('set_auto_start', expect.anything())
+  })
+
+  it('keeps retry available across reload and clears the previous error after a successful save', async () => {
+    localStorage.setItem('app-settings', '{"archiveTaskConcurrencyVersion":1}')
+    const fallback = mocks.invoke.getMockImplementation()!
+    mocks.invoke.mockImplementation((cmd: string) => cmd === 'save_app_settings'
+      ? Promise.reject(Error('busy')) : fallback(cmd))
+    const store = useAppStore()
+    store.updateSettings({ uiScale: 125 })
+    await store.flushSettings()
+    expect(store.settingsSaveError).toBeTruthy()
+    setActivePinia(createPinia())
+    const restarted = useAppStore()
+    expect(restarted.settings.uiScale).toBe(125)
+    expect(restarted.settingsSaveError).toBeTruthy()
+    mocks.invoke.mockImplementation(fallback)
+    expect(await restarted.saveSettingsToStorage()).toBe(true)
+    expect(restarted.settingsSaveError).toBe('')
+    expect(localStorage.getItem('app-settings-pending')).toBeNull()
   })
 })

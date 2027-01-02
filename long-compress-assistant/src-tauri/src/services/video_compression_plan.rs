@@ -47,6 +47,9 @@ pub struct VideoPresetFacts {
 #[serde(rename_all = "camelCase")]
 pub struct VideoSizeEstimate {
     pub is_estimate: bool,
+    pub nominal_bytes: u64,
+    #[serde(skip)]
+    preflight_high_bytes: u64,
     pub low_bytes: u64,
     pub high_bytes: u64,
     pub basis: &'static str,
@@ -179,15 +182,115 @@ fn output_dimensions(
     Ok((width, height))
 }
 
-fn estimate_bytes(duration_ms: u64, total_bit_rate: u64) -> VideoSizeEstimate {
-    let nominal_bytes = u128::from(duration_ms).saturating_mul(u128::from(total_bit_rate)) / 8_000;
-    let low = nominal_bytes.saturating_mul(80) / 100;
-    let high = nominal_bytes.saturating_mul(125) / 100;
+impl VideoSizeEstimate {
+    pub fn reservation_bytes(&self) -> u64 {
+        // A smaller display estimate must never reduce the original disk preflight.
+        self.high_bytes.max(self.preflight_high_bytes)
+    }
+}
+
+// Software h264_mf takes time to converge to its requested rate. For short
+// clips, model one second of startup separately. Only use the primary
+// stream's bitrate, never file size (which includes audio and other tracks).
+fn startup_rate(probe: &VideoProbeReport, width: u32, height: u32) -> Option<u64> {
+    let video = &probe.primary_video;
+    if (width, height) != (video.visible_width, video.visible_height)
+        || video.frame_rate_mode == VideoFrameRateMode::Variable
+    {
+        return None;
+    }
+    let fps = video
+        .average_frame_rate_milli
+        .filter(|fps| (12_000..=60_000).contains(fps))?;
+    let rate = video.bit_rate.filter(|rate| *rate >= 1_000)?;
+    let scale = match video.codec.as_deref()? {
+        "h264" => 150,
+        "hevc" => 200,
+        _ => return None,
+    };
+    // Empirical software encoder envelope: a fixed allowance for small
+    // frames plus 0.16 bits/pixel/frame, bounded independently of the input.
+    let cap = 160_000 + u64::from(width) * u64::from(height) * u64::from(fps) / 6_250;
+    Some((rate.saturating_mul(scale) / 100).min(cap))
+}
+
+// Empirical h264_mf software model for low-rate H.264. An opening keyframe
+// followed by tiny inter frames costs much less than a moving screen at the
+// same input rate. Only consulted after the short-clip and startup checks.
+fn sampled_video_bytes(probe: &VideoProbeReport, target: u64) -> Option<u64> {
+    let video = &probe.primary_video;
+    let sample = video.packet_sample?;
+    let pixels = f64::from(video.visible_width) * f64::from(video.visible_height);
+    let fps = f64::from(video.average_frame_rate_milli?) / 1_000.0;
+    if video.codec.as_deref()? != "h264" || video.bit_rate? as f64 > 0.03 * pixels * fps {
+        return None;
+    }
+    let seconds = probe.duration_ms as f64 / 1_000.0;
+    let key = f64::from(sample.key_bytes);
+    let inter = f64::from(sample.median_inter_bytes);
+    let bytes = if inter <= (pixels * 0.00012).max(55.0) {
+        // Still image: MP4 overhead, roughly one refresh per second, and
+        // predicted frames. For very small keyframes packet overhead dominates.
+        if key < pixels * 0.006 {
+            1_700.0 + key * (1.0 + seconds) + 2.25 * inter * fps * seconds
+        } else {
+            1_000.0 + key * (1.35 + 0.95 * (seconds - 1.0).max(0.0)) + inter * fps * seconds
+        }
+    } else {
+        // A detailed first frame plus nontrivial motion (e.g. scrolling text)
+        // is poorly represented by a flat screen. Retain the stream estimate.
+        if key > pixels * 0.03 {
+            return None;
+        }
+        // Moving screen: allow for encoder startup before reaching the lower
+        // of 80% of target and the observed low-motion rate per pixel.
+        let steady = (target as f64 / 10.0).min(pixels * fps * 0.0052);
+        key + seconds * steady * (1.0 - 0.6 / (seconds + 0.4)).max(0.0)
+    };
+    Some(bytes.round() as u64)
+}
+
+fn estimate_bytes(
+    probe: &VideoProbeReport,
+    width: u32,
+    height: u32,
+    video: u64,
+    audio: u64,
+) -> VideoSizeEstimate {
+    let duration = probe.duration_ms;
+    let nominal = u128::from(duration) * u128::from(video.saturating_add(audio)) / 8_000;
+    let mut center = nominal;
+    let mut sampled = None;
+    if duration > 0 && duration < 10_000 {
+        if let Some(start) = startup_rate(probe, width, height) {
+            sampled = sampled_video_bytes(probe, video);
+            // Low-motion footage may never reach the requested rate.
+            // Fade the entire correction between four and ten seconds.
+            let first_ms = duration.min(1_000);
+            let steady = video.min(start * 5 / 2);
+            let adjusted = (first_ms * start + (duration - first_ms) * steady
+                + duration * audio) / 8_000;
+            let weight = u128::from((10_000 - duration).min(6_000));
+            center = (u128::from(adjusted) * weight + nominal * (6_000 - weight)) / 6_000;
+        }
+    }
+    let preflight_high = center.max(nominal) * 125 / 100;
+    if let Some(bytes) = sampled {
+        center = u128::from(bytes) + u128::from(duration) * u128::from(audio) / 8_000;
+    }
+    let low = center * 80 / 100;
+    let high = center * 125 / 100;
     VideoSizeEstimate {
         is_estimate: true,
+        preflight_high_bytes: u64::try_from(preflight_high).unwrap_or(u64::MAX),
+        nominal_bytes: u64::try_from(nominal).unwrap_or(u64::MAX),
         low_bytes: u64::try_from(low).unwrap_or(u64::MAX),
         high_bytes: u64::try_from(high).unwrap_or(u64::MAX),
-        basis: "duration-output-pixels-average-frame-rate-and-quality-bitrate-envelope",
+        basis: if center != nominal {
+            "short-clip-stream-startup-and-target-bitrate"
+        } else {
+            "duration-output-pixels-average-frame-rate-and-quality-bitrate-envelope"
+        },
         disclaimer: "estimate-only; source complexity, VFR timing and encoder behavior can change the final size",
     }
 }
@@ -246,7 +349,6 @@ pub fn build_video_compression_plan(
         .clamp(preset.minimum_video_bit_rate, preset.maximum_video_bit_rate);
     let target_audio_bit_rate = (!probe.audio_streams.is_empty()).then_some(preset.audio_bit_rate);
     let target_video_bit_rate = budget_video_rate(target_video_bit_rate, probe.duration_ms, target_audio_bit_rate, request.target_mib)?;
-    let total_bit_rate = target_video_bit_rate.saturating_add(target_audio_bit_rate.unwrap_or(0));
 
     let mut stream_changes = vec![
         "VIDEO_PLAN_CONTAINER_CHANGE: output will use MP4".to_string(),
@@ -280,7 +382,13 @@ pub fn build_video_compression_plan(
     let can_encode = probe.blocking_reasons.is_empty();
 
     Ok(VideoCompressionPlan {
-        estimated_output: estimate_bytes(probe.duration_ms, total_bit_rate),
+        estimated_output: estimate_bytes(
+            &probe,
+            output_width,
+            output_height,
+            target_video_bit_rate,
+            target_audio_bit_rate.unwrap_or(0),
+        ),
         probe,
         preset,
         effective_max_width,
@@ -323,6 +431,140 @@ mod tests {
             max_width: None,
             max_height: None,
         }
+    }
+
+    #[test]
+    fn estimates_short_clips_from_stream_facts_without_retargeting_the_encoder() {
+        // Windows h264_mf, measured bytes for motion and a still image.
+        for (width, height, fps, codec, rate, quality, bytes, target) in [
+            (640, 360, 24, "hevc", 462_024, 11, 107_416, 438_000),
+            (640, 360, 24, "hevc", 462_024, 76, 118_821, 958_000),
+            (1280, 720, 30, "h264", 3_326_880, 11, 481_387, 1_161_216),
+            (640, 360, 24, "h264", 95_520, 76, 17_354, 958_000),
+        ] {
+            let mut probe = sample_report(width, height);
+            probe.duration_ms = 1_000;
+            probe.primary_video.codec = Some(codec.into());
+            probe.primary_video.average_frame_rate_milli = Some(fps * 1_000);
+            probe.primary_video.bit_rate = Some(rate);
+            let mut settings = request(Path::new("clip.mp4"), VideoCompressionPreset::Balanced);
+            settings.quality = quality;
+            let plan = build_video_compression_plan(probe, &settings).unwrap();
+            assert_eq!(plan.target_video_bit_rate, target);
+            let size = &plan.estimated_output;
+            assert!((size.low_bytes..=size.high_bytes).contains(&bytes), "{size:?} vs {bytes}");
+            assert_eq!(size.reservation_bytes(), size.high_bytes.max(target / 8 * 125 / 100));
+            let center = startup_rate(&plan.probe, width, height).unwrap() / 8;
+            assert_eq!((size.low_bytes, size.high_bytes), (center * 80 / 100, center * 125 / 100));
+        }
+    }
+
+    #[test]
+    fn short_screen_recordings_and_stills_keep_the_same_interval_and_preflight() {
+        use crate::services::video_probe::VideoPacketSample;
+        for (w, h, fps, ms, rate, key, inter, quality, actual) in [
+            (608, 342, 30, 900, 83_644, 8_070, 28, 27, 15_355),
+            (640, 360, 24, 4000, 34_412, 11_141, 21, 76, 50_096),
+            (480, 270, 25, 6000, 13_512, 6_238, 32, 55, 36_272),
+            (720, 480, 25, 3000, 7_954, 1_250, 25, 82, 12_299),
+            (960, 540, 25, 4000, 101_184, 7_156, 324, 76, 229_750),
+        ] {
+            let mut probe = sample_report(w, h);
+            probe.duration_ms = ms;
+            probe.primary_video.average_frame_rate_milli = Some(fps * 1000);
+            probe.primary_video.bit_rate = Some(rate);
+            let mut settings = request(Path::new("clip.mp4"), VideoCompressionPreset::Balanced);
+            settings.quality = quality;
+            let before = build_video_compression_plan(probe.clone(), &settings).unwrap();
+            probe.primary_video.packet_sample = Some(VideoPacketSample {
+                key_bytes: key,
+                median_inter_bytes: inter,
+            });
+            let plan = build_video_compression_plan(probe, &settings).unwrap();
+            let size = plan.estimated_output;
+            assert_eq!(plan.target_video_bit_rate, before.target_video_bit_rate);
+            assert_eq!(size.nominal_bytes, before.estimated_output.nominal_bytes);
+            assert!(size.reservation_bytes() >= before.estimated_output.reservation_bytes());
+            assert!((size.low_bytes..=size.high_bytes).contains(&actual), "{size:?} vs {actual}");
+            assert!((size.low_bytes * 125).abs_diff(size.high_bytes * 80) < 125);
+        }
+    }
+
+    #[test]
+    fn detailed_scrolling_content_retains_the_stream_estimate() {
+        let mut probe = sample_report(760, 440);
+        probe.duration_ms = 3_200;
+        probe.primary_video.average_frame_rate_milli = Some(25_000);
+        probe.primary_video.bit_rate = Some(153_792);
+        let before = estimate_bytes(&probe, 760, 440, 750_000, 0);
+        probe.primary_video.packet_sample = Some(crate::services::video_probe::VideoPacketSample {
+            key_bytes: 19_794,
+            median_inter_bytes: 369,
+        });
+        let after = estimate_bytes(&probe, 760, 440, 750_000, 0);
+        assert_eq!(before, after);
+        assert!((after.low_bytes..=after.high_bytes).contains(&185_861));
+    }
+
+    #[test]
+    fn packet_model_keeps_audio_separate_and_rejects_unrelated_inputs() {
+        let mut probe = sample_report(640, 360);
+        probe.duration_ms = 4_000;
+        probe.primary_video.bit_rate = Some(34_412);
+        let estimate = |p: &VideoProbeReport, w, audio| estimate_bytes(p, w, 360, 800_000, audio);
+        let previous = estimate(&probe, 640, 0);
+        probe.primary_video.packet_sample = Some(crate::services::video_probe::VideoPacketSample {
+            key_bytes: 11_141,
+            median_inter_bytes: 21,
+        });
+        let silent = estimate(&probe, 640, 0);
+        assert_ne!(silent, previous);
+        assert_eq!(estimate(&probe, 640, 128_000).high_bytes, silent.high_bytes + 80_000);
+        for variant in ["resize", "hevc", "motion", "vfr", "long"] {
+            let mut other = probe.clone();
+            let mut width = 640;
+            match variant {
+                "resize" => width = 320,
+                "hevc" => other.primary_video.codec = Some("hevc".into()),
+                "motion" => other.primary_video.bit_rate = Some(2_000_000),
+                "vfr" => other.primary_video.frame_rate_mode = VideoFrameRateMode::Variable,
+                _ => other.duration_ms = 10_000,
+            }
+            let with = estimate(&other, width, 0);
+            other.primary_video.packet_sample = None;
+            assert_eq!(with, estimate(&other, width, 0));
+        }
+    }
+
+    #[test]
+    fn short_estimate_keeps_audio_separate_and_falls_back_without_comparable_streams() {
+        let mut probe = sample_report(640, 360);
+        probe.duration_ms = 1_000;
+        probe.primary_video.bit_rate = Some(480_000);
+        let estimate = |p: &VideoProbeReport| estimate_bytes(p, 640, 360, 800_000, 128_000);
+        let corrected = estimate(&probe);
+        assert_eq!(corrected.low_bytes, (720_000 + 128_000) / 8 * 80 / 100);
+        assert_eq!(corrected.reservation_bytes(), 145_000);
+        let fallback = estimate_bytes(&probe, 320, 180, 800_000, 128_000);
+        assert_eq!((fallback.low_bytes, fallback.high_bytes), (92_800, 145_000));
+        probe.primary_video.frame_rate_mode = VideoFrameRateMode::Variable;
+        assert_eq!(estimate(&probe), fallback);
+        probe.primary_video.frame_rate_mode = VideoFrameRateMode::ConstantOrUndetermined;
+        for rate in [None, Some(0)] {
+            probe.primary_video.bit_rate = rate;
+            assert_eq!(estimate(&probe), fallback);
+        }
+        probe.primary_video.bit_rate = Some(480_000);
+        probe.primary_video.codec = Some("vp9".into());
+        assert_eq!(estimate(&probe), fallback);
+        probe.primary_video.codec = Some("h264".into());
+        probe.primary_video.average_frame_rate_milli = None;
+        assert_eq!(estimate(&probe), fallback);
+        probe.primary_video.average_frame_rate_milli = Some(30_000);
+        probe.duration_ms = 10_000;
+        assert_eq!(estimate(&probe).high_bytes, 1_450_000);
+        probe.duration_ms = u64::MAX;
+        assert_eq!(estimate(&probe).reservation_bytes(), u64::MAX);
     }
 
     #[tokio::test]
@@ -488,6 +730,7 @@ mod tests {
             duration_ms: 60_000,
             overall_bit_rate: Some(8_000_000),
             primary_video: VideoStreamFacts {
+                packet_sample: None,
                 index: 0,
                 codec: Some("h264".to_string()),
                 profile: None,

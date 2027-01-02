@@ -23,6 +23,28 @@ const updateStore = useUpdateStore()
 const tauriCommands = useTauriCommands()
 const { capabilities: archiveEngine, loading: archiveEngineLoading, refresh: refreshArchiveEngine } = useArchiveEngine()
 const showResetConfirm = ref(false)
+const resetting = ref(false)
+const resetFailed = ref(false)
+
+async function confirmReset() {
+  if (resetting.value) return
+  resetting.value = true
+  try {
+    resetFailed.value = !await appStore.resetSettings()
+    if (resetFailed.value) return
+    showResetConfirm.value = false
+    if (!appStore.settingsSaveError) appStore.setSuccess(appStore.t('settings.reset.success'))
+  } finally {
+    resetting.value = false
+  }
+}
+
+async function retrySave() {
+  if (appStore.settingsSaving) return
+  if (await appStore.saveSettingsToStorage() && !appStore.settingsSaveError) {
+    appStore.setSuccess(appStore.t('settings.save.done'))
+  }
+}
 const settingsSection = ref('appearance')
 const settingsScroll = ref<HTMLElement>()
 const settingsSections = [
@@ -123,14 +145,12 @@ const contextMenuSupported = ref(!isPortable && navigator.platform.toLowerCase()
 const validateAndUpdateThreads = (value: number) => {
   const validated = Math.max(1, Math.min(16, Math.floor(value)))
   appStore.updateSettings({ maxConcurrentTasks: validated })
-  appStore.saveSettingsToStorage()
 }
 
 // 验证并更新 UI 缩放
 const validateAndUpdateUIScale = (value: number) => {
   const validated = Math.max(60, Math.min(200, Math.floor(value)))
   appStore.updateSettings({ uiScale: validated })
-  appStore.saveSettingsToStorage()
 }
 
 const checkContextMenu = async () => {
@@ -256,7 +276,14 @@ const removeWordlist = (index: number) => {
 <template>
   <div :class="{ 'is-portable': isPortable }" class="settings-view flex flex-col transition-colors duration-700 overflow-hidden">
     <WorkspaceHeader :title="appStore.t('settings.title')" icon="pi pi-cog" :description="appStore.t('settings.appearance.desc')">
-      <button class="settings-reset-action" @click="showResetConfirm=true"><i class="pi pi-replay"/>恢复默认</button>
+      <button v-if="appStore.settingsSaveError" type="button" class="settings-retry-action"
+        :disabled="appStore.settingsSaving" :title="appStore.settingsSaveError" @click="retrySave">
+        <i class="pi pi-refresh" aria-hidden="true"/>{{ appStore.t('settings.save.retry') }}
+      </button>
+      <button type="button" class="settings-reset-action" :disabled="!appStore.settingsLoaded"
+        @click="resetFailed = false; showResetConfirm = true">
+        <i class="pi pi-replay" aria-hidden="true"/>{{ appStore.t('settings.reset.confirm') }}
+      </button>
       </WorkspaceHeader>
 
     <div class="workspace-panel">
@@ -327,9 +354,11 @@ const removeWordlist = (index: number) => {
                     <span class="text-sm font-black text-content uppercase tracking-widest">{{ appStore.t('settings.ui_scale') }}</span>
                     <HelpHint label="设置说明">{{ appStore.t('settings.ui_scale.desc') }}</HelpHint>
                   </div>
-                  <span class="px-2 py-0.5 rounded-lg bg-primary/10 border border-primary/20 text-primary text-sm font-black font-mono">
-                    {{ appStore.settings.uiScale }}%
-                  </span>
+                  <div class="settings-scale-value">
+                    <button v-if="appStore.settings.uiScale !== 100" type="button" class="settings-scale-restore"
+                      @click="validateAndUpdateUIScale(100)">{{ appStore.t('settings.scale.restore') }}</button>
+                    <span class="text-sm font-black font-mono">{{ appStore.settings.uiScale }}%</span>
+                  </div>
                 </div>
                 <input
                   type="range"
@@ -340,7 +369,7 @@ const removeWordlist = (index: number) => {
                   class="w-full h-1.5 bg-input border border-subtle rounded-full appearance-none cursor-pointer accent-primary"
                 />
                 <div class="flex justify-between text-xs text-dim font-mono">
-                  <span>60%</span><span>100%</span><span>200%</span>
+                  <span>60%</span><span>200%</span>
                 </div>
               </div>
             </div>
@@ -729,11 +758,18 @@ const removeWordlist = (index: number) => {
     </div>
 
     <!-- 重置确认弹窗 -->
-    <Modal v-model:visible="showResetConfirm" :title="appStore.t('settings.reset.title')" icon="pi pi-refresh" size="sm">
+    <Modal v-model:visible="showResetConfirm" :title="appStore.t('settings.reset.title')" icon="pi pi-refresh" size="sm"
+      :close-on-backdrop="!resetting" :show-close-button="!resetting" :close-on-escape="!resetting">
       <p class="sheet-confirm-copy">{{ appStore.t('settings.reset.desc') }}</p>
+      <p class="settings-reset-keep">{{ appStore.t('settings.reset.keep') }}</p>
+      <p v-if="resetFailed" role="alert" class="settings-reset-error">{{ appStore.t('settings.reset.failed') }}</p>
       <template #footer>
-        <button type="button" class="sheet-cancel" @click="showResetConfirm = false">{{ appStore.t('vault.confirm.cancel') }}</button>
-        <button type="button" class="sheet-danger" @click="appStore.resetSettings(); showResetConfirm = false; appStore.setSuccess(appStore.t('settings.reset.success'))">{{ appStore.t('settings.reset.confirm') }}</button>
+        <button type="button" class="sheet-cancel" autofocus :disabled="resetting" @click="showResetConfirm = false">
+          {{ appStore.t('vault.confirm.cancel') }}
+        </button>
+        <button type="button" class="sheet-danger" :disabled="resetting" @click="confirmReset">
+          {{ appStore.t(resetting ? 'settings.reset.busy' : resetFailed ? 'settings.reset.retry' : 'settings.reset.confirm') }}
+        </button>
       </template>
     </Modal>
   </div>

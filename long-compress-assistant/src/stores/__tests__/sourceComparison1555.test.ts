@@ -46,3 +46,16 @@ it('comparison1555 stopping during initial source reading preserves earlier conf
 it('comparison1555 top change and pending counts match the corresponding content filters',()=>{
  store.sides.left.source!.entries.push({path:'only-left',size:1,modified:null,directory:false,selectable:true});store.verdicts.one={path:'one',kind:'different',reason:'actual bytes'};store.verdicts.two={path:'two',kind:'unreadable',reason:'needs password'};expect(store.changedCount).toBe(1);store.filter='changes';expect(store.filtered.map(row=>row.path)).toEqual(['one']);expect(store.unverifiedCount).toBe(1);store.filter='unverified';expect(store.filtered.map(row=>row.path)).toEqual(['two'])
 })
+
+it('comparison1555 keeps the summary visible when the completed check collapses',async()=>{
+ const view=mount(SourceComparisonView,{global:{stubs:{ComparisonRetrievalDialog:true}}})
+ await flushPromises()
+ mocks.invoke.mockResolvedValueOnce({entries:[{path:'one',kind:'metadata',reason:'time'},{path:'two',kind:'different',reason:'data'}],stopped:false})
+ await store.verify(['one','two'])
+ await flushPromises()
+ const panel=view.get('[data-testid="comparison-content-panel"]')
+ expect(panel.classes()).toContain('has-results')
+ expect(panel.get('summary').text()).toContain('内容相同 1（仅时间变化 1）')
+ expect(panel.attributes('open')).toBeUndefined()
+ view.unmount()
+})

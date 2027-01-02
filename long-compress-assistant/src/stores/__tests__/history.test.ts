@@ -5,6 +5,8 @@ import { HISTORY_WINDOW_LIMIT, useHistoryStore } from '../history'
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/tauri', () => ({ invoke: mocks.invoke }))
 const row = (id: string) => ({ id, completedAt: '2026-09-23T00:00:00Z', status: 'failed' })
+const scope = { count: 1, revision: 'before' }
+const review = { all: scope, matching: scope, query: { text: '' } }
 const cursor = { completedAt: '2026-09-23T00:00:00Z', id: 'b' }
 describe('history pagination', () => {
   it('bounds the window while I browse 1200 records and can return to the newest without losing any history', async () => {
@@ -89,7 +91,7 @@ describe('history pagination', () => {
     mocks.invoke.mockImplementationOnce(() => new Promise(done => { resolve = done }))
     const loading = store.fetchHistory()
     mocks.invoke.mockResolvedValueOnce(undefined)
-    await store.clearHistory()
+    await store.clearHistory(review, true)
     resolve({ records: [row('a')], nextCursor: cursor })
     await loading
     expect(store.records).toEqual([])
@@ -116,7 +118,7 @@ describe('history pagination', () => {
     mocks.invoke.mockResolvedValueOnce({ records: [row('b')], nextCursor: cursor })
     await store.fetchHistory()
     mocks.invoke.mockRejectedValueOnce(new Error('read-only database'))
-    await expect(store.clearHistory()).rejects.toThrow('read-only')
+    await expect(store.clearHistory(review, true)).rejects.toThrow('read-only')
     expect(store.records.map(r => r.id)).toEqual(['b'])
     expect(store.hasMore).toBe(true)
   })

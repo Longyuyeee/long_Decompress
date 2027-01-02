@@ -43,7 +43,26 @@ export interface MediaMetricsV1 {
  * Versioned, measured task metrics shared by the live queue and persisted history.
  * Values must come from the processing engine or the published output on disk.
  */
+export interface DeliveryCounts {
+  written: number
+  renamed: number
+  overwritten: number
+  skipped: number
+}
+
+export function deliverySummary(counts?: DeliveryCounts, english = false) {
+  if (!counts) return ''
+  const { written, renamed, overwritten, skipped } = counts
+  if (!renamed && !overwritten && !skipped) return ''
+  const parts = [written ? (english ? `Written: ${written}` : `写入 ${written} 项`) : (english ? 'No files written' : '未写入文件')]
+  if (renamed) parts.push(english ? `Renamed: ${renamed}` : `改名 ${renamed} 项`)
+  if (overwritten) parts.push(english ? `Replaced: ${overwritten}` : `覆盖 ${overwritten} 项`)
+  if (skipped) parts.push(english ? `Skipped: ${skipped}` : `跳过 ${skipped} 项`)
+  return parts.join(' · ')
+}
+
 export interface TaskMetricsV1 {
+  delivery?: DeliveryCounts
   schemaVersion: 1
   inputBytes: number
   outputBytes: number

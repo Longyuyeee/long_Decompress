@@ -1,3 +1,4 @@
+import { useUIStore } from '@/stores/ui'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -289,13 +290,51 @@ describe('CompressionView', () => {
     expect(compressionStore.selectedFiles[0].taskId).toBe(taskStore.tasks[0].id)
     expect(wrapper.text()).toContain('sample.txt')
     expect(wrapper.text()).toContain(appStore.t('tasks.status.completed'))
-    expect(appStore.successMessage).toBeTruthy()
+    expect(useUIStore().notifications[0].type).toBe('success')
+    expect(appStore.successMessage).toBeNull()
 
     const clear = wrapper.findAll('button').find(button => button.text().includes('清除已结束'))
     expect(clear).toBeTruthy()
     await clear!.trigger('click')
     expect(compressionStore.selectedFiles).toHaveLength(0)
     expect(taskStore.tasks).toHaveLength(0)
+  })
+
+  it('round7 reserves typed names and resolves automatic collisions consistently through history', async () => {
+    const view = mountView()
+    try {
+      const store = useCompressionStore()
+      store.globalSettings.format = 'tar.gz'
+      store.addFile(source('C:/input/sample.txt'))
+      store.addFile(source('C:/input/Sample.md'))
+      store.addFile({ ...source('C:/input/notes.txt'), settings: { ...store.globalSettings, filename: 'sample (2)' } })
+      store.addFile(source('D:/other/sample.csv'))
+      await nextTick()
+      const rows = view.findAll('[data-testid="compression-draft-row"]')
+      expect(rows[1].text()).toContain('Sample (3).tar.gz')
+      expect(rows[3].text()).toContain('sample.tar.gz')
+      await view.get('[data-testid="start-compression"]').trigger('click')
+      await flushPromises()
+      const task = useTaskStore().tasks.find(item => item.outputPath === 'C:/input/Sample (3).tar.gz')
+      expect(task?.executionConfig).toMatchObject({ settings: { filename: 'Sample (3)' } })
+      expect(mocks.compressFiles).toHaveBeenCalledTimes(4)
+    } finally { view.unmount() }
+  })
+
+  it('round7 stops before the first write on two explicitly identical archive names', async () => {
+    const view = mountView()
+    try {
+      const store = useCompressionStore()
+      for (const name of ['a.txt', 'b.md']) {
+        store.addFile({ ...source('C:/input/' + name), settings: { ...store.globalSettings, filename: 'final' } })
+      }
+      await nextTick()
+      await view.get('[data-testid="start-compression"]').trigger('click')
+      await flushPromises()
+      expect(mocks.compressFiles).not.toHaveBeenCalled()
+      expect(useAppStore().error).toContain('final.zip')
+      expect(store.selectedFiles[1].expanded).toBe(true)
+    } finally { view.unmount() }
   })
 
   it.each(['gz', 'bz2', 'xz', 'zst', 'lz4', 'br'])('preserves the source suffix in default single-stream names: %s', async format => {
@@ -367,6 +406,32 @@ describe('CompressionView', () => {
       expect.objectContaining({ format: '7z', create_solid_archive: true, encrypt_filenames: true }),
     )
     expect(useTaskStore().tasks[0].executionConfig).toMatchObject({ settings: { encryptFilenames: true }, passwordRequired: true })
+  })
+
+  it('blocks an empty Explorer encryption draft even after clearing a password in batch settings', async () => {
+    const wrapper = mountView()
+    const store = useCompressionStore()
+    store.addExplorerDraft([source()], 'private', 'C:/input', 'encrypted')
+    const group = store.groups[0]
+    const submit = async () => {
+      await nextTick()
+      await wrapper.get('[data-testid="start-compression"]').trigger('click')
+      await flushPromises()
+    }
+    await submit()
+    expect(mocks.compressFiles).not.toHaveBeenCalled()
+    store.updateGroupSettings(group.id, { ...group.settings!, password: 'test-only-secret' })
+    store.applyBatchConfiguration([group.id], { password: '' })
+    await submit()
+    expect(mocks.compressFiles).not.toHaveBeenCalled()
+    expect(group.requireEncryption).toBe(true)
+    expect(useAppStore().error).toContain('密码')
+    store.updateGroupSettings(group.id, { ...group.settings!, password: 'test-only-secret' })
+    await submit()
+    expect(mocks.compressFiles).toHaveBeenCalledTimes(1)
+    expect(mocks.compressFiles.mock.calls[0][3]).toMatchObject({ password:'test-only-secret' })
+    expect(useAppStore().error).toBeNull()
+    wrapper.unmount()
   })
 
   it('does not start filename-encrypted compression without a password', async () => {
@@ -596,6 +661,25 @@ describe('CompressionView', () => {
     wrapper.unmount()
   })
 
+  it('round8 remembers a partial selection across navigation but not after a file is removed and added again', async () => {
+    const pinia = createPinia()
+    const view = mountView(pinia)
+    const files = [source('C:/one.txt'), source('C:/two.txt')]
+    view.findComponent(DropzoneStub).vm.$emit('files-selected', files)
+    await nextTick()
+    await view.get('[data-testid="compression-group-checkbox"]').trigger('click')
+    view.unmount()
+    const reopened = mountView(pinia)
+    await nextTick()
+    expect(reopened.get('[data-testid="compression-group-checkbox"]').attributes('aria-checked')).toBe('true')
+    expect(reopened.get('[data-testid="start-compression"]').text()).toContain('所选 1 项')
+    reopened.unmount()
+    const store = useCompressionStore(pinia)
+    store.removeFile(files[0].path)
+    store.addFile(files[0])
+    expect(store.selectedArchiveIds.size).toBe(0)
+  })
+
   it('keeps a magnetic group as one task row through compression and cleanup', async () => {
     const wrapper = mountView()
     wrapper.findComponent(DropzoneStub).vm.$emit('files-selected', [
@@ -793,7 +877,8 @@ describe('CompressionView', () => {
     expect(mocks.compressFiles).toHaveBeenCalledTimes(2)
     expect(useTaskStore().tasks.map(task => task.status)).toEqual(['failed', 'completed'])
     expect(appStore.error).toContain('disk full')
-    expect(appStore.successMessage).toBeTruthy()
+    expect(useUIStore().notifications[0].type).toBe('warning')
+    expect(appStore.successMessage).toBeNull()
   })
 
   it('cancels the active job and queued jobs when concurrency is one', async () => {
@@ -874,7 +959,7 @@ describe('CompressionView', () => {
 
     expect(mocks.compressFiles).not.toHaveBeenCalled()
     expect(taskStore.tasks).toHaveLength(1)
-    expect(useAppStore().error).toContain('already writing this output')
+    expect(useAppStore().error).toContain(useAppStore().language === 'en-US' ? 'already writing this output' : '另一个任务正在写入')
   })
 
   it('starts a compression request that arrives after the view is already mounted', async () => {
@@ -1135,6 +1220,8 @@ describe('CompressionView', () => {
       record: expect.objectContaining({ workloadKind: 'pdf', status: 'completed' }),
     }))
 
+    expect(useAppStore().successMessage).toBeNull()
+    expect(useUIStore().notifications.some(n => n.type === 'success' && n.message.includes('PDF 处理结束：1 个完成'))).toBe(true)
     await workspace.get('[data-testid="pdf-open-default-app"]').trigger('click')
     expect(mocks.openPdfOutputWithDefaultApplication).toHaveBeenCalledWith('C:/output/form.organized.pdf')
   })
@@ -1160,10 +1247,12 @@ describe('CompressionView', () => {
     })
     const workspace = wrapper.get('[data-testid="video-compression-workspace"]')
     expect(workspace.get('[data-testid="video-draft-card"]').text()).toContain('360×640')
+    expect(workspace.get('[data-testid="video-size-warning"]').text()).toContain('预计比原片大')
     expect(workspace.text()).not.toContain('预计输出 · 估算')
     expect(workspace.text()).not.toContain('后续执行前必须显式确认')
     await workspace.get('.expand').trigger('click')
     expect(workspace.text()).toContain('预计输出 · 估算')
+    expect(workspace.get('[data-testid="video-size-warning"]').text()).toContain('预计比原片大')
     expect(workspace.text()).toContain('后续执行前必须显式确认')
     expect(useTaskStore().tasks).toHaveLength(0)
 
@@ -1229,11 +1318,75 @@ describe('CompressionView', () => {
       },
     })
     expect(workspace.text()).not.toContain('最终输出')
+    const result = workspace.get('[data-testid="video-size-result"]')
+    expect(result.text()).toContain('22.2 KiB → 11.7 KiB')
+    expect(result.text()).toContain('节省 10.5 KiB')
+    expect(workspace.text()).not.toContain('预计')
     await workspace.get('.expand').trigger('click')
     expect(workspace.text()).toContain('最终输出')
+    expect(workspace.text()).not.toContain('预计')
+    expect(workspace.find('.override-toggle').exists()).toBe(false)
+    expect(workspace.text()).not.toContain('ETA')
+    const planCalls = mocks.planVideoCompression.mock.calls.length
+    await workspace.get('[data-testid="video-toggle-global-settings"]').trigger('click')
+    await wrapper.get('[data-testid="video-save-global-settings"]').trigger('click')
+    await flushPromises()
+    expect(mocks.planVideoCompression).toHaveBeenCalledTimes(planCalls)
     expect(workspace.text()).toContain('11.7 KiB')
     await workspace.get('[data-testid="video-open-default-app"]').trigger('click')
     expect(mocks.openVideoOutputWithDefaultApplication).toHaveBeenCalledWith('C:/output/rotated.compressed.mp4')
+  })
+
+  it('warns only for a current video plan and never calls a temporary size a result', async () => {
+    const wrapper = mountSpecialView()
+    await wrapper.get('[data-testid="compression-mode-video"]').trigger('click')
+    const store = useCompressionStore()
+    store.addVideoCandidates([{name:'样片.mp4',path:'C:/input/样片.mp4',size:0,isDirectory:false}])
+    await flushPromises()
+    const card = wrapper.get('[data-testid="video-draft-card"]')
+    const warning = '[data-testid="video-size-warning"]'
+    const item = store.videoItems[0]
+    expect(card.get('.file-identity').text()).toContain('22.2 KiB')
+    item.plan!.estimatedOutput.nominalBytes = 20_000
+    await nextTick()
+    expect(card.get(warning).text()).toContain('可能比原片大')
+    item.plan!.estimatedOutput.nominalBytes = 48_000
+    await nextTick()
+    expect(card.get(warning).text()).toContain('预计比原片大')
+    item.plan!.estimatedOutput.lowBytes = 12_000
+    await nextTick()
+    expect(card.get(warning).text()).toContain('可能比原片大')
+    item.plan!.estimatedOutput.highBytes = 22_769
+    await nextTick()
+    expect(card.find(warning).exists()).toBe(false)
+    item.plan!.estimatedOutput.highBytes = 50_000
+    item.plan!.canEncode = false
+    await nextTick()
+    expect(card.find(warning).exists()).toBe(false)
+    item.plan!.canEncode = true
+    item.status = 'rejected'
+    await nextTick()
+    expect(card.find(warning).exists()).toBe(false)
+    item.status = 'ready'
+    const tasks = useTaskStore()
+    tasks.addTask({id:'video-sample',type:'compression',workloadKind:'video',name:item.name,sourceFiles:[item.path],outputPath:''})
+    store.bindVideoItemTask(item.id, 'video-sample')
+    const task = tasks.tasks.find(t => t.id === 'video-sample')!
+    task.status = 'compressing'
+    task.outputBytesEstimated = true
+    task.outputBytes = 45_000
+    await nextTick()
+    expect(card.find('[data-testid="video-size-result"]').exists()).toBe(false)
+    task.status = 'completed'
+    task.outputBytesEstimated = false
+    task.metrics = {schemaVersion:1,inputBytes:61_329,outputBytes:118_821,savingsRatio:-0.9375}
+    await nextTick()
+    expect(card.get('[data-testid="video-size-result"]').text()).toContain('增加 56.1 KiB')
+    expect(card.text()).not.toContain('预计')
+    task.metrics.outputBytes = 61_329
+    await nextTick()
+    expect(card.get('[data-testid="video-size-result"]').text()).toContain('体积不变')
+    wrapper.unmount()
   })
 
   it('creates no video task or output plan when stream-change confirmation is declined', async () => {
@@ -1331,7 +1484,12 @@ describe('CompressionView', () => {
     void wrapper.get('[data-testid="video-compression-workspace"] .primary-action').trigger('click')
     await flushPromises()
     expect(useTaskStore().tasks[0].status).toBe('compressing')
-    await wrapper.get('[data-testid="video-compression-workspace"] .danger-action').trigger('click')
+    const stop = wrapper.get('[data-testid="video-compression-workspace"] .danger-action')
+    stop.element.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+    await flushPromises()
+    expect(mocks.invoke).not.toHaveBeenCalledWith('cancel_compression', expect.anything())
+    expect(useTaskStore().tasks[0].status).toBe('compressing')
+    await stop.trigger('click')
     rejectEncoding(new Error('VIDEO_COMPRESSION_CANCELLED'))
     await flushPromises()
 
@@ -1360,6 +1518,58 @@ describe('CompressionView', () => {
 
     expect(mocks.compressVideoFile).not.toHaveBeenCalled()
     expect(useTaskStore().tasks[0].status).toBe('cancelled')
+  })
+
+  it('keeps the chosen images when remounting but forgets removed images while away', async () => {
+    const pinia = createPinia()
+    const view = mountSpecialView(pinia)
+    await view.get('[data-testid="compression-mode-image"]').trigger('click')
+    const store = useCompressionStore(pinia)
+    const { accepted } = store.addImageCandidates(['a.png', 'b.png', 'c.png'].map(name => ({
+      name, path: 'C:/pictures/' + name, size: 1200, isDirectory: false,
+    })))
+    for (const item of accepted) store.completeImageInspection(item.id, { width: 10, height: 20, previewUrl: 'asset://localhost/image' })
+    await nextTick()
+    await view.get('[aria-label="选择 a.png"]').setValue(true)
+    await view.get('[aria-label="选择 b.png"]').setValue(true)
+    view.unmount()
+    store.removeImageItem(accepted[1].id)
+    const reopened = mountSpecialView(pinia)
+    await reopened.get('[data-testid="compression-mode-image"]').trigger('click')
+    expect(reopened.get<HTMLInputElement>('[aria-label="选择 a.png"]').element.checked).toBe(true)
+    expect(reopened.get<HTMLInputElement>('[aria-label="选择 c.png"]').element.checked).toBe(false)
+    expect(reopened.get('[data-testid="image-start"]').text()).toContain('已选 1 张')
+    reopened.unmount()
+  })
+
+  it('round7 editing one image limit keeps the exact selection and warns before merging different limits', async () => {
+    const view = mountSpecialView()
+    try {
+      await view.get('[data-testid="compression-mode-image"]').trigger('click')
+      const store = useCompressionStore()
+      const { accepted } = store.addImageCandidates(['a.png', 'b.png'].map(name => ({
+        name, path: 'C:/pictures/' + name, size: 1200, isDirectory: false,
+      })))
+      for (const item of accepted) store.completeImageInspection(item.id, { width: 10, height: 20, previewUrl: 'asset://localhost/image' })
+      store.updateImageItemSettings(accepted[0].id, { ...store.imageGlobalSettings, targetKiB: 321, outputDirectory: 'D:/first' })
+      await nextTick()
+      await view.get('[aria-label="选择 a.png"]').setValue(true)
+      const open = () => view.get('[data-testid="image-selection-settings"]').trigger('click')
+      await open()
+      await flushPromises()
+      const target = view.get<HTMLInputElement>('[role="dialog"] input[type="number"]')
+      expect(target.element.value).toBe('321')
+      await target.setValue('217')
+      await view.get('[data-testid="image-save-global-settings"]').trigger('click')
+      await flushPromises()
+      expect(view.get('[data-testid="image-start"]').text()).toContain('已选 1 张')
+      expect(store.imageItems[0].settings).toMatchObject({ targetKiB: 217, outputDirectory: 'D:/first' })
+      expect(store.imageItems[1].settings).toBeFalsy()
+      await view.get('[aria-label="选择 b.png"]').setValue(true)
+      await open()
+      await flushPromises()
+      expect(view.get('[data-testid="image-mixed-targets"]').text()).toContain('保存后将统一')
+    } finally { view.unmount() }
   })
 
   it('runs a ready real-fixture image through the unified batch and renders verified result facts', async () => {
@@ -1395,11 +1605,14 @@ describe('CompressionView', () => {
       width: 256,
       height: 256,
       previewUrl: 'asset://localhost/source',
+      revision: 'fixture-revision',
     })
     await nextTick()
 
     const start = wrapper.get('[data-testid="image-compression-workspace"] .primary-action')
     expect(start.attributes('disabled')).toBeUndefined()
+    mocks.invoke.mockImplementation(command => command === 'changed_input_paths'
+      ? Promise.resolve([]) : Promise.resolve('{}'))
     await start.trigger('click')
     await flushPromises()
 
@@ -1407,9 +1620,11 @@ describe('CompressionView', () => {
       source: fixturePath,
       targetFormat: 'png',
     }))
+    expect(mocks.invoke).toHaveBeenCalledWith('changed_input_paths', { revisions: { [fixturePath]: 'fixture-revision' } })
     expect(mocks.compressImageFile).toHaveBeenCalledWith(
       expect.stringContaining('image-'),
       expect.objectContaining({ source: fixturePath, destination: 'C:/output/transparent.compressed.png' }),
+      'fixture-revision',
     )
     expect(useTaskStore().tasks[0]).toMatchObject({
       workloadKind: 'image',
@@ -1422,6 +1637,9 @@ describe('CompressionView', () => {
     expect(workspace.text()).toContain(`节省 ${inputBytes - outputBytes} B`)
     expect(workspace.text()).not.toContain('B-03')
     expect(compressionStore.imageItems[0].resultPreviewUrl).toContain('transparent.compressed.png')
+    expect(useAppStore().successMessage).toBeNull()
+    expect(useUIStore().notifications.some(n => n.type === 'success' && n.message.includes('图片处理完成：1 个结果'))).toBe(true)
+    expect(workspace.find('.batch-progress').exists()).toBe(false)
     await workspace.get('.preview-card.result-ready img').trigger('error')
     expect(workspace.text()).toContain('暂无预览，可打开结果文件')
     expect(workspace.find('[data-testid="result-actions"]').exists()).toBe(true)
@@ -1453,6 +1671,29 @@ describe('CompressionView', () => {
     expect(useTaskStore().tasks[0]).toMatchObject({ status: 'failed', error: 'Error: 真实编码失败' })
     expect(useAppStore().error).toContain('1 个失败')
     expect(useAppStore().successMessage).toBeNull()
+  })
+
+  it('keeps a partial image warning actionable without covering the preview or carrying it into a new batch', async () => {
+    const workspace = mountSpecialView()
+    const compression = useCompressionStore()
+    const [good,broken] = compression.addImageCandidates(['good','broken'].map(id => ({
+      name: id + '.png', path: 'C:/input/' + id + '.png', size: 1000, isDirectory: false,
+    }))).accepted
+    compression.completeImageInspection(good.id, { width: 256, height: 256, previewUrl: 'asset://localhost/source' })
+    compression.failImageInspection(broken.id, '图片无法解码')
+    const facts = { format: 'png', encodedBytes: 1000, encodedWidth: 256, encodedHeight: 256,
+      visibleWidth: 256, visibleHeight: 256, orientation: 1, frameCount: 1, hasAlpha: true }
+    mocks.compressImageFile.mockResolvedValueOnce({ status: 'published', input: facts, output: facts })
+    await nextTick()
+    await workspace.get('[data-testid="image-start"]').trigger('click')
+    await flushPromises()
+    const warning = workspace.get('button[data-testid="image-unreadable-count"]')
+    expect(warning.text()).toContain('已完成 1/2，1 张无法读取')
+    expect(useUIStore().toasts).toHaveLength(0)
+    expect(useUIStore().notifications).toContainEqual(expect.objectContaining({type:'warning',message:warning.text()}))
+    compression.removeImageItem(broken.id)
+    await nextTick()
+    expect(workspace.find('[data-testid="image-unreadable-count"]').exists()).toBe(false)
   })
 
   it('retries only the failed image with a new directory and retains the first attempt', async () => {
@@ -1488,6 +1729,7 @@ describe('CompressionView', () => {
     expect(plan).toHaveBeenCalledTimes(3)
     expect(tasks.tasks.map(task => task.status)).toEqual(['failed', 'completed', 'completed'])
     expect(tasks.tasks.at(-1)?.retryOfTaskId).toBe(original.id)
+    expect(tasks.tasks[0].supersededByTaskId).toBe(tasks.tasks.at(-1)?.id)
     workspace.unmount()
   })
 })

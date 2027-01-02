@@ -127,7 +127,7 @@ export const useAppStore = defineStore('app', () => {
     root.style.colorScheme = root.dataset.colorScheme
   }, { immediate: true })
 
-  const settings = ref<AppSettings>({
+  const defaultSettings = (): AppSettings => ({
     smartExtractionDirectory: false,
     parallelZipExtraction: false,
     theme: 'auto', language: 'zh-CN', accentColor: '#0ea5e9', defaultOutputPath: '',
@@ -145,6 +145,7 @@ export const useAppStore = defineStore('app', () => {
       focusIndicator: true,
     }
   })
+  const settings = ref(defaultSettings())
 
   // UI 缩放 - 通过调整根字体大小实现真正的字体/界面缩放（非僵硬 CSS zoom）
   // rem 单位基于 html font-size，修改它会让所有 rem 值（Tailwind 间距、标准字号等）等比缩放
@@ -255,56 +256,90 @@ export const useAppStore = defineStore('app', () => {
     updateSettings({ headerMode: image ? 'custom' : 'theme', headerPosition: 50 })
   }
 
-  const resetSettings = () => {
-    headerImage.value = ''
-    try { storeHeaderArt('') } catch { /* The theme remains the default. */ }
-    // Resetting application preferences must not silently change a Windows
-    // persistence choice. Only the dedicated auto-start switch may do that.
-    const autoStart = settings.value.autoStart
-    theme.value = 'auto'
-    accentColor.value = '#0ea5e9'
-    language.value = 'zh-CN'
-    settings.value = {
-      smartExtractionDirectory: false,
-      parallelZipExtraction: false,
-      theme: 'auto', language: 'zh-CN', accentColor: '#0ea5e9', defaultOutputPath: '',
-      maxConcurrentTasks: 1, archiveTaskConcurrencyVersion: 1, defaultCompressionFormat: 'zip', defaultCompressionLevel: 6, defaultExtractToSubfolder: false, scanForViruses: true, checkFileExtensions: true, warnLargeFiles: true,
-      savePasswords: false, encryptPasswords: true, autoClearPasswords: true, collectUsageData: false,
-      sendCrashReports: true, cacheSize: 200, logLevel: 'info', enableBruteForce: false,
-      bruteForceCharset: '0123456789abcdefghijklmnopqrstuvwxyz', bruteForceMaxLen: 6,
-      bruteForceWordlists: [], autoStart, contextMenuEnabled: !isPortable, closeToTray: !isPortable, autoCheckUpdates: !isPortable, conflictPolicy: 'ask', autoDeleteSource: false, preserveMarkOfWeb: true,
-      uiScale: 100, archiveOpenBehavior: 'ask', archiveAfterExtract: 'show-results',
-      accessibility: {
-        fontSize: 'normal',
-        highContrast: false,
-        colorBlindMode: 'none',
-        reduceMotion: false,
-        focusIndicator: true,
-      }
-    }
-    saveSettingsToStorage()
-    void synchronizeContextMenu(settings.value.contextMenuEnabled).catch(e => {
-      console.warn('Failed to synchronize Explorer context menu after reset:', e)
-    })
+  const settingsSaveError = ref('')
+  const settingsSaving = ref(false)
+  let settingsRevision = 0
+  let writeQueue = Promise.resolve()
+
+  function cacheSettings(json: string, value: AppSettings) {
+    try { localStorage.setItem('app-settings', json) } catch { return false }
+    // The full snapshot takes priority over these legacy keys.
+    try {
+      localStorage.setItem('app-theme', value.theme)
+      localStorage.setItem('app-language', value.language)
+      localStorage.setItem('app-accent', value.accentColor)
+    } catch { /* The main snapshot was saved. */ }
+    return true
   }
 
-  const saveSettingsToStorage = () => {
-    try {
-      settings.value.theme = theme.value
-      settings.value.language = language.value
-      settings.value.accentColor = accentColor.value
-      const json = JSON.stringify(settings.value)
-      localStorage.setItem('app-settings', json)
-      localStorage.setItem('app-theme', theme.value)
-      localStorage.setItem('app-language', language.value)
-      localStorage.setItem('app-accent', accentColor.value)
-      // 同时持久化到后端数据目录
-      invoke('save_app_settings', { settingsJson: json }).catch(() => {})
-    } catch (e) { console.error(e) }
+  function reportSaveResult(message: string) {
+    if (!message && settingsSaveError.value && error.value === settingsSaveError.value) setError(null)
+    settingsSaveError.value = message
+    if (message) setError(message)
+  }
+
+  function saveSnapshot(value: AppSettings, reset: boolean) {
+    const revision = ++settingsRevision
+    const json = JSON.stringify(value)
+    // Only a successful reset may replace the current preferences and artwork.
+    const cached = !reset && cacheSettings(json, value)
+    settingsSaving.value = true
+    const operation = writeQueue.then(async () => {
+      try {
+        await invoke('save_app_settings', { settingsJson: json })
+      } catch {
+        if (!reset && revision === settingsRevision) {
+          try { localStorage.setItem('app-settings-pending', '1') } catch { /* cache unavailable */ }
+          reportSaveResult(t('settings.save.failed'))
+        }
+        return false
+      }
+      if (revision !== settingsRevision) return false
+
+      try { localStorage.removeItem('app-settings-pending') } catch { /* cache unavailable */ }
+      if (reset) {
+        settings.value = value
+        theme.value = value.theme
+        accentColor.value = value.accentColor
+        language.value = value.language
+        headerImage.value = ''
+        try { storeHeaderArt('') } catch { /* The default theme uses its own artwork. */ }
+        syncExplorerPreference()
+      }
+      if (!cached && !cacheSettings(json, value)) {
+        // Do not let a stale WebView snapshot override a newer settings file.
+        try { localStorage.removeItem('app-settings') } catch { /* read-only storage */ }
+        reportSaveResult(t('settings.save.cache'))
+      } else {
+        reportSaveResult('')
+      }
+      return true
+    }).finally(() => {
+      if (revision === settingsRevision) settingsSaving.value = false
+    })
+    writeQueue = operation.then(() => {}, () => {})
+    return operation
+  }
+
+  async function flushSettings() {
+    while (settingsSaving.value) await writeQueue
+  }
+
+  function resetSettings() {
+    // Only the dedicated switch may change the Windows login preference.
+    return saveSnapshot({ ...defaultSettings(), autoStart: settings.value.autoStart }, true)
+  }
+
+  function saveSettingsToStorage() {
+    settings.value.theme = theme.value
+    settings.value.language = language.value
+    settings.value.accentColor = accentColor.value
+    return saveSnapshot(settings.value, false)
   }
 
   const mergeStoredSettings = (parsed: Partial<AppSettings>) => {
     const merged = { ...settings.value, ...parsed }
+    merged.uiScale = Number.isFinite(merged.uiScale) ? Math.max(60, Math.min(200, merged.uiScale)) : 100
     if (isPortable) {
       merged.autoStart = merged.contextMenuEnabled = merged.closeToTray = merged.autoCheckUpdates = false
     }
@@ -328,38 +363,56 @@ export const useAppStore = defineStore('app', () => {
     return merged
   }
 
-  const loadSettingsFromStorage = () => {
+  function parseSettings(json: string | null): Partial<AppSettings> | null {
+    if (!json) return null
     try {
-      let needsMigration = false
-      const savedSettings = localStorage.getItem('app-settings')
-      if (savedSettings) {
-        const parsed = JSON.parse(savedSettings)
-        settings.value = mergeStoredSettings(parsed)
-        if (parsed.archiveTaskConcurrencyVersion !== 1) {
-          needsMigration = true
-        }
+      const parsed = JSON.parse(json)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.keys(parsed).length
+        ? parsed : null
+    } catch { return null }
+  }
+
+  function syncExplorerPreference() {
+    void synchronizeContextMenu().catch(e => {
+      console.warn('Failed to synchronize Explorer context menu:', e)
+    })
+  }
+
+  async function loadSettingsFromStorage() {
+    let parsed: Partial<AppSettings> | null = null
+    let pending = false
+    try {
+      parsed = parseSettings(localStorage.getItem('app-settings'))
+      pending = localStorage.getItem('app-settings-pending') === '1'
+      theme.value = parseAppTheme(localStorage.getItem('app-theme') || 'auto')
+      language.value = localStorage.getItem('app-language') || language.value
+      accentColor.value = localStorage.getItem('app-accent') || accentColor.value
+    } catch { /* Storage may be unavailable. Try the data directory below. */ }
+    const fromCache = !!parsed
+    try {
+      if (!parsed) {
+        const disk = await invoke<string>('load_app_settings')
+        if (settingsRevision) return
+        parsed = parseSettings(disk)
+        if (!parsed && disk && disk.trim() !== '{}') throw Error('Invalid settings')
       }
-      theme.value = parseAppTheme(localStorage.getItem('app-theme') || settings.value.theme)
-      language.value = localStorage.getItem('app-language') || settings.value.language
-      accentColor.value = localStorage.getItem('app-accent') || settings.value.accentColor
-      if (needsMigration) saveSettingsToStorage()
-    } catch (e) { console.error(e) }
-    // 如果 localStorage 为空，尝试从后端恢复
-    if (!localStorage.getItem('app-settings')) {
-      invoke<string>('load_app_settings').then(json => {
-        if (json && json !== '{}') {
-          const parsed = JSON.parse(json)
-          settings.value = mergeStoredSettings(parsed)
-          theme.value = parseAppTheme(parsed.theme)
-          language.value = parsed.language || 'zh-CN'
-          accentColor.value = parsed.accentColor || '#0ea5e9'
-          saveSettingsToStorage()
-          void synchronizeContextMenu(settings.value.contextMenuEnabled).catch(e => {
-            console.warn('Failed to synchronize Explorer context menu:', e)
-          })
-        }
-      }).catch(() => {}).finally(() => { settingsLoaded.value = true })
-    } else {
+      if (parsed) {
+        const merged = mergeStoredSettings(parsed)
+        merged.theme = parseAppTheme(parsed.theme || theme.value)
+        merged.language = parsed.language || language.value
+        merged.accentColor = parsed.accentColor || accentColor.value
+        settings.value = merged
+        theme.value = merged.theme
+        language.value = merged.language
+        accentColor.value = merged.accentColor
+        if (parsed.archiveTaskConcurrencyVersion !== 1) void saveSettingsToStorage()
+        else if (!fromCache) cacheSettings(JSON.stringify(merged), merged)
+        else if (pending) settingsSaveError.value = t('settings.save.failed')
+      }
+      syncExplorerPreference()
+    } catch {
+      if (!settingsRevision) setError(t('settings.load.failed'))
+    } finally {
       settingsLoaded.value = true
     }
   }
@@ -390,13 +443,10 @@ export const useAppStore = defineStore('app', () => {
     if (saved) recentFiles.value = JSON.parse(saved)
   } catch { }
 
-  loadSettingsFromStorage()
-  void synchronizeContextMenu(settings.value.contextMenuEnabled).catch(e => {
-    console.warn('Failed to synchronize Explorer context menu:', e)
-  })
+  void loadSettingsFromStorage()
 
   return {
-    headerImage, replaceHeaderArt,
+    headerImage, replaceHeaderArt, settingsSaveError, settingsSaving, flushSettings,
     theme, language, accentColor, error, successMessage, errorMessage, decompressTasks, settings, settingsLoaded, pendingArchiveOpenFiles,
     enqueueArchiveOpen: (files: string[]) => { pendingArchiveOpenFiles.value = uniqueContextPaths([...pendingArchiveOpenFiles.value, ...files]) },
     pendingContextActions, pendingArchiveBrowserPath, pendingArchiveDiagnosis, pendingChecksumSources, pendingExplorerChecksums,

@@ -55,6 +55,8 @@ interface Props {
   allowRegularFileFormats?: boolean
   allowSplitArchive?: boolean
   suggestedFilename?: string
+  requireEncryption?: boolean
+  lockEncryption?: boolean
   compact?: boolean
   showOutputPath?: boolean
   allowDeleteAfter?: boolean
@@ -73,6 +75,7 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 interface Emits {
+  (e: 'disable-encryption'): void
   (e: 'update:modelValue', value: CompressionOptions): void
   (e: 'update:outputPath', value: string): void
   (e: 'template-draft-created'): void
@@ -192,6 +195,7 @@ const confirmSavePreset = () => {
 }
 
 const isFormatDisabled = (format: { value?: string; singleFileOnly?: boolean }) => {
+  if (props.requireEncryption && format.value && (!supportsNativePassword(format.value) || !isPasswordSupportedFormat(format.value))) return true
   return Boolean(format.singleFileOnly && !props.allowSingleFileFormats || format.value === 'lzo' && !props.allowRegularFileFormats)
 }
 
@@ -373,10 +377,10 @@ const closeVaultPasswordsAfterFocus = () => {
 </script>
 
 <template>
-  <div class="horizontal-settings flex min-w-0 max-w-full flex-col gap-4 overflow-x-hidden" :class="{ compact }">
+  <div class="horizontal-settings flex min-w-0 max-w-full flex-col gap-4 overflow-x-hidden" :class="{ compact, 'order-first': requireEncryption }">
     <CompressionPurposePicker :has-password="!!compressionOptions.password" :allow-split="allowSplitArchive" @apply="compressionOptions = { ...compressionOptions, ...$event }" />
     <!-- 第一行：核心必填参数 -->
-    <div class="settings-core-grid">
+    <div class="settings-core-grid" :class="{ 'order-first': requireEncryption }">
       <!-- 格式选择 -->
       <div class="flex flex-col gap-1.5 min-w-0">
         <!-- 预设 -->
@@ -423,24 +427,29 @@ const closeVaultPasswordsAfterFocus = () => {
             v-model="compressionOptions.filename" 
             data-testid="compression-filename-input" aria-label="压缩包名称"
             class="min-w-0 w-full px-3 py-2 bg-transparent text-sm text-content outline-none placeholder:text-dim"
-            placeholder="输入压缩包名称"
+            :placeholder="suggestedFilename || (english ? 'Archive name' : '输入压缩包名称')"
           />
           <span data-testid="compression-filename-extension" class="pr-3 text-xs font-mono text-dim whitespace-nowrap">.{{ effectiveOutputExtension }}</span>
         </div>
       </div>
 
       <!-- 密码保护 (主行可见) 带生成器按钮 -->
-      <div v-if="!isFixedLzopFormat(compressionOptions.format)" class="archive-password-card flex flex-col gap-1.5 min-w-0">
-        <label class="text-xs font-black text-muted uppercase tracking-widest ml-1">{{ appStore.t('decompress.password') }}</label>
+      <div v-if="requireEncryption || !isFixedLzopFormat(compressionOptions.format)" :class="{ 'order-first col-span-full': requireEncryption }" class="archive-password-card flex flex-col gap-1.5 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-1 text-xs font-bold">
+          <label class="text-muted ml-1">{{ appStore.t(requireEncryption ? 'compress.password_required' : 'decompress.password') }}</label>
+          <button v-if="requireEncryption && !lockEncryption" type="button" class="text-primary hover:underline" data-testid="disable-encryption"
+            @click="emit('disable-encryption')">{{ appStore.t('compress.switch_plain') }}</button>
+        </div>
         <div ref="passwordField" class="password-field flex gap-1" @focusout="closeVaultPasswordsAfterFocus">
           <div class="relative min-w-0 flex-1">
             <input
               v-model="compressionOptions.password" type="password"
-              data-testid="compression-password-input"
+              data-testid="compression-password-input" :required="requireEncryption"
+              :aria-label="appStore.t(requireEncryption ? 'compress.password_required' : 'decompress.password')"
               class="w-full px-3 py-2 rounded-xl bg-input border text-sm outline-none focus:border-primary transition-all disabled:opacity-85 disabled:cursor-not-allowed"
               :class="compressionOptions.password ? 'border-primary/50' : 'border-subtle'"
               :disabled="!supportsPassword"
-              :placeholder="supportsPassword ? (compressionOptions.password ? appStore.t('preset.password_set') : appStore.t('preset.password_optional')) : appStore.t('preset.password_na')"
+              :placeholder="requireEncryption && supportsPassword ? appStore.t('compress.password_required') : supportsPassword ? (compressionOptions.password ? appStore.t('preset.password_set') : appStore.t('preset.password_optional')) : appStore.t('preset.password_na')"
               @focus="showVaultPasswords = supportsPassword"
               @click="showVaultPasswords = supportsPassword"
               @input="showVaultPasswords = false"

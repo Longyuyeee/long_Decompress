@@ -43,6 +43,28 @@ fn skippable_corruption(error: &anyhow::Error) -> bool {
         matches!(error.kind(), std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof)))
 }
 
+// Only classify errors emitted by the member reader. An output write, a
+// dictionary request or an OS read error is not evidence of corrupt content.
+pub(super) fn member_read_error(error: std::io::Error, encrypted: bool) -> anyhow::Error {
+    if error.kind() != std::io::ErrorKind::InvalidData || error.raw_os_error().is_some() {
+        return error.into();
+    }
+    let detail = error.to_string();
+    let checksum = detail == "Invalid checksum";
+    if !checksum && detail != "corrupt deflate stream"
+        && !(encrypted && detail.starts_with("Invalid authentication code,")) {
+        return error.into();
+    }
+    let reason = if encrypted {
+        "[archive-extraction:ambiguous-data] ZIP 加密内容校验失败。请核对密码和原文件是否完整，无法仅凭此错误确定原因。"
+    } else if checksum {
+        "[archive-extraction:damaged] ZIP 文件内容未通过 CRC 校验，请重新下载或向提供者索取完整文件。"
+    } else {
+        "[archive-extraction:damaged] ZIP 压缩数据解码失败，请重新下载或向提供者索取完整文件。"
+    };
+    anyhow::Error::new(error).context(reason)
+}
+
 pub(crate) fn system_time(
     year: u16,
     month: u8,
@@ -153,7 +175,7 @@ pub(crate) fn extract_with_optional_window<R: ExtractionRuntime + Sync>(
     let extraction_result = (|| -> Result<()> {
         for (position, &index) in selection.indices.iter().enumerate() {
             runtime.check_cancellation()?;
-            let (file_name, outpath, is_dir, source_size, source_modified) = {
+            let (file_name, outpath, is_dir, source_size, source_modified, encrypted) = {
                 let entry = archive.by_index_raw(index)?;
                 let file_name = entry.name().to_string();
                 let is_dir = entry.is_dir();
@@ -172,7 +194,7 @@ pub(crate) fn extract_with_optional_window<R: ExtractionRuntime + Sync>(
                     extraction_transaction::resolve_extract_path(&target, options)?
                 };
                 let source_modified = crate::services::zip_read_time::modified(&entry);
-                (file_name, outpath, is_dir, entry.size(), source_modified)
+                (file_name, outpath, is_dir, entry.size(), source_modified, entry.encrypted())
             };
 
             let mut created_file = false;
@@ -242,7 +264,8 @@ pub(crate) fn extract_with_optional_window<R: ExtractionRuntime + Sync>(
                         .as_mut_slice();
                     loop {
                         runtime.check_cancellation()?;
-                        let read = progress_reader.read(buffer)?;
+                        let read = progress_reader.read(buffer)
+                            .map_err(|error| member_read_error(error, encrypted))?;
                         if read == 0 {
                             break;
                         }
@@ -620,11 +643,36 @@ mod tests {
         writer.start_file("good.txt", options).unwrap(); writer.write_all(b"good").unwrap(); writer.finish().unwrap();
         let offset = ZipArchive::new(std::fs::File::open(&source).unwrap()).unwrap().by_index_raw(0).unwrap().data_start().unwrap() as usize;
         let mut bytes = std::fs::read(&source).unwrap(); bytes[offset+23] ^= 1; std::fs::write(&source, bytes).unwrap();
+        let strict = super::extract_with_optional_window(
+            &crate::services::compression_service::CompressionService::for_testing(), None, "strict",
+            source.to_str().unwrap(), temp.path().join("strict").to_str().unwrap(), None,
+            &Default::default(),
+        ).unwrap_err();
+        let message = crate::services::archive_io::message(&strict);
+        assert!(message.contains("[archive-extraction:damaged]") && message.contains("CRC")
+            && message.contains("Invalid checksum"), "{message}");
         let output = temp.path().join("out");
         super::extract_with_optional_window(&crate::services::compression_service::CompressionService::for_testing(), None, "skip-corrupt", source.to_str().unwrap(), output.to_str().unwrap(), None,
             &crate::models::compression::DecompressOptions { skip_corrupted: true, ..Default::default() }).unwrap();
         assert_eq!(std::fs::read(output.join("good.txt")).unwrap(), b"good");
         assert!(!output.join("bad.txt").exists(), "跳过损坏文件不能发布已写出的半截内容");
+    }
+
+    #[test]
+    fn zip_member_failures_keep_encryption_and_device_errors_distinct() {
+        use std::io::{Error, ErrorKind};
+        for detail in ["Invalid checksum", "corrupt deflate stream",
+            "Invalid authentication code, this could be due to an invalid password or errors in the data"] {
+            let e = super::member_read_error(Error::new(ErrorKind::InvalidData, detail), true);
+            assert!(e.to_string().contains("[archive-extraction:ambiguous-data]"));
+            assert!(super::skippable_corruption(&e));
+            assert_eq!(e.downcast_ref::<Error>().unwrap().to_string(), detail);
+        }
+        for (kind, text) in [(ErrorKind::PermissionDenied, "Invalid checksum"),
+            (ErrorKind::InvalidData, "[archive-inspection:zstd-dictionary] 请选择字典"),
+            (ErrorKind::Interrupted, "cancelled")] {
+            assert_eq!(super::member_read_error(Error::new(kind, text), false).to_string(), text);
+        }
     }
 
     #[test]

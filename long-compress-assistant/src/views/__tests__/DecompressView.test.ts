@@ -147,6 +147,78 @@ describe('DecompressView', () => {
     expect(mocks.decompressFile).toHaveBeenCalledWith('C:/old.7z', expect.objectContaining({ zipPasswordEncoding: 'cp950' }), 'renamed-draft')
     wrapper.unmount()
   })
+  it('uses inline recovery without a second error covering the path and still reports missing comparison sources', async () => {
+    const view = mountView()
+    const tasks = useTaskStore()
+    const report = vi.spyOn(useAppStore(), 'setError')
+    tasks.addTask({
+      id: 'draft', name: 'draft.zip', sourceFiles: ['C:/draft.zip'], type: 'decompression',
+      outputPath: 'D:/out', sourceIssue: 'missing',
+    })
+    await nextTick()
+    const start = view.get('[data-testid="start-decompression-queue"]')
+    await start.trigger('click')
+    expect(tasks.recoveryTaskId).toBe('draft')
+    expect(report).not.toHaveBeenCalledWith('missing')
+    tasks.tasks[0].comparisonSelection = {
+      source: { path: 'C:/draft.zip', kind: 'zip', revision: 'a'.repeat(64) },
+      paths: ['a.txt'], keepStructure: true, conflictPolicy: 'rename',
+    }
+    await start.trigger('click')
+    expect(report).toHaveBeenCalledWith('missing')
+    expect(mocks.decompressFile).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('keeps only the blocked part of a mixed selection checked after starting the ready part', async () => {
+    const view = mountView()
+    const tasks = useTaskStore()
+    for (const id of ['offline', 'ready', 'later']) tasks.addTask({
+      id, name: id + '.zip', type: 'decompression', sourceFiles: ['C:/' + id + '.zip'], outputPath: 'D:/out',
+      sourceIssue: id === 'offline' ? 'unavailable' : undefined,
+    })
+    await nextTick()
+    const table = view.findComponent({ name: 'AeroTable' })
+    table.vm.$emit('toggle-task', 'offline')
+    table.vm.$emit('toggle-task', 'ready')
+    await nextTick()
+    await view.get('[data-testid="start-decompression-queue"]').trigger('click')
+    await flushPromises()
+    expect(mocks.decompressFile).toHaveBeenCalledTimes(1)
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/ready.zip', expect.anything(), 'ready')
+    expect(table.props('selectedTaskIds')).toEqual(new Set(['offline']))
+    expect(tasks.tasks.find(task => task.id === 'later')?.status).toBe('pending')
+    view.unmount()
+  })
+
+  it.each(['sourceIssue', 'draftPasswordRequired'])('round8 retains selection when %s blocks a run and retries just that task', async reason => {
+    const view = mountView()
+    const tasks = useTaskStore()
+    for (const id of ['selected', 'later']) tasks.addTask({
+      id, name: id + '.zip', type: 'decompression', sourceFiles: ['C:/' + id + '.zip'], outputPath: 'D:/out',
+      ...(id !== 'selected' ? {} : reason === 'sourceIssue' ? { sourceIssue: '来源不可用' } : { draftPasswordRequired: true }),
+    })
+    await nextTick()
+    const table = view.findComponent({ name: 'AeroTable' })
+    table.vm.$emit('toggle-task', 'selected')
+    await nextTick()
+    const start = view.get('[data-testid="start-decompression-queue"]')
+    await start.trigger('click')
+    await flushPromises()
+    expect(table.props('selectedTaskIds')).toEqual(new Set(['selected']))
+    expect(tasks.recoveryTaskId).toBe('selected')
+    expect(mocks.decompressFile).not.toHaveBeenCalled()
+    const blocked = tasks.tasks.find(task => task.id === 'selected')!
+    blocked.draftPasswordRequired = false
+    blocked.sourceIssue = undefined
+    await start.trigger('click')
+    await flushPromises()
+    expect(mocks.decompressFile).toHaveBeenCalledTimes(1)
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/selected.zip', expect.anything(), 'selected')
+    expect(tasks.tasks.find(task => task.id === 'later')?.status).toBe('pending')
+    view.unmount()
+  })
+
   it('does not start a task cancelled while detecting its restored ZIP encoding', async () => {
     const wrapper = mountView()
     const store = useTaskStore()
@@ -313,6 +385,48 @@ describe('DecompressView', () => {
     return task
   }
 
+  it('reviews earlier choices and submits the full list once, without a fallback for late arrivals', async () => {
+    const wrapper = mountView()
+    const task = addConflictTask('review')
+    await flushPromises()
+    const modal = wrapper.findComponent({ name: 'ConflictResolutionModal' })
+    modal.vm.$emit('resolve', 'skip', false)
+    await flushPromises()
+    const full = [
+      { destPath: 'C:/out/first.txt', action: 'rename' },
+      { destPath: 'C:/out/second.txt', action: 'overwrite' },
+    ]
+    modal.vm.$emit('review', full.slice(1))
+    expect(mocks.resolveExtractionConflict).not.toHaveBeenCalled()
+    modal.vm.$emit('review', full)
+    modal.vm.$emit('review', full)
+    await flushPromises()
+    expect(mocks.resolveExtractionConflict).toHaveBeenCalledExactlyOnceWith('review', full, undefined)
+    expect(task.conflicts).toHaveLength(0)
+    expect(task.conflictSelections).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it.each([null, '另一个任务失败'])('dismisses only the stale conflict warning on resubmission (%s)', async otherError => {
+    const wrapper = mountView()
+    const task = addConflictTask('refresh')
+    const app = useAppStore()
+    const decisions = task.conflicts.map(({ destPath }) => ({ destPath, action: 'skip' }))
+    mocks.resolveExtractionConflict.mockRejectedValueOnce(new Error('File conflict requires resolution: 目标已变化'))
+    await flushPromises()
+    const submit = () => wrapper.findComponent({ name: 'ConflictResolutionModal' }).vm.$emit('review', decisions)
+    submit()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ConflictResolutionModal' }).props('warning')).toBe('目标已变化')
+    expect(app.error).toBeFalsy()
+    if (otherError) app.setError(otherError)
+    submit()
+    await flushPromises()
+    expect(mocks.resolveExtractionConflict).toHaveBeenCalledTimes(2)
+    expect(app.error).toBe(otherError)
+    wrapper.unmount()
+  })
+
   it('collects my different per-file choices and commits the staged result only once', async () => {
     const wrapper = mountView()
     const task = addConflictTask('mixed')
@@ -440,6 +554,22 @@ describe('DecompressView', () => {
     wrapper.findComponent({ name: 'ConflictResolutionModal' }).vm.$emit('resolve', 'overwrite', true)
     await flushPromises()
     expect(mocks.resolveExtractionConflict).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('offers retry on the failed tab even for failures from earlier runs', async () => {
+    const wrapper = mountView()
+    const store = useTaskStore()
+    for (const id of ['first','second']) {
+      store.addTask({ id, name:id+'.zip', type:'decompression', sourceFiles:['C:/'+id+'.zip'], outputPath:'C:/out' })
+      store.failTask(id, '密码错误')
+    }
+    await flushPromises()
+    await wrapper.get('[data-testid="task-scope-attention"]').trigger('click')
+    expect(wrapper.get('[data-testid="retry-batch-failures"]').text()).toContain('(2)')
+    store.tasks[0].retryDraftId = 'retry-1'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="retry-batch-failures"]').text()).toContain('(1)')
     wrapper.unmount()
   })
 
@@ -1046,7 +1176,7 @@ describe('DecompressView', () => {
     wrapper.unmount()
   })
 
-  it('opens a new-task confirmation for a supplied password without rewriting the failed task', async () => {
+  it('starts only the supplied password retry and preserves the previous history id', async () => {
     const wrapper = mountView()
     const taskStore = useTaskStore()
     const taskId = taskStore.addTask({
@@ -1059,24 +1189,33 @@ describe('DecompressView', () => {
       password: 'correct-password',
       passwordRequired: true,
     })
+    taskStore.addTask({ id:'other', name:'other.zip', type:'decompression', sourceFiles:['C:/other.zip'], outputPath:'D:/other' })
+    mocks.invoke.mockImplementation(async (command: string, args: {path?:string}) => {
+      if (command === 'get_file_info') return {is_dir: args.path?.endsWith('output'), size: 30, name:'encrypted.7z'}
+      return null
+    })
     taskStore.updateTaskStatus(taskId, 'failed')
     await nextTick()
 
     wrapper.findComponent({ name: 'AeroTable' }).vm.$emit('retry-with-password', taskId)
     await flushPromises()
 
-    expect(mocks.decompressFile).not.toHaveBeenCalled()
-    expect(taskStore.tasks.find(task => task.id === taskId)?.status).toBe('failed')
-    expect(wrapper.findComponent({ name: 'FailedExtractionRetry' }).props('taskIds')).toEqual([taskId])
-    expect(wrapper.findComponent({ name: 'FailedExtractionRetry' }).props('suppliedPassword')).toBe('correct-password')
+    expect(mocks.decompressFile).toHaveBeenCalledTimes(1)
+    expect(mocks.decompressFile).toHaveBeenCalledWith('C:/archives/encrypted.7z',
+      expect.objectContaining({ password: 'correct-password', createSubdirectory:true, deleteAfter:false }), expect.any(String))
+    expect(taskStore.tasks.find(task => task.id === taskId)).toBeUndefined()
+    expect(taskStore.tasks.find(task => task.retryOfTaskId === taskId)).toBeDefined()
+    expect(taskStore.tasks.find(task => task.id === 'other')?.status).toBe('pending')
+    expect(wrapper.findComponent({ name: 'FailedExtractionRetry' }).exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('keeps the original password-required state while the correction dialog is open', async () => {
+  it('keeps the original password-required state for a scoped retry', async () => {
     const wrapper = mountView()
     const taskStore = useTaskStore()
     const taskId = taskStore.addTask({
       id: 'wrong-password-task',
+      selectedEntries: ['only.txt'],
       name: 'encrypted.7z',
       type: 'decompression',
       sourceFiles: ['C:/archives/encrypted.7z'],

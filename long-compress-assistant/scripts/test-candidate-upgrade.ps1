@@ -15,8 +15,8 @@ $installer = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis' -File -Filte
 if ($installer.Count -ne 1) { throw 'Missing or ambiguous candidate installer' }
 # Keep the baseline installer and its checksum pinned together. The download,
 # version check and rollback must always refer to the same published release.
-$baselineVersion = '1.10.12'
-$baselineHash = '121A84AACBB09B31C6095863EABDE91F17C464C7519403E2019FD886F4DF8500'
+$baselineVersion = '1.10.13'
+$baselineHash = '8AFEBAEA089D6B9522CCBBB9B16B859AC65E4F69C64A72AB2E1941B83BE1FF9A'
 $baseline = Join-Path $env:RUNNER_TEMP 'previous.exe'
 $installerUrl = "https://github.com/Longyuyeee/long_Decompress/releases/download/v$baselineVersion/Long-Decompress_$($baselineVersion)_x64-setup.exe"
 Invoke-WebRequest -Uri $installerUrl -OutFile $baseline

@@ -1,4 +1,4 @@
-import { beforeEach,afterEach,expect,it,vi } from 'vitest'
+import { beforeEach,afterEach,describe,expect,it,vi } from 'vitest'
 import { createPinia,setActivePinia } from 'pinia'
 import { mount,flushPromises } from '@vue/test-utils'
 import { useArchiveLibraryStore } from '../archiveLibrary'
@@ -28,6 +28,120 @@ beforeEach(()=>{localStorage.clear();setActivePinia(createPinia());vi.clearAllMo
  if(command==='get_archive_engine_capabilities')return {browseExtensions:['zip','7z'],formats:[],nestedExtensions:[],boundedPreviewFormats:['ZIP'],imagePreviewExtensions:[],textPreviewExtensions:['txt']}
 })})
 afterEach(()=>{document.body.innerHTML='';localStorage.clear()})
+
+describe('library selection review', () => {
+  function sameNames() {
+    rows = ['a', 'b'].map(id => ({ ...source(id), path: 'C:/' + id + '/资料.zip', name: '资料.zip' }))
+    return rows.map(row => ({ ...hit(row.id, '清单.txt'), sourcePath: row.path, sourceName: row.name }))
+  }
+
+  it('invalidates the old page and outstanding search before the debounce finishes', async () => {
+    const library = useArchiveLibraryStore()
+    await library.initialize()
+    const batch = useLibraryRetrievalStore()
+    batch.toggle(hit('b'))
+    let resolve!: (data: unknown) => void
+    mocks.invoke.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    const pending = library.search()
+    library.query = '修改关键词'
+    expect(library.searching).toBe(true)
+    expect(library.hits).toHaveLength(0)
+    resolve({ items:[hit('a')], total:1, page:1 })
+    await pending
+    batch.togglePage(library.hits)
+    expect(library.hits).toHaveLength(0)
+    expect(batch.items.map(item => item.sourceId)).toEqual(['b'])
+    await library.search()
+    expect(library.searching).toBe(false)
+    expect(library.hits).toHaveLength(1)
+  })
+
+  it('starts only one search when several filters are applied together', async () => {
+    const library = useArchiveLibraryStore()
+    await library.initialize()
+    vi.useFakeTimers()
+    try {
+      library.page = 5
+      library.query = '最新'
+      library.category = 'document'
+      library.favoritesOnly = true
+      expect(library.page).toBe(1)
+      await vi.advanceTimersByTimeAsync(220)
+      expect(mocks.invoke.mock.calls.filter(([c]) => c === 'library_search')).toHaveLength(2)
+      expect(library.searching).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps duplicate package names distinct in the basket and queue', async () => {
+    const hits = sameNames()
+    await useArchiveLibraryStore().initialize()
+    const batch = useLibraryRetrievalStore()
+    batch.options.outputDirectory = 'D:/saved'
+    batch.togglePage(hits)
+    expect(batch.groups.map(group => group.label)).toEqual(['a / 资料.zip', 'b / 资料.zip'])
+    await batch.queue()
+    expect(useTaskStore().tasks.map(t => t.name)).toEqual(['a / 资料.zip · 所选 1 个文件', 'b / 资料.zip · 所选 1 个文件'])
+    expect(useTaskStore().tasks.map(t => t.sourceFiles[0])).toEqual(hits.map(h => h.sourcePath))
+  })
+
+  it('does not claim a queue operation when the last file was manually removed', async () => {
+    const view = mount(ArchiveLibraryView, {global:{stubs:{Teleport:true}}})
+    await flushPromises()
+    await view.get('[data-testid="library-select-hit"]').setValue(true)
+    await view.get('[data-testid="library-batch-retrieval"]').trigger('click')
+    await flushPromises()
+    await view.get('.retrieval-path button').trigger('click')
+    expect(view.get('[data-testid=library-retrieval]').text()).toContain('未添加解压任务')
+    expect(view.find('[data-testid=library-retrieval-confirm]').exists()).toBe(false)
+    expect(view.find('[data-testid=library-retrieval-go-queue]').exists()).toBe(false)
+    expect(useTaskStore().tasks).toHaveLength(0)
+    view.unmount()
+  })
+
+  it('keeps choices until removal succeeds and drops only the removed source', async () => {
+    const hits = sameNames()
+    const view = mount(ArchiveLibraryView, {global:{stubs:{Teleport:true}}})
+    await flushPromises()
+    const batch = useLibraryRetrievalStore()
+    batch.togglePage(hits)
+    batch.toggle(hit('a','other.txt'))
+    await view.get('[data-testid=library-sources-tab]').trigger('click')
+    await view.get('.source-summary').trigger('click')
+    await view.get('[data-testid=library-remove-source]').trigger('click')
+    expect(view.get('.library-removal').text()).toContain('2 个文件')
+    mocks.invoke.mockRejectedValueOnce(Error('occupied'))
+    await view.get('[data-testid=library-confirm-remove]').trigger('click')
+    await flushPromises()
+    expect(batch.items).toHaveLength(3)
+    await view.get('[data-testid=library-confirm-remove]').trigger('click')
+    await flushPromises()
+    expect(batch.items.map(item=>item.sourceId)).toEqual(['b'])
+    expect(useArchiveLibraryStore().sources.map(row => row.id)).toEqual(['b'])
+    view.unmount()
+  })
+
+  it('cleans up a blocked source without losing the admitted queue result', async () => {
+    const hits = sameNames()
+    await useArchiveLibraryStore().initialize()
+    const batch = useLibraryRetrievalStore()
+    blocked.add('a')
+    batch.togglePage(hits)
+    batch.options.outputDirectory = 'D:/output'
+    await batch.queue()
+    expect(batch.admitted).toBe(1)
+    expect(batch.issues.a).toBeTruthy()
+    batch.removeSource('a')
+    expect(batch.issues).toEqual({})
+    expect(batch.items).toHaveLength(0)
+    expect(batch.notice).toBe('新增 1 个任务')
+    batch.toggle(hit('b'))
+    expect(batch.notice).toBe('')
+    expect(batch.admitted).toBe(0)
+  })
+})
+
 it('queues both destinations, counts only new tasks and preserves the first policy until confirmed', async () => {
   await useArchiveLibraryStore().initialize()
   const batch = useLibraryRetrievalStore()

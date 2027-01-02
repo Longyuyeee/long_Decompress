@@ -81,7 +81,7 @@ export interface Props {
   loading?: boolean
   closeOnBackdrop?: boolean
   closeOnEscape?: boolean
-  layer?: 'default' | 'nested'
+  layer?: 'default' | 'nested' | 'exit'
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -129,7 +129,7 @@ const sizeWidth = computed(() => {
   return widths[props.size]
 })
 
-const layerClass = computed(() => props.layer === 'nested' ? 'z-[400]' : 'z-[300]')
+const layerClass = computed(() => props.layer === 'exit' ? 'z-[10000]' : props.layer === 'nested' ? 'z-[400]' : 'z-[300]')
 
 const handleClose = () => { emit('update:visible', false); emit('close'); }
 const handleCancel = () => { emit('cancel'); handleClose(); }

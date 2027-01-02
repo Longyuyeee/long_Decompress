@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import HistoryClearDialog from '@/components/tasks/HistoryClearDialog.vue'
+import DiscardEditsDialog from '@/components/ui/DiscardEditsDialog.vue'
+import { deliverySummary } from '@/types/taskMetrics'
 import OptionsDisclosure from '@/components/ui/OptionsDisclosure.vue'
 import ArchivePasswordLink from '@/components/passwords/ArchivePasswordLink.vue'
 import {recoveryTimeDescription} from '@/types/lzopRecovery'
@@ -25,6 +28,7 @@ const openEditSource = (record: TaskHistoryRecord) => { selectedRecord.value = n
 const isConversion = (record: TaskHistoryRecord) => record.executionConfig?.kind === 'archive-conversion'
 const retryConversion = (record: TaskHistoryRecord) => { selectedRecord.value = null; conversion.restore(record) }
 import HistoryMediaDraft from '@/components/tasks/HistoryMediaDraft.vue'
+import { distinctPaths } from '@/utils/distinctPaths'
 import { save } from '@tauri-apps/api/dialog'
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/tauri'
@@ -47,6 +51,18 @@ const statusFilter = ref<StatusFilter>('all')
 const rangeFilter = ref<RangeFilter>('all')
 const selectedRecord = ref<TaskHistoryRecord | null>(null)
 const drawer = ref<HTMLElement | null>(null)
+const retryDraft = ref<InstanceType<typeof HistoryCompressionDraft>>()
+const pendingClose = ref<'close' | 'delete'>()
+function requestClose(action: 'close' | 'delete' = 'close') {
+  if (retryDraft.value?.busy) return
+  if (retryDraft.value?.dirty) pendingClose.value = action
+  else closeDetail(action)
+}
+function closeDetail(action = pendingClose.value) {
+  pendingClose.value = undefined
+  if (action === 'delete' && selectedRecord.value) scheduleRemoval(selectedRecord.value.id)
+  selectedRecord.value = null
+}
 // Hidden WebViews can suspend animation frames before a transition finishes.
 function canAnimateDrawer() {
   return !document.hidden && document.hasFocus() && !appStore.settings.accessibility?.reduceMotion
@@ -58,7 +74,7 @@ function handleDrawerKey(event: KeyboardEvent) {
     !['Escape', 'Tab'].includes(event.key) || topDialog() !== drawer.value) return
   if (event.key === 'Tab') return cycleDialogFocus(drawer.value, event)
   event.preventDefault()
-  selectedRecord.value = null
+  requestClose()
 }
 watch(() => !!selectedRecord.value, visible => {
   if (visible) window.addEventListener('keydown', handleDrawerKey)
@@ -160,10 +176,15 @@ const safeTime = (value?: string | null) => {
   return Number.isNaN(time) ? 0 : time
 }
 
-const filteredRecords = computed(() => historyStore.sortedRecords)
+const pendingRemovals = ref(new Set<string>())
+const committing = ref(new Set<string>())
+const filteredRecords = computed(() => historyStore.sortedRecords.filter(record =>
+  !pendingRemovals.value.has(record.id) && !committing.value.has(record.id)))
+const recordPath = (record: TaskHistoryRecord) => record.outputPath || record.sourcePaths[0] || ''
+const historyLabels = computed(() => distinctPaths(filteredRecords.value.map(recordPath)))
 
 const stats = computed(() => {
-  const records = historyStore.records
+  const records = filteredRecords.value
   const success = records.filter(record => record.status === 'completed').length
   const durations = records.filter(record => record.durationMs > 0).map(record => record.durationMs)
   return {
@@ -180,7 +201,7 @@ const trend = computed(() => {
   const buckets = Array.from({ length: 14 }, (_, index) => {
     const start = dayStart - (13 - index) * DAY_MS
     const end = start + DAY_MS
-    const dayRecords = historyStore.records.filter(record => {
+    const dayRecords = filteredRecords.value.filter(record => {
       const time = safeTime(record.completedAt)
       return time >= start && time < end
     })
@@ -230,6 +251,9 @@ const formatDateTime = (value?: string | null) => {
 }
 
 const typeLabel = (record: TaskHistoryRecord) => isRecovery(record) ? `${record.format||'LZOP'} 部分提取` : isEdit(record) ? 'ZIP 编辑另存' : isConversion(record) ? (record.executionConfig?.kind === 'archive-conversion' && record.executionConfig.operation === 'zpaq-update' ? 'ZPAQ 增量更新' : '归档转换') : appStore.t(`history.type.${record.taskType}`)
+const deliveredBytes = (record: TaskHistoryRecord) => record.metrics?.delivery
+  ? record.metrics.outputBytes === 0 ? '0 B' : formatBytes(record.metrics.outputBytes)
+  : formatBytes(Math.max(record.processedBytes, record.totalBytes))
 const statusLabel = (record: TaskHistoryRecord) => isRecovery(record) && record.status==='completed' ? '已提取' : appStore.t(`history.status.${record.status}`)
 
 const refresh = async () => {
@@ -257,25 +281,37 @@ const loadNewer = async () => {
   try { await historyStore.loadNewer() } catch { /* keep this window available for retry */ }
 }
 
-const confirmClear = async () => {
-  try {
-    await historyStore.clearHistory()
-    selectedRecord.value = null
-    showClearConfirm.value = false
-  } catch (error) {
-    appStore.setError(`${appStore.t('common.error')}: ${String(error)}`)
-  }
+function historyCleared(count: number) {
+  showClearConfirm.value = false
+  selectedRecord.value = null
+  appStore.setSuccess(appStore.language === 'en-US' ? `Deleted ${count} history records` : `已删除 ${count} 条历史记录`)
+  // Reveal the records that were kept. The filter watcher starts the new query.
+  if (hasFilters.value) resetFilters()
+  else void refresh()
 }
 
-const removeSelectedRecord = async () => {
-  if (!selectedRecord.value) return
-  try {
-    await historyStore.deleteRecord(selectedRecord.value.id)
-    selectedRecord.value = null
-  } catch (error) {
-    appStore.setError(`${appStore.t('common.error')}: ${String(error)}`)
+// Keep the full record in the database until undo expires. The list omits logs.
+let removalTimer: ReturnType<typeof setTimeout> | undefined
+function undoRemoval() {
+  clearTimeout(removalTimer)
+  pendingRemovals.value.clear()
+}
+async function commitRemoval() {
+  const ids = [...pendingRemovals.value]
+  for (const id of ids) committing.value.add(id)
+  undoRemoval()
+  for (const id of ids) {
+    try { await historyStore.deleteRecord(id) }
+    catch (error) { appStore.setError(String(error)) }
+    finally { committing.value.delete(id) }
   }
 }
+function scheduleRemoval(id: string) {
+  clearTimeout(removalTimer)
+  pendingRemovals.value.add(id)
+  removalTimer = setTimeout(commitRemoval, 6500)
+}
+onUnmounted(() => { void commitRemoval() })
 
 watch(filteredRecords, records => {
   if (selectedRecord.value && !records.some(record => record.id === selectedRecord.value?.id)) {
@@ -302,18 +338,20 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
             <i class="pi pi-refresh" :class="{ 'pi-spin': historyStore.isLoading }"></i>
             {{ appStore.t('history.refresh') }}
           </button>
-          <button type="button" class="history-ghost-button text-red-500" :disabled="!historyStore.records.length" @click="showClearConfirm = true">
+          <button type="button" class="history-ghost-button text-red-500" data-testid="history-clear-open"
+            :disabled="historyStore.isLoading || !filteredRecords.length || !!pendingRemovals.size || !!committing.size"
+            :title="pendingRemovals.size || committing.size ? '请先撤销删除或等待删除完成' : undefined" @click="showClearConfirm = true">
             <i class="pi pi-trash"></i>{{ appStore.t('history.clear') }}
           </button>
         </div>
       </header>
 
       <div class="workspace-panel history-feed custom-scrollbar">
-      <button v-if="historyStore.hasNewer" class="history-control" :disabled="historyStore.isLoading" @click="loadNewer">查看较新的记录</button>
+      <button v-if="historyStore.hasNewer" class="history-control" data-testid="history-load-newer" type="button" :disabled="historyStore.isLoading" @click="loadNewer">查看较新的记录</button>
 
       <Modal v-model:visible="showStatistics" title="统计与趋势" size="lg" cancel-text="关闭统计" :show-footer="false">
       <div class="space-y-4" data-testid="history-statistics-content">
-      <p class="text-sm text-muted">统计范围为已加载的 {{ historyStore.records.length }} 条记录</p>
+      <p class="text-sm text-muted">统计范围为已加载的 {{ filteredRecords.length }} 条记录</p>
       <section class="grid grid-cols-2 xl:grid-cols-4 gap-3" data-testid="history-kpis">
         <article class="history-kpi history-kpi-primary">
           <div><span>{{ appStore.t('history.total_tasks') }}</span><i class="pi pi-inbox"></i></div>
@@ -363,7 +401,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
       <section class="history-panel history-filters p-3 flex flex-wrap items-center gap-2" aria-label="History filters">
         <label class="relative flex-1 min-w-[180px]">
           <i class="pi pi-search absolute left-4 top-1/2 -translate-y-1/2 text-dim"></i>
-          <input v-model="query" data-testid="history-search" class="history-control w-full" style="padding-left: 2.75rem" placeholder="搜索全部历史：文件名、路径或失败原因" aria-label="搜索全部历史：文件名、路径或失败原因">
+          <input v-model="query" @keydown.esc="!$event.isComposing && (query = '')" data-testid="history-search" class="history-control w-full" style="padding-left: 2.75rem" placeholder="搜索历史" aria-label="搜索全部历史：文件名、路径或失败原因">
         </label>
         <select v-model="statusFilter" class="history-control min-w-0" data-testid="history-status-filter" aria-label="任务状态">
           <option value="all">{{ appStore.t('history.status.all') }}</option><option value="completed">{{ appStore.t('history.status.completed') }}</option><option value="failed">{{ appStore.t('history.status.failed') }}</option><option value="cancelled">{{ appStore.t('history.status.cancelled') }}</option>
@@ -388,8 +426,8 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
         </OptionsDisclosure>
       </section>
 
-      <div v-if="hasFilters" class="flex items-center justify-between gap-3 text-sm text-muted">
-        <span role="status">{{ historyStore.isLoading ? '正在查找…' : `当前条件下已显示 ${historyStore.records.length} 条${historyStore.hasMore ? '，还有更多' : ''}` }}</span>
+      <div v-if="hasFilters" class="history-filter-info flex items-center justify-between gap-3 text-sm text-muted">
+        <span role="status">{{ historyStore.isLoading ? '正在查找…' : `已显示 ${filteredRecords.length} 条${historyStore.hasMore || historyStore.hasNewer ? '，还有更多' : ''}` }}</span>
         <button class="history-control shrink-0" data-testid="history-reset-filters" @click="resetFilters">清除筛选</button>
       </div>
 
@@ -412,11 +450,13 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
             <article v-for="record in group.records" :key="record.id" class="history-row grid gap-3 p-4 cursor-pointer hover:bg-primary/5 transition-colors" tabindex="0" data-testid="history-record-row" @click="openDetail(record, $event)" @keydown.enter.self.prevent="openDetail(record, $event)">
               <div class="flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><i :class="record.taskType === 'compression' ? 'pi pi-box' : 'pi pi-folder-open'"></i></div>
-                <div class="min-w-0"><h3 class="font-black text-content truncate">{{ record.name }}</h3><p class="text-xs text-muted truncate mt-0.5">{{ record.outputPath || record.sourcePaths[0] }}</p>
+                <div class="min-w-0"><h3 class="font-black text-content truncate">{{ record.name }}</h3>
+                <p class="text-xs text-muted truncate mt-0.5" :title="recordPath(record)">{{ historyLabels.get(recordPath(record)) || recordPath(record) }}</p>
+                <p v-if="record.status === 'completed' && deliverySummary(record.metrics?.delivery)" class="text-xs text-content font-bold mt-1">{{ deliverySummary(record.metrics?.delivery, appStore.language === 'en-US') }}</p>
                 </div>
               </div>
               <div class="history-type flex items-center gap-2 text-xs text-muted"><span class="history-chip">{{ typeLabel(record) }}</span><span v-if="record.format" class="history-chip uppercase">{{ record.format }}</span></div>
-              <div class="history-size text-xs text-muted"><strong class="block text-content">{{ formatBytes(Math.max(record.processedBytes, record.totalBytes)) }}</strong><span>{{ formatDuration(record.durationMs) }}</span></div>
+              <div class="history-size text-xs text-muted"><strong class="block text-content">{{ record.metrics?.delivery ? (appStore.language === 'en-US' ? 'Written ' : '写入 ') : '' }}{{ deliveredBytes(record) }}</strong><span>{{ formatDuration(record.durationMs) }}</span></div>
               <div class="history-status-cluster">
                 <span data-testid="history-status-badge" class="history-status-badge px-2.5 py-1 rounded-full border text-xs font-black" :class="isRecovery(record) && record.status==='completed' ? 'text-amber-600 border-amber-500/30 bg-amber-500/10' : terminalColor[record.status]">{{ statusLabel(record) }}</span>
                 <time class="history-completed-at text-xs text-dim hidden sm:block">{{ formatDateTime(record.completedAt) }}</time>
@@ -437,30 +477,32 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
         </div>
       </section>
 
-    <div v-if="historyStore.hasNewer" class="px-6 pb-4 text-center">
-      <button class="history-control" data-testid="history-load-newer" :disabled="historyStore.isLoading" @click="loadNewer">查看较新的记录</button>
-    </div>
     <div v-if="historyStore.hasMore" class="px-6 pb-6 text-center">
       <p class="text-sm text-muted mb-3">还有符合当前条件的记录。</p>
       <button class="history-control" data-testid="history-load-more" :disabled="historyStore.isLoading" @click="loadMore">{{ historyStore.isLoading ? '正在加载…' : '加载更多结果' }}</button>
     </div>
 
     </div>
+      <div v-if="pendingRemovals.size && !selectedRecord" role="status" class="undo-history">
+        <span>已删除 {{ pendingRemovals.size }} 条历史记录</span>
+        <button type="button" class="undo-history-action" data-testid="history-undo-remove" @click="undoRemoval">{{ pendingRemovals.size > 1 ? '撤销全部' : '撤销' }}</button>
+      </div>
     </div>
 
     <Teleport to="body">
       <transition name="history-drawer" :css="canAnimateDrawer()" @after-leave="restoreDrawerTrigger">
-        <div v-if="selectedRecord" class="fixed inset-0 z-[360] bg-slate-950/35 backdrop-blur-sm flex justify-end" @click.self="selectedRecord = null">
+        <div v-if="selectedRecord" class="history-overlay fixed inset-0 z-[360] bg-slate-950/35 backdrop-blur-sm flex justify-end" @click.self="requestClose()">
           <aside ref="drawer" role="dialog" aria-modal="true" :aria-label="selectedRecord.name" class="history-detail history-detail-solid h-full w-full max-w-[520px] overflow-y-auto overflow-x-hidden custom-scrollbar p-5 sm:p-7" data-testid="history-detail">
-            <header class="history-detail-heading flex items-start justify-between gap-4 mb-6"><div class="min-w-0"><h2 class="text-2xl font-black text-content truncate mt-2">{{ selectedRecord.name }}</h2><p class="text-sm text-muted mt-1">{{ typeLabel(selectedRecord) }} · {{ selectedRecord.format?.toUpperCase() || '—' }}</p></div><button class="history-icon-button" :aria-label="appStore.t('common.close')" @click="selectedRecord = null"><i class="pi pi-times"></i></button></header>
+            <header class="history-detail-heading flex items-start justify-between gap-4 mb-6"><div class="min-w-0"><h2 class="text-2xl font-black text-content truncate mt-2">{{ selectedRecord.name }}</h2><p class="text-sm text-muted mt-1">{{ typeLabel(selectedRecord) }} · {{ selectedRecord.format?.toUpperCase() || '—' }}</p></div><button class="history-icon-button" :aria-label="appStore.t('common.close')" @click="requestClose()"><i class="pi pi-times"></i></button></header>
             <section v-if="selectedFailure" class="detail-section border-red-500/20 bg-red-500/5 mb-5" data-testid="history-final-failure" aria-label="最终失败原因">
               <h3 class="text-red-500">最终失败原因</h3>
               <p class="text-sm text-red-500 font-bold mt-2">{{ selectedFailure.categoryLabel }} · {{ selectedFailure.stageLabel }}</p>
               <p class="text-sm text-red-500/90 break-words mt-3">{{ archiveInspectionMessageForDisplay(selectedFailure.message) }}</p>
             </section>
-            <div class="grid grid-cols-2 gap-3 mb-5"><div class="detail-metric"><span>{{ appStore.t('history.detail.status') }}</span><strong :class="isRecovery(selectedRecord) && selectedRecord.status==='completed' ? 'text-amber-600' : terminalColor[selectedRecord.status].split(' ')[0]">{{ statusLabel(selectedRecord) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.duration') }}</span><strong>{{ formatDuration(selectedRecord.durationMs) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.volume') }}</span><strong>{{ formatBytes(Math.max(selectedRecord.processedBytes, selectedRecord.totalBytes)) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.completed_at') }}</span><strong>{{ formatDateTime(selectedRecord.completedAt) }}</strong></div></div>
+            <div class="grid grid-cols-2 gap-3 mb-5"><div class="detail-metric"><span>{{ appStore.t('history.detail.status') }}</span><strong :class="isRecovery(selectedRecord) && selectedRecord.status==='completed' ? 'text-amber-600' : terminalColor[selectedRecord.status].split(' ')[0]">{{ statusLabel(selectedRecord) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.duration') }}</span><strong>{{ formatDuration(selectedRecord.durationMs) }}</strong></div><div class="detail-metric"><span>{{ selectedRecord.metrics?.delivery ? (appStore.language === 'en-US' ? 'Written' : '实际写入') : appStore.t('history.detail.volume') }}</span><strong>{{ deliveredBytes(selectedRecord) }}</strong></div><div class="detail-metric"><span>{{ appStore.t('history.detail.completed_at') }}</span><strong>{{ formatDateTime(selectedRecord.completedAt) }}</strong></div></div>
             <section class="detail-section"><h3><i class="pi pi-sign-in"></i>{{ appStore.t('history.detail.sources') }}</h3><div class="space-y-2 mt-3"><code v-for="source in selectedRecord.sourcePaths" :key="source" class="detail-path">{{ source }}</code><p v-if="!selectedRecord.sourcePaths.length" class="text-sm text-dim">—</p></div></section>
             <section v-if="selectedRecord.executionConfig?.kind==='archive-recovery'" class="detail-section" data-testid="history-recovery-details"><h3 class="text-amber-600">部分提取记录</h3><p class="mt-2 text-sm">已提取 {{selectedRecord.executionConfig.recoveredFiles}} 个完整文件<template v-if="selectedRecord.executionConfig.recoveredDirectories">、{{selectedRecord.executionConfig.recoveredDirectories}} 个目录</template>；后续内容未确认。</p><p v-if="selectedRecord.executionConfig.timePreservation&&(selectedRecord.executionConfig.recoveredFiles||selectedRecord.executionConfig.recoveredDirectories)" class="mt-2 text-xs text-muted" data-testid="history-recovery-time">{{recoveryTimeDescription(selectedRecord.executionConfig.timePreservation)}}</p><p class="mt-2 break-words text-xs text-muted">{{archiveInspectionMessageForDisplay(selectedRecord.executionConfig.stopReason)}}</p><button class="history-chip text-primary mt-3" @click="inspectRecovery(selectedRecord)">重新检查原包</button></section>
+            <p v-if="selectedRecord.status === 'completed' && deliverySummary(selectedRecord.metrics?.delivery)" class="text-sm font-semibold mb-3">{{ deliverySummary(selectedRecord.metrics?.delivery, appStore.language === 'en-US') }}</p>
             <section v-if="selectedRecord.retryOfTaskId" class="detail-section" data-testid="history-retry-origin"><h3>从失败任务重新创建</h3><p class="text-xs text-muted mt-2">这是独立的新任务，原失败记录保持不变。原任务编号：</p><code class="detail-path mt-2">{{ selectedRecord.retryOfTaskId }}</code></section>
             <section v-if="!isRecovery(selectedRecord) && selectedRecord.status === 'completed' && selectedRecord.taskType === 'decompression' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive')" class="detail-section"><CompletedExtractionOutput :path="selectedRecord.outputPath" :retrieval="selectedRecord.executionConfig?.kind==='archive-extraction'?selectedRecord.executionConfig.zpaqRetrieval:undefined" /></section>
             <section v-else class="detail-section"><h3><i class="pi pi-sign-out"></i>{{ appStore.t('history.detail.output') }}</h3><code class="detail-path mt-3">{{ selectedRecord.outputPath || '—' }}</code><ArchiveOutputSummary v-if="selectedRecord.status === 'completed' && selectedRecord.archiveOutput" :output="selectedRecord.archiveOutput" /><ResultActions v-else-if="resultLocation(selectedRecord)" class="mt-3" :path="selectedRecord.outputPath" /></section>
@@ -479,7 +521,7 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
             <HistoryExtractionDraft v-if="!isRecovery(selectedRecord) && selectedRecord.taskType === 'decompression' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive')" :record="selectedRecord" />
             <section v-if="isEdit(selectedRecord)" class="detail-section"><p class="text-xs leading-relaxed text-muted">本条为 ZIP 编辑另存的结果记录。未完成的修改可从“编辑草稿”恢复；密码需重新填写，已完成的记录不会自动重复执行。</p><button class="history-chip text-primary mt-2" data-testid="history-edit-source" @click="openEditSource(selectedRecord)">打开原包编辑</button></section>
             <button v-else-if="isConversion(selectedRecord)" :disabled="conversion.busy" class="history-chip text-primary" @click="retryConversion(selectedRecord)">{{ selectedRecord.executionConfig?.kind === 'archive-conversion' && selectedRecord.executionConfig.operation === 'zpaq-update' ? '再次更新' : '再次转换' }}</button>
-            <HistoryCompressionDraft v-else-if="selectedRecord.taskType === 'compression' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive')" :record="selectedRecord" />
+            <HistoryCompressionDraft ref="retryDraft" v-else-if="selectedRecord.taskType === 'compression' && (!selectedRecord.workloadKind || selectedRecord.workloadKind === 'archive')" :record="selectedRecord" />
             <HistoryMediaDraft v-if="selectedRecord.taskType === 'compression' && ['image', 'video', 'pdf'].includes(selectedRecord.workloadKind)" :record="selectedRecord" />
             <section class="detail-section" data-testid="history-logs">
               <h3><i class="pi pi-list"></i>{{ appStore.t('history.detail.logs') }}</h3>
@@ -488,22 +530,44 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
               <div v-else-if="selectedRecord.logs.length" class="space-y-2 mt-3"><div v-for="(log, index) in selectedRecord.logs" :key="`${log.timestamp}-${index}`" class="detail-log"><time>{{ formatDateTime(log.timestamp) }}</time><span :class="log.severity === 'error' ? 'text-red-500' : log.severity === 'success' ? 'text-emerald-500' : 'text-content'">{{ log.message }}</span></div></div>
               <p v-else class="text-sm text-dim mt-3">{{ appStore.t('history.detail.no_logs') }}</p>
             </section>
-            <button type="button" class="w-full mt-5 py-3 rounded-xl border border-red-500/20 text-red-500 font-black hover:bg-red-500/10 transition-colors" @click="removeSelectedRecord"><i class="pi pi-trash mr-2"></i>{{ appStore.t('history.delete_record') }}</button>
+            <button type="button" class="w-full mt-5 py-3 rounded-xl border border-red-500/20 text-red-500 font-black hover:bg-red-500/10 transition-colors" :disabled="retryDraft?.busy" @click="requestClose('delete')"><i class="pi pi-trash mr-2"></i>{{ appStore.t('history.delete_record') }}</button>
           </aside>
         </div>
       </transition>
     </Teleport>
-    <Modal v-model:visible="showClearConfirm" :title="appStore.t('history.clear_confirm_title')" icon="pi pi-trash" size="sm" layer="nested">
-      <p class="sheet-confirm-copy">{{ appStore.t('history.clear_confirm_hint') }}</p>
-      <template #footer>
-        <button type="button" class="sheet-cancel" @click="showClearConfirm = false">{{ appStore.t('common.cancel') }}</button>
-        <button type="button" class="sheet-danger" @click="confirmClear">{{ appStore.t('history.clear') }}</button>
-      </template>
-    </Modal>
+    <DiscardEditsDialog v-if="pendingClose" @resume="pendingClose = undefined" @discard="closeDetail()">
+      {{ pendingClose === 'delete' ? '放弃再次压缩的修改，并删除这条历史记录？' : '再次压缩的修改尚未保存。' }}
+    </DiscardEditsDialog>
+    <HistoryClearDialog v-if="showClearConfirm" :filtered="hasFilters" :shown="filteredRecords.length"
+      @close="showClearConfirm = false" @cleared="historyCleared" />
   </div>
 </template>
 
 <style scoped>
+.undo-history {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 5px;
+  padding: 4px var(--work-padding, 12px);
+  color: var(--text-base);
+  background: var(--bg-card);
+  font-size: clamp(13px, .82rem, 17px);
+  border: 1px solid var(--border-subtle);
+  border-radius: .65rem;
+}
+.undo-history-action {
+  min-height: 32px;
+  padding: 3px 12px;
+  border-radius: .5rem;
+  background: var(--dynamic-accent);
+  color: var(--accent-ink, white);
+  font-weight: 650;
+}
+.undo-history-action:hover { filter: brightness(1.08); }
 .history-view{padding:16px}.history-filters { position:relative; z-index:1; }
 .history-filters>label { min-width:min(9rem,100%); flex:1 1 9rem; }
 .history-filter-field { display:grid; grid-template-columns:auto minmax(7rem,1fr); align-items:center; gap:.65rem; color:var(--text-muted); font-size:.72rem; }
@@ -553,4 +617,65 @@ onMounted(() => { historyStore.prepareQuery({ text: '' }); void refresh() })
 }
 .history-repeat-action{display:inline-flex;flex-shrink:0;align-items:center;height:2rem;padding:0 .7rem;border:1px solid var(--border-subtle);border-radius:.6rem;color:var(--work-ink-accent, var(--dynamic-accent));font-size:.75rem;font-weight:700;white-space:nowrap;transition:background .15s}
 .history-repeat-action:hover:not(:disabled){background:color-mix(in srgb,var(--dynamic-accent) 10%,var(--bg-input))}.history-repeat-action:focus-visible{outline:2px solid var(--dynamic-accent);outline-offset:2px}.history-repeat-action:disabled{opacity:.5}
+
+.history-content { container: history / inline-size; }
+.history-filter-info { padding-inline: var(--work-padding, 12px); font-size: clamp(13px, .77rem, 16px); min-height: 32px; }
+.history-filter-info .history-control {
+  background: transparent;
+  color: var(--work-ink-accent, var(--dynamic-accent));
+  border: 0;
+  min-height: 30px;
+  height: auto;
+  padding: 4px 2px;
+  font: inherit;
+  font-weight: 650;
+}
+@container history (max-width: 680px) {
+  .history-content > header { gap: 6px; }
+  .history-content > header > div:last-child { gap: 5px; flex-wrap: wrap; }
+  .history-content > header .history-ghost-button {
+    padding: 5px 8px;
+    min-height: 32px;
+    gap: 4px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+  .history-content > header h1 { font-size: 21px; }
+  .history-content .history-feed > .history-filters {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto auto;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+  }
+  .history-feed .history-filters > label:first-child { min-width: 0; }
+  .history-filters .history-control,.history-filters :deep(summary) { font-size: 14px; padding-inline: 6px; min-height: 32px; height: 32px; }
+  .history-filters :deep(summary) { gap: 4px; }
+  .history-filters :deep(.options-panel) { max-width: min(88cqw, 320px); padding: 10px; }
+  .history-filter-field { font-size: 14px; grid-template-columns: auto minmax(0,1fr); gap: 8px; }
+  .history-filters input.history-control { padding-left: 31px !important; }
+  .history-filters .pi-search { left: 9px; font-size: 14px; }
+  .history-feed .history-day { padding-block: 5px; }
+  .history-feed .history-day h2,.history-day > span { font-size: 13px; }
+  .history-filter-info { font-size: 14px; }
+  .history-filter-info .history-control { height: auto; }
+}
+@container history (max-width: 480px) {
+  .history-content > header .history-ghost-button i,.history-filters :deep(summary > .pi-filter) { display: none; }
+  .history-content > header > div:first-child > div { gap: 5px; }
+  .history-feed .history-row { padding-block: 8px; gap: 6px; }
+  .history-row h3 { font-size: clamp(14px,.84rem,17px); }
+  .history-row p,.history-row .history-status-badge { font-size: 13px; }
+  .history-row > div:first-child { gap: 6px; }
+  .history-row > div:first-child > div:first-child { width: 28px; height: 32px; }
+  .history-row .history-record-actions { padding-left: 0; }
+  .history-row .history-record-actions :deep(.result-toolbar) { gap: 5px; }
+  .history-row .history-record-actions :deep(.result-button),.history-row .history-repeat-action {
+    font-size: 13px; padding: 5px 8px; min-height: 30px; height: auto;
+  }
+}
+@container history (max-width: 345px) {
+  .history-content .history-feed > .history-filters { grid-template-columns: 1fr auto; }
+  .history-feed .history-filters > label:first-child { grid-column: 1 / -1; }
+}
 </style>

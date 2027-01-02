@@ -45,6 +45,13 @@ fn classify_failure(record: &TaskHistoryRecord) -> Option<TaskFailureV1> {
             }
         }
     }
+    if let Some(category) = ["damaged", "ambiguous-data"].into_iter()
+        .find(|code| message.contains(&format!("[archive-extraction:{code}]"))) {
+        return Some(TaskFailureV1 {
+            schema_version: 1, category: category.into(),
+            stage: "Extracting".into(), evidence: "recorded-marker".into(),
+        });
+    }
     let marker = message.split_once("[archive-inspection:")
         .and_then(|(_, tail)| tail.split_once(']').map(|(code, _)| code));
     let io_category = message.split_once("[archive-io:").and_then(|(_, tail)| tail.split_once(']').map(|(code, _)| code))
@@ -124,6 +131,15 @@ pub struct MediaMetricsV1 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DeliveryCounts {
+    pub written: u64,
+    pub renamed: u64,
+    pub overwritten: u64,
+    pub skipped: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TaskHistoryMetricsV1 {
     pub schema_version: u32,
@@ -131,6 +147,8 @@ pub struct TaskHistoryMetricsV1 {
     pub output_bytes: u64,
     pub savings_ratio: f64,
     pub media: Option<MediaMetricsV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<DeliveryCounts>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -500,6 +518,7 @@ fn history_failure_category_sql() -> String {
             "source-changed" | "source-missing" | "source-unavailable" | "source-invalid" => vec![format!("[archive-source:Pre-checking:{category}]"), format!("[archive-source:Extracting:{category}]")],
             "disk-full" | "target-busy" => vec![format!("[archive-io:{category}]")],
             "permission" | "io" => vec![format!("[archive-io:{category}]"), format!("[archive-inspection:{category}]")],
+            "damaged" | "ambiguous-data" => vec![format!("[archive-extraction:{category}]"), format!("[archive-inspection:{category}]")],
             _ => vec![format!("[archive-inspection:{category}]")],
         };
         for marker in markers { fallback.push_str(&format!("WHEN instr(COALESCE(error_message, ''), '{marker}') > 0 THEN '{category}' ")); }
@@ -559,6 +578,25 @@ async fn history_query_with_logs_from_pool(pool: &sqlx::SqlitePool, limit: i64, 
     history_query_direction_from_pool(pool, limit, cursor, query, omit_logs, false).await
 }
 
+fn history_filters<'a>(sql: &mut QueryBuilder<'a, Sqlite>, query: &'a HistoryQuery) {
+    if let Some(value) = &query.task_type { sql.push(" AND task_type = ").push_bind(value); }
+    if let Some(value) = &query.status { sql.push(" AND status = ").push_bind(value); }
+    if let Some(value) = &query.since { sql.push(" AND julianday(completed_at) >= julianday(").push_bind(value).push(")"); }
+    if let Some(value) = &query.failure_category {
+        sql.push(" AND (").push(history_failure_category_sql()).push(") = ").push_bind(value);
+    }
+    let text = query.text.trim().to_lowercase();
+    if !text.is_empty() {
+        // instr treats %, _ and backslashes as literal filename characters.
+        sql.push(" AND (instr(lower(name), ").push_bind(text.clone()).push(") > 0");
+        for column in ["output_path", "format", "error_message"] {
+            sql.push(" OR instr(lower(COALESCE(").push(column).push(", '')), ").push_bind(text.clone()).push(") > 0");
+        }
+        sql.push(" OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(source_paths) THEN source_paths ELSE '[]' END) WHERE instr(lower(value), ")
+            .push_bind(text.clone()).push(") > 0))");
+    }
+}
+
 async fn history_query_direction_from_pool(pool: &sqlx::SqlitePool, limit: i64, cursor: Option<HistoryCursor>, query: HistoryQuery, omit_logs: bool, newer: bool) -> Result<HistoryPage, String> {
     let limit = limit.clamp(1, MAX_HISTORY_PAGE);
     let logs_column = if omit_logs { "'[]' AS logs" } else { "logs" };
@@ -577,22 +615,7 @@ async fn history_query_direction_from_pool(pool: &sqlx::SqlitePool, limit: i64, 
             .push("), 0) OR (COALESCE(julianday(completed_at), 0) = COALESCE(julianday(").push_bind(&cursor.completed_at)
             .push("), 0) AND id").push(comparison).push_bind(&cursor.id).push("))");
     }
-    if let Some(value) = &query.task_type { sql.push(" AND task_type = ").push_bind(value); }
-    if let Some(value) = &query.status { sql.push(" AND status = ").push_bind(value); }
-    if let Some(value) = &query.since { sql.push(" AND julianday(completed_at) >= julianday(").push_bind(value).push(")"); }
-    if let Some(value) = &query.failure_category {
-        sql.push(" AND (").push(history_failure_category_sql()).push(") = ").push_bind(value);
-    }
-    let text = query.text.trim().to_lowercase();
-    if !text.is_empty() {
-        // instr treats %, _ and backslashes as literal filename characters.
-        sql.push(" AND (instr(lower(name), ").push_bind(&text).push(") > 0");
-        for column in ["output_path", "format", "error_message"] {
-            sql.push(" OR instr(lower(COALESCE(").push(column).push(", '')), ").push_bind(&text).push(") > 0");
-        }
-        sql.push(" OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(source_paths) THEN source_paths ELSE '[]' END) WHERE instr(lower(value), ")
-            .push_bind(&text).push(") > 0))");
-    }
+    history_filters(&mut sql, &query);
     sql.push(if newer { " ORDER BY COALESCE(julianday(completed_at), 0) ASC, id ASC LIMIT " } else { " ORDER BY COALESCE(julianday(completed_at), 0) DESC, id DESC LIMIT " }).push_bind(limit + 1);
     let mut rows = sql.build_query_as::<TaskHistoryRow>()
     .fetch_all(pool)
@@ -653,22 +676,158 @@ pub async fn delete_task_history(id: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HistoryClearScope {
+    count: u64,
+    revision: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct HistoryClearPreview {
+    all: HistoryClearScope,
+    matching: HistoryClearScope,
+}
+
+// Reuse the list's predicates, including literal search, category fallbacks and
+// the exact date boundary. Read only row versions, never logs or file contents.
+async fn history_clear_preview(
+    connection: &mut sqlx::SqliteConnection,
+    query: &HistoryQuery,
+) -> Result<HistoryClearPreview, String> {
+    let mut all = blake3::Hasher::new();
+    let mut matching = blake3::Hasher::new();
+    let (mut total, mut hits) = (0, 0);
+    let mut after: Option<i64> = None;
+    const CHUNK: i64 = 512;
+    loop {
+        let mut sql = QueryBuilder::<Sqlite>::new(
+            "SELECT rowid, id, updated_at, CASE WHEN 1=1",
+        );
+        history_filters(&mut sql, query);
+        sql.push(" THEN 1 ELSE 0 END FROM task_operation_history");
+        if let Some(row) = after {
+            sql.push(" WHERE rowid > ").push_bind(row);
+        }
+        sql.push(" ORDER BY rowid LIMIT ").push_bind(CHUNK);
+        let rows = sql.build_query_as::<(i64, String, String, i64)>()
+            .fetch_all(&mut *connection).await
+            .map_err(|error| format!("无法核对历史记录：{error}"))?;
+        for (row, id, version, hit) in &rows {
+            after = Some(*row);
+            let append = |stamp: &mut blake3::Hasher| {
+                stamp.update(&row.to_le_bytes());
+                for field in [id, version] {
+                    stamp.update(&(field.len() as u64).to_le_bytes());
+                    stamp.update(field.as_bytes());
+                }
+            };
+            append(&mut all);
+            total += 1;
+            if *hit == 1 {
+                append(&mut matching);
+                hits += 1;
+            }
+        }
+        if rows.len() < CHUNK as usize { break; }
+    }
+    Ok(HistoryClearPreview {
+        all: HistoryClearScope { count: total, revision: all.finalize().to_hex().to_string() },
+        matching: HistoryClearScope { count: hits, revision: matching.finalize().to_hex().to_string() },
+    })
+}
+
 #[tauri::command]
-pub async fn clear_task_history() -> Result<(), String> {
-    let pool = crate::database::connection::get_pool()
-        .await
-        .map_err(|error| format!("任务历史数据库不可用: {error}"))?;
-    sqlx::query("DELETE FROM task_operation_history")
-        .execute(&pool)
-        .await
-        .map_err(|error| format!("清空任务历史失败: {error}"))?;
-    Ok(())
+pub async fn preview_task_history_clear(query: HistoryQuery) -> Result<HistoryClearPreview, String> {
+    let pool = crate::database::connection::get_pool().await
+        .map_err(|error| format!("任务历史数据库不可用：{error}"))?;
+    let mut tx = pool.begin().await.map_err(|error| error.to_string())?;
+    let preview = history_clear_preview(&mut tx, &query).await?;
+    tx.commit().await.map_err(|error| error.to_string())?;
+    Ok(preview)
+}
+
+// Some(preview) means that the user must confirm the changed set again.
+// The version check and DELETE share a single SQLite transaction.
+async fn clear_history_in_pool(
+    pool: &sqlx::SqlitePool, query: &HistoryQuery, all: bool, expected: &HistoryClearScope,
+) -> Result<Option<HistoryClearPreview>, String> {
+    let mut tx = pool.begin().await.map_err(|error| error.to_string())?;
+    let current = history_clear_preview(&mut tx, query).await?;
+    let scope = if all { &current.all } else { &current.matching };
+    if scope != expected || scope.count == 0 {
+        tx.rollback().await.map_err(|error| error.to_string())?;
+        return Ok(Some(current));
+    }
+    let mut sql = QueryBuilder::<Sqlite>::new("DELETE FROM task_operation_history WHERE 1=1");
+    if !all { history_filters(&mut sql, query); }
+    let removed = sql.build().execute(&mut *tx).await
+        .map_err(|error| format!("未能清理历史记录：{error}"))?;
+    if removed.rows_affected() != expected.count {
+        tx.rollback().await.map_err(|error| error.to_string())?;
+        return Err("实际条数与确认数量不符，已取消删除。".into());
+    }
+    tx.commit().await.map_err(|error| error.to_string())?;
+    Ok(None)
+}
+
+#[tauri::command]
+pub async fn clear_task_history(
+    query: HistoryQuery, all: bool, expected: HistoryClearScope,
+) -> Result<Option<HistoryClearPreview>, String> {
+    let pool = crate::database::connection::get_pool().await
+        .map_err(|error| format!("任务历史数据库不可用：{error}"))?;
+    clear_history_in_pool(&pool, &query, all, &expected).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[tokio::test]
+    async fn history_clear_review_limits_scope_across_pages_and_rejects_same_count_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::database::connection::DatabaseConnection::new(&dir.path().join("history.db"), None).await.unwrap();
+        let pool = db.pool();
+        sqlx::query("WITH RECURSIVE numbers(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM numbers WHERE n<515)
+            INSERT INTO task_operation_history (id, name, task_type, status, source_paths, completed_at, updated_at)
+            SELECT n, '资料.zip', 'compression', 'completed', CASE WHEN n<515 THEN '[\"A%_B\"]' ELSE '[\"other\"]' END,
+                   '2026-12-10T00:00:00Z', 'v1' FROM numbers").execute(pool).await.unwrap();
+        let query = HistoryQuery { text: "%_".into(), status: Some("completed".into()), ..Default::default() };
+        let mut connection = pool.acquire().await.unwrap();
+        let initial = history_clear_preview(&mut connection, &query).await.unwrap();
+        drop(connection);
+        assert_eq!((initial.matching.count, initial.all.count), (514, 515));
+        sqlx::query("UPDATE task_operation_history SET updated_at='v2' WHERE id='514'").execute(pool).await.unwrap();
+        let changed = clear_history_in_pool(pool, &query, false, &initial.matching).await.unwrap().unwrap();
+        assert_eq!(changed.all.count, 515);
+        assert_ne!(changed.matching, initial.matching);
+        sqlx::query("UPDATE task_operation_history SET updated_at='v3' WHERE id='515'").execute(pool).await.unwrap();
+        assert!(clear_history_in_pool(pool, &query, true, &changed.all).await.unwrap().is_some());
+        assert!(clear_history_in_pool(pool, &query, false, &changed.matching).await.unwrap().is_none());
+        let remaining: Vec<String> = sqlx::query_scalar("SELECT id FROM task_operation_history").fetch_all(pool).await.unwrap();
+        assert_eq!(remaining, ["515"]);
+    }
+
+    #[tokio::test]
+    async fn history_clear_review_rolls_back_when_one_row_cannot_be_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::database::connection::DatabaseConnection::new(&dir.path().join("rollback.db"), None).await.unwrap();
+        let pool = db.pool();
+        sqlx::query("INSERT INTO task_operation_history (id,name,task_type,status,completed_at,updated_at) VALUES
+            ('a','a.zip','compression','completed','t','1'), ('b','b.zip','compression','completed','t','2')")
+            .execute(pool).await.unwrap();
+        let query = HistoryQuery::default();
+        let mut connection = pool.acquire().await.unwrap();
+        let initial = history_clear_preview(&mut connection, &query).await.unwrap();
+        drop(connection);
+        sqlx::query("CREATE TRIGGER keep_b BEFORE DELETE ON task_operation_history WHEN old.id='b' BEGIN SELECT RAISE(IGNORE); END")
+            .execute(pool).await.unwrap();
+        assert!(clear_history_in_pool(pool, &query, true, &initial.all).await.is_err());
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM task_operation_history").fetch_one(pool).await.unwrap();
+        assert_eq!(count, 2);
+    }
+
     #[tokio::test]
     async fn recovery1542_precheck_conflict_survives_history_filtering() {
         let dir=tempfile::tempdir().unwrap();let db=crate::database::connection::DatabaseConnection::new(&dir.path().join("precheck.db"),None).await.unwrap();
@@ -679,6 +838,32 @@ mod tests {
         assert_eq!(page.records.len(),1);let saved=page.records[0].failure.as_ref().unwrap();assert_eq!(saved.stage,"Pre-checking");assert_eq!(saved.evidence,"recorded-marker");assert_eq!(page.records[0].error_message.as_deref(),Some(message));
     }
 
+
+    #[tokio::test]
+    async fn zip_member_failure_is_filterable_at_the_extraction_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::database::connection::DatabaseConnection::new(&dir.path().join("zip.db"), None).await.unwrap();
+        for category in ["damaged", "ambiguous-data"] {
+            let message = format!("[archive-extraction:{category}] ZIP 校验失败: Invalid checksum");
+            let record = serde_json::from_value(serde_json::json!({
+                "id":category, "name":"资料.zip", "taskType":"decompression", "workloadKind":"archive",
+                "status":"failed", "sourcePaths":["D:/资料.zip"], "outputPath":"D:/out",
+                "completedAt":"2026-10-19T00:00:00Z", "durationMs":1, "processedBytes":0,
+                "totalBytes":4096, "logs":[], "errorMessage":message,
+                "failure":{"schemaVersion":1,"category":"unknown","stage":"Pre-checking","evidence":"observed-stage"}
+            })).unwrap();
+            save_task_history_to_pool(db.pool(), record).await.unwrap();
+            let page = history_query_from_pool(db.pool(), 100, None, HistoryQuery {
+                failure_category: Some(category.into()), ..Default::default()
+            }).await.unwrap();
+            assert_eq!(page.records.len(), 1);
+            assert_eq!(page.records[0].error_message.as_deref(), Some(message.as_str()));
+            let saved = page.records[0].failure.as_ref().unwrap();
+            assert_eq!(saved.category, category);
+            assert_eq!(saved.stage, "Extracting");
+            assert_eq!(saved.evidence, "recorded-marker");
+        }
+    }
 
     #[tokio::test]
     async fn io1516_categories_survive_persistence_filters_and_observed_stages() {
@@ -1190,6 +1375,7 @@ mod tests {
             task_type: "compression".into(),
             workload_kind: "archive".into(),
             metrics: Some(TaskHistoryMetricsV1 {
+                delivery: None,
                 schema_version: 1, input_bytes: 1_200, output_bytes: 600,
                 savings_ratio: 99.0, media: None,
             }),
@@ -1328,6 +1514,7 @@ mod tests {
             id: "task-media".into(), name: "task".into(), task_type: "compression".into(),
             workload_kind: "archive".into(),
             metrics: Some(TaskHistoryMetricsV1 {
+                delivery: None,
                 schema_version: 1, input_bytes: 12, output_bytes: 8, savings_ratio: 0.0,
                 media: Some(MediaMetricsV1 {
                     width: Some(1), height: Some(1), frame_count: None, duration_ms: None,
@@ -1519,6 +1706,7 @@ mod tests {
             task_type: "compression".into(),
             workload_kind: "image".into(),
             metrics: Some(TaskHistoryMetricsV1 {
+                delivery: None,
                 schema_version: 1,
                 input_bytes,
                 output_bytes,

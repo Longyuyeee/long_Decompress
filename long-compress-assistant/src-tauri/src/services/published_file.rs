@@ -72,6 +72,37 @@ impl Published {
     }
 }
 
+/// Reserve delete access to each target before marking any file for removal.
+/// Windows keeps the files in place until these handles are released.
+#[cfg(windows)]
+pub(super) struct PendingRemoval(File);
+
+#[cfg(windows)]
+impl PendingRemoval {
+    pub fn reserve(path: &Path) -> io::Result<Self> {
+        let file = platform::open(path)?;
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.is_symlink() || meta.permissions().readonly() {
+            return Err(io::Error::other("文件无法删除"));
+        }
+        Ok(Self(file))
+    }
+
+    pub fn commit(files: Vec<Self>) -> io::Result<()> {
+        for (i, current) in files.iter().enumerate() {
+            if let Err(err) = platform::set_delete(&current.0, true) {
+                // Keep all handles alive while reverting prior delete-on-close flags.
+                let mut restored = true;
+                for previous in &files[..i] {
+                    restored &= platform::set_delete(&previous.0, false).is_ok();
+                }
+                return Err(if restored { err } else { io::Error::other("部分文件未能恢复") });
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(windows)]
 mod platform {
     use super::*;
@@ -123,7 +154,11 @@ mod platform {
     }
 
     pub(super) fn delete(file: &File, _path: &Path) -> io::Result<()> {
-        let info = FILE_DISPOSITION_INFO { DeleteFile: 1 };
+        set_delete(file, true)
+    }
+
+    pub(super) fn set_delete(file: &File, delete: bool) -> io::Result<()> {
+        let info = FILE_DISPOSITION_INFO { DeleteFile: u8::from(delete) };
         // SAFETY: the handle is still locked and info lives through the call.
         let ok = unsafe {
             SetFileInformationByHandle(

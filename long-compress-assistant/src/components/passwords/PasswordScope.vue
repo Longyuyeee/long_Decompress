@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { open } from '@tauri-apps/api/dialog'
 import { invoke } from '@tauri-apps/api/tauri'
 import ThemedSelect from '@/components/ui/ThemedSelect.vue'
-import HelpHint from '@/components/ui/HelpHint.vue'
 import { useAppStore } from '@/stores/app'
 import type { emptyScope } from '@/utils/vaultScope'
 
@@ -84,7 +83,7 @@ async function pick(folder: boolean) {
       </div>
       <div class="scope-row">
         <label><input type="checkbox" :checked="modelValue.batch" @change="change({batch: ($event.target as HTMLInputElement).checked})"> {{ app.t('scope.batch') }}</label>
-        <HelpHint :label="app.t('scope.help')">{{ app.t('scope.explain') }}</HelpHint>
+        <p class="text-xs leading-relaxed text-muted">{{ app.t('scope.explain') }}</p>
       </div>
     </div>
   </details>

@@ -21,6 +21,39 @@ it('lzop174 reuses diagnosis and saves only selected complete files with distinc
  expect(w.get('[data-testid="lzop-recovery-result"]').text()).toContain('已提取 2 个文件');expect(w.find('[data-testid="lzop-recovery-confirm"]').exists()).toBe(false)
  expect(mocks.invoke).toHaveBeenCalledWith('save_task_history',{record:expect.objectContaining({name:expect.stringContaining('部分提取'),outputPath:'D:/out/source.部分取回-123',executionConfig:expect.objectContaining({kind:'archive-recovery',recoveredFiles:2,stopReason:report().stopReason})})});w.unmount()
 })
+it('retries a failed history write once without repeating partial extraction', async () => {
+  const w = create()
+  let finish!: () => void
+  let writes = 0
+  mocks.invoke.mockImplementation(async (cmd: string) => {
+    if (cmd === 'recover_lzop_members') return {
+      outputDirectory: 'D:/out/部分取回', recoveredFiles: 3, recoveredBytes: 30,
+      entries: report().entries, stopReason: report().stopReason, partial: true,
+    }
+    if (cmd === 'save_task_history') {
+      if (++writes === 1) throw new Error('History unavailable')
+      await new Promise<void>(resolve => { finish = resolve })
+    }
+  })
+  await w.get('[data-testid="lzop-recovery-output"]').setValue('D:/out')
+  await w.get('[data-testid="lzop-recovery-confirm"]').trigger('click')
+  await flushPromises()
+  const retry = w.get('[data-testid="lzop-recovery-save-history"]')
+  await retry.trigger('click')
+  await retry.trigger('click')
+  expect(writes).toBe(2)
+  expect(retry.attributes('disabled')).toBeDefined()
+  finish()
+  await flushPromises()
+  expect(w.find('[data-testid="lzop-recovery-save-history"]').exists()).toBe(false)
+  expect(w.get('[data-testid="lzop-recovery-result"]').text()).toContain('已提取 3 个文件')
+  expect(mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'recover_lzop_members')).toHaveLength(1)
+  const ids = mocks.invoke.mock.calls.filter(([cmd]) => cmd === 'save_task_history').map(([, args]) => args.record.id)
+  expect(ids[0]).toBeTruthy()
+  expect(ids[1]).toBe(ids[0])
+  w.unmount()
+})
+
 it('lzop174 a changed source requires recheck and never auto-retries recovery',async()=>{
  const w=create();await flushPromises();mocks.invoke.mockImplementation(async(cmd:string)=>{if(cmd==='recover_lzop_members')throw Error('来源已变化，请重新检查');if(cmd==='scan_lzop_recovery')return {...report(),revision:'b'.repeat(64)}})
  await w.get('[data-testid="lzop-recovery-confirm"]').trigger('click');await flushPromises();expect(w.get('[data-testid="lzop-recovery-error"]').text()).toContain('重新检查');expect(w.find('[data-testid="lzop-recovery-result"]').exists()).toBe(false)

@@ -14,6 +14,52 @@ afterEach(() => { session?.dispose(); session = undefined })
 function file(path: string) { return { path, name: path.split('/').pop()!, size: 20, type: 'file', isDirectory: false } }
 function reopen() { session?.dispose(); setActivePinia(createPinia()); session = usePendingDraftStore(); session.initialize(); return session }
 describe('pending archive draft recovery', () => {
+  it('round8 tracks missing parts separately and accepts a directory as a comparison source', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const parts = ['C:/a.zip.001', 'C:/a.zip.002', 'C:/a.zip.003']
+    const comparisonSelection = {
+      source: { path: 'C:/folder', kind: 'directory' as const, revision: 'a'.repeat(64) },
+      paths: ['one.txt'], keepStructure: true, conflictPolicy: 'rename' as const,
+    }
+    useTaskStore().addTask({ id: 'folder', name: 'folder', type: 'decompression',
+      sourceFiles: ['C:/folder'], outputPath: 'D:/out', selectedEntries: comparisonSelection.paths, comparisonSelection })
+    useTaskStore().addTask({ id: 'parts', name: 'a.zip.001', type: 'decompression', sourceFiles: parts, outputPath: 'D:/out' })
+    session.flush()
+    mocks.invoke.mockImplementation(async (cmd, args) => {
+      if (cmd !== 'get_file_info') return
+      if (args.path === parts[1]) throw new Error('offline')
+      return { name: 'sample', size: 10, is_dir: [parts[2], 'C:/folder'].includes(args.path) }
+    })
+    await reopen().restore()
+    const store = useTaskStore()
+    expect(store.tasks.find(item => item.name === 'folder')?.sourceIssue).toBeUndefined()
+    const task = store.tasks.find(item => item.name === 'a.zip.001')!
+    expect(task.missingSourceIndexes).toEqual([1, 2])
+    store.replaceExtractionSource(task, 2, parts[2])
+    expect(task.sourceIssue).toBeTruthy()
+    expect(task.missingSourceIndexes).toEqual([1])
+    store.replaceExtractionSource(task, 1, 'D:/a.zip.002')
+    expect(task.sourceIssue).toBeUndefined()
+    expect(task.name).toBe('a.zip.001')
+    expect(task.sourceFiles).toEqual([parts[0], 'D:/a.zip.002', parts[2]])
+  })
+
+  it('keeps Explorer encryption required after a restart without storing its password', async () => {
+    session = usePendingDraftStore()
+    session.initialize()
+    const store = useCompressionStore()
+    store.addExplorerDraft([file('C:/source.txt')], 'private', 'D:/out', 'encrypted')
+    const group = store.groups[0]
+    store.updateGroupSettings(group.id, { ...group.settings!, password: 'test-only-secret' })
+    session.prepareExit()
+    expect(localStorage.getItem(PENDING_DRAFTS_KEY)).not.toContain('test-only-secret')
+    await reopen().restore()
+    const [restored] = useCompressionStore().groups
+    expect(restored.requireEncryption).toBe(true)
+    expect(restored.settings?.password).toBeFalsy()
+  })
+
   it('retains a ZIP dictionary requirement across two restarts without persisting its path', async () => {
     session = usePendingDraftStore()
     session.initialize()

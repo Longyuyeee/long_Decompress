@@ -32,12 +32,23 @@ export type FailureCategory = keyof typeof failureCategories
 // Classification markers remain in task/history evidence for recovery routing.
 // Only the ordinary toast/log presentation removes them; never mutate records.
 export function archiveInspectionMessageForDisplay(message: string): string {
-  const readable = message.replace(/\[(?:archive-inspection:[^\]]+|archive-io:[^\]]+|archive-output:[^\]]+|archive-source:[^\]]+|alz-(?:encoding|password-encoding|io|password)|egg-(?:password-encoding|io|password))\]\s*/g, '').trim()
+  const readable = message.replace(/\[(?:archive-(?:inspection|extraction|io|output|source):[^\]]+|alz-(?:encoding|password-encoding|io|password)|egg-(?:password-encoding|io|password))\]\s*/g, '').trim()
+  // Only translate the engine's known ZIP inspection cause. Leave legacy
+  // unclassified text, compound failures and diagnostic exports intact.
+  if (/^(?:解压失败: )?(?:归档检测失败：)?\[archive-inspection:damaged\]\s*ZIP 归档结构损坏或不完整，请确认下载完整后重试：invalid Zip archive: Could not find EOCD$/i.test(message.trim())) {
+    return '未找到 ZIP 目录结束标记，文件可能损坏或下载不完整。请重新获取完整文件。'
+  }
+  if (readable && message.includes('[archive-extraction:')) {
+    return readable.replace(/。: (?:Invalid checksum|corrupt deflate stream|Invalid authentication code, this could be due to an invalid password or errors in the data)$/, '。')
+  }
   return readable || (message ? '归档检测未通过，未提供具体原因。' : '')
 }
 
 /** Keep notifications brief; the task still carries the complete original error. */
 export function taskErrorToastForDisplay(message: string): string {
+  if (message.includes('[archive-inspection:damaged]') && !message.includes('[archive-source:')) return '归档损坏或不完整，请确认下载完整后重试。'
+  if (message.includes('[archive-extraction:damaged]') && !message.includes('[archive-source:')) return 'ZIP 文件损坏或不完整，请重新获取完整文件。'
+  if (message.includes('[archive-extraction:ambiguous-data]') && !message.includes('[archive-source:')) return 'ZIP 加密内容校验失败，请核对密码和文件完整性。'
   if (/\[archive-output:(?:Pre-checking|Publishing):output-conflict\]/.test(message)) return '输出位置已有文件，请修改名称或保存位置后继续。原文件已保留。'
   return archiveInspectionMessageForDisplay(message)
 }
@@ -49,10 +60,15 @@ const stageLabels: Record<string, string> = {
   Compressing: '压缩', Publishing: '发布输出', 'still-encoding': '编码',
 }
 
+export function missingCompressionSource(message = '') {
+  return message.match(/(?:^|[：:]\s*)文件不存在[：:]\s*(.+)$/u)?.[1]?.trim()
+}
+
 export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | 'errorMessage' | 'failure'>) {
   if (record.status !== 'failed') return null
   const message = record.errorMessage?.trim() || '原记录未保存具体失败原因'
   const marker = message.match(/\[archive-inspection:([a-z-]+)\]/)?.[1]
+  const extraction = message.match(/\[archive-extraction:(damaged|ambiguous-data)\]/)?.[1] as FailureCategory | undefined
   const sourceMarker = message.match(/\[archive-source:(Pre-checking|Extracting):(source-changed|source-missing|source-unavailable|source-invalid)\]/)
   const ioMarker = message.match(/\[archive-io:(disk-full|target-busy|permission|io)\]/)?.[1] as FailureCategory | undefined
   const sourceStage = sourceMarker?.[1]
@@ -60,15 +76,15 @@ export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | '
   const publicationMarker = message.match(/\[archive-output:(Pre-checking|Publishing):(output-conflict|publication-failed|rollback-incomplete)\]/)
   const publication = publicationMarker?.[2] as FailureCategory | undefined
   const category: FailureCategory = marker && Object.hasOwn(failureCategories, marker)
-    ? marker as FailureCategory : 'unknown'
+    ? marker as FailureCategory : missingCompressionSource(message) ? 'source-missing' : 'unknown'
   const inspection = Boolean(marker) || message.includes('归档检测失败：')
   const persisted = record.failure?.schemaVersion === 1 ? record.failure : null
   // A live snapshot only knows "unknown" plus the last observed stage.
   // It must not hide an explicit reason subsequently supplied by the engine.
-  const explicitCategory = publication || (verification ? 'verification-failed' : sourceMarker ? sourceMarker[2] as FailureCategory : ioMarker || category)
+  const explicitCategory = publication || (verification ? 'verification-failed' : sourceMarker ? sourceMarker[2] as FailureCategory : ioMarker || extraction || category)
   const savedCategory = persisted && persisted.category !== 'unknown' && Object.hasOwn(failureCategories, persisted.category)
     ? persisted.category as FailureCategory : explicitCategory
-  const markedStage = publication ? publicationMarker?.[1] : verification ? 'Verifying' : sourceStage || (inspection ? 'inspection' : undefined)
+  const markedStage = publication ? publicationMarker?.[1] : verification ? 'Verifying' : sourceStage || (extraction ? 'Extracting' : inspection ? 'inspection' : undefined)
   const stage = markedStage || (persisted && Object.hasOwn(stageLabels, persisted.stage) ? persisted.stage : 'unknown')
   const stageEvidence = markedStage ? 'recorded-marker' : persisted?.evidence || 'unknown'
 
@@ -78,7 +94,7 @@ export function describeTaskFailure(record: Pick<TaskHistoryRecord, 'status' | '
     stage,
     stageLabel: stageLabels[stage] + (stageEvidence === 'observed-stage' ? '（最后观测阶段）' : ''),
     stageEvidence,
-    evidence: marker || sourceStage || verification || publication || ioMarker ? 'recorded-marker' : persisted?.evidence || 'legacy-message',
+    evidence: marker || extraction || sourceStage || verification || publication || ioMarker ? 'recorded-marker' : persisted?.evidence || 'legacy-message',
     message,
   }
 }
@@ -97,6 +113,8 @@ export function getTaskRecoveryGuidance(record: Pick<TaskHistoryRecord, 'status'
     ],
   }
   const report = '可通过下方“导出诊断报告”保留本任务的最终原因、原始错误和路径；旧记录不会因查看指引而改变。'
+  const missing = failure.category === 'source-missing' && missingCompressionSource(failure.message)
+  if (missing) return { title: '找不到源文件', steps: [missing, '请恢复原文件，或更换来源后再试。', report] }
   switch (failure.category) {
     case 'zstd-dictionary':
       return { title: '需要匹配的 Zstandard 字典', steps: [

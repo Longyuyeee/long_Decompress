@@ -470,7 +470,7 @@ where
         &destination,
         &[source],
         None,
-        Some(plan.estimated_output.high_bytes),
+        Some(plan.estimated_output.reservation_bytes()),
         false,
     )
     .await
@@ -626,6 +626,7 @@ mod tests {
             duration_ms: 10_000,
             overall_bit_rate: None,
             primary_video: VideoStreamFacts {
+                packet_sample: None,
                 index: 2,
                 codec: Some("h264".to_string()),
                 profile: None,

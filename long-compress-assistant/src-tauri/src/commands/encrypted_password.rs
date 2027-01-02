@@ -173,6 +173,11 @@ pub async fn add_encrypted_password(
     app: AppHandle,
     entry: ArchivePasswordEntryRequest,
 ) -> Result<ArchivePasswordEntry, String> {
+    let mut entry = entry;
+    entry.name = entry.name.trim().to_owned();
+    if entry.name.is_empty() {
+        return Err("请输入密码名称".into());
+    }
     let state: State<'_, EncryptedPasswordServiceState> = app.state();
 
     let service_lock = state.service.lock().await;
@@ -218,6 +223,11 @@ pub async fn update_encrypted_password(
     entry: ArchivePasswordEntryRequest,
     keep_previous: Option<bool>,
 ) -> Result<UpdatedArchivePassword, String> {
+    let mut entry = entry;
+    entry.name = entry.name.trim().to_owned();
+    if entry.name.is_empty() {
+        return Err("请输入密码名称".into());
+    }
     let state: State<'_, EncryptedPasswordServiceState> = app.state();
 
     let service_lock = state.service.lock().await;
@@ -259,12 +269,22 @@ pub async fn update_encrypted_password(
 
 /// 删除密码条目
 #[tauri::command]
-pub async fn delete_encrypted_password(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn delete_encrypted_password(
+    app: AppHandle,
+    id: String,
+    expected_updated_at: Option<chrono::DateTime<chrono::Utc>>,
+) -> Result<(), String> {
     let state: State<'_, EncryptedPasswordServiceState> = app.state();
 
     let service_lock = state.service.lock().await;
     let service = service_lock.as_ref().ok_or("服务未初始化")?;
 
+    if let Some(revision) = expected_updated_at {
+        let current = service.get_password(&id).await.map_err(|_| "无法读取密码条目")?;
+        if !current.is_some_and(|row| row.id == id && row.updated_at == revision) {
+            return Err("vault_changed".into());
+        }
+    }
     match service.delete_password(&id).await {
         Ok(_) => Ok(()),
         Err(e) => Err(format!("删除密码失败: {}", e)),
@@ -273,14 +293,20 @@ pub async fn delete_encrypted_password(app: AppHandle, id: String) -> Result<(),
 
 /// 清空所有密码条目
 #[tauri::command]
-pub async fn clear_encrypted_passwords(app: AppHandle) -> Result<(), String> {
+pub async fn clear_encrypted_passwords(
+    app: AppHandle,
+    expected: std::collections::HashMap<String, chrono::DateTime<chrono::Utc>>,
+) -> Result<(), String> {
     let state: State<'_, EncryptedPasswordServiceState> = app.state();
 
     let service_lock = state.service.lock().await;
     let service = service_lock.as_ref().ok_or("服务未初始化")?;
 
-    match service.clear_all_passwords().await {
+    match service.clear_all_passwords(expected).await {
         Ok(_) => Ok(()),
+        Err(e) if e.is::<crate::services::encrypted_password_service::VaultChanged>() => {
+            Err("vault_changed".into())
+        }
         Err(e) => Err(format!("清空密码本失败: {}", e)),
     }
 }
